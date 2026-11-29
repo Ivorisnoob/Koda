@@ -278,6 +278,7 @@ internal enum class SettingsPage {
     LYRICS,
     LYRICS_APPEARANCE,
     LASTFM,
+    LISTENBRAINZ,
     SPONSORBLOCK,
     APP_ICON,
     BACKUP,
@@ -869,6 +870,7 @@ fun SettingsScreen(
         )
 
         SettingsPage.LASTFM -> LastFmSettingsPage(onBack = { page = SettingsPage.HUB })
+        SettingsPage.LISTENBRAINZ -> ListenBrainzSettingsPage(onBack = { page = SettingsPage.HUB })
         SettingsPage.LYRICS_APPEARANCE -> LyricsAppearancePage(
             onBack = { page = SettingsPage.LYRICS_APPEARANCE.parent }
         )
@@ -1835,6 +1837,11 @@ private fun SettingsHub(
                         LastFmHubRow(
                             onClick = { onOpenPage(SettingsPage.LASTFM) },
                             selected = selectedPage == SettingsPage.LASTFM
+                        )
+                        SettingsDivider()
+                        ListenBrainzHubRow(
+                            onClick = { onOpenPage(SettingsPage.LISTENBRAINZ) },
+                            selected = selectedPage == SettingsPage.LISTENBRAINZ
                         )
                         SettingsDivider()
                         SettingsHubRow(

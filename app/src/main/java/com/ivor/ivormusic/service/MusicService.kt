@@ -920,6 +920,24 @@ class MusicService : MediaLibraryService() {
         }
     }
 
+    // ListenBrainz, built the same lazy way and for the same reason. The two
+    // integrations are independent: either can be on with the other off.
+    private var listenBrainzTracker: ListenBrainzPlaybackTracker? = null
+    private var listenBrainzTrackerLoad: Job? = null
+
+    private suspend fun loadListenBrainzTracker() {
+        try {
+            val repository = withContext(Dispatchers.IO) {
+                com.ivor.ivormusic.data.ListenBrainzRepository.get(applicationContext)
+            }
+            listenBrainzTracker = ListenBrainzPlaybackTracker(repository)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            KLog.e(TAG, "ListenBrainz tracker unavailable", e)
+        }
+    }
+
     private fun observePreferences() {
         serviceScope.launch {
             while (isActive) {
@@ -935,6 +953,14 @@ class MusicService : MediaLibraryService() {
                         com.ivor.ivormusic.data.LastFmRepository.mayBeEnabled(this@MusicService)
                     ) {
                         lastFmTrackerLoad = launch { loadLastFmTracker() }
+                    }
+                    val listenBrainz = listenBrainzTracker
+                    if (listenBrainz != null) {
+                        listenBrainz.sample(player)
+                    } else if (listenBrainzTrackerLoad == null &&
+                        com.ivor.ivormusic.data.ListenBrainzRepository.mayBeEnabled(this@MusicService)
+                    ) {
+                        listenBrainzTrackerLoad = launch { loadListenBrainzTracker() }
                     }
                 }
                 delay(250)
@@ -1061,6 +1087,7 @@ class MusicService : MediaLibraryService() {
             super.onMediaItemTransition(mediaItem, reason)
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                 lastFmTracker?.reset()
+                listenBrainzTracker?.reset()
                 // Repeat-one comes back round as the same occurrence; each pass
                 // is a play of its own.
                 listeningRecorder.restart()
