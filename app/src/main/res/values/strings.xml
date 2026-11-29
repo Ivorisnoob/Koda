@@ -545,6 +545,8 @@
     <string name="cz_video_show_pip_sub">A button on the player. The window can still open when you leave the app</string>
     <string name="cz_video_show_speed">Speed button</string>
     <string name="cz_video_show_speed_sub">Opens the playback speed setting</string>
+    <string name="cz_video_show_ends_at">Ends at</string>
+    <string name="cz_video_show_ends_at_sub">The time on your clock when the video will finish, shown above the seek bar</string>
     <string name="cz_video_controls_hide">Hide controls after</string>
     <string name="cz_video_controls_hide_sub">How long the buttons stay over a playing video</string>
     <string name="cz_video_controls_hide_value">%1$d s</string>
@@ -1459,6 +1461,7 @@
     <string name="vp_speed_short">%1$s×</string>
     <string name="vp_pip">Picture-in-picture</string>
     <string name="vp_chapters">Chapters</string>
+    <string name="vp_ends_at">Ends at %1$s</string>
     <string name="vp_live_chat">Live chat</string>
     <string name="vp_open_live_chat">Open live chat</string>
     <string name="vp_description">Description</string>

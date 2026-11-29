@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
@@ -146,6 +147,13 @@ internal fun VideoPlayerSettingsPage(onBack: () -> Unit) {
                         onSelect = {
                             prefs.setVideoGestures(gestures.copy(timeDisplay = timeChoices[it]))
                         }
+                    )
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Update,
+                        title = stringResource(R.string.cz_video_show_ends_at),
+                        subtitle = stringResource(R.string.cz_video_show_ends_at_sub),
+                        enabled = gestures.showEndsAt,
+                        onToggle = { prefs.setVideoGestures(gestures.copy(showEndsAt = it)) }
                     )
                     SettingsToggleRow(
                         icon = Icons.Rounded.ClosedCaption,

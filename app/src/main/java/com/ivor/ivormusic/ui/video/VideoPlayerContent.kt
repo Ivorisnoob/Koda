@@ -435,6 +435,16 @@ fun VideoPlayerContent(
         ?: VideoPlayerViewModel.SEEK_STEP_MS
     val queueOnlyTransport = videoControls.centreButtons ==
         com.ivor.ivormusic.data.VideoCentreButtons.SKIP && queue != null
+    // When the video will finish by the phone's clock, shared by the page and
+    // fullscreen so both read the same minute.
+    val endsAtLabel = rememberVideoEndsAtLabel(
+        positionMs = currentPosition,
+        durationMs = duration,
+        playbackSpeed = playbackSpeed,
+        isPlaying = isPlaying,
+        isLive = isLive,
+        enabled = videoControls.showEndsAt,
+    )
     val canGoPrevious = if (queueOnlyTransport) {
         queue?.hasPrevious == true
     } else {
@@ -831,6 +841,7 @@ fun VideoPlayerContent(
                 skipSeconds = videoControls.skipSeconds,
                 showRemainingTime = videoControls.timeDisplay ==
                     com.ivor.ivormusic.data.VideoTimeDisplay.ELAPSED_REMAINING,
+                endsAtLabel = endsAtLabel,
                 showCaptionsButton = videoControls.showCaptions,
                 showFullscreenButton = videoControls.showFullscreen,
                 showLockButton = videoControls.showScreenLock,
@@ -1260,6 +1271,7 @@ fun VideoPlayerContent(
                         skipSeconds = videoControls.skipSeconds,
                         showRemainingTime = videoControls.timeDisplay ==
                             com.ivor.ivormusic.data.VideoTimeDisplay.ELAPSED_REMAINING,
+                        endsAtLabel = endsAtLabel,
                         showCaptionsButton = videoControls.showCaptions,
                         showFullscreenButton = videoControls.showFullscreen,
                         showPipButton = videoControls.showPipButton && pipSupported,

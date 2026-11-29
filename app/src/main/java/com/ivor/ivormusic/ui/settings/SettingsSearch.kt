@@ -273,6 +273,10 @@ internal fun buildSettingsSearchIndex(
         listOf("time", "elapsed", "remaining", "duration", "time left", "total", "timestamp")
     ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
+        "video_ends_at", stringResource(R.string.cz_video_show_ends_at), stringResource(R.string.cz_video_player), Icons.Rounded.Schedule,
+        listOf("ends at", "end time", "finish", "finishes", "clock", "when does it end", "time left")
+    ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
+    entry(
         "video_chrome_buttons", stringResource(R.string.cz_video_show_captions), stringResource(R.string.cz_video_player), Icons.Rounded.PlayCircle,
         listOf(
             "captions", "subtitles", "cc", "fullscreen", "lock", "screen lock",

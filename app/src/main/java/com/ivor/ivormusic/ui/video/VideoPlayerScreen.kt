@@ -426,6 +426,8 @@ fun FullscreenPlayerContent(
     showSkipInSkipMode: Boolean = true,
     skipSeconds: Int = 10,
     showRemainingTime: Boolean = false,
+    /** "Ends at 22:41", or null to show nothing. See [rememberVideoEndsAtLabel]. */
+    endsAtLabel: String? = null,
     showCaptionsButton: Boolean = true,
     showFullscreenButton: Boolean = true,
     showLockButton: Boolean = true,
@@ -918,6 +920,9 @@ fun FullscreenPlayerContent(
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
+                            if (endsAtLabel != null) {
+                                VideoEndsAtText(endsAtLabel, MaterialTheme.typography.labelLarge)
+                            }
                             Spacer(Modifier.weight(1f))
                             if (chapters.isNotEmpty()) {
                                 ChapterTitleChip(
@@ -950,17 +955,24 @@ fun FullscreenPlayerContent(
                             onScrubbingChanged = onScrubbingChanged,
                         )
                     } else {
-                        if (chapters.isNotEmpty()) {
+                        // The end time sits over the total it is worked out from,
+                        // so the seek bar keeps its full width.
+                        if (chapters.isNotEmpty() || endsAtLabel != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ChapterTitleChip(
-                                    chapters = chapters,
-                                    currentPositionMs = currentPosition,
-                                    onClick = onOpenChapters
-                                )
+                                if (chapters.isNotEmpty()) {
+                                    ChapterTitleChip(
+                                        chapters = chapters,
+                                        currentPositionMs = currentPosition,
+                                        onClick = onOpenChapters
+                                    )
+                                }
                                 Spacer(Modifier.weight(1f))
+                                if (endsAtLabel != null) {
+                                    VideoEndsAtText(endsAtLabel, MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
                         Row(
@@ -1174,6 +1186,8 @@ fun PortraitPlayerContent(
     showSkipInSkipMode: Boolean = false,
     skipSeconds: Int = 10,
     showRemainingTime: Boolean = false,
+    /** "Ends at 22:41", or null to show nothing. See [rememberVideoEndsAtLabel]. */
+    endsAtLabel: String? = null,
     showCaptionsButton: Boolean = true,
     showFullscreenButton: Boolean = true,
     showPipButton: Boolean = false,
@@ -1395,12 +1409,23 @@ fun PortraitPlayerContent(
                         .background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(0.8f))))
                         .padding(horizontal = 16.dp, vertical = 16.dp)
                 ) {
-                    if (chapters.isNotEmpty()) {
-                        ChapterTitleChip(
-                            chapters = chapters,
-                            currentPositionMs = currentPosition,
-                            onClick = onOpenChapters
-                        )
+                    if (chapters.isNotEmpty() || endsAtLabel != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (chapters.isNotEmpty()) {
+                                ChapterTitleChip(
+                                    chapters = chapters,
+                                    currentPositionMs = currentPosition,
+                                    onClick = onOpenChapters
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (endsAtLabel != null) {
+                                VideoEndsAtText(endsAtLabel, MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                     }
                     Row(
@@ -4428,6 +4453,20 @@ private fun videoElapsedReadout(
 ): String {
     if (!combined || durationMs <= 0L) return formatDuration(positionMs)
     return "${formatDuration(positionMs)} / ${videoEndReadout(positionMs, durationMs, remaining)}"
+}
+
+/**
+ * "Ends at 22:41" over the scrim. A step quieter than the timestamps beside it,
+ * because it is read once in a while rather than followed.
+ */
+@Composable
+private fun VideoEndsAtText(label: String, style: androidx.compose.ui.text.TextStyle) {
+    Text(
+        text = label,
+        color = MaterialTheme.colorScheme.onMediaScrim.copy(alpha = 0.8f),
+        style = style,
+        maxLines = 1
+    )
 }
 
 /** The figure on the far side of the seek bar: the length, or the time left. */

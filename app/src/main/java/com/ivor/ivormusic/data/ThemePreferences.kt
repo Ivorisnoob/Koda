@@ -500,7 +500,7 @@ class ThemePreferences(context: Context) {
             KEY_VIDEO_HOLD_SPEED_RATE, KEY_VIDEO_CONTROLS_HIDE_SECONDS,
             KEY_VIDEO_CENTRE_BUTTONS, KEY_VIDEO_SKIP_SECONDS, KEY_VIDEO_TIME_DISPLAY,
             KEY_VIDEO_SHOW_CAPTIONS, KEY_VIDEO_SHOW_FULLSCREEN, KEY_VIDEO_SHOW_SCREEN_LOCK,
-            KEY_VIDEO_SHOW_PIP_BUTTON, KEY_VIDEO_SHOW_SPEED_SHORTCUT ->
+            KEY_VIDEO_SHOW_PIP_BUTTON, KEY_VIDEO_SHOW_SPEED_SHORTCUT, KEY_VIDEO_SHOW_ENDS_AT ->
                 _videoGestures.value = readVideoGestures()
             KEY_VIDEO_SHADERS_ENABLED, KEY_VIDEO_SHADER_PRESET, KEY_VIDEO_SHADERS_SHARPNESS,
             KEY_VIDEO_SHADERS_CONTRAST, KEY_VIDEO_SHADERS_BRIGHTNESS,
@@ -695,6 +695,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_VIDEO_SHOW_SCREEN_LOCK = "video_show_screen_lock"
         private const val KEY_VIDEO_SHOW_PIP_BUTTON = "video_show_pip_button"
         private const val KEY_VIDEO_SHOW_SPEED_SHORTCUT = "video_show_speed_shortcut"
+        private const val KEY_VIDEO_SHOW_ENDS_AT = "video_show_ends_at"
         private const val KEY_VIDEO_FEED_POSTS = "video_feed_posts"
         private const val KEY_VIDEO_FEED_LIVE = "video_feed_live"
         private const val KEY_VIDEO_FEED_HIDE_WATCHED_HOME = "video_feed_hide_watched_home"
@@ -1644,6 +1645,7 @@ class ThemePreferences(context: Context) {
         showScreenLock = prefs.getBoolean(KEY_VIDEO_SHOW_SCREEN_LOCK, true),
         showPipButton = prefs.getBoolean(KEY_VIDEO_SHOW_PIP_BUTTON, false),
         showSpeedShortcut = prefs.getBoolean(KEY_VIDEO_SHOW_SPEED_SHORTCUT, false),
+        showEndsAt = prefs.getBoolean(KEY_VIDEO_SHOW_ENDS_AT, true),
     )
 
     fun setVideoGestures(customization: VideoGestureCustomization) {
@@ -1661,6 +1663,7 @@ class ThemePreferences(context: Context) {
             .putBoolean(KEY_VIDEO_SHOW_SCREEN_LOCK, customization.showScreenLock)
             .putBoolean(KEY_VIDEO_SHOW_PIP_BUTTON, customization.showPipButton)
             .putBoolean(KEY_VIDEO_SHOW_SPEED_SHORTCUT, customization.showSpeedShortcut)
+            .putBoolean(KEY_VIDEO_SHOW_ENDS_AT, customization.showEndsAt)
             .apply()
         _videoGestures.value = customization
     }
