@@ -2418,6 +2418,24 @@ internal fun StorageSettingsPage(
                             ThemePreferences.setSaveLyricsWithDownloads(downloadContext, it)
                         }
                     )
+                    // Public .lrc files are what other players read beside a
+                    // song; off, Koda keeps its copy private. Meaningless when
+                    // lyrics are not saved or downloads are private anyway.
+                    var lyricsFilesBeside by remember {
+                        mutableStateOf(ThemePreferences.saveLyricsFilesBesideSongs(downloadContext))
+                    }
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Lyrics,
+                        title = stringResource(R.string.sp_download_lyrics_files),
+                        subtitle = stringResource(R.string.sp_download_lyrics_files_sub),
+                        enabled = lyricsFilesBeside,
+                        onToggle = {
+                            lyricsFilesBeside = it
+                            ThemePreferences.setSaveLyricsFilesBesideSongs(downloadContext, it)
+                        },
+                        explanation = stringResource(R.string.si_download_lyrics_files),
+                        available = downloadLyrics && sharedDownloads && !privateDownloadsEnabled
+                    )
                 }
                 SettingsFootnote(
                     icon = Icons.Rounded.Visibility,

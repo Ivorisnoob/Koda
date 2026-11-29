@@ -1000,6 +1000,7 @@ class ThemePreferences(context: Context) {
 
         private const val KEY_DOWNLOAD_MUSIC_QUALITY = "download_music_quality"
         private const val KEY_DOWNLOAD_MUSIC_LYRICS = "download_music_lyrics"
+        private const val KEY_DOWNLOAD_LYRICS_FILES = "download_lyrics_files_beside_songs"
 
         /** Music download quality: the best AAC stream, about 128 kbps. Stored, so frozen. */
         const val DOWNLOAD_MUSIC_QUALITY_HIGH = "high"
@@ -1043,6 +1044,23 @@ class ThemePreferences(context: Context) {
         fun setSaveLyricsWithDownloads(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_DOWNLOAD_MUSIC_LYRICS, enabled).apply()
+        }
+
+        /**
+         * Whether a downloaded song's lyrics are also published as a `.lrc` file
+         * beside it in Downloads/Koda/Music, for other players that read
+         * sidecar files. Off by default: Android files a text file as a
+         * document, so every one of them turned up under Documents in the
+         * Files app. Koda's own copy is private either way, and the lyrics are
+         * embedded in the M4A for other players regardless.
+         */
+        fun saveLyricsFilesBesideSongs(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_DOWNLOAD_LYRICS_FILES, false)
+
+        fun setSaveLyricsFilesBesideSongs(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_DOWNLOAD_LYRICS_FILES, enabled).apply()
         }
 
         /**

@@ -793,6 +793,10 @@ internal fun buildSettingsSearchIndex(
         listOf("lyrics", "lrc", "offline lyrics", "download lyrics", "synced lyrics")
     ) { onOpenPage(SettingsPage.STORAGE) }
     entry(
+        "download_lyrics_files", stringResource(R.string.sp_download_lyrics_files), "Storage and cache", Icons.Rounded.GraphicEq,
+        listOf("lrc", "lrc files", "lyrics files", "sidecar", "documents", "other players", "poweramp")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
         "cache_music", stringResource(R.string.sp_cache_music), "Storage and cache", Icons.Rounded.Save,
         listOf("cache", "store", "replay", "offline songs", "music", "buffer")
     ) { onOpenPage(SettingsPage.STORAGE) }

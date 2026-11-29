@@ -326,6 +326,7 @@ class DownloadRepository private constructor(private val context: Context) {
                 loadDownloadedSongs()
             }
             moveSharedArtworkOutOfGallery()
+            moveSharedLyricsOutOfDocuments()
             // Also on launch, not only on delete. These files are user-visible
             // now, so a playlist can be emptied from the Files app without this
             // process running at all, and installations that predate the prune
@@ -515,6 +516,31 @@ class DownloadRepository private constructor(private val context: Context) {
             }
             // Persist each successful move. A process kill can at worst leave
             // later covers for the next launch, never a deleted URI in JSON.
+            saveMetadata()
+        }
+    }
+
+    /**
+     * Older releases published every download's lyrics as a public `.lrc`,
+     * which Android files as a document, so they piled up under Documents in
+     * the Files app. Unless the listener has since asked for files beside
+     * their songs, move each one into private storage, like the covers above.
+     * Turning that setting off again tidies them away on the next launch.
+     */
+    private fun moveSharedLyricsOutOfDocuments() {
+        if (ThemePreferences.saveLyricsFilesBesideSongs(context)) return
+        _downloadedSongs.value.forEach { song ->
+            val source = song.lyricsUri ?: return@forEach
+            val privateLyrics = storage.moveSharedLyricsToPrivate(source, song.id)
+                ?: return@forEach
+
+            _downloadedSongs.value = _downloadedSongs.value.map { current ->
+                if (current.id == song.id && current.lyricsUri == source) {
+                    current.copy(lyricsUri = privateLyrics)
+                } else {
+                    current
+                }
+            }
             saveMetadata()
         }
     }
@@ -1125,16 +1151,24 @@ class DownloadRepository private constructor(private val context: Context) {
                     }
 
                     val lyricsTarget = lyrics?.let { body ->
-                        val name = storage.buildMusicCompanionFileName(
-                            request.title,
-                            request.subtitle,
-                            "lrc"
-                        )
-                        storage.createPendingMusicCompanion(
-                            name,
-                            "text/plain",
-                            privateStorage
-                        )?.also { target ->
+                        // Private unless the listener asked for .lrc files next
+                        // to their songs: a public one is listed under
+                        // Documents. Read fresh, at the moment it decides.
+                        val beside = !privateStorage &&
+                            ThemePreferences.saveLyricsFilesBesideSongs(context)
+                        val created = if (beside) {
+                            storage.createPendingMusicCompanion(
+                                storage.buildMusicCompanionFileName(
+                                    request.title,
+                                    request.subtitle,
+                                    "lrc"
+                                ),
+                                "text/plain"
+                            )
+                        } else {
+                            storage.createPrivateMusicLyrics(request.id)
+                        }
+                        created?.also { target ->
                             pendingTargets += target
                             storage.openOutput(target)?.bufferedWriter(Charsets.UTF_8)?.use {
                                 it.write(body)

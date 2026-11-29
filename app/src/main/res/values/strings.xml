@@ -1811,6 +1811,9 @@
     <string name="sp_download_music_quality_sub">Used for playlists and whenever you do not pick one</string>
     <string name="sp_download_lyrics">Save lyrics with downloads</string>
     <string name="sp_download_lyrics_sub">Keep each song\'s lyrics so they show offline</string>
+    <string name="sp_download_lyrics_files">Keep .lrc files next to songs</string>
+    <string name="sp_download_lyrics_files_sub">For other music players that read lyrics files</string>
+    <string name="si_download_lyrics_files">Lyrics are saved inside each downloaded song wherever the file allows it, and Koda keeps its own copy privately. Turn this on to also put a .lrc file beside each song in Downloads/Koda/Music. Files apps list these under Documents. Turning it off moves the ones Koda made out of sight the next time Koda starts.</string>
     <string name="pd_downloading_playlist">Downloading playlist</string>
     <string name="pd_download_playlist">Download playlist</string>
     <string name="pd_unavailable_offline">Unavailable offline</string>
