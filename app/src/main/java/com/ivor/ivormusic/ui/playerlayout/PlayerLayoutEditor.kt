@@ -167,7 +167,19 @@ fun PlayerLayoutEditorOverlay(viewModel: PlayerViewModel) {
                     },
                     onClose = { PlayerLayoutEditorBus.close() }
                 )
-                else -> PlayerLayoutEditor(
+                is LayoutEditorRequest.Advanced -> PlayerLayoutEditor(
+                    request = opened,
+                    viewModel = viewModel,
+                    onClose = { savedId ->
+                        when {
+                            // Cancel is a step back to the simple editor, not out.
+                            savedId == null -> PlayerLayoutEditorBus.open(opened.back)
+                            opened.fromGallery -> PlayerLayoutEditorBus.open(LayoutEditorRequest.Gallery(savedId))
+                            else -> PlayerLayoutEditorBus.close()
+                        }
+                    }
+                )
+                else -> SimpleLayoutEditor(
                     request = opened,
                     viewModel = viewModel,
                     onClose = { savedId ->
@@ -203,10 +215,13 @@ internal fun uniqueLayoutName(base: String, taken: Collection<String>): String {
 }
 
 /**
- * The editor is the player itself in edit mode, the way a home screen is
+ * Advanced mode: the player itself in edit mode, the way a home screen is
  * edited: every block carries a badge that removes it, a tap on one opens its
  * settings, a hold offers its menu, and a drag moves it. The only chrome is
  * Cancel and Done above, and Templates, Add and Background below.
+ *
+ * Opened from the simple editor ([SimpleLayoutEditor]) on its draft, because
+ * free placement can leave a control out of reach; the simple editor cannot.
  */
 @Composable
 private fun PlayerLayoutEditor(
@@ -225,15 +240,17 @@ private fun PlayerLayoutEditor(
     val artworkColors by prefs.playerArtworkColors.collectAsState()
     val song by viewModel.currentSong.collectAsState()
 
+    val advanced = request as? LayoutEditorRequest.Advanced
     val newPreset = (request as? LayoutEditorRequest.New)?.preset ?: LayoutPreset.CLASSIC
     val newName = newPreset.label()
     val existing = remember(request) {
-        (request as? LayoutEditorRequest.Edit)?.let { edit ->
-            store.layouts.value.firstOrNull { it.id == edit.layoutId }
-        }
+        val id = (request as? LayoutEditorRequest.Edit)?.layoutId ?: advanced?.layoutId
+        id?.let { store.layouts.value.firstOrNull { it.id == id } }
     }
+    // Handed over by the simple editor, the draft is where this starts and
+    // what Cancel goes back to.
     val initial = remember(request) {
-        existing ?: PlayerLayoutPresets.build(
+        advanced?.draft ?: existing ?: PlayerLayoutPresets.build(
             preset = newPreset,
             name = uniqueLayoutName(newName, store.layouts.value.map { it.name }),
         )
@@ -260,7 +277,7 @@ private fun PlayerLayoutEditor(
     }
     var basePreset by remember(request) { mutableStateOf((request as? LayoutEditorRequest.New)?.preset) }
     // A new layout is named after what it started from until someone names it.
-    var renamed by remember(request) { mutableStateOf(existing != null) }
+    var renamed by remember(request) { mutableStateOf(existing != null || advanced != null) }
     val presetNames = LayoutPreset.entries.associateWith { it.label() }
     // A player whose pieces can be read off the real thing is captured rather
     // than built: (the preset, whether it is the editor's starting point and so
@@ -274,7 +291,7 @@ private fun PlayerLayoutEditor(
     // open: its previews are drawn from these, and a pick is instant. Read
     // again for a new song, since a title's length moves the pieces.
     val captured = remember(song?.id) { mutableStateMapOf<LayoutPreset, List<LayoutBlock>>() }
-    val dirty = existing == null || draft != initial
+    val dirty = if (advanced != null) draft != initial else existing == null || draft != initial
 
     fun commit(updated: PlayerLayout) {
         if (updated == draft) return

@@ -1,6 +1,7 @@
 package com.ivor.ivormusic.ui.playerlayout
 
 import com.ivor.ivormusic.data.playerlayout.LayoutPreset
+import com.ivor.ivormusic.data.playerlayout.PlayerLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,8 +11,15 @@ sealed interface LayoutEditorRequest {
     /** Whether leaving the editor goes back to the gallery rather than the player. */
     val fromGallery: Boolean get() = false
 
-    /** Change a saved layout. */
-    data class Edit(val layoutId: String, override val fromGallery: Boolean = false) : LayoutEditorRequest
+    /**
+     * Change a saved layout in the simple editor. [draft] is unsaved work to
+     * pick up again, as Advanced mode hands it back on Cancel.
+     */
+    data class Edit(
+        val layoutId: String,
+        override val fromGallery: Boolean = false,
+        val draft: PlayerLayout? = null,
+    ) : LayoutEditorRequest
 
     /**
      * Start a new layout from [preset]. [choose] opens the "start from" picker
@@ -20,6 +28,19 @@ sealed interface LayoutEditorRequest {
     data class New(
         val preset: LayoutPreset,
         val choose: Boolean = true,
+        override val fromGallery: Boolean = false,
+        val draft: PlayerLayout? = null,
+    ) : LayoutEditorRequest
+
+    /**
+     * The free-placement editor, opened from the simple one on its [draft].
+     * [layoutId] is the saved layout it changes, null for a new one; Cancel
+     * goes [back] to the simple editor with the draft as it was handed over.
+     */
+    data class Advanced(
+        val layoutId: String?,
+        val draft: PlayerLayout,
+        val back: LayoutEditorRequest,
         override val fromGallery: Boolean = false,
     ) : LayoutEditorRequest
 
