@@ -250,6 +250,10 @@ internal fun buildSettingsSearchIndex(
         )
     ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
+        "video_double_tap_pause", stringResource(R.string.cz_video_double_tap_pause), stringResource(R.string.cz_video_player), Icons.Rounded.PlayCircle,
+        listOf("double tap", "double-tap", "middle", "centre", "center", "pause", "play", "tap to pause")
+    ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
+    entry(
         "video_hold_rate", stringResource(R.string.cz_video_hold_rate), stringResource(R.string.cz_video_player), Icons.Rounded.PlayCircle,
         listOf("hold speed", "long press speed", "2x", "3x", "4x", "boost", "speed up")
     ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
@@ -540,6 +544,11 @@ internal fun buildSettingsSearchIndex(
         "autoqueue", stringResource(R.string.sp_auto_load_queue), stringResource(R.string.settings_playback_and_quality),
         Icons.AutoMirrored.Rounded.QueueMusic,
         listOf("queue", "autoplay", "radio", "recommended", "keep playing", "endless")
+    ) { onOpenPage(SettingsPage.PLAYBACK) }
+    entry(
+        "queue_skip_recent", stringResource(R.string.sp_queue_skip_recent), stringResource(R.string.settings_playback_and_quality),
+        Icons.AutoMirrored.Rounded.QueueMusic,
+        listOf("repeat", "repeating", "same songs", "already played", "heard", "duplicates", "radio", "autoplay", "queue")
     ) { onOpenPage(SettingsPage.PLAYBACK) }
     entry(
         "pitch_control", stringResource(R.string.sp_pitch_control), stringResource(R.string.settings_playback_and_quality),

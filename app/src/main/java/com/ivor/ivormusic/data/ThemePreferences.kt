@@ -325,6 +325,9 @@ class ThemePreferences(context: Context) {
 
     // Queue Settings
     private val _autoLoadQueue = MutableStateFlow(getAutoLoadQueuePreference())
+    private val _queueSkipRecent = MutableStateFlow(prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false))
+    /** Radio and auto-queue leave out songs heard in the last day. Off by default. */
+    val queueSkipRecent: StateFlow<Boolean> = _queueSkipRecent.asStateFlow()
     val autoLoadQueue: StateFlow<Boolean> = _autoLoadQueue.asStateFlow()
 
     // Crossfade Settings
@@ -499,6 +502,7 @@ class ThemePreferences(context: Context) {
             KEY_VIDEO_HOLD_SPEED, KEY_VIDEO_BRIGHTNESS_SWIPE, KEY_VIDEO_VOLUME_SWIPE,
             KEY_VIDEO_HOLD_SPEED_RATE, KEY_VIDEO_CONTROLS_HIDE_SECONDS,
             KEY_VIDEO_CENTRE_BUTTONS, KEY_VIDEO_SKIP_SECONDS, KEY_VIDEO_TIME_DISPLAY,
+            KEY_VIDEO_DOUBLE_TAP_PAUSE,
             KEY_VIDEO_SHOW_CAPTIONS, KEY_VIDEO_SHOW_FULLSCREEN, KEY_VIDEO_SHOW_SCREEN_LOCK,
             KEY_VIDEO_SHOW_PIP_BUTTON, KEY_VIDEO_SHOW_SPEED_SHORTCUT ->
                 _videoGestures.value = readVideoGestures()
@@ -570,6 +574,7 @@ class ThemePreferences(context: Context) {
             KEY_PLAYBACK_PRELOAD_ENABLED -> _playbackPreloadEnabled.value = getPlaybackPreloadEnabledPreference()
             KEY_MAX_CACHE_SIZE_MB -> _maxCacheSizeMb.value = getMaxCacheSizeMbPreference()
             KEY_AUTO_LOAD_QUEUE -> _autoLoadQueue.value = getAutoLoadQueuePreference()
+            KEY_QUEUE_SKIP_RECENT -> _queueSkipRecent.value = prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false)
             KEY_PITCH_CONTROL -> _pitchControlEnabled.value = prefs.getBoolean(KEY_PITCH_CONTROL, false)
             KEY_CROSSFADE_ENABLED -> _crossfadeEnabled.value = getCrossfadeEnabledPreference()
             KEY_CROSSFADE_AUTO -> _crossfadeAuto.value = getCrossfadeAutoPreference()
@@ -690,6 +695,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_VIDEO_SKIP_SECONDS = "video_skip_seconds"
         /** Frozen stored id. One of [VideoTimeDisplay.id]. */
         private const val KEY_VIDEO_TIME_DISPLAY = "video_time_display"
+        private const val KEY_VIDEO_DOUBLE_TAP_PAUSE = "video_double_tap_middle_pause"
         private const val KEY_VIDEO_SHOW_CAPTIONS = "video_show_captions"
         private const val KEY_VIDEO_SHOW_FULLSCREEN = "video_show_fullscreen"
         private const val KEY_VIDEO_SHOW_SCREEN_LOCK = "video_show_screen_lock"
@@ -1135,6 +1141,7 @@ class ThemePreferences(context: Context) {
 
         private const val KEY_MAX_CACHE_SIZE_MB = "max_cache_size_mb"
         private const val KEY_AUTO_LOAD_QUEUE = "auto_load_queue"
+        private const val KEY_QUEUE_SKIP_RECENT = "queue_skip_recently_played"
         private const val KEY_CROSSFADE_ENABLED = "crossfade_enabled"
         private const val KEY_CROSSFADE_AUTO = "crossfade_auto"
         private const val KEY_CROSSFADE_DURATION = "crossfade_duration"
@@ -1638,6 +1645,7 @@ class ThemePreferences(context: Context) {
         centreButtons = VideoCentreButtons.fromId(prefs.getString(KEY_VIDEO_CENTRE_BUTTONS, null)),
         skipSeconds = prefs.getInt(KEY_VIDEO_SKIP_SECONDS, 10)
             .takeIf { it in VideoGestureCustomization.SKIP_SECONDS } ?: 10,
+        doubleTapMiddleToPause = prefs.getBoolean(KEY_VIDEO_DOUBLE_TAP_PAUSE, false),
         timeDisplay = VideoTimeDisplay.fromId(prefs.getString(KEY_VIDEO_TIME_DISPLAY, null)),
         showCaptions = prefs.getBoolean(KEY_VIDEO_SHOW_CAPTIONS, true),
         showFullscreen = prefs.getBoolean(KEY_VIDEO_SHOW_FULLSCREEN, true),
@@ -1655,6 +1663,7 @@ class ThemePreferences(context: Context) {
             .putInt(KEY_VIDEO_CONTROLS_HIDE_SECONDS, customization.controlsHideSeconds)
             .putString(KEY_VIDEO_CENTRE_BUTTONS, customization.centreButtons.id)
             .putInt(KEY_VIDEO_SKIP_SECONDS, customization.skipSeconds)
+            .putBoolean(KEY_VIDEO_DOUBLE_TAP_PAUSE, customization.doubleTapMiddleToPause)
             .putString(KEY_VIDEO_TIME_DISPLAY, customization.timeDisplay.id)
             .putBoolean(KEY_VIDEO_SHOW_CAPTIONS, customization.showCaptions)
             .putBoolean(KEY_VIDEO_SHOW_FULLSCREEN, customization.showFullscreen)
@@ -2641,6 +2650,14 @@ class ThemePreferences(context: Context) {
     fun setAutoLoadQueue(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_LOAD_QUEUE, enabled).apply()
         _autoLoadQueue.value = enabled
+    }
+
+    /** Fresh read, for the player deciding what to add: see [isAutoLoadQueueEnabled]. */
+    fun isQueueSkipRecentEnabled(): Boolean = prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false)
+
+    fun setQueueSkipRecent(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_QUEUE_SKIP_RECENT, enabled).apply()
+        _queueSkipRecent.value = enabled
     }
 
     // --- Pitch ---

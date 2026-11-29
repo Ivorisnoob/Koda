@@ -1011,8 +1011,10 @@ class PlayerViewModel(private val context: Context) : ViewModel() {
         radioSeedId = song.id
         radioJob = viewModelScope.launch {
             try {
+                val heard = recentlyHeardIds()
                 var radio = youTubeRepository.getRelatedSongs(song.id)
-                    .filter { it.id != song.id }
+                    .filter { it.id != song.id && it.id !in heard }
+                    .distinctBy { it.id }
 
                 // Radio came back empty (no /next mix, or the call failed):
                 // fall back to the taste-profile continuation so the user
@@ -1020,7 +1022,7 @@ class PlayerViewModel(private val context: Context) : ViewModel() {
                 if (radio.isEmpty()) {
                     radio = recommendationEngine.getQueueContinuation(
                         currentSong = song,
-                        excludeIds = setOf(song.id),
+                        excludeIds = heard + song.id,
                         limit = 20
                     )
                 }
@@ -1119,7 +1121,7 @@ class PlayerViewModel(private val context: Context) : ViewModel() {
                 // seeds from the user's local taste profile (top artists).
                 val newSongs = recommendationEngine.getQueueContinuation(
                     currentSong = _currentSong.value,
-                    excludeIds = _currentQueue.value.map { it.song.id }.toSet(),
+                    excludeIds = _currentQueue.value.map { it.song.id }.toSet() + recentlyHeardIds(),
                     limit = 10
                 )
 
@@ -1133,6 +1135,30 @@ class PlayerViewModel(private val context: Context) : ViewModel() {
             } finally {
                 _isLoadingMore.value = false
             }
+        }
+    }
+
+    /**
+     * Songs played in the last day, when "Skip songs you just heard" is on, for
+     * the app's own top-ups to leave out. Empty when it is off or the history
+     * cannot be read, so a failure only means the songs are not filtered.
+     * Read fresh each time: the switch lives on the settings page's own
+     * preferences instance.
+     */
+    private suspend fun recentlyHeardIds(): Set<String> {
+        if (!themePreferences.isQueueSkipRecentEnabled()) return emptySet()
+        val since = System.currentTimeMillis() - RECENTLY_HEARD_WINDOW_MS
+        return try {
+            statsRepository.loadHistory()
+                .asSequence()
+                .filter { it.timestamp >= since }
+                .map { it.songId }
+                .toSet()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.e("PlayerViewModel", "Could not read the recent plays", e)
+            emptySet()
         }
     }
 
@@ -2056,3 +2082,6 @@ class PlayerViewModel(private val context: Context) : ViewModel() {
         themePreferences.setCrossfadeDuration(durationMs)
     }
 }
+
+/** How far back "Skip songs you just heard" looks: a day of plays. */
+private const val RECENTLY_HEARD_WINDOW_MS = 24L * 60 * 60 * 1000

@@ -1347,6 +1347,23 @@ internal fun PlaybackSettingsPage(
 
                     SettingsDivider()
 
+                    // Reads and writes its own snapshot, like Pitch below: the
+                    // player reads the preference fresh when it adds songs.
+                    val queueContext = androidx.compose.ui.platform.LocalContext.current
+                    val queuePrefs = androidx.compose.runtime.remember(queueContext) {
+                        com.ivor.ivormusic.data.ThemePreferences(queueContext)
+                    }
+                    val skipRecent by queuePrefs.queueSkipRecent.collectAsState()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.History,
+                        title = stringResource(R.string.sp_queue_skip_recent),
+                        subtitle = stringResource(R.string.sp_queue_skip_recent_sub),
+                        enabled = skipRecent,
+                        onToggle = queuePrefs::setQueueSkipRecent
+                    )
+
+                    SettingsDivider()
+
                     // Reads and writes its own snapshot, as the newer pages do,
                     // rather than threading through SettingsScreen: the player
                     // and the service follow the preference live.

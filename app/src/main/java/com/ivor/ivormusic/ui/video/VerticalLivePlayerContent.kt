@@ -255,6 +255,8 @@ fun VerticalLivePlayerContent(
             onToggleControls = onToggleControls,
             onSeekBackward = onSeekBackward,
             onSeekForward = onSeekForward,
+            onTogglePlayPause = onPlayPause,
+            isPlaying = isPlaying,
             onSpeedBoostStart = {
                 speedBeforeBoost = exoPlayer.playbackParameters.speed
                 exoPlayer.setPlaybackSpeed(2f)

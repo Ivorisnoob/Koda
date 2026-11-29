@@ -173,6 +173,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -398,6 +399,8 @@ fun FullscreenPlayerContent(
     chapters: List<VideoChapter> = emptyList(),
     sponsorSegments: List<SponsorSegment> = emptyList(),
     onOpenChapters: () -> Unit = {},
+    /** Jumps to a chapter, for a double or triple tap on the chapter chip. */
+    onChapterJump: (VideoChapter) -> Unit,
     captionsActive: Boolean = false,
     onCaptionsClick: () -> Unit = {},
     captionCues: List<VttCue> = emptyList(),
@@ -425,7 +428,10 @@ fun FullscreenPlayerContent(
     /** Skip mode on fullscreen still shows the skip buttons when nothing is queued. */
     showSkipInSkipMode: Boolean = true,
     skipSeconds: Int = 10,
-    showRemainingTime: Boolean = false,
+    timeDisplay: com.ivor.ivormusic.data.VideoTimeDisplay =
+        com.ivor.ivormusic.data.VideoTimeDisplay.ELAPSED_TOTAL,
+    /** The rate the video plays at, for when it ends. */
+    playbackSpeed: Float = 1f,
     showCaptionsButton: Boolean = true,
     showFullscreenButton: Boolean = true,
     showLockButton: Boolean = true,
@@ -667,6 +673,8 @@ fun FullscreenPlayerContent(
         onToggleControls = onToggleControls,
         onSeekBackward = onSeekBackward,
         onSeekForward = onSeekForward,
+        onTogglePlayPause = onPlayPause,
+        isPlaying = isPlaying,
         fullscreenGesturesEnabled = true,
         // Locked, every detector stands down and a tap is reported here instead
         // so it can reveal the unlock badge rather than do nothing at all.
@@ -912,7 +920,9 @@ fun FullscreenPlayerContent(
                             if (!isLive) {
                                 Text(
                                     text = videoElapsedReadout(
-                                        currentPosition, duration, showRemainingTime, combined = true
+                                        currentPosition, duration,
+                                        timeDisplay == com.ivor.ivormusic.data.VideoTimeDisplay.ELAPSED_REMAINING,
+                                        combined = true
                                     ),
                                     color = MaterialTheme.colorScheme.onMediaScrim,
                                     style = MaterialTheme.typography.labelLarge
@@ -923,7 +933,8 @@ fun FullscreenPlayerContent(
                                 ChapterTitleChip(
                                     chapters = chapters,
                                     currentPositionMs = currentPosition,
-                                    onClick = onOpenChapters
+                                    onClick = onOpenChapters,
+                                    onJump = onChapterJump
                                 )
                             }
                             if (isLive) {
@@ -958,7 +969,8 @@ fun FullscreenPlayerContent(
                                 ChapterTitleChip(
                                     chapters = chapters,
                                     currentPositionMs = currentPosition,
-                                    onClick = onOpenChapters
+                                    onClick = onOpenChapters,
+                                    onJump = onChapterJump
                                 )
                                 Spacer(Modifier.weight(1f))
                             }
@@ -1003,7 +1015,7 @@ fun FullscreenPlayerContent(
                                 )
                             } else {
                                 Text(
-                                    videoEndReadout(currentPosition, duration, showRemainingTime),
+                                    videoEndText(currentPosition, duration, timeDisplay, playbackSpeed),
                                     color = MaterialTheme.colorScheme.onMediaScrim,
                                     style = MaterialTheme.typography.labelLarge
                                 )
@@ -1135,6 +1147,8 @@ fun PortraitPlayerContent(
     chapters: List<VideoChapter> = emptyList(),
     sponsorSegments: List<SponsorSegment> = emptyList(),
     onOpenChapters: () -> Unit = {},
+    /** Jumps to a chapter, for a double or triple tap on the chapter chip. */
+    onChapterJump: (VideoChapter) -> Unit,
     captionsActive: Boolean = false,
     onCaptionsClick: () -> Unit = {},
     captionCues: List<VttCue> = emptyList(),
@@ -1173,7 +1187,10 @@ fun PortraitPlayerContent(
     /** Portrait's shipped Skip mode shows no skip buttons unless a playlist is running. */
     showSkipInSkipMode: Boolean = false,
     skipSeconds: Int = 10,
-    showRemainingTime: Boolean = false,
+    timeDisplay: com.ivor.ivormusic.data.VideoTimeDisplay =
+        com.ivor.ivormusic.data.VideoTimeDisplay.ELAPSED_TOTAL,
+    /** The rate the video plays at, for when it ends. */
+    playbackSpeed: Float = 1f,
     showCaptionsButton: Boolean = true,
     showFullscreenButton: Boolean = true,
     showPipButton: Boolean = false,
@@ -1216,6 +1233,8 @@ fun PortraitPlayerContent(
         onToggleControls = onToggleControls,
         onSeekBackward = onSeekBackward,
         onSeekForward = onSeekForward,
+        onTogglePlayPause = onPlayPause,
+        isPlaying = isPlaying,
         onSpeedBoostStart = {
             speedBeforeBoost = exoPlayer.playbackParameters.speed
             exoPlayer.setPlaybackSpeed(2f)
@@ -1399,7 +1418,8 @@ fun PortraitPlayerContent(
                         ChapterTitleChip(
                             chapters = chapters,
                             currentPositionMs = currentPosition,
-                            onClick = onOpenChapters
+                            onClick = onOpenChapters,
+                            onJump = onChapterJump
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                     }
@@ -1440,7 +1460,7 @@ fun PortraitPlayerContent(
                             )
                         } else {
                             Text(
-                                videoEndReadout(currentPosition, duration, showRemainingTime),
+                                videoEndText(currentPosition, duration, timeDisplay, playbackSpeed),
                                 color = MaterialTheme.colorScheme.onMediaScrim,
                                 style = MaterialTheme.typography.labelMedium
                             )
@@ -1975,19 +1995,81 @@ private val LOCAL_PREVIEW_WIDTH = 144.dp
 private val LOCAL_PREVIEW_HEIGHT = 81.dp
 
 /**
- * Pill above the seek bar showing the current chapter title; tapping it opens
- * the full chapters list.
+ * Pill above the seek bar showing the current chapter title. A tap opens the
+ * full chapters list, two taps go to the next chapter and three to the
+ * previous one, so chapters can be stepped through without the sheet.
+ *
+ * The taps are counted rather than detected as gestures: each one restarts a
+ * wait of the platform's double-tap window, and what the count is when the
+ * wait runs out is what happens. A single tap therefore opens the sheet that
+ * window later than it used to. Three taps go back the way the previous
+ * button does: to the start of this chapter, or to the one before when this
+ * one began less than three seconds ago. TalkBack reaches both jumps through
+ * custom actions, since counting taps is not something it can do.
  */
 @Composable
 private fun ChapterTitleChip(
     chapters: List<VideoChapter>,
     currentPositionMs: Long,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onJump: (VideoChapter) -> Unit,
 ) {
     val index = currentChapterIndex(chapters, currentPositionMs)
     val title = chapters.getOrNull(index)?.title ?: return
+    val scope = rememberCoroutineScope()
+    val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
+    val tapWindowMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    // Read when the wait ends, not when the first tap landed.
+    val latestIndex by rememberUpdatedState(index)
+    val latestPosition by rememberUpdatedState(currentPositionMs)
+    val latestChapters by rememberUpdatedState(chapters)
+    val open by rememberUpdatedState(onClick)
+    val jump by rememberUpdatedState(onJump)
+    var taps by remember { mutableIntStateOf(0) }
+    var pending by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun next() {
+        latestChapters.getOrNull(latestIndex + 1)?.let {
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            jump(it)
+        }
+    }
+
+    fun previous() {
+        val current = latestChapters.getOrNull(latestIndex) ?: return
+        val intoChapter = latestPosition - current.startMs
+        val target = if (intoChapter < com.ivor.ivormusic.data.VideoGestureCustomization.PREVIOUS_RESTART_WINDOW_MS) {
+            latestChapters.getOrNull(latestIndex - 1) ?: current
+        } else {
+            current
+        }
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        jump(target)
+    }
+
+    val nextLabel = stringResource(R.string.vp_chapter_next)
+    val previousLabel = stringResource(R.string.vp_chapter_previous)
     Surface(
-        onClick = onClick,
+        onClick = {
+            taps += 1
+            pending?.cancel()
+            pending = scope.launch {
+                delay(tapWindowMs)
+                val count = taps
+                taps = 0
+                when {
+                    count >= 3 -> previous()
+                    count == 2 -> next()
+                    else -> open()
+                }
+            }
+        },
+        modifier = Modifier.semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(nextLabel) { next(); true },
+                CustomAccessibilityAction(previousLabel) { previous(); true },
+            )
+        },
         shape = CircleShape,
         color = Color.Black.copy(alpha = 0.5f),
         contentColor = Color.White
@@ -2271,6 +2353,13 @@ internal fun PlayerGestureSurface(
      */
     touchLocked: Boolean = false,
     onLockedSurfaceTap: () -> Unit = {},
+    /**
+     * Plays or pauses, for a double tap in the middle third when that gesture
+     * is on. Null where the surface has nothing to pause.
+     */
+    onTogglePlayPause: (() -> Unit)? = null,
+    /** Whether the video plays now, for the badge a middle double tap leaves. */
+    isPlaying: Boolean = false,
     onZoomedToFillChange: (Boolean) -> Unit = {},
     zoomPillMode: Boolean? = null,
     onSpeedBoostStart: () -> Unit = {},
@@ -2287,6 +2376,10 @@ internal fun PlayerGestureSurface(
     var side by remember { mutableIntStateOf(0) }
     var seconds by remember { mutableIntStateOf(0) }
     var pulse by remember { mutableIntStateOf(0) }
+    // A middle double tap's badge: shown for a moment, restarted by each one.
+    var playPausePulse by remember { mutableIntStateOf(0) }
+    var showPlayPause by remember { mutableStateOf(false) }
+    val togglePlayPause by rememberUpdatedState(onTogglePlayPause)
 
     // Press-and-hold anywhere temporarily boosts playback (YouTube-style).
     // Starts at BOOST_SPEED_MIN; a horizontal slide of the still-down finger
@@ -2328,6 +2421,12 @@ internal fun PlayerGestureSurface(
             delay(650)
             side = 0
             seconds = 0
+        }
+    }
+    LaunchedEffect(playPausePulse) {
+        if (showPlayPause) {
+            delay(650)
+            showPlayPause = false
         }
     }
 
@@ -2436,6 +2535,21 @@ internal fun PlayerGestureSurface(
                         },
                         onDoubleTap = { offset ->
                             if (touchLockedNow) return@detectTapGestures
+                            // With the middle gesture on, the video is split in
+                            // thirds: the middle plays or pauses, the outer two
+                            // skip. Off, it is split in halves, as it shipped.
+                            val toggle = togglePlayPause
+                            if (enabledGestures.doubleTapMiddleToPause && toggle != null) {
+                                val third = size.width / 3f
+                                if (offset.x >= third && offset.x <= size.width - third) {
+                                    side = 0
+                                    seconds = 0
+                                    toggle()
+                                    showPlayPause = true
+                                    playPausePulse++
+                                    return@detectTapGestures
+                                }
+                            }
                             val step = enabledGestures.skipSeconds
                                 .takeIf { it in com.ivor.ivormusic.data.VideoGestureCustomization.SKIP_SECONDS }
                                 ?: 10
@@ -2773,6 +2887,11 @@ internal fun PlayerGestureSurface(
                 ZoomModePill(mode = zoomPillMode)
             }
 
+            PlayPauseFeedbackBadge(
+                visible = showPlayPause,
+                playing = isPlaying,
+                modifier = Modifier.align(Alignment.Center)
+            )
             SeekFeedbackBadge(
                 visible = side < 0,
                 seconds = seconds,
@@ -3196,6 +3315,39 @@ private fun ZoomModePill(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+    }
+}
+
+/**
+ * What a double tap in the middle did, in the middle: the play or pause glyph
+ * of the state the video is now in, on the same scrim as the seek badges.
+ */
+@Composable
+private fun PlayPauseFeedbackBadge(
+    visible: Boolean,
+    playing: Boolean,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + scaleIn(initialScale = 0.8f),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.3f))
+                .padding(20.dp)
+        ) {
+            Icon(
+                imageVector = if (playing) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(40.dp)
+            )
         }
     }
 }
@@ -4428,6 +4580,43 @@ private fun videoElapsedReadout(
 ): String {
     if (!combined || durationMs <= 0L) return formatDuration(positionMs)
     return "${formatDuration(positionMs)} / ${videoEndReadout(positionMs, durationMs, remaining)}"
+}
+
+/**
+ * The figure on the far side of the seek bar, as [display] asks: the length,
+ * the time left, or the clock time the video ends at.
+ *
+ * The end time is now plus what is left at [speed], in the phone's own 12 or
+ * 24 hour clock. It is worked out again whenever the position moves, and once
+ * every 20 seconds besides, so a paused video's end time keeps moving on with
+ * the clock rather than standing still.
+ */
+@Composable
+private fun videoEndText(
+    positionMs: Long,
+    durationMs: Long,
+    display: com.ivor.ivormusic.data.VideoTimeDisplay,
+    speed: Float,
+): String {
+    if (display != com.ivor.ivormusic.data.VideoTimeDisplay.ENDS_AT || durationMs <= 0L) {
+        return videoEndReadout(
+            positionMs, durationMs,
+            display == com.ivor.ivormusic.data.VideoTimeDisplay.ELAPSED_REMAINING
+        )
+    }
+    val context = LocalContext.current
+    val tick by produceState(0) {
+        while (true) {
+            delay(20_000L)
+            value += 1
+        }
+    }
+    val clock = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    val endsAt = remember(tick, positionMs, durationMs, speed) {
+        val leftMs = (durationMs - positionMs).coerceAtLeast(0L) / speed.coerceAtLeast(0.1f)
+        clock.format(java.util.Date(System.currentTimeMillis() + leftMs.toLong()))
+    }
+    return stringResource(R.string.video_ends_at, endsAt)
 }
 
 /** The figure on the far side of the seek bar: the length, or the time left. */
