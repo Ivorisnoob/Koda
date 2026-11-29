@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
@@ -129,6 +130,13 @@ internal fun VideoPlayerSettingsPage(onBack: () -> Unit) {
                             prefs.setVideoGestures(gestures.copy(skipSeconds = skipSteps[it]))
                         }
                     )
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.PlayCircle,
+                        title = stringResource(R.string.cz_video_double_tap_pause),
+                        subtitle = stringResource(R.string.cz_video_double_tap_pause_sub),
+                        enabled = gestures.doubleTapMiddleToPause,
+                        onToggle = { prefs.setVideoGestures(gestures.copy(doubleTapMiddleToPause = it)) }
+                    )
                     val timeChoices = VideoTimeDisplay.entries
                     SettingsChoiceRow(
                         icon = Icons.Rounded.Schedule,
@@ -139,6 +147,7 @@ internal fun VideoPlayerSettingsPage(onBack: () -> Unit) {
                                 when (choice) {
                                     VideoTimeDisplay.ELAPSED_TOTAL -> R.string.cz_video_time_total
                                     VideoTimeDisplay.ELAPSED_REMAINING -> R.string.cz_video_time_left
+                                    VideoTimeDisplay.ENDS_AT -> R.string.cz_video_time_ends
                                 }
                             )
                         },

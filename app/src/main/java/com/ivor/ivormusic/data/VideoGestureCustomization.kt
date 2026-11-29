@@ -19,11 +19,13 @@ enum class VideoCentreButtons(val id: String) {
 
 /**
  * The timestamps under the seek bar. Stored ids are frozen.
- * [ELAPSED_TOTAL] is the player as it shipped.
+ * [ELAPSED_TOTAL] is the player as it shipped. [ENDS_AT] puts the clock time
+ * the video will finish at, at the current speed, where the length goes.
  */
 enum class VideoTimeDisplay(val id: String) {
     ELAPSED_TOTAL("elapsed_total"),
-    ELAPSED_REMAINING("elapsed_remaining");
+    ELAPSED_REMAINING("elapsed_remaining"),
+    ENDS_AT("ends_at");
 
     companion object {
         fun fromId(raw: String?): VideoTimeDisplay =
@@ -58,6 +60,11 @@ data class VideoGestureCustomization(
     val centreButtons: VideoCentreButtons = VideoCentreButtons.SKIP,
     /** Seconds per skip, one of [SKIP_SECONDS]. Shared by the buttons and double-tap. */
     val skipSeconds: Int = 10,
+    /**
+     * A double tap in the middle third plays or pauses, and the outer thirds
+     * skip. Off, a double tap skips on either half, as the player shipped.
+     */
+    val doubleTapMiddleToPause: Boolean = false,
     /** Elapsed over the length, or elapsed over the time left. */
     val timeDisplay: VideoTimeDisplay = VideoTimeDisplay.ELAPSED_TOTAL,
     /** The CC button. Captions themselves stay in playback settings. */
