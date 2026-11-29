@@ -173,6 +173,22 @@ fun ExpandablePlayer(
         if (!isExpanded) styleWheel.dismiss()
     }
 
+    // The player overlays the NavHost rather than navigating away from it, so
+    // a search field underneath keeps input focus and its keyboard stays up.
+    // The window is laid out around that keyboard, so the expanded player was
+    // squeezed into the space above it: an oval cover, the title over the
+    // controls. Drop the focus and the keyboard as the player opens, the way
+    // VideoPlayerOverlay already does; clearing focus too keeps the field from
+    // calling the keyboard back when the app returns from the background.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(isExpanded) {
+        if (isExpanded) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+
     // Keep the screen awake while the expanded player is open and playing,
     // mirroring the video overlay's hold. Collapsed playback deliberately
     // holds nothing: audio in the mini pill is meant to survive screen-off.
