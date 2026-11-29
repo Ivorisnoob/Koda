@@ -534,7 +534,9 @@ fun NowPlayingOptionsSheet(
                                 } else {
                                     com.ivor.ivormusic.ui.playerlayout.LayoutEditorRequest.New(
                                         preset = com.ivor.ivormusic.data.playerlayout.PlayerLayoutPresets
-                                            .forStyle(playerStyle)
+                                            .forStyle(playerStyle),
+                                        // Straight onto this player, its parts ready to swap.
+                                        choose = false,
                                     )
                                 }
                             )
