@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Favorite
@@ -221,6 +222,11 @@ internal fun buildSettingsSearchIndex(
     entry("lastfm", stringResource(R.string.lastfm_title), "Last.fm", Icons.Rounded.History,
         listOf("lastfm", "last.fm", "scrobble", "scrobbling", "sync", "api key", "login", "listening history")) {
         onOpenPage(SettingsPage.LASTFM)
+    }
+    entry("listenbrainz", stringResource(R.string.listenbrainz_title), "ListenBrainz", Icons.Rounded.Headphones,
+        listOf("listenbrainz", "listen brainz", "musicbrainz", "metabrainz", "scrobble", "scrobbling", "listens",
+            "token", "user token", "listening history")) {
+        onOpenPage(SettingsPage.LISTENBRAINZ)
     }
 
     // Account

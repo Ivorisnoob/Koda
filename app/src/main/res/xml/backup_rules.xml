@@ -11,6 +11,8 @@
     <exclude domain="sharedpref" path="yt_music_session.xml"/>
     <exclude domain="sharedpref" path="lastfm_private.xml"/>
     <exclude domain="sharedpref" path="lastfm_hint.xml"/>
+    <exclude domain="sharedpref" path="listenbrainz_private.xml"/>
+    <exclude domain="sharedpref" path="listenbrainz_hint.xml"/>
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>
