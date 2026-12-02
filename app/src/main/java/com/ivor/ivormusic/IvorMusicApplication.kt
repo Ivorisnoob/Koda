@@ -25,6 +25,19 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
         // and every failure stays contained so a missing Discord install
         // cannot reach startup.
         com.ivor.ivormusic.presence.DiscordPresenceManager.start(this)
+        // Koda Cloud: nothing happens until the active profile has an account,
+        // and a build without the native client says so in Settings instead.
+        com.ivor.ivormusic.cloud.KodaCloud.start(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) =
+                com.ivor.ivormusic.cloud.KodaCloud.becameActive()
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityResumed(activity: android.app.Activity) {}
+            override fun onActivityPaused(activity: android.app.Activity) {}
+            override fun onActivityStopped(activity: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
     }
 
     /**

@@ -59,3 +59,6 @@
 # implementation and worker reachable.
 -keep class * extends androidx.room.RoomDatabase { <init>(...); }
 -keep class * extends androidx.work.ListenableWorker { <init>(...); }
+
+# Koda Cloud: the client's JNI entry point is found by its class and method name.
+-keep class com.ivor.ivormusic.cloud.KodaCloudNative { native <methods>; }

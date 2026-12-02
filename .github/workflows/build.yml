@@ -144,6 +144,23 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    # Koda Cloud's client (Rust, koda-cloud/client), linked with the JNI shim into
+    # jniLibs (cloud/README.md). Without it the app still builds, with Koda Cloud
+    # saying it isn't in the build.
+    - name: Check out Koda Cloud
+      uses: actions/checkout@v7
+      with:
+        repository: Ivorisnoob/koda-cloud
+        path: .koda-cloud
+        persist-credentials: false
+
+    - name: Build the Koda Cloud client
+      run: |
+        set -euo pipefail
+        export PATH="$HOME/.cargo/bin:$PATH"
+        rustup target add aarch64-linux-android armv7-linux-androideabi
+        cloud/build-client.sh "$PWD/.koda-cloud"
+
     - name: Build Debug APK
       run: ./gradlew assembleDebug
 
@@ -201,6 +218,23 @@ jobs:
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
+
+    # Koda Cloud's client (Rust, koda-cloud/client), linked with the JNI shim into
+    # jniLibs (cloud/README.md). Without it the app still builds, with Koda Cloud
+    # saying it isn't in the build.
+    - name: Check out Koda Cloud
+      uses: actions/checkout@v7
+      with:
+        repository: Ivorisnoob/koda-cloud
+        path: .koda-cloud
+        persist-credentials: false
+
+    - name: Build the Koda Cloud client
+      run: |
+        set -euo pipefail
+        export PATH="$HOME/.cargo/bin:$PATH"
+        rustup target add aarch64-linux-android armv7-linux-androideabi
+        cloud/build-client.sh "$PWD/.koda-cloud"
 
     - name: Decode keystore
       env:
