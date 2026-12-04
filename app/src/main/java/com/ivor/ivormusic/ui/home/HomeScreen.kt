@@ -815,6 +815,35 @@ fun HomeScreen(
     val liveState by com.ivor.ivormusic.cloud.CloudLive.state.collectAsState()
     val liveRemote = liveState.remote
     var liveRemoteSheet by remember { mutableStateOf<String?>(null) }
+
+    // An album from Classic's Recent albums or Spotlight's rotation: a device
+    // album has a page of its own in the Library, opened by name; a streaming
+    // one opens its release page, else plays the songs heard from it.
+    fun openRecentAlbum(album: RecentAlbum) {
+        if (album.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
+            noteLibraryReturn()
+            viewedAlbumFromPlayer = album.title
+            selectedTab = 2
+            return
+        }
+        scope.launch {
+            val page = viewModel.resolveRecentAlbum(album)
+            // The resolve can take a network round trip; if the user has
+            // moved on, a late jump to Library would yank them away.
+            if (selectedTab != 0 || videoMode) return@launch
+            if (page != null) {
+                noteLibraryReturn()
+                viewedPlaylistFromHome = page
+                selectedTab = 2
+            } else {
+                val queue = viewModel.recentAlbumQueue(album)
+                if (queue.isNotEmpty()) {
+                    playerViewModel.playQueue(queue)
+                    showPlayerSheet = true
+                }
+            }
+        }
+    }
     val showsLiveRemote = liveRemote != null && !musicMiniParked && !showPlayerSheet
     val musicPillVisible = (currentSong != null || liveRemote != null) && !musicMiniParked
     // From 600dp across, navigation moves to a rail on the start edge and the
@@ -1335,6 +1364,8 @@ fun HomeScreen(
                                                 onFilterChange = { spotlightFilter = it },
                                                 isOffline = !homeOnline,
                                                 offlineSongs = homeOfflineSongs,
+                                                onRecentAlbumClick = { album -> openRecentAlbum(album) },
+                                                onOpenLiveDevice = { id -> liveRemoteSheet = id },
                                             )
                                         } else {
                                             // Music Mode: Show original content. The first load
@@ -1369,34 +1400,7 @@ fun HomeScreen(
                                                     showPlayerSheet = true
                                                 },
                                                 recentAlbums = classicRecentAlbums,
-                                                onRecentAlbumClick = { album ->
-                                                    // A device album has a page of its own in
-                                                    // the Library, opened by name.
-                                                    if (album.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
-                                                        noteLibraryReturn()
-                                                        viewedAlbumFromPlayer = album.title
-                                                        selectedTab = 2
-                                                        return@YourMixContent
-                                                    }
-                                                    scope.launch {
-                                                        val page = viewModel.resolveRecentAlbum(album)
-                                                        // The resolve can take a network round
-                                                        // trip; if the user has moved on, a late
-                                                        // jump to Library would yank them away.
-                                                        if (selectedTab != 0 || videoMode) return@launch
-                                                        if (page != null) {
-                                                            noteLibraryReturn()
-                                                            viewedPlaylistFromHome = page
-                                                            selectedTab = 2
-                                                        } else {
-                                                            val queue = viewModel.recentAlbumQueue(album)
-                                                            if (queue.isNotEmpty()) {
-                                                                playerViewModel.playQueue(queue)
-                                                                showPlayerSheet = true
-                                                            }
-                                                        }
-                                                    }
-                                                },
+                                                onRecentAlbumClick = { album -> openRecentAlbum(album) },
                                                 songs = songs,
                                                 isInitialLoading = isLoading && songs.isEmpty(),
                                                 recentlyPlayed = recentlyPlayed,
@@ -2047,6 +2051,9 @@ fun HomeScreen(
         liveRemoteSheet?.let { id ->
             com.ivor.ivormusic.ui.cloud.LiveRemoteSheet(id, onDismiss = { liveRemoteSheet = null })
         }
+        // Play here from Spotlight's device row has no sheet open to say why
+        // it failed; the sheet hosts its own while it is up.
+        if (liveRemoteSheet == null) com.ivor.ivormusic.ui.cloud.LiveHandoffFailureDialog()
 
         // Expandable Player (Mini <-> Full Screen). Parked rather than drawn
         // while the video bar has Home to itself, unless it is open: a
