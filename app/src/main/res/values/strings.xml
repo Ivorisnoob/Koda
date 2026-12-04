@@ -3206,4 +3206,23 @@
     <string name="cloud_live_cd_previous_on">Previous on %1$s</string>
     <string name="cloud_live_cd_volume_on">Volume on %1$s</string>
     <string name="cloud_live_cd_position_on">Position on %1$s</string>
+    <string name="cloud_plan">Plan</string>
+    <string name="cloud_plan_checking">Checking your plan…</string>
+    <string name="cloud_plan_name">%1$s plan</string>
+    <string name="cloud_plan_set_by">Limits set by %1$s</string>
+    <string name="cloud_plan_the_server">the server</string>
+    <string name="cloud_plan_storage">Storage</string>
+    <string name="cloud_plan_of">%1$s of %2$s</string>
+    <string name="cloud_plan_restore">Restore history</string>
+    <plurals name="cloud_plan_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="cloud_plan_footer">Storage holds your library encrypted, with the earlier copies kept for restore history.</string>
+    <string name="cloud_plan_full">Storage is full, so new changes wait on this device until there\'s room. The oldest restore history is let go first to make it.</string>
+    <string name="cloud_plan_read_only">This device only receives changes. The account has more devices than its plan allows (%1$d), so what you change here stays here. Remove a device you no longer use and this one syncs again.</string>
+    <plurals name="cloud_plan_device_limit">
+        <item quantity="one">Your plan allows %d device. To add another, remove one you no longer use.</item>
+        <item quantity="other">Your plan allows %d devices. To add another, remove one you no longer use.</item>
+    </plurals>
 </resources>

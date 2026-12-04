@@ -16,7 +16,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,8 +66,54 @@ object KodaCloud {
         val isThisDevice: Boolean,
     )
 
+    /**
+     * What the server says the account's plan allows and what it uses
+     * (`GET /v1/account`, read through the client's `usage.read`). Limits live
+     * on the server; the app only shows them (koda-cloud invariant 5).
+     */
+    data class Plan(
+        /** The plan's name in the server's configuration, such as `free`. */
+        val name: String,
+        val devices: Int,
+        val deviceLimit: Int,
+        /** The encrypted library on the server: ops and snapshots, with their restore points. */
+        val syncBytes: Long,
+        val syncLimit: Long,
+        val restoreDays: Int,
+        /** This device is past the device limit: it receives changes but can't send them. */
+        val isReadOnly: Boolean,
+    ) {
+        val storageFraction: Float
+            get() = if (syncLimit > 0) (syncBytes.toDouble() / syncLimit).coerceIn(0.0, 1.0).toFloat() else 0f
+
+        fun toJson(): String = JSONObject()
+            .put("plan", name).put("read_only", isReadOnly)
+            .put("limits", JSONObject().put("devices", deviceLimit).put("sync_bytes", syncLimit).put("restore_days", restoreDays))
+            .put("usage", JSONObject().put("devices", devices).put("sync_bytes", syncBytes))
+            .toString()
+
+        companion object {
+            /** The client's answer, which is also the shape kept in `plan.json`. */
+            fun from(answer: JSONObject): Plan {
+                val limits = answer.optJSONObject("limits") ?: JSONObject()
+                val usage = answer.optJSONObject("usage") ?: JSONObject()
+                return Plan(
+                    name = answer.optString("plan"),
+                    devices = usage.optInt("devices"),
+                    deviceLimit = limits.optInt("devices"),
+                    syncBytes = usage.optLong("sync_bytes"),
+                    syncLimit = limits.optLong("sync_bytes"),
+                    restoreDays = limits.optInt("restore_days"),
+                    isReadOnly = answer.optBoolean("read_only"),
+                )
+            }
+        }
+    }
+
     data class State(
         val isAvailable: Boolean = false,
+        /** The linked client reads the plan (`usage.read`); without it the plan is never shown. */
+        val readsPlan: Boolean = false,
         val hasAccount: Boolean = false,
         val server: String = "",
         val devices: List<Device> = emptyList(),
@@ -79,6 +127,8 @@ object KodaCloud {
         val justRecovered: Boolean = false,
         /** The client's handle of the account open now, so the live connection follows a profile switch. */
         val account: Long? = null,
+        /** The account's plan as the server last said, kept in `plan.json`; null until the first answer. */
+        val plan: Plan? = null,
     )
 
     const val PLATFORM = "android"
@@ -101,6 +151,7 @@ object KodaCloud {
     private var scheduledFor = 0L
     private var again = false
     private var isChangingChain = false
+    private var readsPlan = false
 
     private val log = "KodaCloud"
 
@@ -114,7 +165,8 @@ object KodaCloud {
         scope.launch {
             // Loads the native library: off the main thread, once.
             val available = CloudCore.isAvailable
-            _state.update { it.copy(isAvailable = available) }
+            readsPlan = available && runCatching { CloudCore.call("usage.read", "body" to "") }.isSuccess
+            _state.update { it.copy(isAvailable = available, readsPlan = readsPlan) }
             if (!available) return@launch
             openActiveProfile()
             launch { LikedSongsRepository(app).likedSongs.drop(1).debounce(500).collect { libraryChanged() } }
@@ -151,6 +203,7 @@ object KodaCloud {
     private val stateFile: File? get() = folder?.let { File(it, "state.json") }
     private val mirrorFile: File? get() = folder?.let { File(it, "mirror.json") }
     private val historyFile: File? get() = folder?.let { File(it, "history.json") }
+    private val planFile: File? get() = folder?.let { File(it, "plan.json") }
 
     /** Set while a recovered account still owes its epoch rotation (recovery.md). */
     private val rotationKey: String? get() = profile?.let { "rotate_$it" }
@@ -169,7 +222,8 @@ object KodaCloud {
             handle = opened.optLong("account").takeIf { opened.has("account") }
             mirror = CloudMirror.from(mirrorFile?.takeIf { it.exists() }?.readText())
             history = CloudHistory.from(historyFile?.takeIf { it.exists() }?.readText())
-            _state.update { it.copy(hasAccount = handle != null, account = handle) }
+            val plan = runCatching { planFile?.takeIf { it.exists() }?.readText()?.let { Plan.from(JSONObject(it)) } }.getOrNull()
+            _state.update { it.copy(hasAccount = handle != null, account = handle, plan = plan) }
             refreshInfo()
             syncSoon(1_000)
         } catch (e: Exception) {
@@ -186,7 +240,7 @@ object KodaCloud {
         token = null
         mirror = CloudMirror()
         history = CloudHistory()
-        _state.value = State(isAvailable = CloudCore.isAvailable)
+        _state.value = State(isAvailable = CloudCore.isAvailable, readsPlan = readsPlan)
     }
 
     /** Adopts an account this device just made, joined or recovered, and syncs it. */
@@ -195,7 +249,7 @@ object KodaCloud {
         mirror = CloudMirror()
         history = CloudHistory()
         historyChanged = true
-        _state.update { it.copy(hasAccount = true, isRemoved = false, account = account) }
+        _state.update { it.copy(hasAccount = true, isRemoved = false, account = account, plan = null) }
         save()
         refreshInfo()
         syncSoon(100)
@@ -207,13 +261,13 @@ object KodaCloud {
         scheduledFor = 0
         handle?.let { runCatching { CloudCore.call("account.close", "account" to it) } }
         keyStore?.delete()
-        listOfNotNull(stateFile, mirrorFile, historyFile).forEach { it.delete() }
+        listOfNotNull(stateFile, mirrorFile, historyFile, planFile).forEach { it.delete() }
         rotationKey?.let { prefs().edit().remove(it).apply() }
         handle = null
         token = null
         mirror = CloudMirror()
         history = CloudHistory()
-        _state.value = State(isAvailable = CloudCore.isAvailable)
+        _state.value = State(isAvailable = CloudCore.isAvailable, readsPlan = readsPlan)
     }
 
     /** Writes the account, the mirror and the history it knows; the keys only sealed. */
@@ -439,10 +493,31 @@ object KodaCloud {
             KLog.w(log, "Koda Cloud sync failed", e)
             _state.update { it.copy(lastError = e.message) }
         } finally {
+            // Also after a refusal: a limit reached is exactly when the plan is worth seeing.
+            if (currentCoroutineContext().isActive) readPlan(origin)
             _state.update { it.copy(isSyncing = false) }
             save()
             refreshInfo()
             if (again) { again = false; syncSoon(200) }
+        }
+    }
+
+    /**
+     * Asks the server for the account's plan and usage. Quietly keeps the last
+     * answer when it can't: the plan is shown, never needed.
+     */
+    private suspend fun readPlan(origin: String) {
+        if (!readsPlan || token == null) return
+        try {
+            val body = CloudHttp(origin).send("GET", "/v1/account", token = session(origin))
+            val read = Plan.from(CloudCore.call("usage.read", "body" to CloudCore.b64(body)))
+            if (read == _state.value.plan) return
+            _state.update { it.copy(plan = read) }
+            planFile?.let { writeAtomically(it, read.toJson()) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w(log, "Koda Cloud couldn't read the plan", e)
         }
     }
 
