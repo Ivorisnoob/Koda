@@ -4,6 +4,7 @@ import android.os.Build
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -204,7 +205,19 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                         action = stringResource(R.string.cloud_done) to { KodaCloud.seenRecoveredDevices() },
                     )
                 }
+                state.plan?.takeIf { it.isReadOnly }?.let { plan ->
+                    item(key = "read_only") {
+                        CloudNote(
+                            Icons.Rounded.WarningAmber,
+                            stringResource(R.string.cloud_plan_read_only, plan.deviceLimit),
+                            tone = MaterialTheme.colorScheme.errorContainer,
+                        )
+                    }
+                }
                 item(key = "status") { SyncCard(state) }
+                if (state.readsPlan) item(key = "plan") {
+                    SettingsSection(title = stringResource(R.string.cloud_plan)) { PlanCard(state.plan, state.server) }
+                }
                 if (live.peers.isNotEmpty()) item(key = "live") {
                     SettingsSection(title = stringResource(R.string.cloud_live_on_now)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -241,10 +254,24 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                                     }
                                 }
                             Spacer(Modifier.height(4.dp))
+                            // The plan's count is the server's; the list can be a sync behind it,
+                            // so a device removed just now frees its place at once.
+                            val limit = state.plan?.deviceLimit ?: 0
+                            val atLimit = limit > 0 &&
+                                minOf(state.plan?.devices ?: 0, state.devices.count { it.isActive }) >= limit
                             BigAction(
                                 stringResource(R.string.cloud_add_device), Icons.Rounded.AddLink,
                                 onClick = { sheet = CloudSheet.Pairing(CloudPairing(CloudPairing.Role.ADD_DEVICE).also { it.startAddingDevice() }) },
+                                enabled = !atLimit,
                             )
+                            AnimatedVisibility(atLimit, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                                Text(
+                                    pluralStringResource(R.plurals.cloud_plan_device_limit, limit, limit),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -575,6 +602,96 @@ private fun SyncCard(state: KodaCloud.State) {
             )
         }
     }
+}
+
+/**
+ * The account's plan as the server reports it: its name, the encrypted library's
+ * storage against its limit, devices, and how far back restores go. Before the
+ * server's first answer it says it's checking and grows into the card.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlanCard(plan: KodaCloud.Plan?, server: String) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.animateContentSize().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(
+                    Modifier.size(48.dp).clip(MaterialShapes.Pill.toShape()).background(colors.tertiaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Cloud, null, tint = colors.onTertiaryContainer)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (plan == null) stringResource(R.string.cloud_plan_checking)
+                        else stringResource(R.string.cloud_plan_name, plan.name.replaceFirstChar { it.titlecase() }),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        stringResource(R.string.cloud_plan_set_by, server.ifEmpty { stringResource(R.string.cloud_plan_the_server) }),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (plan == null) LoadingIndicator(Modifier.size(32.dp))
+            }
+            if (plan != null) {
+                val fraction by animateFloatAsState(plan.storageFraction, spring(stiffness = Spring.StiffnessVeryLow), label = "storage")
+                val used = binarySize(plan.syncBytes)
+                val of = binarySize(plan.syncLimit)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                ) {
+                    PlanFact(stringResource(R.string.cloud_plan_storage), stringResource(R.string.cloud_plan_of, used, of))
+                    LinearWavyProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (plan.storageFraction >= 0.9f) colors.error else colors.primary,
+                    )
+                }
+                PlanFact(
+                    stringResource(R.string.cloud_devices),
+                    stringResource(R.string.cloud_plan_of, plan.devices.toString(), plan.deviceLimit.toString()),
+                )
+                PlanFact(
+                    stringResource(R.string.cloud_plan_restore),
+                    pluralStringResource(R.plurals.cloud_plan_days, plan.restoreDays, plan.restoreDays),
+                )
+                Text(
+                    stringResource(if (plan.storageFraction >= 1f) R.string.cloud_plan_full else R.string.cloud_plan_footer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (plan.storageFraction >= 1f) colors.error else colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanFact(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Bytes in binary units, as the server's limits are set (50 MB = 50 × 2^20
+ * bytes). Android's own Formatter counts in powers of 1000 since Android 8 and
+ * would call that limit 52 MB.
+ */
+private fun binarySize(bytes: Long): String {
+    val units = listOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.toDouble().coerceAtLeast(0.0)
+    var unit = 0
+    while (value >= 1024 && unit < units.lastIndex) { value /= 1024; unit++ }
+    val number = if (unit == 0 || value >= 100 || value % 1.0 < 0.05) "%.0f".format(value) else "%.1f".format(value)
+    return "$number ${units[unit]}"
 }
 
 private fun platformIcon(platform: String?): ImageVector = when (platform) {

@@ -25,6 +25,10 @@ Without the libraries the app still builds and runs. Settings, Koda Cloud then s
 
 The formats are koda-cloud's `spec/v1/collections.md`, written exactly as Koda for iPhone and Mac writes them.
 
+## The plan
+
+Settings, Koda Cloud shows the account's plan as the server reports it (`GET /v1/account`, read through the client's `usage.read`): its name, storage (the encrypted library, ops and snapshots with their restore points) against its limit in binary megabytes, devices, and restore history. It is read after every sync, a refused one too, and kept in `plan.json`. At the device limit Add a device is turned off and says how to make room; a device past it, which the server keeps read-only, says it only receives changes. A `limit_reached` error names its limit. The app never checks a plan of its own: limits live in the server's configuration. A client without `usage.read` hides the card.
+
 ## Playing across devices
 
 The live connection (koda-cloud `spec/v1/live.md`, client calls `live.*`) is `app/.../cloud/CloudLive.kt`: a WebSocket kept open while the profile has an account and Koda is on screen or playing, as Koda for iPhone keeps it. Local Only mode holds it, like sync.
@@ -42,5 +46,6 @@ Each profile's files are under `files/cloud/<profile id>/`:
 - `state.json`: the client's state (chain, pending ops, cursor; nothing secret)
 - `mirror.json`: the last synced value and clock of each key
 - `history.json`: everything this device knows of the account's history
+- `plan.json`: the account's plan as the server last reported it
 
 The whole folder is excluded from Android's backups and isn't in Koda's own. A restored device joins the account again rather than taking on another device's identity.

@@ -17,8 +17,12 @@ import java.util.concurrent.TimeUnit
  */
 internal class CloudHttp(val origin: String) {
 
-    /** A request the server refused, or one that never got an answer (`status` 0). */
-    class Failure(val status: Int, val code: String, detail: String) : Exception(detail) {
+    /**
+     * A request the server refused, or one that never got an answer (`status` 0).
+     * With `limit_reached`, [limit] names the plan's limit (`devices`,
+     * `sync_bytes`, or `chain_links` for the chain's length).
+     */
+    class Failure(val status: Int, val code: String, detail: String, val limit: String? = null) : Exception(detail) {
         val friendly: String
             get() = when (code) {
                 "" -> message.orEmpty()
@@ -27,7 +31,12 @@ internal class CloudHttp(val origin: String) {
                 "not_found" -> "That code isn't valid any more. Start again with a new one."
                 "registration_closed" -> "This server isn't taking new accounts."
                 "rate_limited" -> "Too many tries. Wait a minute and try again."
-                "limit_reached" -> "This account has reached its limit on this server."
+                "limit_reached" -> when (limit) {
+                    // Also a push from a device past the limit (read-only), so it fits both.
+                    "devices" -> "Your Koda Cloud plan's device limit is reached. Remove a device you no longer use."
+                    "sync_bytes" -> "Your Koda Cloud storage is full, so changes wait on this device until there's room."
+                    else -> "This account has reached its limit on this server."
+                }
                 "maintenance" -> "The server is down for maintenance. Try again later."
                 else -> "The server refused the request ($code)."
             }
@@ -53,8 +62,10 @@ internal class CloudHttp(val origin: String) {
             response.use { r ->
                 val bytes = r.body?.bytes() ?: ByteArray(0)
                 if (!r.isSuccessful) {
-                    val code = try { JSONObject(String(bytes)).optString("code") } catch (e: Exception) { "" }
-                    throw Failure(r.code, code.ifEmpty { "http_${r.code}" }, "The server answered ${r.code}.")
+                    val error = try { JSONObject(String(bytes)) } catch (e: Exception) { null }
+                    val code = error?.optString("code").orEmpty()
+                    val limit = error?.optString("limit")?.takeIf { it.isNotEmpty() }
+                    throw Failure(r.code, code.ifEmpty { "http_${r.code}" }, "The server answered ${r.code}.", limit)
                 }
                 bytes
             }
