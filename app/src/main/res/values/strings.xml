@@ -184,6 +184,13 @@
     <string name="spotlight_week_mostly_one">Mostly %1$s</string>
     <string name="spotlight_week_mostly_two">Mostly %1$s and %2$s</string>
     <string name="spotlight_week_recap">Recap</string>
+    <string name="spotlight_browse_title">Browse YouTube Music</string>
+    <string name="spotlight_browse_sub">Charts, new releases and moods</string>
+    <string name="spotlight_browse_charts_sub">Top songs now</string>
+    <string name="spotlight_browse_new_sub">Releases this week</string>
+    <string name="spotlight_browse_explore_sub">Moods and genres</string>
+    <string name="spotlight_browse_home_sub">Its own home page</string>
+    <string name="spotlight_view_from_ytm">From YouTube Music</string>
     <plurals name="spotlight_plays">
         <item quantity="one">%d play</item>
         <item quantity="other">%d plays</item>

@@ -33,6 +33,11 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
@@ -104,9 +109,12 @@ import com.ivor.ivormusic.ui.components.rememberMusicVideoToggleState
  * Spotlight owns data the classic Home does not, there are two Homes to keep
  * working and one quietly falls behind.
  *
- * The chips are honest about that: they scope the page to material that really
- * exists on the device rather than pretending to be YouTube Music's mood chips,
- * which are a browse call this screen deliberately does not make.
+ * **No filter row** (December 2026). Nine sideways chips read as another app's
+ * and mixed two kinds of thing. The views of the listener's own music are the
+ * page itself - Liked in the rotation, Recent as Jump back in, For you as the
+ * discovery shelves - and YouTube Music's own pages (Home, Explore, Charts,
+ * New) are Browse tiles further down, each opening as a page of its own with
+ * a back header. [filter] still names the page shown; All is the page.
  */
 @Composable
 fun SpotlightHomeContent(
@@ -224,6 +232,23 @@ fun SpotlightHomeContent(
     val showsRotation = filter == SpotlightFilter.All && rotation.isNotEmpty() &&
         com.ivor.ivormusic.data.HomeSection.SPEED_DIAL !in hiddenSections
 
+    // An opened view (a Browse page, or a filter kept from before the row went)
+    // closes with back: a mood inside Explore first, then the view itself.
+    val moodOpen = filter == SpotlightFilter.Explore && musicBrowse[BROWSE_MOOD] != null
+    val closeView: () -> Unit = {
+        if (moodOpen) viewModel.closeMood() else onFilterChange(SpotlightFilter.All)
+    }
+    androidx.activity.compose.BackHandler(enabled = filter != SpotlightFilter.All, onBack = closeView)
+    // A view opens at its top, and the page comes back at its top. Only on a
+    // change made while shown: coming back to Home keeps where it was.
+    var shownFilter by remember { mutableStateOf(filter) }
+    LaunchedEffect(filter) {
+        if (filter != shownFilter) {
+            shownFilter = filter
+            listState.scrollToItem(0)
+        }
+    }
+
     ExpressivePullToRefresh(
         // The discovery tab has its own fetch, so its own spinner: pulling on
         // it and watching the library reload would be the gesture doing
@@ -272,8 +297,10 @@ fun SpotlightHomeContent(
         ) {
             item(key = "topbar") { Spacer(Modifier.height(barHeight)) }
 
-            item(key = "chips") {
-                SpotlightFilterChips(selected = filter, onSelect = onFilterChange)
+            if (filter != SpotlightFilter.All) {
+                item(key = "view-header") {
+                    SpotlightViewHeader(filter = filter, onBack = closeView)
+                }
             }
 
             // Another of the profile's devices playing too: its row, with
@@ -386,6 +413,7 @@ fun SpotlightHomeContent(
                             haptics.tick()
                             onPlaySongs(quickPickPool, quickPickPool.random())
                         },
+                        prominent = true,
                     )
                 }
                 item(key = "quick-picks") {
@@ -394,6 +422,20 @@ fun SpotlightHomeContent(
                         onSongClick = { onPlaySongs(quickPicks, it) },
                         onSongLongPress = onSongLongPress,
                     )
+                }
+            }
+
+            // YouTube Music's own pages, where the filter row used to send
+            // people. Hidden offline: every one of them is a fetch.
+            if (filter == SpotlightFilter.All && !isOffline) {
+                item(key = "browse-header") {
+                    SpotlightSectionHeader(
+                        title = stringResource(R.string.spotlight_browse_title),
+                        subtitle = stringResource(R.string.spotlight_browse_sub),
+                    )
+                }
+                item(key = "browse-tiles") {
+                    SpotlightBrowseTiles(onOpen = { haptics.subtle(); onFilterChange(it) })
                 }
             }
 
@@ -452,6 +494,35 @@ fun SpotlightHomeContent(
             // and none of them was reachable from this tab. Albums and artists
             // are under All too.
             if (filter == SpotlightFilter.Recommended || filter == SpotlightFilter.All) {
+                // The For you view's songs, as a shelf: under All they are one
+                // more way in, not the page.
+                if (filter == SpotlightFilter.All && discoverySongs.isNotEmpty()) {
+                    item(key = "discovery-songs-header") {
+                        SpotlightSectionHeader(
+                            title = stringResource(R.string.spotlight_new_for_you),
+                            subtitle = stringResource(R.string.spotlight_new_for_you_caption),
+                            actionLabel = stringResource(R.string.action_play_all),
+                            onAction = { onPlaySongs(discoverySongs, discoverySongs.firstOrNull()) },
+                        )
+                    }
+                    item(key = "discovery-songs") {
+                        SpotlightShelf(
+                            items = discoverySongs.take(SHELF_ITEMS).map {
+                                ShelfItem(
+                                    it.id,
+                                    it.title,
+                                    it.artist,
+                                    it.albumArtUri?.toString() ?: it.thumbnailUrl,
+                                    it.albumArtUri?.toString() ?: it.highResThumbnailUrl,
+                                    mediaId = it.id,
+                                )
+                            },
+                            onClick = { id ->
+                                discoverySongs.find { it.id == id }?.let { onPlaySongs(discoverySongs, it) }
+                            },
+                        )
+                    }
+                }
                 if (discoveryCollections.albums.isNotEmpty()) {
                     item(key = "discovery-albums-header") {
                         SpotlightSectionHeader(
@@ -680,60 +751,6 @@ private fun SpotlightFilter.spinSource(): SpinSource = when (this) {
     else -> SpinSource.Mix
 }
 
-/**
- * The filter row, as one connected group rather than five loose chips.
- *
- * These are mutually exclusive views of the same screen, which is a segmented
- * control, not a set of independent toggles - and Material 3 Expressive draws
- * that as connected [ToggleButton]s whose shape morphs on selection, the same
- * component the SponsorBlock category rows and the video quality tabs use.
- * Loose chips read as "pick any" and gave the selected one nothing but a fill.
- *
- * It scrolls rather than dividing the width five ways: "Playlists" and
- * "For you" are not the same length as "All", and equal weights would either
- * clip them or waste half the row.
- */
-@Composable
-private fun SpotlightFilterChips(
-    selected: SpotlightFilter,
-    onSelect: (SpotlightFilter) -> Unit,
-) {
-    val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
-    val entries = SpotlightFilter.entries.toList()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        entries.forEachIndexed { index, entry ->
-            ToggleButton(
-                checked = entry == selected,
-                onCheckedChange = {
-                    if (entry != selected) {
-                        haptics.subtle()
-                        onSelect(entry)
-                    }
-                },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    checkedContainerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                Text(spotlightFilterLabel(entry))
-            }
-        }
-    }
-}
-
 @Composable
 private fun spotlightFilterLabel(filter: SpotlightFilter): String = when (filter) {
     SpotlightFilter.All -> stringResource(R.string.filter_all)
@@ -752,6 +769,7 @@ private fun spotlightQuickPickCaption(filter: SpotlightFilter): String? = when (
     SpotlightFilter.Recommended -> stringResource(R.string.spotlight_new_for_you_caption)
     SpotlightFilter.Liked -> stringResource(R.string.spotlight_caption_liked)
     SpotlightFilter.Recent -> stringResource(R.string.spotlight_caption_recent)
+    SpotlightFilter.All -> stringResource(R.string.spotlight_quick_picks_from_mix)
     else -> null
 }
 
@@ -1237,19 +1255,28 @@ private fun SpotlightQuickPicks(
     Column {
         HorizontalPager(
             state = pagerState,
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            pageSpacing = 8.dp,
+            // The next page shows at the end edge, so the block says it
+            // swipes before anyone tries.
+            contentPadding = PaddingValues(start = 16.dp, end = if (pages.size > 1) 40.dp else 16.dp),
+            pageSpacing = 10.dp,
             // Several pages side by side on a wide page, still snapping one
             // page at a time.
             pageSize = QuickPickPageSize,
+            verticalAlignment = Alignment.Top,
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                pages[page].forEach { song ->
+            // One segmented group per page: the rows share a container, with
+            // the outer corners round and the seams small. Rows of one Column,
+            // never items of a list with its own spacing, or the group falls
+            // apart into loose cards.
+            val rows = pages[page]
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                rows.forEachIndexed { index, song ->
                     SpotlightQuickPickRow(
                         song = song,
+                        shape = segmentShape(index, rows.size),
                         onClick = { onSongClick(song) },
-                        onLongClick = onSongLongPress?.let { press -> { press(song) } }
+                        onLongClick = onSongLongPress?.let { press -> { press(song) } },
                     )
                 }
             }
@@ -1259,15 +1286,24 @@ private fun SpotlightQuickPicks(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 12.dp),
                 horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 repeat(pages.size) { index ->
                     val active = index == pagerState.currentPage
+                    val width by androidx.compose.animation.core.animateDpAsState(
+                        targetValue = if (active) 24.dp else 8.dp,
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 0.7f,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                        ),
+                        label = "quickPickDot",
+                    )
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 3.dp)
-                            .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
+                            .size(width = width, height = 8.dp)
                             .clip(CircleShape)
                             .background(
                                 if (active) {
@@ -1283,28 +1319,70 @@ private fun SpotlightQuickPicks(
     }
 }
 
+/** Round outer corners, small seams: one row of a segmented group of [count]. */
+private fun segmentShape(index: Int, count: Int): RoundedCornerShape {
+    val outer = 24.dp
+    val seam = 6.dp
+    val top = if (index == 0) outer else seam
+    val bottom = if (index == count - 1) outer else seam
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** A song's length as the player shows it: m:ss, or h:mm:ss past an hour. */
+private fun songLength(ms: Long): String {
+    val seconds = ms / 1000
+    return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+    else "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
+/**
+ * One quick pick. The song that is playing fills its row with the accent
+ * container and its cover rounds into a circle under the equaliser, so the
+ * current song is found at a glance; the rest sit on the card tone. The
+ * length closes the row where a menu button would be - the menu is a long
+ * press, as on every song row in the app.
+ */
 @Composable
 private fun SpotlightQuickPickRow(
     song: Song,
+    shape: androidx.compose.ui.graphics.Shape,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val current = com.ivor.ivormusic.ui.components.isNowPlayingSong(song.id)
+    val container by androidx.compose.animation.animateColorAsState(
+        if (current) scheme.primaryContainer else scheme.surfaceContainer,
+        label = "quickPickRow",
+    )
+    val coverCorner by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (current) 26.dp else 14.dp,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.6f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+        ),
+        label = "quickPickCover",
+    )
+    val titleColor = if (current) scheme.onPrimaryContainer else scheme.onSurface
+    val secondary = if (current) scheme.onPrimaryContainer.copy(alpha = 0.8f) else scheme.onSurfaceVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .height(68.dp)
+            .clip(shape)
+            .background(container)
             .songRowClick(onClick = onClick, onLongClick = onLongClick)
-            .padding(6.dp),
+            .padding(start = 8.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .size(52.dp)
+                .clip(RoundedCornerShape(coverCorner))
+                .background(scheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
-            // A quick-pick row draws at 48dp, so the feed's own thumbnail is
+            // A quick-pick row draws at 52dp, so the feed's own thumbnail is
             // already enough: asking for 1080 here would fetch a megabyte to
             // fill a thumbnail and evict the covers that do need it.
             ShortcutImage(song.albumArtUri?.toString() ?: song.thumbnailUrl)
@@ -1315,20 +1393,174 @@ private fun SpotlightQuickPickRow(
             Text(
                 text = song.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = com.ivor.ivormusic.ui.components.nowPlayingTitleColor(
-                    song.id,
-                    MaterialTheme.colorScheme.onSurface
-                ),
+                fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = song.artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                color = secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (song.duration > 0) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = songLength(song.duration),
+                style = MaterialTheme.typography.labelLarge,
+                color = secondary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Browse YouTube Music, and an opened view                            */
+/* ------------------------------------------------------------------ */
+
+/** How a view is drawn: its shape, its icon and its tone, the same on its tile and its page. */
+private data class ViewLook(
+    val shape: androidx.graphics.shapes.RoundedPolygon,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val container: androidx.compose.ui.graphics.Color,
+    val content: androidx.compose.ui.graphics.Color,
+)
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun viewLook(filter: SpotlightFilter): ViewLook {
+    val scheme = MaterialTheme.colorScheme
+    val shapes = androidx.compose.material3.MaterialShapes
+    return when (filter) {
+        SpotlightFilter.Charts -> ViewLook(shapes.SoftBurst, Icons.Rounded.Leaderboard, scheme.primaryContainer, scheme.onPrimaryContainer)
+        SpotlightFilter.NewReleases -> ViewLook(shapes.Clover8Leaf, Icons.Rounded.NewReleases, scheme.tertiaryContainer, scheme.onTertiaryContainer)
+        SpotlightFilter.Explore -> ViewLook(shapes.Pentagon, Icons.Rounded.Explore, scheme.secondaryContainer, scheme.onSecondaryContainer)
+        SpotlightFilter.MusicHome -> ViewLook(shapes.Puffy, Icons.Rounded.Home, scheme.surfaceContainerHighest, scheme.onSurface)
+        SpotlightFilter.Recommended -> ViewLook(shapes.Flower, Icons.Rounded.AutoAwesome, scheme.primaryContainer, scheme.onPrimaryContainer)
+        SpotlightFilter.Liked -> ViewLook(shapes.Cookie9Sided, Icons.Rounded.Favorite, scheme.primaryContainer, scheme.onPrimaryContainer)
+        SpotlightFilter.Recent -> ViewLook(shapes.Sunny, Icons.Rounded.History, scheme.secondaryContainer, scheme.onSecondaryContainer)
+        SpotlightFilter.Playlists, SpotlightFilter.All ->
+            ViewLook(shapes.Square, Icons.AutoMirrored.Rounded.QueueMusic, scheme.secondaryContainer, scheme.onSecondaryContainer)
+    }
+}
+
+private val BROWSE_VIEWS = listOf(
+    SpotlightFilter.Charts,
+    SpotlightFilter.NewReleases,
+    SpotlightFilter.Explore,
+    SpotlightFilter.MusicHome,
+)
+
+@Composable
+private fun browseSubtitle(filter: SpotlightFilter): String = when (filter) {
+    SpotlightFilter.Charts -> stringResource(R.string.spotlight_browse_charts_sub)
+    SpotlightFilter.NewReleases -> stringResource(R.string.spotlight_browse_new_sub)
+    SpotlightFilter.Explore -> stringResource(R.string.spotlight_browse_explore_sub)
+    else -> stringResource(R.string.spotlight_browse_home_sub)
+}
+
+/**
+ * YouTube Music's four pages as large shaped tiles, in the rotation's
+ * language: each keeps its shape and tone on the page it opens.
+ */
+@Composable
+private fun SpotlightBrowseTiles(onOpen: (SpotlightFilter) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items(BROWSE_VIEWS, key = { it.name }) { view ->
+            val look = viewLook(view)
+            Column(
+                modifier = Modifier
+                    .width(124.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable { onOpen(view) }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(108.dp)
+                        .clip(look.shape.toShape())
+                        .background(look.container),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(look.icon, contentDescription = null, tint = look.content, modifier = Modifier.size(40.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = spotlightFilterLabel(view),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = browseSubtitle(view),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** The head of an opened view: back, its shape, its name. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SpotlightViewHeader(filter: SpotlightFilter, onBack: () -> Unit) {
+    val look = viewLook(filter)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.FilledTonalIconButton(
+            onClick = onBack,
+            shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+        }
+        Spacer(Modifier.width(14.dp))
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(look.shape.toShape())
+                .background(look.container),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(look.icon, contentDescription = null, tint = look.content, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = spotlightFilterLabel(filter),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (filter in BROWSE_VIEWS) {
+                Text(
+                    text = stringResource(R.string.spotlight_view_from_ytm),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -1523,7 +1755,16 @@ internal fun SpotlightSectionHeader(
     onSpin: (() -> Unit)? = null,
     /** Plays one song of the section at random, straight away; no wheel. */
     onRandom: (() -> Unit)? = null,
+    /**
+     * The page's main block: a larger title and a filled Play all, which
+     * folds to its icon where three buttons and the title would not fit.
+     */
+    prominent: Boolean = false,
 ) {
+    if (prominent && actionLabel != null && onAction != null) {
+        ProminentSectionHeader(title, subtitle, actionLabel, onAction, onSpin, onRandom)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1581,6 +1822,78 @@ internal fun SpotlightSectionHeader(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ProminentSectionHeader(
+    title: String,
+    subtitle: String?,
+    actionLabel: String,
+    onAction: () -> Unit,
+    onSpin: (() -> Unit)?,
+    onRandom: (() -> Unit)?,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 16.dp, top = 28.dp, bottom = 12.dp),
+    ) {
+        // Title, three 44dp buttons and a labelled Play all need about 340dp
+        // inside the padding; under that (a narrow phone, a large Display
+        // size) Play all keeps only its icon.
+        val labelled = maxWidth >= 340.dp
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (onSpin != null) {
+                Spacer(Modifier.width(8.dp))
+                SpinButton(onClick = onSpin, size = 44.dp)
+            }
+            if (onRandom != null) {
+                Spacer(Modifier.width(8.dp))
+                RandomSongButton(onClick = onRandom, size = 44.dp)
+            }
+            Spacer(Modifier.width(8.dp))
+            if (labelled) {
+                androidx.compose.material3.Button(
+                    onClick = onAction,
+                    shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+                    modifier = Modifier.height(44.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(actionLabel, maxLines = 1)
+                }
+            } else {
+                androidx.compose.material3.FilledIconButton(
+                    onClick = onAction,
+                    shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = actionLabel, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+    }
+}
+
 /**
  * A random song, now: the plain sibling of Spin for when the wheel is more
  * ceremony than the moment wants. The shuffle arrows say "random" on every
@@ -1588,7 +1901,7 @@ internal fun SpotlightSectionHeader(
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RandomSongButton(onClick: () -> Unit) {
+private fun RandomSongButton(onClick: () -> Unit, size: androidx.compose.ui.unit.Dp = 40.dp) {
     androidx.compose.material3.FilledTonalIconButton(
         onClick = onClick,
         shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
@@ -1596,7 +1909,7 @@ private fun RandomSongButton(onClick: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         ),
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(size),
     ) {
         Icon(
             Icons.Rounded.Shuffle,
