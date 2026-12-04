@@ -809,7 +809,14 @@ fun HomeScreen(
         hasVideoMiniPlayer = hasVideoMiniPlayer,
         musicPlayWhenReady = playWhenReady,
     )
-    val musicPillVisible = currentSong != null && !musicMiniParked
+    // Koda Cloud: while another of the profile's devices plays and this one
+    // doesn't, its pill ("Playing on <device>") stands where the music pill
+    // would, as Koda for iPhone's mini player does.
+    val liveState by com.ivor.ivormusic.cloud.CloudLive.state.collectAsState()
+    val liveRemote = liveState.remote
+    var liveRemoteSheet by remember { mutableStateOf<String?>(null) }
+    val showsLiveRemote = liveRemote != null && !musicMiniParked && !showPlayerSheet
+    val musicPillVisible = (currentSong != null || liveRemote != null) && !musicMiniParked
     // From 600dp across, navigation moves to a rail on the start edge and the
     // page starts where the rail ends. The horizontal safe-drawing inset is
     // taken here too: a phone on its side has its cutout and (with three-button
@@ -2003,11 +2010,50 @@ fun HomeScreen(
             }
         }
 
+        // Another device's pill, in the music pill's place and shape. Kept on
+        // its last device while it leaves, so it fades out showing it.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showsLiveRemote,
+            enter = androidx.compose.animation.fadeIn() +
+                androidx.compose.animation.scaleIn(initialScale = 0.85f),
+            exit = androidx.compose.animation.fadeOut() +
+                androidx.compose.animation.scaleOut(targetScale = 0.85f),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            val shownRemote = remember { mutableStateOf(liveRemote) }
+            if (liveRemote != null) shownRemote.value = liveRemote
+            shownRemote.value?.let { peer ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = contentStartInset, end = contentEndInset)
+                        .navigationBarsPadding()
+                        .padding(bottom = miniPlayerCollapsedSpacing)
+                        .offset { androidx.compose.ui.unit.IntOffset(0, miniPlayerFollowOffsetPx().toInt()) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    com.ivor.ivormusic.ui.cloud.LiveRemoteMiniPlayer(
+                        peer = peer,
+                        onOpen = { liveRemoteSheet = peer.id },
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .let { if (useRail) it.widthIn(max = MINI_PLAYER_MAX_WIDE_WIDTH) else it }
+                            .fillMaxWidth()
+                            .height(68.dp),
+                    )
+                }
+            }
+        }
+        liveRemoteSheet?.let { id ->
+            com.ivor.ivormusic.ui.cloud.LiveRemoteSheet(id, onDismiss = { liveRemoteSheet = null })
+        }
+
         // Expandable Player (Mini <-> Full Screen). Parked rather than drawn
         // while the video bar has Home to itself, unless it is open: a
-        // handover can ask for it expanded, and that always wins.
+        // handover can ask for it expanded, and that always wins. Another
+        // device's pill (above) stands in for it while that device plays.
         androidx.compose.animation.AnimatedVisibility(
-            visible = !musicMiniParked || showPlayerSheet,
+            visible = (!musicMiniParked && !showsLiveRemote) || showPlayerSheet,
             enter = androidx.compose.animation.fadeIn() +
                 androidx.compose.animation.scaleIn(initialScale = 0.85f),
             exit = androidx.compose.animation.fadeOut() +

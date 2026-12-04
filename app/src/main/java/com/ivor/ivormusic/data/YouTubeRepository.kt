@@ -280,6 +280,8 @@ class YouTubeRepository(private val context: Context) {
 
     suspend fun getSongFromPanel(videoId: String): Song? = musicBrowse.getSongFromPanel(videoId)
 
+    suspend fun getSongsByIds(videoIds: List<String>): List<Song> = musicBrowse.getSongsByIds(videoIds)
+
     // --- Music playlists, albums and the library (MusicPlaylists) ---
 
     suspend fun getPlaylist(playlistId: String): List<Song> = musicPlaylists.getPlaylist(playlistId)

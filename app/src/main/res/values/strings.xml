@@ -3139,4 +3139,36 @@
     <string name="cloud_recover_go">Recover</string>
     <string name="cloud_recovering">Opening your account…</string>
     <string name="cloud_recover_back">Back to the words</string>
+
+    <!-- Koda Cloud: playing across devices (cloud/CloudLive.kt, ui/cloud/LiveViews.kt) -->
+    <string name="cloud_live_device_mac">Mac</string>
+    <string name="cloud_live_device_iphone">iPhone</string>
+    <string name="cloud_live_device_android">Android phone</string>
+    <string name="cloud_live_device_windows">Windows PC</string>
+    <string name="cloud_live_device_other">Another device</string>
+    <string name="cloud_live_on_now">On now</string>
+    <string name="cloud_live_on_now_footer">Play here carries on with a device\'s queue on this one, from where it is. Tap a device that\'s playing to control it there.</string>
+    <string name="cloud_live_playing_on">Playing on %1$s</string>
+    <string name="cloud_live_playing_on_label">Playing on</string>
+    <string name="cloud_live_paused_on_label">Paused on</string>
+    <string name="cloud_live_not_playing">Not playing</string>
+    <string name="cloud_live_now_song">%1$s · %2$s</string>
+    <string name="cloud_live_paused_song">Paused: %1$s</string>
+    <string name="cloud_live_play_here_short">Play here</string>
+    <string name="cloud_live_play_here_phone">Play on this phone</string>
+    <string name="cloud_live_play_here_tablet">Play on this tablet</string>
+    <string name="cloud_live_moving">Moving…</string>
+    <string name="cloud_live_nothing_there_title">Nothing playing there</string>
+    <string name="cloud_live_nothing_there_body">The device stopped playing or went offline.</string>
+    <string name="cloud_live_failed_title">Couldn\'t play here</string>
+    <string name="cloud_live_failed_no_answer">%1$s didn\'t answer. It may have lost its connection.</string>
+    <string name="cloud_live_failed_unreachable">Couldn\'t reach %1$s.</string>
+    <string name="cloud_live_failed_nothing">Nothing is playing there now.</string>
+    <string name="cloud_live_failed_not_ready">The player here isn\'t ready yet. Try again in a moment.</string>
+    <string name="cloud_live_cd_play_on">Play on %1$s</string>
+    <string name="cloud_live_cd_pause_on">Pause on %1$s</string>
+    <string name="cloud_live_cd_next_on">Next on %1$s</string>
+    <string name="cloud_live_cd_previous_on">Previous on %1$s</string>
+    <string name="cloud_live_cd_volume_on">Volume on %1$s</string>
+    <string name="cloud_live_cd_position_on">Position on %1$s</string>
 </resources>

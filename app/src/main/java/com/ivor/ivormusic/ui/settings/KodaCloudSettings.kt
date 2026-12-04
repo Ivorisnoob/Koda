@@ -123,6 +123,8 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
     var confirmReplace by remember { mutableStateOf(false) }
     var server by remember { mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault("")) }
     LaunchedEffect(Unit) { KodaCloud.refresh() }
+    val live by com.ivor.ivormusic.cloud.CloudLive.state.collectAsStateWithLifecycle()
+    var remoteSheet by remember { mutableStateOf<String?>(null) }
 
     fun run(block: suspend () -> Unit) {
         if (busy) return
@@ -203,6 +205,27 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                     )
                 }
                 item(key = "status") { SyncCard(state) }
+                if (live.peers.isNotEmpty()) item(key = "live") {
+                    SettingsSection(title = stringResource(R.string.cloud_live_on_now)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            live.peers.forEach { peer ->
+                                key(peer.id) {
+                                    com.ivor.ivormusic.ui.cloud.LiveDeviceRow(
+                                        peer,
+                                        isMoving = live.takingFrom == peer.id,
+                                        onOpen = { remoteSheet = peer.id },
+                                    )
+                                }
+                            }
+                            Text(
+                                stringResource(R.string.cloud_live_on_now_footer),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
+                    }
+                }
                 item(key = "devices") {
                     SettingsSection(title = stringResource(R.string.cloud_devices)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -366,6 +389,14 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
             onClose = { sheet = null },
         )
         null -> {}
+    }
+
+    // Another device's controls; the sheet shows a failed Play here itself.
+    val openRemote = remoteSheet
+    if (openRemote != null) {
+        com.ivor.ivormusic.ui.cloud.LiveRemoteSheet(openRemote, onDismiss = { remoteSheet = null })
+    } else {
+        com.ivor.ivormusic.ui.cloud.LiveHandoffFailureDialog()
     }
 }
 

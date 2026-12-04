@@ -25,6 +25,15 @@ Without the libraries the app still builds and runs. Settings, Koda Cloud then s
 
 The formats are koda-cloud's `spec/v1/collections.md`, written exactly as Koda for iPhone and Mac writes them.
 
+## Playing across devices
+
+The live connection (koda-cloud `spec/v1/live.md`, client calls `live.*`) is `app/.../cloud/CloudLive.kt`: a WebSocket kept open while the profile has an account and Koda is on screen or playing, as Koda for iPhone keeps it. Local Only mode holds it, like sync.
+
+- **Who's on and what they play**: Settings, Koda Cloud lists the devices on now under On now. This device says what it plays on every change and every 30 seconds while playing; a file on this device shows as idle, since no other device can play it.
+- **Control another device**: while another device plays and this one doesn't, its pill ("Playing on <device>") stands where the music pill is. Play/pause and next act there; a tap opens its controls (progress, transport, volume, Play here), as does tapping a playing device under On now.
+- **Play here**: brings that device's queue here, as the same occurrences with its shuffle order and repeat, from the same moment; the other device pauses once this one plays, never before. Songs are looked up by id: this device's queue and likes first, then YouTube Music's `music/get_queue`.
+- **Carried out here**: play, pause, next, previous, seek, volume (the phone's media volume), like, add to the queue, move and remove in it, play an item. `MusicService` attaches its player to `CloudLive`, so this works with Koda in the background; queue edits go through `PlayerViewModel` while it lives, so the queue on screen stays the one that plays.
+
 ## Where things are kept
 
 Each profile's files are under `files/cloud/<profile id>/`:

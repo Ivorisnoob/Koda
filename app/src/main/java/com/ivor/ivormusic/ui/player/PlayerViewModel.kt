@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 
 @UnstableApi
-class PlayerViewModel(private val context: Context) : ViewModel() {
+class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivormusic.cloud.LiveQueueHost {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val controller: MediaController?
@@ -321,6 +321,49 @@ class PlayerViewModel(private val context: Context) : ViewModel() {
         viewModelScope.launch {
             likedSongsRepository.likedSongIds.collect { updateCurrentSongLikedStatus() }
         }
+        // Koda Cloud's other devices edit the queue through here while this
+        // screen lives, so the list it shows stays the one that plays.
+        com.ivor.ivormusic.cloud.CloudLive.setHost(this)
+    }
+
+    // --- Koda Cloud: another device's edits and Play here (cloud/CloudLive.kt) ---
+
+    override fun liveAddToQueue(song: Song, playNext: Boolean) {
+        if (playNext) playNext(song) else addToQueue(song)
+    }
+
+    /** [upcomingIndex] counts from the song after the current one, as Koda for iPhone sends it. */
+    override fun liveMoveQueueItem(occurrenceId: String, upcomingIndex: Int) {
+        val queue = _currentQueue.value
+        val from = queue.indexOfFirst { it.id == occurrenceId }
+        if (from < 0) return
+        val to = (currentIndexInQueue() + 1 + upcomingIndex).coerceIn(0, queue.lastIndex)
+        moveQueueItem(from, to)
+    }
+
+    override fun liveRemoveQueueItem(occurrenceId: String) = removeQueueItem(occurrenceId)
+
+    override fun livePlaySong(song: Song) = playSong(song)
+
+    /**
+     * Plays a queue another device handed over, as the same occurrences, from
+     * its position. The service is told first that the queue arrives in its
+     * handed-over order, so turning shuffle on for it shuffles nothing again.
+     */
+    override fun liveTake(handed: com.ivor.ivormusic.cloud.CloudLive.HandedQueue): Boolean {
+        val ctrl = controller ?: return false
+        if (handed.items.isEmpty()) return false
+        ctrl.sendCustomCommand(
+            androidx.media3.session.SessionCommand(MusicService.CMD_ADOPT_HANDOFF_ORDER, android.os.Bundle.EMPTY),
+            android.os.Bundle().apply {
+                putBoolean(MusicService.ARG_HANDOFF_SHUFFLED, handed.shuffled)
+                putStringArrayList(MusicService.ARG_HANDOFF_ORDER, ArrayList(handed.unshuffledOrder))
+            },
+        )
+        ctrl.shuffleModeEnabled = handed.shuffled
+        ctrl.repeatMode = handed.repeatMode
+        playQueueItems(handed.items, handed.startIndex, handed.positionMs)
+        return true
     }
 
     private fun seedRecentSongs() {
@@ -2058,6 +2101,7 @@ class PlayerViewModel(private val context: Context) : ViewModel() {
 
     override fun onCleared() {
         super.onCleared()
+        com.ivor.ivormusic.cloud.CloudLive.clearHost(this)
         controllerFuture?.let(MediaController::releaseFuture)
     }
 
