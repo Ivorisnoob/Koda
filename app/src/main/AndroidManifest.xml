@@ -25,6 +25,10 @@
     <!-- Android 16+ Live Updates (Live Activities) -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Koda Cloud: scanning another device's pairing code. Asked for only then; a phone
+         without a camera still installs and types the code instead. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- Discord Rich Presence: package visibility for the Discord app's RPC service. -->
     <queries>

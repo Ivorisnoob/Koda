@@ -28,6 +28,8 @@ desugarJdkLibs = "2.1.5"
 jaudiotagger = "3.0.1"
 glance = "1.1.1"
 workManager = "2.10.0"
+camerax = "1.7.0"
+zxing = "3.5.4"
 # Built on kotlin-stdlib 2.4: needs a Kotlin 2.4 compiler to read it.
 aboutLibraries = "15.2.0"
 
@@ -83,6 +85,12 @@ desugar-jdk-libs-nio = { group = "com.android.tools", name = "desugar_jdk_libs_n
 # The open-source licences screen (Settings > About). The android plugin below
 # generates the library list it reads, as a raw resource, at build time.
 aboutlibraries-compose-m3 = { group = "com.mikepenz", name = "aboutlibraries-compose-m3", version.ref = "aboutLibraries" }
+# Koda Cloud pairing: the camera that reads another device's QR code (CameraX), and the
+# QR code itself, drawn and read (zxing's core, pure Java: no Play Services needed).
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 
 [plugins]

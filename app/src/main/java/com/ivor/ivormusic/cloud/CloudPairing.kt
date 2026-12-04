@@ -15,8 +15,9 @@ import org.json.JSONObject
 
 /**
  * One pairing attempt (koda-cloud `spec/v1/pairing.md`), from either side: this
- * device adding a new one (it opens a mailbox and shows its code), or this
- * device joining an account by typing the code another device shows. The steps
+ * device adding a new one (it opens a mailbox and shows its code and QR code),
+ * or this device joining an account by scanning that QR code or typing the
+ * code. The steps
  * and every check are the Rust client's; this relays mailbox messages and asks
  * the person to compare the digits.
  */
@@ -25,8 +26,8 @@ internal class CloudPairing(val role: Role) {
 
     sealed interface Phase {
         data object Starting : Phase
-        /** Show this code here; the other device types it. */
-        data class ShowingCode(val code: String) : Phase
+        /** Show this code here; the other device scans [link] as a QR code, or types [code]. */
+        data class ShowingCode(val code: String, val link: String) : Phase
         /** Both screens show these digits; the person says whether they match. */
         data class Comparing(val digits: String) : Phase
         /** Confirmed here; waiting for the other device. */
@@ -74,7 +75,8 @@ internal class CloudPairing(val role: Role) {
                         "mailbox_id" to opened.optString("mailbox_id"), "now_ms" to CloudCore.nowMs,
                     )
                     pair = started.optLong("pair").takeIf { started.has("pair") }
-                    _phase.value = Phase.ShowingCode(opened.optString("code").uppercase())
+                    val link = CloudCore.call("mailbox.link", "origin" to origin, "mailbox_id" to opened.optString("mailbox_id"))
+                    _phase.value = Phase.ShowingCode(opened.optString("code").uppercase(), link.optString("link"))
                 }
                 readMessages()
             } catch (e: Exception) {
@@ -86,17 +88,39 @@ internal class CloudPairing(val role: Role) {
     /** Joins the account whose device shows [code], on [server]. */
     fun startJoining(code: String, server: String) {
         val cleaned = code.lowercase().filter { it.isLetterOrDigit() }
+        join { JoinTarget(server, code = cleaned, scannedMailbox = null) }
+    }
+
+    /** Joins the account whose device showed the QR code [link]: it names the server and the mailbox. */
+    fun startJoining(link: String) {
+        join {
+            val read = CloudCore.call("mailbox.read_link", "link" to link)
+            JoinTarget(read.optString("origin"), code = null, scannedMailbox = read.optString("mailbox_id"))
+        }
+    }
+
+    /** Where to join, by a typed code or a scanned mailbox. */
+    private class JoinTarget(val server: String, val code: String?, val scannedMailbox: String?)
+
+    /** [target] runs on the service, so a link that doesn't read fails the pairing on screen. */
+    private fun join(target: () -> JoinTarget) {
         loop = scope.launch {
             try {
                 KodaCloud.onService {
                     // The account joined belongs to the profile active now.
                     KodaCloud.openActiveProfile()
-                    val origin = KodaCloud.origin(server)
+                    val to = target()
+                    val origin = KodaCloud.origin(to.server)
                     val http = CloudHttp(origin).also { http = it }
-                    val join = CloudCore.call("mailbox.join", "code" to cleaned)
+                    val join = if (to.code != null) CloudCore.call("mailbox.join", "code" to to.code)
+                        else CloudCore.call("mailbox.join", "mailbox_id" to to.scannedMailbox)
                     token = join.optString("token")
                     val answer = http.send("POST", "/v1/pairing/join", CloudCore.bytes(join, "body"))
                     val joined = CloudCore.call("mailbox.join_read", "body" to CloudCore.b64(answer))
+                    // A QR code's mailbox must be the one joined (pairing.md, "Join").
+                    if (to.scannedMailbox != null && joined.optString("mailbox_id") != to.scannedMailbox) {
+                        throw CloudCore.Failure("conflict", "The server joined a different pairing. Start again.")
+                    }
                     mailbox = joined.optString("mailbox_url")
                     val started = CloudCore.call(
                         "pair.new", "origin" to origin,

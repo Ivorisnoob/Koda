@@ -228,6 +228,10 @@ dependencies {
     // Local files may carry lyrics in ID3, Vorbis/FLAC, MP4 and other tag
     // formats. Keep that container-specific parsing out of the player.
     implementation(libs.jaudiotagger)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)

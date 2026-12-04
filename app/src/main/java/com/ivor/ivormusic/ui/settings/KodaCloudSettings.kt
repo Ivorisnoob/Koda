@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -62,6 +63,9 @@ import com.ivor.ivormusic.cloud.CloudHttp
 import com.ivor.ivormusic.cloud.CloudPairing
 import com.ivor.ivormusic.cloud.KodaCloud
 import com.ivor.ivormusic.ui.cloud.CloudFormation
+import com.ivor.ivormusic.ui.cloud.PairingQr
+import com.ivor.ivormusic.ui.cloud.PairingScanScreen
+import com.ivor.ivormusic.ui.cloud.canScanPairingCodes
 import com.ivor.ivormusic.ui.cloud.SplitFlapCode
 import com.ivor.ivormusic.ui.cloud.SquaresField
 import com.ivor.ivormusic.ui.cloud.WaitingSquares
@@ -97,6 +101,8 @@ internal fun KodaCloudHubRow(onClick: () -> Unit, selected: Boolean = false) {
 /** A full-screen step the page opens over itself. */
 private sealed interface CloudSheet {
     data class Pairing(val pairing: CloudPairing) : CloudSheet
+    /** The camera, looking for another device's pairing code. */
+    data object Scan : CloudSheet
     data class Words(val words: List<String>, val replaced: Boolean) : CloudSheet
     data object Recover : CloudSheet
 }
@@ -256,6 +262,10 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
         JoinDialog(
             initialServer = server,
             onDismiss = { joining = false },
+            onScan = {
+                joining = false
+                sheet = CloudSheet.Scan
+            },
             onJoin = { code, typedServer ->
                 joining = false
                 server = typedServer
@@ -347,6 +357,14 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
         is CloudSheet.Pairing -> PairingScreen(open.pairing, server = state.server, onClose = { sheet = null })
         is CloudSheet.Words -> RecoveryWordsScreen(open.words, open.replaced, onClose = { sheet = null })
         CloudSheet.Recover -> RecoverScreen(initialServer = server, onClose = { sheet = null })
+        CloudSheet.Scan -> PairingScanScreen(
+            onFound = { link -> sheet = CloudSheet.Pairing(CloudPairing(CloudPairing.Role.JOIN).also { it.startJoining(link) }) },
+            onTypeInstead = {
+                sheet = null
+                joining = true
+            },
+            onClose = { sheet = null },
+        )
         null -> {}
     }
 }
@@ -657,11 +675,14 @@ private fun CloudConfirm(
 }
 
 @Composable
-private fun JoinDialog(initialServer: String, onDismiss: () -> Unit, onJoin: (String, String) -> Unit) {
+private fun JoinDialog(initialServer: String, onDismiss: () -> Unit, onScan: () -> Unit, onJoin: (String, String) -> Unit) {
     var code by remember { mutableStateOf("") }
     var server by remember { mutableStateOf(initialServer) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val context = LocalContext.current
+    val scans = remember(context) { canScanPairingCodes(context) }
+    // With a camera, scanning comes first, so the keyboard waits to be asked for.
+    LaunchedEffect(Unit) { if (!scans) runCatching { focus.requestFocus() } }
     val ready = code.length == 8 && server.isNotBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -672,6 +693,24 @@ private fun JoinDialog(initialServer: String, onDismiss: () -> Unit, onJoin: (St
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(stringResource(R.string.cloud_join_body))
+                if (scans) {
+                    Button(
+                        onClick = onScan,
+                        modifier = Modifier.fillMaxWidth().height(60.dp),
+                        shape = RoundedCornerShape(22.dp),
+                    ) {
+                        Icon(Icons.Rounded.QrCodeScanner, null)
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.cloud_scan), style = MaterialTheme.typography.titleSmall)
+                    }
+                    Text(
+                        stringResource(R.string.cloud_or_type),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 OutlinedTextField(
                     value = code,
                     onValueChange = { typed -> code = typed.uppercase().filter { it.isLetterOrDigit() }.take(8) },
@@ -746,8 +785,11 @@ private fun FullScreen(onClose: () -> Unit, content: @Composable ColumnScope.() 
 private fun PairingScreen(pairing: CloudPairing, server: String, onClose: () -> Unit) {
     val phase by pairing.phase.collectAsStateWithLifecycle()
     DisposableEffect(pairing) { onDispose { pairing.dispose() } }
+    val link = (phase as? CloudPairing.Phase.ShowingCode)?.link
+    val qr = remember(link) { link?.let { PairingQr.of(it) } }
     val formation = when (val p = phase) {
-        CloudPairing.Phase.Starting, is CloudPairing.Phase.ShowingCode -> CloudFormation.Galaxy
+        CloudPairing.Phase.Starting -> CloudFormation.Galaxy
+        is CloudPairing.Phase.ShowingCode -> qr?.let { CloudFormation.Code(it) } ?: CloudFormation.Galaxy
         is CloudPairing.Phase.Comparing -> CloudFormation.Digits(p.digits, confirmed = false)
         is CloudPairing.Phase.Waiting -> CloudFormation.Digits(p.digits, confirmed = true)
         CloudPairing.Phase.Finishing -> CloudFormation.Ring
@@ -760,7 +802,16 @@ private fun PairingScreen(pairing: CloudPairing, server: String, onClose: () -> 
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SquaresField(formation, Modifier.fillMaxWidth().weight(1f), description = (phase as? CloudPairing.Phase.Comparing)?.digits)
+        SquaresField(
+            formation, Modifier.fillMaxWidth().weight(1f),
+            // Enough squares for a QR code's modules; the other shapes use the first 420.
+            count = 1200, resting = 420,
+            description = when (val p = phase) {
+                is CloudPairing.Phase.Comparing -> p.digits
+                is CloudPairing.Phase.ShowingCode -> stringResource(R.string.cloud_qr_description)
+                else -> null
+            },
+        )
         AnimatedContent(
             targetState = phase,
             contentKey = { it::class },
