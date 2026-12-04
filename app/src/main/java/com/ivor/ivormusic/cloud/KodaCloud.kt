@@ -137,7 +137,7 @@ object KodaCloud {
     }
 
     /** Koda's own server: the address filled in until the person types another. */
-    const val DEFAULT_SERVER = "koda-cloud.onrender.com"
+    const val DEFAULT_SERVER = "koda-cloud.ivorisnoob.lol"
 
     /** The server new accounts go to: the last one typed, or [DEFAULT_SERVER] when none was. */
     var serverDraft: String
