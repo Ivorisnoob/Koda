@@ -121,7 +121,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
-    var server by remember { mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault("")) }
+    var server by remember { mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault(KodaCloud.DEFAULT_SERVER)) }
     LaunchedEffect(Unit) { KodaCloud.refresh() }
     val live by com.ivor.ivormusic.cloud.CloudLive.state.collectAsStateWithLifecycle()
     var remoteSheet by remember { mutableStateOf<String?>(null) }
@@ -507,6 +507,13 @@ private fun ServerField(value: String, onChange: (String) -> Unit, modifier: Mod
         placeholder = { Text(stringResource(R.string.cloud_server_placeholder)) },
         supportingText = { Text(stringResource(R.string.cloud_server_help)) },
         leadingIcon = { Icon(Icons.Rounded.Dns, null) },
+        trailingIcon = if (value.trim() != KodaCloud.DEFAULT_SERVER) {
+            {
+                IconButton(onClick = { onChange(KodaCloud.DEFAULT_SERVER) }) {
+                    Icon(Icons.Rounded.Restore, stringResource(R.string.cloud_server_default))
+                }
+            }
+        } else null,
         singleLine = true,
         shape = RoundedCornerShape(20.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Done),

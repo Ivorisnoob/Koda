@@ -136,9 +136,12 @@ object KodaCloud {
         scope.launch { if (_state.value.isAvailable) syncSoon(500) }
     }
 
-    /** The server new accounts go to until one is typed: none, since Koda Cloud has no public server. */
+    /** Koda's own server: the address filled in until the person types another. */
+    const val DEFAULT_SERVER = "koda-cloud.onrender.com"
+
+    /** The server new accounts go to: the last one typed, or [DEFAULT_SERVER] when none was. */
     var serverDraft: String
-        get() = prefs().getString("server", "").orEmpty()
+        get() = prefs().getString("server", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_SERVER
         set(value) = prefs().edit().putString("server", value).apply()
 
     private fun prefs() = app.getSharedPreferences("koda_cloud", Context.MODE_PRIVATE)

@@ -3094,7 +3094,8 @@
     </plurals>
     <string name="cloud_server">Server address</string>
     <string name="cloud_server_placeholder">cloud.example.com</string>
-    <string name="cloud_server_help">Koda Cloud is open source and anyone can run a server. Use the address of yours.</string>
+    <string name="cloud_server_help">Koda\'s own server is filled in. Koda Cloud is open source, so you can type the address of any server, your own included.</string>
+    <string name="cloud_server_default">Use Koda\'s server</string>
     <string name="cloud_create">Create an account</string>
     <string name="cloud_join">Join with a code</string>
     <string name="cloud_recover">Recover with words</string>
