@@ -13,6 +13,9 @@
     <exclude domain="sharedpref" path="lastfm_hint.xml"/>
     <exclude domain="sharedpref" path="listenbrainz_private.xml"/>
     <exclude domain="sharedpref" path="listenbrainz_hint.xml"/>
+    <!-- Koda Cloud: its keys are sealed by a Keystore key that stays on this device, and a
+         device's identity must never be restored onto another; a restored device joins again. -->
+    <exclude domain="file" path="cloud/"/>
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

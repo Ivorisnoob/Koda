@@ -30,3 +30,6 @@ keystore/
 /design-ideas/
 .idea/deploymentTargetSelector.xml
 .idea/deviceManager.xml
+
+# Koda Cloud's native client, built by cloud/build-client.sh (and in CI), never committed
+app/src/main/jniLibs/*/libkodacloud.so

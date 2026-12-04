@@ -40,6 +40,33 @@ data class PlayHistoryEntry(
     val heardMs: Long get() = listenedMs ?: duration
 }
 
+/**
+ * What Koda Cloud hears of the history: plays the listener removed, to clear
+ * on their other devices too (one play, [Removal.from] equal to [Removal.to];
+ * every play of a song; or everything, [Removal.songId] null), and a tick
+ * whenever a play is recorded or its heard time grows. A transient bus, not
+ * repository state: nothing is kept once it is told.
+ */
+object HistorySync {
+    data class Removal(val songId: String?, val from: Long, val to: Long)
+
+    private val _removals = kotlinx.coroutines.flow.MutableSharedFlow<Removal>(extraBufferCapacity = 64)
+    val removals: kotlinx.coroutines.flow.SharedFlow<Removal> = _removals
+
+    private val _played = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST
+    )
+    val played: kotlinx.coroutines.flow.SharedFlow<Unit> = _played
+
+    fun emit(removal: Removal) {
+        _removals.tryEmit(removal)
+    }
+
+    fun played() {
+        _played.tryEmit(Unit)
+    }
+}
+
 @Serializable
 data class SongStats(
     val songId: String,
@@ -132,6 +159,7 @@ class StatsRepository(private val context: Context) {
                     listenedMs = listenedMs,
                 )
                 appendLine(historyFile, entry, history)
+                HistorySync.played()
                 entry
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -164,6 +192,7 @@ class StatsRepository(private val context: Context) {
                     updated[index] = updated[index].copy(listenedMs = listenedMs)
                     writeHistory(historyFile, updated)
                 }
+                HistorySync.played()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -281,6 +310,7 @@ class StatsRepository(private val context: Context) {
                     it.songId == songId && it.timestamp == timestamp
                 }
                 writeHistory(historyFile, remaining)
+                HistorySync.emit(HistorySync.Removal(songId, timestamp, timestamp))
                 remaining
             }
         }
@@ -295,6 +325,7 @@ class StatsRepository(private val context: Context) {
                 val historyFile = historyFile()
                 val remaining = readHistory(historyFile).filterNot { it.songId == songId }
                 writeHistory(historyFile, remaining)
+                HistorySync.emit(HistorySync.Removal(songId, 0L, System.currentTimeMillis()))
                 remaining
             }
         }
@@ -315,6 +346,38 @@ class StatsRepository(private val context: Context) {
             val historyFile = historyFile()
             if (historyFile.exists()) historyFile.delete()
             forget(historyFile)
+            HistorySync.emit(HistorySync.Removal(null, 0L, System.currentTimeMillis()))
+        }
+    }
+
+    /**
+     * Plays another of the listener's devices made, through Koda Cloud: added
+     * in time order, and a play already here (the same song at the same
+     * millisecond) left alone. Returns how many were new.
+     */
+    suspend fun mergeSynced(plays: List<PlayHistoryEntry>): Int = withContext(Dispatchers.IO) {
+        if (plays.isEmpty()) return@withContext 0
+        mutex.withLock {
+            val historyFile = historyFile()
+            val current = readHistory(historyFile)
+            val known = current.mapTo(HashSet()) { it.songId to it.timestamp }
+            val fresh = plays.filter { known.add(it.songId to it.timestamp) }
+            if (fresh.isNotEmpty()) writeHistory(historyFile, (current + fresh).sortedByDescending { it.timestamp })
+            fresh.size
+        }
+    }
+
+    /**
+     * A clear another device made, through Koda Cloud: the plays from [from]
+     * to [to] (inclusive) go, or only [songId]'s. Not told to [HistorySync]:
+     * it was already made elsewhere.
+     */
+    suspend fun applySyncedClear(from: Long, to: Long, songId: String?) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val historyFile = historyFile()
+            val current = readHistory(historyFile)
+            val remaining = current.filterNot { it.timestamp in from..to && (songId == null || it.songId == songId) }
+            if (remaining.size != current.size) writeHistory(historyFile, remaining)
         }
     }
 
