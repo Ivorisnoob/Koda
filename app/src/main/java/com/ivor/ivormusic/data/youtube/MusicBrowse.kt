@@ -393,6 +393,39 @@ internal class MusicBrowse(
     }
 
     /** The song itself as the radio panel describes it: title, artist and length. */
+    /**
+     * Songs by video id, in the order asked for, from one `music/get_queue`
+     * call (the request YouTube Music's own queue makes). Ids it does not
+     * answer for are left out. For a queue another device handed over (Koda
+     * Cloud's Play here), which names its songs by id alone. An entry holding
+     * a song and its video picks the version with the id that was asked for.
+     * Works anonymously: `queueDatas[].content.playlistPanelVideoRenderer`,
+     * one per id. Verified December 2026.
+     */
+    suspend fun getSongsByIds(videoIds: List<String>): List<Song> = withContext(Dispatchers.IO) {
+        if (videoIds.isEmpty()) return@withContext emptyList()
+        try {
+            val root = musicApi.postMusicMetadata(
+                "music/get_queue",
+                JSONObject().put("videoIds", org.json.JSONArray(videoIds)),
+            ) ?: return@withContext emptyList()
+            val found = HashMap<String, Song>()
+            val entries = root.optJSONArray("queueDatas")
+            if (entries != null) for (i in 0 until entries.length()) {
+                val content = entries.optJSONObject(i)?.opt("content")
+                for (panel in MusicMetadata.objects(content, "playlistPanelVideoRenderer")) {
+                    MusicMetadata.song(panel)?.let { found.putIfAbsent(it.id, it) }
+                }
+            }
+            videoIds.mapNotNull(found::get)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w(YOUTUBE_TAG, "Songs by id failed for ${videoIds.size} ids", e)
+            emptyList()
+        }
+    }
+
     suspend fun getSongFromPanel(videoId: String): Song? = withContext(Dispatchers.IO) {
         try {
             radioPanelSongs(videoId).firstOrNull { it.id == videoId }

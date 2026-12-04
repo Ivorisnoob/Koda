@@ -746,6 +746,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _speedDial = MutableStateFlow<List<Song>>(emptyList())
     val speedDial: StateFlow<List<Song>> = _speedDial.asStateFlow()
 
+    /** Spotlight's week card: the last seven days of listening, see [weekListeningFrom]. */
+    private val _weekListening = MutableStateFlow<WeekListening?>(null)
+    val weekListening: StateFlow<WeekListening?> = _weekListening.asStateFlow()
+
     // Plays per song id, for the Library's "Most played" sort. Derived from the
     // same history read as the recents rail rather than a second file load.
     private val _playCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -900,6 +904,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val history = statsRepository.loadHistory() // newest first
             _playCounts.value = history.groupingBy { it.songId }.eachCount()
             _recentAlbums.value = recentAlbumsFrom(history)
+            _weekListening.value = weekListeningFrom(history, System.currentTimeMillis())
             val artists = topArtistsFrom(history, System.currentTimeMillis())
             if (artists != _topArtists.value || _artistPhotos.value.isEmpty()) {
                 _topArtists.value = artists

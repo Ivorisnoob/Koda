@@ -77,6 +77,8 @@ object KodaCloud {
         val isRemoved: Boolean = false,
         /** Set once this device recovers an account, until the person has looked at its devices. */
         val justRecovered: Boolean = false,
+        /** The client's handle of the account open now, so the live connection follows a profile switch. */
+        val account: Long? = null,
     )
 
     const val PLATFORM = "android"
@@ -134,9 +136,12 @@ object KodaCloud {
         scope.launch { if (_state.value.isAvailable) syncSoon(500) }
     }
 
-    /** The server new accounts go to until one is typed: none, since Koda Cloud has no public server. */
+    /** Koda's own server: the address filled in until the person types another. */
+    const val DEFAULT_SERVER = "koda-cloud.onrender.com"
+
+    /** The server new accounts go to: the last one typed, or [DEFAULT_SERVER] when none was. */
     var serverDraft: String
-        get() = prefs().getString("server", "").orEmpty()
+        get() = prefs().getString("server", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_SERVER
         set(value) = prefs().edit().putString("server", value).apply()
 
     private fun prefs() = app.getSharedPreferences("koda_cloud", Context.MODE_PRIVATE)
@@ -164,7 +169,7 @@ object KodaCloud {
             handle = opened.optLong("account").takeIf { opened.has("account") }
             mirror = CloudMirror.from(mirrorFile?.takeIf { it.exists() }?.readText())
             history = CloudHistory.from(historyFile?.takeIf { it.exists() }?.readText())
-            _state.update { it.copy(hasAccount = handle != null) }
+            _state.update { it.copy(hasAccount = handle != null, account = handle) }
             refreshInfo()
             syncSoon(1_000)
         } catch (e: Exception) {
@@ -190,7 +195,7 @@ object KodaCloud {
         mirror = CloudMirror()
         history = CloudHistory()
         historyChanged = true
-        _state.update { it.copy(hasAccount = true, isRemoved = false) }
+        _state.update { it.copy(hasAccount = true, isRemoved = false, account = account) }
         save()
         refreshInfo()
         syncSoon(100)
@@ -857,7 +862,7 @@ object KodaCloud {
             history = CloudHistory()
             historyChanged = true
             rotationKey?.let { prefs().edit().putBoolean(it, true).apply() }
-            _state.update { it.copy(hasAccount = true, isRemoved = false, justRecovered = true) }
+            _state.update { it.copy(hasAccount = true, isRemoved = false, justRecovered = true, account = account) }
             save()
             refreshInfo()
             try {
@@ -919,6 +924,43 @@ object KodaCloud {
     internal fun saveNow() = save()
 
     internal fun syncSoonFromPairing() = syncSoon(1_000)
+
+    // MARK: The live connection's side (CloudLive)
+
+    /** Whether the live connection may run now: an account, and not held by Local Only mode. */
+    internal fun liveAllowed(): Boolean =
+        started && _state.value.let { it.isAvailable && it.hasAccount && !it.isRemoved } && !ThemePreferences.isLocalOnly(app)
+
+    /** A session token for the live connection's hello, signing in when the last is near its end. */
+    internal suspend fun liveSession(origin: String): String = withContext(confined) { session(origin) }
+
+    /** The server ended the session early (the live connection's `bye`): sign in afresh next time. */
+    internal fun dropSession() {
+        scope.launch { token = null }
+    }
+
+    /** Another device pushed, or the chain moved: sync after [delayMs]. */
+    internal fun syncSoonFromLive(delayMs: Long) {
+        scope.launch { syncSoon(delayMs) }
+    }
+
+    /**
+     * Writes the client's state file alone: what the live connection changes
+     * (the counters of the messages it sent and carried out), with no Keystore
+     * write. [now] waits for it, for a command that is about to be carried out.
+     */
+    internal suspend fun saveLiveState(now: Boolean) {
+        val write = {
+            val account = handle
+            val file = stateFile
+            if (account != null && file != null) {
+                runCatching { CloudCore.call("account.files", "account" to account) }.getOrNull()
+                    ?.takeIf { it.has("state") }?.optString("state")
+                    ?.let { folder?.mkdirs(); writeAtomically(file, it) }
+            }
+        }
+        if (now) withContext(confined) { write() } else scope.launch { write() }
+    }
 
     fun refreshInfo() {
         val account = handle ?: return

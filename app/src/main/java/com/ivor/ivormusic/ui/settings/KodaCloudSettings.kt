@@ -121,8 +121,10 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
-    var server by remember { mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault("")) }
+    var server by remember { mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault(KodaCloud.DEFAULT_SERVER)) }
     LaunchedEffect(Unit) { KodaCloud.refresh() }
+    val live by com.ivor.ivormusic.cloud.CloudLive.state.collectAsStateWithLifecycle()
+    var remoteSheet by remember { mutableStateOf<String?>(null) }
 
     fun run(block: suspend () -> Unit) {
         if (busy) return
@@ -203,6 +205,27 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                     )
                 }
                 item(key = "status") { SyncCard(state) }
+                if (live.peers.isNotEmpty()) item(key = "live") {
+                    SettingsSection(title = stringResource(R.string.cloud_live_on_now)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            live.peers.forEach { peer ->
+                                key(peer.id) {
+                                    com.ivor.ivormusic.ui.cloud.LiveDeviceRow(
+                                        peer,
+                                        isMoving = live.takingFrom == peer.id,
+                                        onOpen = { remoteSheet = peer.id },
+                                    )
+                                }
+                            }
+                            Text(
+                                stringResource(R.string.cloud_live_on_now_footer),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
+                    }
+                }
                 item(key = "devices") {
                     SettingsSection(title = stringResource(R.string.cloud_devices)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -367,6 +390,14 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
         )
         null -> {}
     }
+
+    // Another device's controls; the sheet shows a failed Play here itself.
+    val openRemote = remoteSheet
+    if (openRemote != null) {
+        com.ivor.ivormusic.ui.cloud.LiveRemoteSheet(openRemote, onDismiss = { remoteSheet = null })
+    } else {
+        com.ivor.ivormusic.ui.cloud.LiveHandoffFailureDialog()
+    }
 }
 
 // MARK: Pieces of the page
@@ -476,6 +507,13 @@ private fun ServerField(value: String, onChange: (String) -> Unit, modifier: Mod
         placeholder = { Text(stringResource(R.string.cloud_server_placeholder)) },
         supportingText = { Text(stringResource(R.string.cloud_server_help)) },
         leadingIcon = { Icon(Icons.Rounded.Dns, null) },
+        trailingIcon = if (value.trim() != KodaCloud.DEFAULT_SERVER) {
+            {
+                IconButton(onClick = { onChange(KodaCloud.DEFAULT_SERVER) }) {
+                    Icon(Icons.Rounded.Restore, stringResource(R.string.cloud_server_default))
+                }
+            }
+        } else null,
         singleLine = true,
         shape = RoundedCornerShape(20.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Done),

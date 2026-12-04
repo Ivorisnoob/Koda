@@ -165,6 +165,40 @@
     <string name="spotlight_hint_liked">Songs you like will collect here.</string>
     <string name="spotlight_hint_playlists">Playlists you make or save show up here.</string>
     <string name="spotlight_hint_all">Play something and your home fills in around it.</string>
+    <string name="spotlight_rotation">Your rotation</string>
+    <string name="spotlight_kind_playlist">Playlist</string>
+    <string name="spotlight_kind_song">Song</string>
+    <string name="spotlight_kind_album">Album</string>
+    <string name="spotlight_kind_artist">Artist</string>
+    <string name="spotlight_mix_title">Your Mix</string>
+    <string name="spotlight_mix_artists_two">%1$s, %2$s and more</string>
+    <string name="spotlight_mix_play">Play Your Mix</string>
+    <string name="spotlight_quick_picks_from_mix">From Your Mix</string>
+    <string name="spotlight_random_song">Play a random song</string>
+    <string name="spotlight_on_repeat">On repeat</string>
+    <string name="spotlight_on_repeat_sub">What you have played most lately</string>
+    <string name="spotlight_week_title">Your last 7 days</string>
+    <string name="spotlight_week_hours">%1$d h %2$d m</string>
+    <string name="spotlight_week_minutes">%1$d m</string>
+    <string name="spotlight_week_about">About %1$s</string>
+    <string name="spotlight_week_mostly_one">Mostly %1$s</string>
+    <string name="spotlight_week_mostly_two">Mostly %1$s and %2$s</string>
+    <string name="spotlight_week_recap">Recap</string>
+    <string name="spotlight_browse_title">Browse YouTube Music</string>
+    <string name="spotlight_browse_sub">Charts, new releases and moods</string>
+    <string name="spotlight_browse_charts_sub">Top songs now</string>
+    <string name="spotlight_browse_new_sub">Releases this week</string>
+    <string name="spotlight_browse_explore_sub">Moods and genres</string>
+    <string name="spotlight_browse_home_sub">Its own home page</string>
+    <string name="spotlight_view_from_ytm">From YouTube Music</string>
+    <plurals name="spotlight_plays">
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
+    </plurals>
+    <plurals name="spotlight_mix_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
 
     <!-- Sleep timer -->
     <string name="sleep_timer_title">Sleep timer</string>
@@ -1672,7 +1706,7 @@
     <string name="ps_sub_custom">A player you lay out yourself</string>
     <string name="hs_classic">Classic</string>
     <string name="hs_classic_desc">One big hero, then rows</string>
-    <string name="hs_spotlight_desc">Shortcuts, quick picks, shelves</string>
+    <string name="hs_spotlight_desc">Your rotation, quick picks, shelves</string>
 
     <!-- Settings search / quality dialogs -->
     <string name="sp_music_quality_wifi">Music quality on Wi-Fi</string>
@@ -3060,7 +3094,8 @@
     </plurals>
     <string name="cloud_server">Server address</string>
     <string name="cloud_server_placeholder">cloud.example.com</string>
-    <string name="cloud_server_help">Koda Cloud is open source and anyone can run a server. Use the address of yours.</string>
+    <string name="cloud_server_help">Koda\'s own server is filled in. Koda Cloud is open source, so you can type the address of any server, your own included.</string>
+    <string name="cloud_server_default">Use Koda\'s server</string>
     <string name="cloud_create">Create an account</string>
     <string name="cloud_join">Join with a code</string>
     <string name="cloud_recover">Recover with words</string>
@@ -3139,4 +3174,36 @@
     <string name="cloud_recover_go">Recover</string>
     <string name="cloud_recovering">Opening your account…</string>
     <string name="cloud_recover_back">Back to the words</string>
+
+    <!-- Koda Cloud: playing across devices (cloud/CloudLive.kt, ui/cloud/LiveViews.kt) -->
+    <string name="cloud_live_device_mac">Mac</string>
+    <string name="cloud_live_device_iphone">iPhone</string>
+    <string name="cloud_live_device_android">Android phone</string>
+    <string name="cloud_live_device_windows">Windows PC</string>
+    <string name="cloud_live_device_other">Another device</string>
+    <string name="cloud_live_on_now">On now</string>
+    <string name="cloud_live_on_now_footer">Play here carries on with a device\'s queue on this one, from where it is. Tap a device that\'s playing to control it there.</string>
+    <string name="cloud_live_playing_on">Playing on %1$s</string>
+    <string name="cloud_live_playing_on_label">Playing on</string>
+    <string name="cloud_live_paused_on_label">Paused on</string>
+    <string name="cloud_live_not_playing">Not playing</string>
+    <string name="cloud_live_now_song">%1$s · %2$s</string>
+    <string name="cloud_live_paused_song">Paused: %1$s</string>
+    <string name="cloud_live_play_here_short">Play here</string>
+    <string name="cloud_live_play_here_phone">Play on this phone</string>
+    <string name="cloud_live_play_here_tablet">Play on this tablet</string>
+    <string name="cloud_live_moving">Moving…</string>
+    <string name="cloud_live_nothing_there_title">Nothing playing there</string>
+    <string name="cloud_live_nothing_there_body">The device stopped playing or went offline.</string>
+    <string name="cloud_live_failed_title">Couldn\'t play here</string>
+    <string name="cloud_live_failed_no_answer">%1$s didn\'t answer. It may have lost its connection.</string>
+    <string name="cloud_live_failed_unreachable">Couldn\'t reach %1$s.</string>
+    <string name="cloud_live_failed_nothing">Nothing is playing there now.</string>
+    <string name="cloud_live_failed_not_ready">The player here isn\'t ready yet. Try again in a moment.</string>
+    <string name="cloud_live_cd_play_on">Play on %1$s</string>
+    <string name="cloud_live_cd_pause_on">Pause on %1$s</string>
+    <string name="cloud_live_cd_next_on">Next on %1$s</string>
+    <string name="cloud_live_cd_previous_on">Previous on %1$s</string>
+    <string name="cloud_live_cd_volume_on">Volume on %1$s</string>
+    <string name="cloud_live_cd_position_on">Position on %1$s</string>
 </resources>
