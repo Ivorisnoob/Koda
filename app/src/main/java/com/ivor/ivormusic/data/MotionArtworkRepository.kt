@@ -109,7 +109,10 @@ internal class MotionArtworkRepository(context: Context) {
                 return it
             }
         }
-        val home = getWeb(HOME, 2_000_000)
+        // Only the head is needed: the bundle link sits in <head> (byte ~30,000 of a page
+        // that grew to 2.5 MB in December 2026, past the old 2 MB cap, and with it every
+        // lookup failed). Reading a prefix keeps the bound without breaking as the page grows.
+        val home = getWeb(HOME, 2_000_000, prefixOnly = true)
         if (home.code !in 200..299) throw IOException("Artwork web player unavailable (HTTP ${home.code})")
         val asset = Regex("""/assets/[^"'<>\s]*index[^"'<>\s]*\.js""").find(home.text)?.value
         if (asset == null) {
@@ -138,13 +141,13 @@ internal class MotionArtworkRepository(context: Context) {
      * OkHttp so each hop is still checked against [MotionArtworkResolver.isWebUrl]: an
      * off-Apple Location ends the walk rather than becoming a request.
      */
-    private suspend fun getWeb(url: String, limit: Long): Reply {
+    private suspend fun getWeb(url: String, limit: Long, prefixOnly: Boolean = false): Reply {
         var current = url
         repeat(MAX_WEB_REDIRECTS) {
             if (!MotionArtworkResolver.isWebUrl(current)) {
                 throw IOException("Artwork web host not allowed")
             }
-            val reply = get(Request.Builder().url(current).build(), limit)
+            val reply = get(Request.Builder().url(current).build(), limit, prefixOnly)
             val location = reply.location
             if (reply.code !in 300..399 || location == null) return reply
             current = (current.toHttpUrl().resolve(location) ?: throw IOException("Artwork redirect unresolvable"))
@@ -155,7 +158,12 @@ internal class MotionArtworkRepository(context: Context) {
 
     private data class Reply(val code: Int, val text: String, val location: String?)
 
-    private suspend fun get(request: Request, limit: Long): Reply = suspendCancellableCoroutine { continuation ->
+    /**
+     * Reads at most [limit] bytes. Past it the response is refused, or with [prefixOnly]
+     * the first [limit] bytes are kept and the rest is never downloaded.
+     */
+    private suspend fun get(request: Request, limit: Long, prefixOnly: Boolean = false): Reply =
+        suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -164,8 +172,14 @@ internal class MotionArtworkRepository(context: Context) {
                 try {
                     val reply = response.use {
                         val source = it.body?.source() ?: throw IOException("Missing artwork response")
-                        if (source.request(limit + 1)) throw IOException("Artwork response too large")
-                        Reply(it.code, source.readUtf8(), it.header("Location"))
+                        val text = if (prefixOnly) {
+                            source.request(limit)
+                            source.buffer.readUtf8(minOf(limit, source.buffer.size))
+                        } else {
+                            if (source.request(limit + 1)) throw IOException("Artwork response too large")
+                            source.readUtf8()
+                        }
+                        Reply(it.code, text, it.header("Location"))
                     }
                     continuation.resume(reply)
                 } catch (e: IOException) { continuation.resumeWithException(e) }
