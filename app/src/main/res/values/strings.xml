@@ -70,6 +70,8 @@
     <string name="action_save">Save</string>
     <string name="action_listen_as_music">Music</string>
     <string name="action_delete">Delete</string>
+    <string name="delete_download_title">Delete this download?</string>
+    <string name="delete_download_body">“%1$s” will be removed from your phone. You can download it again any time.</string>
     <string name="action_edit">Edit</string>
     <string name="action_share">Share</string>
     <string name="action_retry">Retry</string>

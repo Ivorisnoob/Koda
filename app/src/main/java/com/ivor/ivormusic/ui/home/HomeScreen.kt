@@ -2161,9 +2161,12 @@ fun HomeScreen(
         
         // Update available indicator. Anchored bottom-start above the floating
         // overlays (shared bottomOverlayInset) rather than the top bar, where it
-        // used to sit on top of the settings/profile icons.
+        // used to sit on top of the settings/profile icons. Home only (#384):
+        // it used to float over every tab, the players and the profile, and
+        // the dialog still opens on its own once per release.
         androidx.compose.animation.AnimatedVisibility(
-            visible = updateResult is UpdateResult.UpdateAvailable,
+            visible = updateResult is UpdateResult.UpdateAvailable &&
+                selectedTab == 0 && !showPlayerSheet && !hasExpandedVideoPlayer && !showProfileScreen,
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(
                 initialScale = 0.8f,
                 animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()

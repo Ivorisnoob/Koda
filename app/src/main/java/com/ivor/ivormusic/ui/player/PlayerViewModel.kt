@@ -1760,11 +1760,17 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         }
     }
 
+    /**
+     * A downloaded song waiting on "Delete this download?". The same button
+     * downloads and deletes, from seven places, and people lent their phone
+     * lost songs to one tap (#399), so deleting always asks first.
+     */
+    private val _pendingSongDeletion = MutableStateFlow<Song?>(null)
+    val pendingSongDeletion: StateFlow<Song?> = _pendingSongDeletion.asStateFlow()
+
     fun toggleDownload(song: Song) {
         if (downloadRepository.isDownloaded(song.id)) {
-            viewModelScope.launch {
-                downloadRepository.deleteDownload(song.id)
-            }
+            _pendingSongDeletion.value = song
         } else if (!downloadRepository.isLocalOriginal(song) && !isDownloading(song.id)) {
             _pendingSongDownload.value = song
         }
@@ -1772,6 +1778,16 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
 
     fun dismissPendingSongDownload() {
         _pendingSongDownload.value = null
+    }
+
+    fun confirmPendingSongDeletion() {
+        val song = _pendingSongDeletion.value ?: return
+        _pendingSongDeletion.value = null
+        viewModelScope.launch { downloadRepository.deleteDownload(song.id) }
+    }
+
+    fun dismissPendingSongDeletion() {
+        _pendingSongDeletion.value = null
     }
 
     fun confirmPendingSongDownload(options: com.ivor.ivormusic.data.MusicDownloadOptions) {

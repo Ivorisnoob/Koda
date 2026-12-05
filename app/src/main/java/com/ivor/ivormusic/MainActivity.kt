@@ -1239,6 +1239,7 @@ fun MusicApp(
     val isVideoPlaying by videoPlayerViewModel.isPlaying.collectAsState()
     val isShortsPlaying by shortsPlayerViewModel.isPlaying.collectAsState()
     val pendingSongDownload by playerViewModel.pendingSongDownload.collectAsState()
+    val pendingSongDeletion by playerViewModel.pendingSongDeletion.collectAsState()
     androidx.compose.runtime.LaunchedEffect(isMusicPlaying) {
         if (isMusicPlaying) {
             videoPlayerViewModel.pause()
@@ -2096,6 +2097,24 @@ fun MusicApp(
                 song = it,
                 onConfirm = playerViewModel::confirmPendingSongDownload,
                 onDismiss = playerViewModel::dismissPendingSongDownload
+            )
+        }
+        // Deleting a download asks first, from the same places (#399).
+        pendingSongDeletion?.let { song ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = playerViewModel::dismissPendingSongDeletion,
+                title = { Text(stringResource(R.string.delete_download_title)) },
+                text = { Text(stringResource(R.string.delete_download_body, song.title)) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = playerViewModel::confirmPendingSongDeletion) {
+                        Text(stringResource(R.string.action_delete))
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = playerViewModel::dismissPendingSongDeletion) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                }
             )
         }
 

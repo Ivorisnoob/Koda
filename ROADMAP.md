@@ -8,9 +8,7 @@ When something here ships, delete its line. Don't move it to a history section; 
 
 Open bugs, in the order they should be fixed.
 
-- **No confirmation before deleting a download** ([#399](https://github.com/Ivorisnoob/Koda/issues/399)). `PlayerViewModel.toggleDownload` deletes the moment a downloaded song's button is pressed, from seven places (four player styles, both option sheets, Classic's panel). Ask once, in that function, so every caller gets it.
-- **The update pill shows on every page** ([#384](https://github.com/Ivorisnoob/Koda/issues/384)). It is drawn over everything in `HomeScreen` whenever an update exists. Show it on Home only, or move it into the top bar.
-- **Downloaded M4A files carry no tags** ([#386](https://github.com/Ivorisnoob/Koda/issues/386)). Tags are written by `DownloadedAudioMetadata`, but when jaudiotagger fails the untouched file is published with no tags at all. Probably every YouTube M4A fails (a layout jaudiotagger cannot rewrite), not yet proven: download one song on a debug build and look for "Portable metadata unavailable". Other players also lose the embedded lyrics this way.
+- **Songs downloaded before the tag fix have no tags.** New downloads are rewritten and tagged (`docs/playback-music.md`); older files could be fixed in one pass on launch, from the metadata the downloads index already holds.
 - **"Player" album colours look the same as "Whole app"** ([#392](https://github.com/Ivorisnoob/Koda/issues/392)). The setting, the stored keys and the root theme read correctly, and the mini player is meant to keep album colours in Player mode, which may be all the reporter saw. Needs a look on a phone before any code.
 - **YouTube Premium-only songs skip** ([#398](https://github.com/Ivorisnoob/Koda/issues/398)). Likely the stream request goes out without the user's sign-in and the song is refused. Needs a probe with a Premium account first.
 

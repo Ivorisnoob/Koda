@@ -1060,6 +1060,7 @@ class DownloadRepository private constructor(private val context: Context) {
             val pendingTargets = mutableListOf<Uri>()
             var audioTemp: File? = null
             var taggedAudioTemp: File? = null
+            var plainAudioTemp: File? = null
             var artworkTemp: File? = null
             val privateStorage = ThemePreferences.usePrivateDownloadStorage(context)
             updateProgress(request, 0.02f, DownloadStatus.DOWNLOADING)
@@ -1103,8 +1104,24 @@ class DownloadRepository private constructor(private val context: Context) {
 
                     ensureActive()
                     updateProgress(request, 0.88f, DownloadStatus.DOWNLOADING, finishing = true)
+                    // YouTube's M4A is fragmented, which jaudiotagger will not
+                    // tag at all, so every download used to be published with
+                    // no title, artist, cover or lyrics in the file (#386).
+                    // Rewrite it as an ordinary M4A first (the audio is copied,
+                    // not re-encoded); if that fails, tag the original and let
+                    // the fallback below publish it untouched, as before.
+                    if (isFragmentedMp4(audioTemp!!)) {
+                        val plain = File.createTempFile("koda_plain_", ".m4a", context.cacheDir)
+                        plainAudioTemp = plain
+                        if (!DownloadMuxer.remuxAudio(audioTemp!!, plain) { isActive }) {
+                            ensureActive()
+                            KLog.w(TAG, "Could not rewrite ${song.title} for tagging; tagging the original")
+                            plain.delete()
+                            plainAudioTemp = null
+                        }
+                    }
                     val metadataCopy = DownloadedAudioMetadata.writeCopy(
-                        sourceAudio = audioTemp!!,
+                        sourceAudio = plainAudioTemp ?: audioTemp!!,
                         tempDirectory = context.cacheDir,
                         song = song,
                         artworkFile = artworkTemp,
@@ -1224,6 +1241,7 @@ class DownloadRepository private constructor(private val context: Context) {
                 throw e
             } finally {
                 taggedAudioTemp?.delete()
+                plainAudioTemp?.delete()
                 artworkTemp?.delete()
                 activeDownloadCalls.remove(request.id)
             }

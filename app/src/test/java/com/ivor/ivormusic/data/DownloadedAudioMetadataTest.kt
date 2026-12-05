@@ -107,6 +107,26 @@ class DownloadedAudioMetadataTest {
         assertEquals(listOf("Hello ", "world"), parsed.lines.single().contentSpans.map { it.text })
     }
 
+    @Test
+    fun dashLayoutIsFragmentedAndPlainLayoutIsNot() {
+        // YouTube's itag 140: ftyp, an empty moov, sidx, then moof/mdat pairs.
+        val dash = temporaryFolder.newFile("dash.m4a").apply {
+            writeBytes(box("ftyp", 16) + box("moov", 32) + box("sidx", 24) + box("moof", 40) + box("mdat", 64))
+        }
+        val plain = temporaryFolder.newFile("plain.m4a").apply {
+            writeBytes(box("ftyp", 16) + box("moov", 32) + box("mdat", 64))
+        }
+        val garbage = temporaryFolder.newFile("garbage.m4a").apply { writeBytes(byteArrayOf(0, 0, 0, 2)) }
+
+        assertTrue(isFragmentedMp4(dash))
+        assertFalse(isFragmentedMp4(plain))
+        assertFalse(isFragmentedMp4(garbage))
+    }
+
+    /** A box of [size] bytes: its header, then zeros. */
+    private fun box(type: String, size: Int): ByteArray =
+        java.nio.ByteBuffer.allocate(size).putInt(size).put(type.toByteArray(Charsets.ISO_8859_1)).array()
+
     private fun success(syncType: LyricsSyncType, vararg lines: LrcLine) =
         LyricsResult.Success(lines.toList(), "test", syncType)
 }
