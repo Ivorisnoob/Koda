@@ -494,6 +494,25 @@ fun HomeScreen(
         }
     }
 
+    // Ctrl+F: the Search tab of this mode, with the cursor in the box. Not while
+    // a player covers Home, and not where video Home has Search switched off.
+    var keyboardSearchFocus by remember { mutableStateOf(false) }
+    val searchTab = VideoHomeDestination.SEARCH.tabId
+    val searchReachable = !videoMode ||
+        videoHomeConfiguration.orderedVisibleDestinations.any { it.tabId == searchTab }
+    com.ivor.ivormusic.ui.keyboard.KeyboardShortcutHandler(
+        enabled = searchReachable && !hasExpandedVideoPlayer && !showPlayerSheet,
+    ) { press ->
+        if (com.ivor.ivormusic.ui.keyboard.appShortcutFor(press) != com.ivor.ivormusic.ui.keyboard.Shortcut.Search) {
+            return@KeyboardShortcutHandler false
+        }
+        if (!press.repeat) {
+            goToTab(searchTab, videoMode)
+            keyboardSearchFocus = true
+        }
+        true
+    }
+
     // Every tab's scroll position, remembered HERE rather than inside the tab
     // content, for two reasons.
     //
@@ -1527,6 +1546,8 @@ fun HomeScreen(
                         localOnly = localOnly,
                         requestInitialFocus = homeNavigation.searchOpensKeyboard &&
                             !hasExpandedVideoPlayer && !showPlayerSheet,
+                        requestKeyboardFocus = keyboardSearchFocus,
+                        onKeyboardFocusConsumed = { keyboardSearchFocus = false },
                         listState = if (videoMode) videoSearchScrollState else musicSearchScrollState
                     )
                     2 -> {

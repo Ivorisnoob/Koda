@@ -228,6 +228,13 @@ fun SearchScreen(
     localOnly: Boolean = false,
     /** False while an expanded player covers this freshly composed screen. */
     requestInitialFocus: Boolean = true,
+    /**
+     * Ctrl+F asked for the search box. Unlike [requestInitialFocus] it can come
+     * while the screen is already up, so it is a pending request the box clears
+     * once it has the cursor, not a once-per-visit flag.
+     */
+    requestKeyboardFocus: Boolean = false,
+    onKeyboardFocusConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
     /**
      * Hoisted by HomeScreen so the results keep their place across a tab switch
@@ -706,7 +713,9 @@ fun SearchScreen(
                         textColor = textColor,
                         secondaryTextColor = secondaryTextColor,
                         requestInitialFocus = requestInitialFocus && !initialFocusConsumed,
-                        onInitialFocusConsumed = { initialFocusConsumed = true }
+                        onInitialFocusConsumed = { initialFocusConsumed = true },
+                        requestKeyboardFocus = requestKeyboardFocus,
+                        onKeyboardFocusConsumed = onKeyboardFocusConsumed
                     )
                     // Category chips: music mode only (pointless in local-only),
                     // and hidden while a pasted link resolves or while typing,
@@ -1523,7 +1532,9 @@ private fun SearchHeroHeader(
     textColor: Color,
     secondaryTextColor: Color,
     requestInitialFocus: Boolean,
-    onInitialFocusConsumed: () -> Unit
+    onInitialFocusConsumed: () -> Unit,
+    requestKeyboardFocus: Boolean,
+    onKeyboardFocusConsumed: () -> Unit
 ) {
     // Once per visit: this header is a lazy item, so it re-enters composition
     // on scroll and relayout, and each re-entry used to pop the keyboard.
@@ -1537,6 +1548,15 @@ private fun SearchHeroHeader(
         onInitialFocusConsumed()
         focusRequester.requestFocus()
         keyboardController?.show()
+    }
+    // Ctrl+F. Cleared once taken, so a re-entry on scroll finds nothing pending.
+    // The delay lets a tab switch settle first; no soft keyboard, since a key
+    // press means a hardware one is in use.
+    LaunchedEffect(requestKeyboardFocus) {
+        if (!requestKeyboardFocus) return@LaunchedEffect
+        delay(150)
+        onKeyboardFocusConsumed()
+        focusRequester.requestFocus()
     }
 
     val context = LocalContext.current

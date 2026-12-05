@@ -623,6 +623,62 @@ fun VideoPlayerContent(
         settingsDeck = deck
         showPlaybackSettings = true
     }
+
+    // The watch page's keyboard keys, YouTube's layout (ui/keyboard). Asked
+    // before the app-wide ones while the page is open, which is why a bare
+    // arrow seeks here and moves focus elsewhere. Space and the Ctrl and Shift
+    // keys fall through to the app-wide handler, which already aims at this
+    // player while it is open.
+    val pageExpanded by viewModel.isExpanded.collectAsState()
+    // What C turns back on: the track C last turned off, so a second press
+    // undoes the first. With none, C opens the Captions tab as the CC button does.
+    var captionBeforeKeyOff by remember { mutableStateOf<CaptionTrack?>(null) }
+    val keyAudio = remember(context) {
+        context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+    }
+    com.ivor.ivormusic.ui.keyboard.KeyboardShortcutHandler(
+        enabled = pageExpanded && !screenLocked,
+        priority = com.ivor.ivormusic.ui.keyboard.VIDEO_PAGE_PRIORITY,
+    ) { press ->
+        val shortcut = com.ivor.ivormusic.ui.keyboard.videoShortcutFor(press)
+            ?: return@KeyboardShortcutHandler false
+        if (press.repeat && !shortcut.repeats) return@KeyboardShortcutHandler true
+        when (shortcut) {
+            com.ivor.ivormusic.ui.keyboard.Shortcut.PlayPause -> viewModel.togglePlayPause()
+            is com.ivor.ivormusic.ui.keyboard.Shortcut.Seek -> seekBy(shortcut.deltaMs)
+            is com.ivor.ivormusic.ui.keyboard.Shortcut.JumpToPercent -> {
+                if (isLive || duration <= 0L) return@KeyboardShortcutHandler false
+                viewModel.seekTo(duration * shortcut.percent / 100)
+            }
+            com.ivor.ivormusic.ui.keyboard.Shortcut.Fullscreen -> if (isFullscreen) {
+                isFullscreen = false
+                fullscreenIsPortrait = false
+            } else {
+                fullscreenIsPortrait = portraitFullscreenAvailable
+                isFullscreen = true
+            }
+            com.ivor.ivormusic.ui.keyboard.Shortcut.Captions -> {
+                val showing = selectedCaption
+                val remembered = captionBeforeKeyOff?.takeIf { it in captionTracks }
+                when {
+                    showing != null -> {
+                        captionBeforeKeyOff = showing
+                        viewModel.setCaptionTrack(null)
+                    }
+                    remembered != null -> viewModel.setCaptionTrack(remembered)
+                    else -> openPlaybackSettings(SettingsPicker.CAPTIONS)
+                }
+            }
+            // The device's media level, as everywhere: there is no app volume.
+            com.ivor.ivormusic.ui.keyboard.Shortcut.Mute -> keyAudio.adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC,
+                android.media.AudioManager.ADJUST_TOGGLE_MUTE,
+                android.media.AudioManager.FLAG_SHOW_UI
+            )
+            else -> return@KeyboardShortcutHandler false
+        }
+        true
+    }
     // The track list is fetched on first need, whichever way the tab was reached.
     LaunchedEffect(showPlaybackSettings, settingsDeck) {
         if (showPlaybackSettings && settingsDeck == SettingsPicker.CAPTIONS) viewModel.ensureCaptionsLoaded()

@@ -3251,4 +3251,22 @@
         <item quantity="one">Your plan allows %d device. To add another, remove one you no longer use.</item>
         <item quantity="other">Your plan allows %d devices. To add another, remove one you no longer use.</item>
     </plurals>
+
+    <!-- Keyboard shortcuts, as the system lists them (Meta + /) -->
+    <string name="keyboard_group_playback">Playback</string>
+    <string name="keyboard_group_video">Video player</string>
+    <string name="keyboard_play_pause">Play or pause</string>
+    <string name="keyboard_next">Next</string>
+    <string name="keyboard_previous">Previous</string>
+    <string name="keyboard_forward_10">Forward 10 seconds</string>
+    <string name="keyboard_back_10">Back 10 seconds</string>
+    <string name="keyboard_forward_5">Forward 5 seconds</string>
+    <string name="keyboard_back_5">Back 5 seconds</string>
+    <string name="keyboard_volume_up">Volume up</string>
+    <string name="keyboard_volume_down">Volume down</string>
+    <string name="keyboard_search">Search</string>
+    <string name="keyboard_fullscreen">Fullscreen</string>
+    <string name="keyboard_captions">Captions on or off</string>
+    <string name="keyboard_mute">Mute</string>
+    <string name="keyboard_jump">Jump through the video (0 to 9)</string>
 </resources>

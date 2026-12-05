@@ -107,6 +107,9 @@ private val NON_EXPRESSIVE_NAV_BAR_RESERVE = 80.dp
 /** Height the collapsed music player occupies above the navigation bar. */
 private val MUSIC_PILL_RESERVE = 88.dp
 
+/** Which player an app-wide keyboard shortcut reaches. */
+private enum class KeyTarget { SHORTS, VIDEO, MUSIC }
+
 class MainActivity : ComponentActivity() {
 
     // A YouTube link shared or opened into Koda, picked up by SharedLinkHandler
@@ -144,6 +147,9 @@ class MainActivity : ComponentActivity() {
      * next tick.
      */
     private var appTimeLocked by androidx.compose.runtime.mutableStateOf(false)
+
+    /** Keyboard shortcut handlers; see [dispatchKeyEvent]. */
+    private val keyboardShortcuts = com.ivor.ivormusic.ui.keyboard.KeyboardShortcutRegistry()
     private var foregroundedAtMs = 0L
     private var appTimeTicker: kotlinx.coroutines.Job? = null
 
@@ -364,7 +370,8 @@ class MainActivity : ComponentActivity() {
                     com.ivor.ivormusic.ui.video.LocalVideoListLayout provides videoListLayout,
                     androidx.compose.ui.platform.LocalUriHandler provides inAppUriHandler,
                     com.ivor.ivormusic.ui.theme.LocalDrawBesideCutout provides drawBesideCutout,
-                    com.ivor.ivormusic.ui.components.LocalNowPlaying provides nowPlayingState
+                    com.ivor.ivormusic.ui.components.LocalNowPlaying provides nowPlayingState,
+                    com.ivor.ivormusic.ui.keyboard.LocalKeyboardShortcuts provides keyboardShortcuts
                 ) {
                 Box(
                     modifier = Modifier
@@ -586,6 +593,35 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPipMode = isInPictureInPictureMode
+    }
+
+    /**
+     * Keyboard shortcuts, for a tablet with a keyboard or Koda on a computer.
+     * Every press is offered to the screens' handlers before the views see it,
+     * except while text is being typed: then Space is a space and the arrows move
+     * the cursor. Open sheets and dialogs are windows of their own and never
+     * reach here, so their text fields are safe too.
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (!isTypingText() && keyboardShortcuts.dispatch(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** Whether a text field has the keyboard. Compose answers through its view. */
+    private fun isTypingText(): Boolean {
+        if (currentFocus?.onCheckIsTextEditor() == true) return true
+        val inputMethods = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        return inputMethods?.isAcceptingText == true
+    }
+
+    /** The list the system shows for Meta + /, so the shortcuts can be found. */
+    override fun onProvideKeyboardShortcuts(
+        data: MutableList<android.view.KeyboardShortcutGroup>,
+        menu: android.view.Menu?,
+        deviceId: Int
+    ) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data += com.ivor.ivormusic.ui.keyboard.keyboardShortcutGroups(this)
     }
 
     /**
@@ -1308,6 +1344,61 @@ fun MusicApp(
         onPipStateChanged(
             (overlayVideo != null && isVideoOverlayExpanded) || (isShortsOpen && currentShort != null)
         )
+    }
+
+    // The app-wide playback keys. They reach whichever player is in front: an
+    // open Shorts feed, then an open video or music player, then whichever one
+    // is playing, then whichever one has something loaded. The video page adds
+    // its own keys on top while it is open (VideoPlayerContent).
+    val isMusicExpandedForKeys by playerViewModel.isPlayerExpanded.collectAsState()
+    val keyAudio = remember(context) {
+        context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+    }
+    com.ivor.ivormusic.ui.keyboard.KeyboardShortcutHandler(enabled = !isInPipMode) { press ->
+        val shortcut = com.ivor.ivormusic.ui.keyboard.appShortcutFor(press) ?: return@KeyboardShortcutHandler false
+        if (press.repeat && !shortcut.repeats) return@KeyboardShortcutHandler true
+        if (shortcut is com.ivor.ivormusic.ui.keyboard.Shortcut.Volume) {
+            // The device's media level, the one the hardware keys move: there is
+            // no app volume (util/MediaVolume.kt). The system panel shows it.
+            keyAudio.adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC,
+                if (shortcut.up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER,
+                android.media.AudioManager.FLAG_SHOW_UI
+            )
+            return@KeyboardShortcutHandler true
+        }
+        val target = when {
+            isShortsOpen -> KeyTarget.SHORTS
+            overlayVideo != null && isVideoOverlayExpanded -> KeyTarget.VIDEO
+            isMusicExpandedForKeys && playingSong != null -> KeyTarget.MUSIC
+            isVideoPlaying && overlayVideo != null -> KeyTarget.VIDEO
+            playingSong != null -> KeyTarget.MUSIC
+            overlayVideo != null -> KeyTarget.VIDEO
+            else -> return@KeyboardShortcutHandler false
+        }
+        when (target) {
+            KeyTarget.SHORTS -> when (shortcut) {
+                // A swipe feed: Space pauses it, and its pages turn by swiping.
+                com.ivor.ivormusic.ui.keyboard.Shortcut.PlayPause -> shortsPlayerViewModel.togglePlayPause()
+                else -> return@KeyboardShortcutHandler false
+            }
+            KeyTarget.VIDEO -> when (shortcut) {
+                com.ivor.ivormusic.ui.keyboard.Shortcut.PlayPause -> videoPlayerViewModel.togglePlayPause()
+                com.ivor.ivormusic.ui.keyboard.Shortcut.Next ->
+                    videoPlayerViewModel.playNextOrRelated(expand = isVideoOverlayExpanded)
+                com.ivor.ivormusic.ui.keyboard.Shortcut.Previous -> videoPlayerViewModel.playPreviousOrRestart()
+                is com.ivor.ivormusic.ui.keyboard.Shortcut.Seek -> videoPlayerViewModel.seekBy(shortcut.deltaMs)
+                else -> return@KeyboardShortcutHandler false
+            }
+            KeyTarget.MUSIC -> when (shortcut) {
+                com.ivor.ivormusic.ui.keyboard.Shortcut.PlayPause -> playerViewModel.togglePlayPause()
+                com.ivor.ivormusic.ui.keyboard.Shortcut.Next -> playerViewModel.skipToNext()
+                com.ivor.ivormusic.ui.keyboard.Shortcut.Previous -> playerViewModel.skipToPrevious()
+                is com.ivor.ivormusic.ui.keyboard.Shortcut.Seek -> playerViewModel.seekBy(shortcut.deltaMs)
+                else -> return@KeyboardShortcutHandler false
+            }
+        }
+        true
     }
 
     // Keep the ViewModel's PiP flag current so it can suppress auto-play
