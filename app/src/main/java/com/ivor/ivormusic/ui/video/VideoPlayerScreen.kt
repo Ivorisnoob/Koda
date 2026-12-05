@@ -2027,11 +2027,27 @@ private fun ChapterTitleChip(
     val jump by rememberUpdatedState(onJump)
     var taps by remember { mutableIntStateOf(0) }
     var pending by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // What the last jump did, shown in the chip for a moment before the new
+    // chapter's title: counted taps give no other sign they were understood,
+    // and a chapter whose title is close to the last one's looks like nothing
+    // happened.
+    var notice by remember { mutableStateOf<ChapterNotice?>(null) }
+    var noticeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun announce(what: ChapterNotice) {
+        noticeJob?.cancel()
+        notice = what
+        noticeJob = scope.launch {
+            delay(CHAPTER_NOTICE_MS)
+            notice = null
+        }
+    }
 
     fun next() {
         latestChapters.getOrNull(latestIndex + 1)?.let {
             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             jump(it)
+            announce(ChapterNotice.NEXT)
         }
     }
 
@@ -2045,6 +2061,7 @@ private fun ChapterTitleChip(
         }
         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         jump(target)
+        announce(if (target === current) ChapterNotice.RESTART else ChapterNotice.PREVIOUS)
     }
 
     val nextLabel = stringResource(R.string.vp_chapter_next)
@@ -2074,27 +2091,68 @@ private fun ChapterTitleChip(
         color = Color.Black.copy(alpha = 0.5f),
         contentColor = Color.White
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Icon(
-                Icons.Rounded.ExpandMore,
-                contentDescription = stringResource(R.string.vp_chapters),
-                tint = Color.White,
-                modifier = Modifier.size(16.dp)
-            )
+        AnimatedContent(
+            targetState = notice,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "chapterNotice",
+        ) { shown ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(
+                    start = if (shown != null) 8.dp else 12.dp,
+                    end = if (shown != null) 12.dp else 8.dp,
+                    top = 6.dp,
+                    bottom = 6.dp,
+                )
+            ) {
+                if (shown != null) {
+                    Icon(
+                        if (shown == ChapterNotice.NEXT) Icons.Rounded.SkipNext else Icons.Rounded.SkipPrevious,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(
+                            when (shown) {
+                                ChapterNotice.NEXT -> R.string.vp_chapter_next
+                                ChapterNotice.PREVIOUS -> R.string.vp_chapter_previous
+                                ChapterNotice.RESTART -> R.string.vp_chapter_restart
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        // Spoken as it appears, so TalkBack users hear the jump.
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                } else {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        Icons.Rounded.ExpandMore,
+                        contentDescription = stringResource(R.string.vp_chapters),
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }
+
+/** What a chapter double or triple tap just did, for the chip's brief notice. */
+private enum class ChapterNotice { NEXT, PREVIOUS, RESTART }
+
+/** How long the chip says what the tap did before showing the chapter again. */
+private const val CHAPTER_NOTICE_MS = 1_600L
 
 /**
  * Turns off PlayerView's own subtitle rendering, because Koda draws captions

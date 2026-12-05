@@ -565,6 +565,8 @@
     <string name="cz_video_skip_amount">Skip amount</string>
     <string name="vp_chapter_next">Next chapter</string>
     <string name="vp_chapter_previous">Previous chapter</string>
+    <!-- Shown briefly on the chapter chip after a triple tap went back to the start of the same chapter. -->
+    <string name="vp_chapter_restart">Start of chapter</string>
     <string name="cz_video_double_tap_pause">Double-tap the middle to pause</string>
     <string name="cz_video_double_tap_pause_sub">Double-tap the middle of the video to pause or play. The left and right thirds still skip</string>
     <string name="cz_video_skip_amount_sub">Used by the skip buttons and by double-tapping either side of the video</string>
