@@ -24,7 +24,7 @@ Markers: **[verified <month year>]** probed live, trust until YouTube changes; *
 | `docs/ui-conventions.md` | Images, thumbnails, snackbars, motion, interface scale |
 | `docs/ci.md` | GitHub workflows, APK size, Telegram beta/release posts |
 
-`DESIGN.md` is the public design-system doc; `ROADMAP.md` holds planned work and **Known defects** (check there before re-diagnosing a bug).
+`DESIGN.md` is the public design-system doc; `ROADMAP.md` holds only what is next: open bugs, **Known defects** (check there before re-diagnosing a bug) and planned work, with no shipped history.
 
 ---
 
@@ -362,7 +362,7 @@ The rules most often needed in each area. Each is a summary; open the doc before
 
 ## 8. Keeping this true
 
-- **Once the user has tested it, the work updates `ROADMAP.md`** (Planned -> Shipped, fixed defects leave Known defects), then fix any prose here or in `docs/` that leaned on the old behaviour. Not before: untested work is recorded in the handoff report only. A request to push counts as tested unless the user says otherwise, so the docs are written before that push (section 1).
+- **Once the user has tested it, the work updates `ROADMAP.md`** (a shipped item or fixed defect is deleted; the file keeps no history), then fix any prose here or in `docs/` that leaned on the old behaviour. Not before: untested work is recorded in the handoff report only. A request to push counts as tested unless the user says otherwise, so the docs are written before that push (section 1).
 - **A new fact goes in the topic doc for its area**, marked `[verified]`, `[scar]` or `[judgement]`. It only earns a line in this file if every session needs it. Keep this file a summary - do not paste detail back in.
 - Re-derive `[drifts]` numbers before quoting them; `DESIGN.md` carries its own copies.
 - GitHub issues are the task list. Every open issue carries `area:` (interface/playback/foundations/reach), `size:` (XS-XL, effort) and `priority:` (P0-P3, user impact). Details in `docs/workflow.md`.
