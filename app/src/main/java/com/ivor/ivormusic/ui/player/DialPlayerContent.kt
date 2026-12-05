@@ -130,7 +130,7 @@ fun DialPlayerSheetContent(
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
 
     var showQueue by rememberPlayerQueueOpen()
-    var showLyrics by remember { mutableStateOf(false) }
+    var showLyrics by rememberPlayerLyricsOpen()
 
     // Swipe-to-skip, shared by the dial's puck art and the title/artist
     // block so both commit at the same threshold with the same spring home.

@@ -176,7 +176,7 @@ fun EditorialPlayerSheetContent(
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
 
     var showQueue by rememberPlayerQueueOpen()
-    var showLyrics by remember { mutableStateOf(false) }
+    var showLyrics by rememberPlayerLyricsOpen()
     var showOptions by rememberNowPlayingOptionsOpen()
 
     // The two-tone contract: field + accent, nothing else.

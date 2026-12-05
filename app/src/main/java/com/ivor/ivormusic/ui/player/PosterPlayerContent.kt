@@ -160,7 +160,7 @@ fun PosterPlayerSheetContent(
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
 
     var showQueue by rememberPlayerQueueOpen()
-    var showLyrics by remember { mutableStateOf(false) }
+    var showLyrics by rememberPlayerLyricsOpen()
     var showOptions by rememberNowPlayingOptionsOpen()
 
     val playerHaptics = rememberPlayerHaptics()

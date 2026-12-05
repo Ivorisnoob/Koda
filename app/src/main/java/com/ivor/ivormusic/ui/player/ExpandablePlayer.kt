@@ -271,8 +271,16 @@ fun ExpandablePlayer(
     // composition and answers whenever it is enabled; the collapse handler
     // also stands down while the queue is open, so neither depends on that.
     val queueOpen = remember { mutableStateOf(false) }
-    LaunchedEffect(isExpanded) { if (!isExpanded) queueOpen.value = false }
-    PredictiveBackHandler(enabled = isExpanded && !queueOpen.value) { events ->
+    // The lyrics likewise: back from them returns to the cover. The queue
+    // closes first when both are open, being the one drawn on top.
+    val lyricsOpen = remember { mutableStateOf(false) }
+    LaunchedEffect(isExpanded) {
+        if (!isExpanded) {
+            queueOpen.value = false
+            lyricsOpen.value = false
+        }
+    }
+    PredictiveBackHandler(enabled = isExpanded && !queueOpen.value && !lyricsOpen.value) { events ->
         try {
             events.collect { event ->
                 expand.snapTo(
@@ -289,8 +297,8 @@ fun ExpandablePlayer(
             playerScope.launch { expand.animateTo(1f, expandSpec) }
         }
     }
-    androidx.activity.compose.BackHandler(enabled = isExpanded && queueOpen.value) {
-        queueOpen.value = false
+    androidx.activity.compose.BackHandler(enabled = isExpanded && (queueOpen.value || lyricsOpen.value)) {
+        if (queueOpen.value) queueOpen.value = false else lyricsOpen.value = false
     }
 
 
@@ -768,6 +776,7 @@ fun ExpandablePlayer(
                                 LocalPlaybackSpeed provides playbackSpeed,
                                 LocalNowPlayingOptionsOpen provides nowPlayingOptionsOpen,
                                 LocalPlayerQueueOpen provides queueOpen,
+                                LocalPlayerLyricsOpen provides lyricsOpen,
                             ) {
                                 LandscapeNowPlaying(
                                     viewModel = viewModel,
@@ -814,6 +823,7 @@ fun ExpandablePlayer(
                             LocalPlaybackSpeed provides playbackSpeed,
                             LocalNowPlayingOptionsOpen provides nowPlayingOptionsOpen,
                             LocalPlayerQueueOpen provides queueOpen,
+                            LocalPlayerLyricsOpen provides lyricsOpen,
                         ) {
                         when (activeStyle) {
                             PlayerStyle.CLASSIC -> {

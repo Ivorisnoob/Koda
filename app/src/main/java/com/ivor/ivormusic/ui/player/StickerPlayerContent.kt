@@ -146,7 +146,7 @@ fun StickerPlayerSheetContent(
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
 
     var showQueue by rememberPlayerQueueOpen()
-    var showLyrics by remember { mutableStateOf(false) }
+    var showLyrics by rememberPlayerLyricsOpen()
 
     // Swipe-to-skip on the song information. The sticker itself keeps its own
     // peel: that gesture throws the art off the canvas and slaps the next one

@@ -1,6 +1,5 @@
 package com.ivor.ivormusic.ui.player
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -91,7 +90,7 @@ fun CustomPlayerSheetContent(
 
     var showQueue by rememberPlayerQueueOpen()
     var showOptions by rememberNowPlayingOptionsOpen()
-    var showLyrics by remember { mutableStateOf(false) }
+    var showLyrics by rememberPlayerLyricsOpen()
     val playerHaptics = rememberPlayerHaptics()
     val sleepTimer = rememberSleepTimerControl(viewModel = viewModel)
     // Which way the last skip went, for covers that slide the next one in.
@@ -109,9 +108,8 @@ fun CustomPlayerSheetContent(
     // A cover in a player's skin shows the lyrics in place of its art, as its
     // player does, rather than opening them over the screen.
     val lyricsInCover = layout.lyricsInCover()
-    // Declared after ExpandablePlayer's handlers, so it answers first while
-    // the lyrics are open; the queue's own handler wins over both.
-    BackHandler(enabled = showLyrics && !showQueue) { showLyrics = false }
+    // Back closes the lyrics before the player: ExpandablePlayer's handler,
+    // through rememberPlayerLyricsOpen, as in every style.
 
     val perform: (LayoutAction) -> Unit = { action ->
         when (action) {

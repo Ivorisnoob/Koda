@@ -943,3 +943,16 @@ internal val LocalPlayerQueueOpen = compositionLocalOf<MutableState<Boolean>?> {
 @Composable
 internal fun rememberPlayerQueueOpen(): MutableState<Boolean> =
     LocalPlayerQueueOpen.current ?: remember { mutableStateOf(false) }
+
+/**
+ * Whether the expanded player is showing its lyrics in place of the cover.
+ * Hoisted into [ExpandablePlayer] like [LocalPlayerQueueOpen], so back closes
+ * the lyrics and returns to the cover instead of collapsing the player. Each
+ * style kept this as its own `remember` before, out of the container's sight,
+ * so back went straight past it.
+ */
+internal val LocalPlayerLyricsOpen = compositionLocalOf<MutableState<Boolean>?> { null }
+
+@Composable
+internal fun rememberPlayerLyricsOpen(): MutableState<Boolean> =
+    LocalPlayerLyricsOpen.current ?: remember { mutableStateOf(false) }
