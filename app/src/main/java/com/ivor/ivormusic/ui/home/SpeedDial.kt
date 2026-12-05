@@ -112,11 +112,15 @@ private fun SpeedDialTile(
     modifier: Modifier,
 ) {
     Column(
-        modifier = modifier.homeCardClickable(
-            SPEED_DIAL_SHAPE,
-            onClick = { onSongClick(song) },
-            onLongClick = onSongLongPress?.let { press -> { press(song) } },
-        )
+        // The press clip rounds the whole tile, title included: the caption insets keep
+        // the title's first and last letters clear of the bottom corners.
+        modifier = modifier
+            .homeCardClickable(
+                SPEED_DIAL_SHAPE,
+                onClick = { onSongClick(song) },
+                onLongClick = onSongLongPress?.let { press -> { press(song) } },
+            )
+            .padding(bottom = CAPTION_BOTTOM_INSET)
     ) {
         Box(
             modifier = Modifier
@@ -151,7 +155,7 @@ private fun SpeedDialTile(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = CAPTION_SIDE_INSET),
         )
     }
 }
