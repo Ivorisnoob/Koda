@@ -3627,6 +3627,38 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         videoSearchCache.clear()
         videoPlaylistSearchCache.clear()
         channelSearchCache.clear()
+        // Signed in, YouTube Music mixes the account's own past searches in.
+        suggestionCache.clear()
+    }
+
+    // Suggestions per mode and typed text. Backspacing over a word asks for
+    // texts already seen, so those come back at once instead of over the
+    // network again. Only answers with something in them are kept: an empty
+    // one is as likely a dropped connection as a real "nothing".
+    private val suggestionCache = object : LinkedHashMap<String, com.ivor.ivormusic.data.SearchSuggestions>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, com.ivor.ivormusic.data.SearchSuggestions>?
+        ): Boolean = size > 64
+    }
+
+    /** What YouTube Music (or, in video mode, YouTube) suggests for a partly typed [query]. */
+    suspend fun searchSuggestions(query: String, videoMode: Boolean): com.ivor.ivormusic.data.SearchSuggestions {
+        if (query.isBlank()) return com.ivor.ivormusic.data.SearchSuggestions()
+        val key = searchKey(query, if (videoMode) "video" else "music")
+        suggestionCache[key]?.let { return it }
+        val answer = try {
+            if (videoMode) {
+                com.ivor.ivormusic.data.SearchSuggestions(queries = youtubeRepository.videoSearchSuggestions(query))
+            } else {
+                youtubeRepository.musicSearchSuggestions(query)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            com.ivor.ivormusic.data.SearchSuggestions()
+        }
+        if (!answer.isEmpty) suggestionCache[key] = answer
+        return answer
     }
 
     suspend fun searchYouTube(query: String): List<Song> {

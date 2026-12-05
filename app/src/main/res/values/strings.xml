@@ -1863,6 +1863,12 @@
     <string name="lib_upload_ytm_partial">Uploaded %1$d of %2$d songs to YouTube Music.</string>
     <string name="lib_upload_ytm_failed">Couldn\'t upload to YouTube Music</string>
     <string name="lib_hide_playlist">Hide from Koda</string>
+    <!-- The Library Playlists tab's finder and favorites. -->
+    <string name="lib_find_playlist">Find a playlist</string>
+    <string name="lib_find_none">No playlists match “%1$s”</string>
+    <string name="lib_find_none_hint">The finder looks at each playlist\'s name, owner and description.</string>
+    <string name="lib_favorite_add">Add to favorites</string>
+    <string name="lib_favorite_remove">Remove from favorites</string>
     <string name="pl_mode_only_video">Show only in video mode</string>
     <string name="pl_mode_only_music">Show only in music mode</string>
     <string name="pl_mode_also_video">Show in video mode too</string>
@@ -2007,6 +2013,7 @@
     <string name="source_local_library">Local Library</string>
     <string name="search_no_results">No results found</string>
     <string name="search_top_result">Top result</string>
+    <string name="search_best_match">Best match</string>
     <string name="search_no_results_hint">Try different keywords or filters</string>
     <string name="thats_everything">That\'s everything</string>
     <string name="cd_clear">Clear</string>
@@ -2016,6 +2023,17 @@
     <string name="cd_save_to_library">Save to library</string>
     <string name="cd_remove_from_library">Remove from library</string>
     <string name="recent_searches">Recent searches</string>
+    <!-- Search suggestions, shown while typing in the search box. -->
+    <string name="search_suggest_search_for">Search for “%1$s”</string>
+    <string name="search_suggest_fill">Edit search: %1$s</string>
+    <string name="search_suggest_top_results">Top results</string>
+    <string name="search_suggest_on_device">On this device</string>
+    <string name="search_suggest_see_all">See all %1$d</string>
+    <string name="search_suggest_downloaded">Downloaded</string>
+    <string name="search_offline_note">You\'re offline. Showing what\'s on this device.</string>
+    <string name="search_offline_nothing">Nothing on this device matches</string>
+    <string name="search_offline_nothing_hint">Songs you download can be found here without a connection.</string>
+    <string name="label_artist">Artist</string>
     <string name="album_metadata">Album • %1$s</string>
     <string name="cat_songs">Songs</string>
     <string name="cat_artists">Artists</string>

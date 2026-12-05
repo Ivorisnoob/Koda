@@ -403,6 +403,11 @@ class ThemePreferences(context: Context) {
     // come back to their places when that profile does.
     private val _libraryPlaylistOrder = MutableStateFlow(readLibraryPlaylistOrder())
     val libraryPlaylistOrder: StateFlow<List<String>> = _libraryPlaylistOrder.asStateFlow()
+    // Favourite playlists, newest favourite first: they lead the Playlists tab
+    // whatever its sort. Device-wide like the order above, and kept for ids not
+    // listed right now for the same reason.
+    private val _favoritePlaylists = MutableStateFlow(readFavoritePlaylists())
+    val favoritePlaylists: StateFlow<List<String>> = _favoritePlaylists.asStateFlow()
 
     // The Subscriptions feed's own controls. Persisted for the reason the
     // Library sort is: they were held in composition state, and the tab lives
@@ -600,6 +605,8 @@ class ThemePreferences(context: Context) {
             KEY_LIBRARY_ARTIST_SORT -> _libraryArtistSort.value = prefs.getString(KEY_LIBRARY_ARTIST_SORT, null)
             KEY_LIBRARY_ALBUM_SORT -> _libraryAlbumSort.value = prefs.getString(KEY_LIBRARY_ALBUM_SORT, null)
             KEY_LIBRARY_PLAYLIST_SORT -> _libraryPlaylistSort.value = prefs.getString(KEY_LIBRARY_PLAYLIST_SORT, null)
+            KEY_LIBRARY_PLAYLIST_ORDER -> _libraryPlaylistOrder.value = readLibraryPlaylistOrder()
+            KEY_FAVORITE_PLAYLISTS -> _favoritePlaylists.value = readFavoritePlaylists()
             KEY_SUBSCRIPTION_FEED_PERIOD ->
                 _subscriptionFeedPeriod.value = getSubscriptionFeedPeriodPreference()
             KEY_SUBSCRIPTION_FEED_ORDER ->
@@ -1219,6 +1226,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_PLAYLIST_TRACK_SORT_PREFIX = "playlist_track_sort_"
         private const val KEY_LIBRARY_PLAYLIST_SORT = "library_playlist_sort"
         private const val KEY_LIBRARY_PLAYLIST_ORDER = "library_playlist_order"
+        private const val KEY_FAVORITE_PLAYLISTS = "favorite_playlists"
         private const val KEY_LIBRARY_ALBUM_SORT = "library_album_sort"
         private const val KEY_SUBSCRIPTION_FEED_PERIOD = "subscription_feed_period"
         private const val KEY_SUBSCRIPTION_FEED_ORDER = "subscription_feed_order"
@@ -2973,6 +2981,24 @@ class ThemePreferences(context: Context) {
         } catch (e: org.json.JSONException) {
             emptyList()
         }
+    }
+
+    private fun readFavoritePlaylists(): List<String> {
+        val stored = prefs.getString(KEY_FAVORITE_PLAYLISTS, null) ?: return emptyList()
+        return try {
+            val ids = org.json.JSONArray(stored)
+            List(ids.length()) { ids.getString(it) }
+        } catch (e: org.json.JSONException) {
+            emptyList()
+        }
+    }
+
+    /** Favourites [id] (it goes to the front) or, when it already is one, takes it off. */
+    fun toggleFavoritePlaylist(id: String) {
+        val current = _favoritePlaylists.value
+        val next = if (id in current) current - id else listOf(id) + current
+        prefs.edit().putString(KEY_FAVORITE_PLAYLISTS, org.json.JSONArray(next).toString()).apply()
+        _favoritePlaylists.value = next
     }
 
     /** Puts [ids] first, in that order, and keeps every id not listed after them. */

@@ -13,6 +13,7 @@ import com.ivor.ivormusic.util.KLog
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -48,6 +49,36 @@ internal class VideoSearch(
         videoSearchExtractorCache.clear()
         videoSearchNextPageCache.clear()
         videoSearchContinuations.clear()
+    }
+
+    /**
+     * YouTube's own completions for a partly typed [query], the list the
+     * website shows under its search box. www.youtube.com has no InnerTube
+     * endpoint for these; NewPipe's suggestion extractor reads the same
+     * `suggestqueries` answer the site does [verified December 2026: HTTP 200,
+     * JSON, anonymous].
+     *
+     * The extraction blocks, so it runs detached on [NewPipeGateway.newPipeScope]
+     * and only the wait is bounded: a keystroke that supersedes this one cancels
+     * the caller at once, and a slow answer is dropped rather than waited for.
+     */
+    suspend fun suggestions(query: String): List<String> {
+        if (query.isBlank() || com.ivor.ivormusic.data.YouTubeRateLimit.isHeld()) return emptyList()
+        val pending = newPipeGateway.newPipeScope.async {
+            youtubeService.suggestionExtractor.suggestionList(query)
+        }
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(SUGGESTION_WAIT_MS) { pending.await() }
+                .orEmpty()
+                .map(String::trim)
+                .filter(String::isNotBlank)
+                .distinctBy { it.lowercase() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w(YOUTUBE_TAG, "Video search suggestions failed: ${e.message}")
+            emptyList()
+        }
     }
 
     /**
@@ -266,6 +297,9 @@ internal class VideoSearch(
 }
 
 // The filter sheet's `params` on www.youtube.com. Verified November 2026.
+/** Past this, suggestions for a keystroke arrive too late to be worth drawing. */
+private const val SUGGESTION_WAIT_MS = 2_500L
+
 private const val PARAMS_PLAYLISTS = "EgIQAw%3D%3D"
 private const val PARAMS_CHANNELS = "EgIQAg%3D%3D"
 
