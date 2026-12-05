@@ -218,6 +218,65 @@ fun KodaProfileScreen(
         )
     }
 
+    val layout = com.ivor.ivormusic.ui.theme.currentWindowLayout()
+    val onEditProfile: (() -> Unit)? = if (profile.isLocal) ({ editing = true }) else null
+
+    if (layout.supportsTwoPanes) {
+        // A tablet, or a phone on its side: who it is stays on the left as a
+        // card, and what they listen to scrolls on the right. Stacked, the
+        // hero alone was taller than a phone held sideways.
+        val panelWidth = (layout.width * 0.36f).coerceIn(300.dp, 420.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(com.ivor.ivormusic.ui.theme.safeHorizontalInsets())
+        ) {
+            ProfilePanel(
+                profile = profile,
+                card = card,
+                firstPlayAtMs = listening.firstPlayAtMs,
+                onEdit = onEditProfile,
+                onSwitchProfile = onSwitchProfile,
+                onBack = onBack,
+                modifier = Modifier
+                    .width(panelWidth)
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 16.dp, top = 12.dp, bottom = 16.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = 880.dp)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp, start = 8.dp, end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    item(key = "top_inset") {
+                        Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
+                    }
+                    profileSections(
+                        listening = listening,
+                        taste = taste,
+                        artistPhotos = artistPhotos,
+                        onOpenStats = onOpenStats
+                    )
+                    item(key = "bottom_inset") {
+                        Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -225,8 +284,8 @@ fun KodaProfileScreen(
     ) {
         LazyColumn(
             modifier = Modifier
-                // A profile is one readable column: on a tablet or a desktop
-                // window it is centred at about a phone's width rather than
+                // A profile is one readable column: on a window too narrow for
+                // two panes it is centred at about a phone's width rather than
                 // stretched until every row becomes a banner.
                 .align(Alignment.Center)
                 .widthIn(max = 680.dp)
@@ -239,325 +298,16 @@ fun KodaProfileScreen(
                     profile = profile,
                     card = card,
                     firstPlayAtMs = listening.firstPlayAtMs,
-                    onEdit = if (profile.isLocal) ({ editing = true }) else null,
+                    onEdit = onEditProfile,
                     onSwitchProfile = onSwitchProfile
                 )
             }
-
-            item(key = "stats") {
-                val stats = listening.stats
-                val hours = stats.totalPlayTimeSeconds / 3600.0
-                val tiles = listOf(
-                    Triple(
-                        Icons.Rounded.Schedule,
-                        if (hours < 10) String.format(java.util.Locale.getDefault(), "%.1f", hours)
-                        else hours.toInt().toString(),
-                        stringResource(R.string.kp_stat_time)
-                    ),
-                    Triple(Icons.Rounded.MusicNote, stats.totalPlays.toString(), stringResource(R.string.kp_stat_plays)),
-                    Triple(Icons.Rounded.Person, stats.uniqueArtists.toString(), stringResource(R.string.kp_stat_artists)),
-                    Triple(
-                        Icons.Rounded.LocalFireDepartment,
-                        stats.currentStreakDays.toString(),
-                        stringResource(R.string.kp_stat_streak)
-                    ),
-                    Triple(Icons.Rounded.Favorite, listening.likedCount.toString(), stringResource(R.string.kp_stat_liked)),
-                    Triple(Icons.Rounded.PersonAdd, taste.artists.size.toString(), stringResource(R.string.kp_stat_following)),
-                )
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    tiles.chunked(3).forEach { row ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            row.forEach { (icon, value, label) ->
-                                StatTile(
-                                    icon = icon,
-                                    value = value,
-                                    label = label,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "recap") {
-                com.ivor.ivormusic.ui.recap.RecapEntryCard(Modifier.padding(horizontal = 16.dp))
-            }
-
-            val topArtists = listening.stats.topArtists.filterNot { isUnknownArtist(it.name) }.take(8)
-            if (topArtists.isNotEmpty()) {
-                item(key = "artists") {
-                    ProfileSection(title = stringResource(R.string.st_top_artists)) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(count = topArtists.size, key = { topArtists[it].name }) { index ->
-                                val artist = topArtists[index]
-                                Column(
-                                    modifier = Modifier.width(88.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    // The initial under the picture: it shows
-                                    // while the picture is looked up, and stays
-                                    // for an artist with none.
-                                    Box(
-                                        modifier = Modifier
-                                            .size(76.dp)
-                                            .clip(rememberAvatarShape(index + 1))
-                                            .background(
-                                                if (index == 0) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.secondaryContainer
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = artist.name.trim().take(1).uppercase(),
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (index == 0) MaterialTheme.colorScheme.onPrimary
-                                            else MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                        artistPhotos[artist.name]?.let { photo ->
-                                            AsyncImage(
-                                                model = photo,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = artist.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = pluralStringResource(R.plurals.kp_plays, artist.playCount, artist.playCount),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            val topSongs = listening.stats.topSongs.take(5)
-            if (topSongs.isNotEmpty()) {
-                item(key = "songs") {
-                    ProfileSection(title = stringResource(R.string.st_top_songs)) {
-                        Surface(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .fillMaxWidth(),
-                            shape = RoundedCornerShape(28.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer
-                        ) {
-                            Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                                topSongs.forEachIndexed { index, song ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = (index + 1).toString(),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.width(24.dp)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.MusicNote,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            if (!song.thumbnailUrl.isNullOrBlank()) {
-                                                AsyncImage(
-                                                    model = song.thumbnailUrl,
-                                                    contentDescription = null,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            }
-                                            com.ivor.ivormusic.ui.components.NowPlayingMark(
-                                                song.songId,
-                                                Modifier.fillMaxSize(),
-                                            )
-                                        }
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = song.title,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = com.ivor.ivormusic.ui.components.nowPlayingTitleColor(
-                                                    song.songId,
-                                                    androidx.compose.material3.LocalContentColor.current,
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = song.artist,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Text(
-                                            text = pluralStringResource(R.plurals.kp_plays, song.playCount, song.playCount),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (taste.genres.isNotEmpty()) {
-                item(key = "genres") {
-                    ProfileSection(title = stringResource(R.string.kp_genres)) {
-                        FlowRow(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            taste.genres.forEach { genre ->
-                                Surface(
-                                    shape = RoundedCornerShape(100),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                ) {
-                                    Text(
-                                        text = genre.title,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (taste.artists.isNotEmpty()) {
-                item(key = "following") {
-                    ProfileSection(title = stringResource(R.string.kp_following)) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(count = taste.artists.size, key = { taste.artists[it].key }) { index ->
-                                val artist = taste.artists[index]
-                                Column(
-                                    modifier = Modifier.width(76.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(64.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = artist.name.trim().take(1).uppercase(),
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        if (!artist.thumbnailUrl.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = artist.thumbnailUrl,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = artist.name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "footer") {
-                if (listening.stats.totalPlays == 0) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp, vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = stringResource(R.string.st_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.st_empty_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    FilledTonalButton(
-                        onClick = onOpenStats,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.kp_full_stats),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
-            }
+            profileSections(
+                listening = listening,
+                taste = taste,
+                artistPhotos = artistPhotos,
+                onOpenStats = onOpenStats
+            )
         }
 
         // Back, over the hero.
@@ -573,6 +323,409 @@ fun KodaProfileScreen(
     }
 }
 
+/**
+ * Everything below who the profile is: the numbers, Recap, top artists and
+ * songs, stated taste and the way into the full statistics. Shared by the
+ * single column and the right-hand pane of the wide layout.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+private fun androidx.compose.foundation.lazy.LazyListScope.profileSections(
+    listening: ProfileListening,
+    taste: com.ivor.ivormusic.data.TasteProfileData,
+    artistPhotos: Map<String, String>,
+    onOpenStats: () -> Unit
+) {
+    item(key = "stats") {
+        val stats = listening.stats
+        val hours = stats.totalPlayTimeSeconds / 3600.0
+        val tiles = listOf(
+            Triple(
+                Icons.Rounded.Schedule,
+                if (hours < 10) String.format(java.util.Locale.getDefault(), "%.1f", hours)
+                else hours.toInt().toString(),
+                stringResource(R.string.kp_stat_time)
+            ),
+            Triple(Icons.Rounded.MusicNote, stats.totalPlays.toString(), stringResource(R.string.kp_stat_plays)),
+            Triple(Icons.Rounded.Person, stats.uniqueArtists.toString(), stringResource(R.string.kp_stat_artists)),
+            Triple(
+                Icons.Rounded.LocalFireDepartment,
+                stats.currentStreakDays.toString(),
+                stringResource(R.string.kp_stat_streak)
+            ),
+            Triple(Icons.Rounded.Favorite, listening.likedCount.toString(), stringResource(R.string.kp_stat_liked)),
+            Triple(Icons.Rounded.PersonAdd, taste.artists.size.toString(), stringResource(R.string.kp_stat_following)),
+        )
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            modifier = Modifier.padding(horizontal = 16.dp)
+        ) {
+        // Six across once each tile keeps about 96dp; two rows of three below.
+        val perRow = if (maxWidth >= 600.dp) 6 else 3
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            tiles.chunked(perRow).forEach { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    row.forEach { (icon, value, label) ->
+                        StatTile(
+                            icon = icon,
+                            value = value,
+                            label = label,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+                }
+            }
+        }
+        }
+    }
+
+    item(key = "recap") {
+        com.ivor.ivormusic.ui.recap.RecapEntryCard(Modifier.padding(horizontal = 16.dp))
+    }
+
+    val topArtists = listening.stats.topArtists.filterNot { isUnknownArtist(it.name) }.take(8)
+    if (topArtists.isNotEmpty()) {
+        item(key = "artists") {
+            ProfileSection(title = stringResource(R.string.st_top_artists)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(count = topArtists.size, key = { topArtists[it].name }) { index ->
+                        val artist = topArtists[index]
+                        Column(
+                            modifier = Modifier.width(88.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            // The initial under the picture: it shows
+                            // while the picture is looked up, and stays
+                            // for an artist with none.
+                            Box(
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .clip(rememberAvatarShape(index + 1))
+                                    .background(
+                                        if (index == 0) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.secondaryContainer
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = artist.name.trim().take(1).uppercase(),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (index == 0) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                artistPhotos[artist.name]?.let { photo ->
+                                    AsyncImage(
+                                        model = photo,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = artist.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = pluralStringResource(R.plurals.kp_plays, artist.playCount, artist.playCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val topSongs = listening.stats.topSongs.take(5)
+    if (topSongs.isNotEmpty()) {
+        item(key = "songs") {
+            ProfileSection(title = stringResource(R.string.st_top_songs)) {
+                Surface(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        topSongs.forEachIndexed { index, song ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = (index + 1).toString(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.width(24.dp)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (!song.thumbnailUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = song.thumbnailUrl,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    com.ivor.ivormusic.ui.components.NowPlayingMark(
+                                        song.songId,
+                                        Modifier.fillMaxSize(),
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = song.title,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = com.ivor.ivormusic.ui.components.nowPlayingTitleColor(
+                                            song.songId,
+                                            androidx.compose.material3.LocalContentColor.current,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = song.artist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = pluralStringResource(R.plurals.kp_plays, song.playCount, song.playCount),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (taste.genres.isNotEmpty()) {
+        item(key = "genres") {
+            ProfileSection(title = stringResource(R.string.kp_genres)) {
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    taste.genres.forEach { genre ->
+                        Surface(
+                            shape = RoundedCornerShape(100),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        ) {
+                            Text(
+                                text = genre.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (taste.artists.isNotEmpty()) {
+        item(key = "following") {
+            ProfileSection(title = stringResource(R.string.kp_following)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(count = taste.artists.size, key = { taste.artists[it].key }) { index ->
+                        val artist = taste.artists[index]
+                        Column(
+                            modifier = Modifier.width(76.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = artist.name.trim().take(1).uppercase(),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (!artist.thumbnailUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = artist.thumbnailUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = artist.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    item(key = "footer") {
+        if (listening.stats.totalPlays == 0) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.st_empty_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.st_empty_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            FilledTonalButton(
+                onClick = onOpenStats,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.kp_full_stats),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Who the profile is, as the left pane of the wide layout: the avatar, the name
+ * and the two actions on a tinted card that fills the pane's height. The avatar
+ * is sized to the room, so a phone on its side still shows all of it without
+ * scrolling; on a very short window the card scrolls rather than clipping.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ProfilePanel(
+    profile: Profile,
+    card: KodaProfileCard,
+    firstPlayAtMs: Long?,
+    onEdit: (() -> Unit)?,
+    onSwitchProfile: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(36.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.surfaceContainer
+                        )
+                    )
+                )
+        ) {
+            // The avatar takes what the name, chips, buttons and padding leave
+            // (about 320dp of them), so a phone on its side shows the whole card.
+            val avatarSize = (maxHeight - 320.dp).coerceIn(72.dp, 176.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = maxHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 60.dp, bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                HeroAvatar(profile = profile, card = card, onEdit = onEdit, size = avatarSize)
+                Spacer(Modifier.height(16.dp))
+                HeroIdentity(profile = profile, firstPlayAtMs = firstPlayAtMs)
+                Spacer(Modifier.height(20.dp))
+                // Stacked: a pane this narrow cuts two labels side by side short
+                // in longer languages.
+                Column(
+                    modifier = Modifier.widthIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HeroActions(onEdit = onEdit, onSwitchProfile = onSwitchProfile, buttonModifier = Modifier.fillMaxWidth())
+                }
+            }
+            FilledTonalIconButton(
+                onClick = onBack,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ProfileHero(
@@ -583,22 +736,6 @@ private fun ProfileHero(
     onEdit: (() -> Unit)?,
     onSwitchProfile: () -> Unit
 ) {
-    // The avatar lands with a bounce and then drifts, very slightly, so the
-    // screen has something alive on it without anything that reads as loading.
-    var landed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { landed = true }
-    val entrance by animateFloatAsState(
-        targetValue = if (landed) 1f else 0.5f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "profileAvatarEntrance"
-    )
-    val drift by rememberInfiniteTransition(label = "profileAvatarDrift").animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 2600), RepeatMode.Reverse),
-        label = "profileAvatarDriftValue"
-    )
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -614,92 +751,139 @@ private fun ProfileHero(
             .padding(top = 56.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
-            ProfileAvatar(
-                profile = profile,
-                card = card,
-                modifier = Modifier
-                    .size(148.dp)
-                    .graphicsLayer {
-                        scaleX = entrance
-                        scaleY = entrance
-                        translationY = drift * 4.dp.toPx()
-                        rotationZ = drift * 1.5f
-                    }
-                    .then(if (onEdit != null) Modifier.clickable(onClick = onEdit) else Modifier)
-            )
-            if (onEdit != null) {
-                FilledTonalIconButton(
-                    onClick = onEdit,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.kp_edit),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
+        HeroAvatar(profile = profile, card = card, onEdit = onEdit, size = 148.dp)
         Spacer(Modifier.height(16.dp))
-        Text(
-            text = profile.name,
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HeroChip(
-                text = stringResource(if (profile.isLocal) R.string.kp_koda_profile else R.string.kp_youtube_account),
-                strong = true
-            )
-            firstPlayAtMs?.let { first ->
-                val since = remember(first) {
-                    java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(first))
-                }
-                HeroChip(text = stringResource(R.string.kp_since, since), strong = false)
-            }
-        }
+        HeroIdentity(profile = profile, firstPlayAtMs = firstPlayAtMs)
         Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (onEdit != null) {
-                Button(
-                    onClick = onEdit,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp)
-                ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.kp_edit), maxLines = 1)
+            HeroActions(onEdit = onEdit, onSwitchProfile = onSwitchProfile, buttonModifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * The picture, landing with a bounce and then drifting very slightly, so the
+ * screen has something alive on it without anything that reads as loading.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HeroAvatar(
+    profile: Profile,
+    card: KodaProfileCard,
+    onEdit: (() -> Unit)?,
+    size: androidx.compose.ui.unit.Dp
+) {
+    var landed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { landed = true }
+    val entrance by animateFloatAsState(
+        targetValue = if (landed) 1f else 0.5f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "profileAvatarEntrance"
+    )
+    val drift by rememberInfiniteTransition(label = "profileAvatarDrift").animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 2600), RepeatMode.Reverse),
+        label = "profileAvatarDriftValue"
+    )
+    Box(contentAlignment = Alignment.BottomEnd) {
+        ProfileAvatar(
+            profile = profile,
+            card = card,
+            modifier = Modifier
+                .size(size)
+                .graphicsLayer {
+                    scaleX = entrance
+                    scaleY = entrance
+                    translationY = drift * 4.dp.toPx()
+                    rotationZ = drift * 1.5f
                 }
-            }
-            OutlinedButton(
-                onClick = onSwitchProfile,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 52.dp)
+                .then(if (onEdit != null) Modifier.clickable(onClick = onEdit) else Modifier)
+        )
+        if (onEdit != null) {
+            FilledTonalIconButton(
+                onClick = onEdit,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier.size(44.dp)
             ) {
-                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.kp_switch), maxLines = 1)
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.kp_edit),
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
+    }
+}
+
+/** The name, and the chips saying what kind of profile it is and since when. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeroIdentity(profile: Profile, firstPlayAtMs: Long?) {
+    Text(
+        text = profile.name,
+        style = MaterialTheme.typography.headlineLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 24.dp)
+    )
+    Spacer(Modifier.height(10.dp))
+    // Wraps rather than running off a narrow pane.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = 16.dp)
+    ) {
+        HeroChip(
+            text = stringResource(if (profile.isLocal) R.string.kp_koda_profile else R.string.kp_youtube_account),
+            strong = true
+        )
+        firstPlayAtMs?.let { first ->
+            val since = remember(first) {
+                java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(first))
+            }
+            HeroChip(text = stringResource(R.string.kp_since, since), strong = false)
+        }
+    }
+}
+
+/**
+ * Edit (a device-only profile) and Switch. [buttonModifier] shapes each one:
+ * a share of the row under the phone's hero, the full width of the panel's
+ * stack.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HeroActions(onEdit: (() -> Unit)?, onSwitchProfile: () -> Unit, buttonModifier: Modifier) {
+    if (onEdit != null) {
+        Button(
+            onClick = onEdit,
+            shapes = ButtonDefaults.shapes(),
+            modifier = buttonModifier.heightIn(min = 52.dp)
+        ) {
+            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.kp_edit), maxLines = 1)
+        }
+    }
+    OutlinedButton(
+        onClick = onSwitchProfile,
+        shapes = ButtonDefaults.shapes(),
+        modifier = buttonModifier.heightIn(min = 52.dp)
+    ) {
+        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.kp_switch), maxLines = 1)
     }
 }
 
