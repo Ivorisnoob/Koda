@@ -1453,6 +1453,16 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
             .build()
+        // Through Smooth motion's or the shaders' effect graph, the re-enabled
+        // decoder's first frames never reach the graph's input; it waits half a
+        // second, declares the stream ended ("Forcing EOS") and draws nothing
+        // more, so a phone unlocked mid-video played the sound over a black
+        // picture. A seek to where it already is flushes the graph and starts
+        // it again. Without the graph the decoder draws straight to the new
+        // surface and needs nothing.
+        if (playerHasEffectGraph()) {
+            player.seekTo(player.currentMediaItemIndex, player.currentPosition)
+        }
     }
 
     /**
