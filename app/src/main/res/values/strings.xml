@@ -124,6 +124,12 @@
     <string name="your_mix_line1">Your</string>
     <string name="your_mix_line2">Mix</string>
     <string name="home_mix_up_next">Up next in your mix</string>
+    <string name="home_mix_title">Your Mix</string>
+    <string name="home_mix_overline">Made for you</string>
+    <!-- The week badge beside Your Mix: "About" over the time, "6 h" in large type, "last 7 days" under it. -->
+    <string name="home_week_hours_short">%1$d h</string>
+    <string name="home_week_about">About</string>
+    <string name="home_week_label">last 7 days</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profile</string>

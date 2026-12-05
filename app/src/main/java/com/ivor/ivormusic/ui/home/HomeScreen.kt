@@ -1379,7 +1379,9 @@ fun HomeScreen(
                                             val classicTopArtists by viewModel.topArtists.collectAsState()
                                             val classicArtistPhotos by viewModel.artistPhotos.collectAsState()
                                             val classicSpeedDial by viewModel.speedDial.collectAsState()
+                                            val classicWeek by viewModel.weekListening.collectAsState()
                                             YourMixContent(
+                                                weekListening = classicWeek,
                                                 likedCount = classicLiked.size,
                                                 // Straight onto the likes, as the Library's
                                                 // own Liked row opens them.
@@ -2359,6 +2361,12 @@ fun YourMixContent(
     /** The most played songs, for the speed dial; see [speedDialFrom]. */
     speedDial: List<Song> = emptyList(),
     onSpeedDialClick: (Song) -> Unit = {},
+    /**
+     * The last seven days of listening, for the week badge beside Your Mix.
+     * Required, null only when nothing was heard: a default would let a call
+     * site ship without the badge and nothing would say so.
+     */
+    weekListening: WeekListening?,
     /** Sections switched off under Home and navigation. */
     hiddenSections: Set<com.ivor.ivormusic.data.HomeSection> = emptySet(),
     /** Albums behind the play history, newest first. */
@@ -2415,6 +2423,9 @@ fun YourMixContent(
     // One pass over the merged list: what the user made or saved, and the
     // mixes YouTube Music generated for them, each to its own rail.
     val (mixes, ownPlaylists) = remember(playlists) { playlists.partition { isAutoMix(it.name) } }
+    // The collage springs in once per visit to Home, not every time it scrolls
+    // back into view (ShapesCollage).
+    var shapesIntroPlayed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     // Do not leave an infinite transition running behind the loaded Home.
     // Reading its value here invalidates this whole composition on every
@@ -2482,7 +2493,7 @@ fun YourMixContent(
                     if (wideHero) {
                         // Title, actions and the next songs beside the
                         // collage, rather than stacked above it.
-                        ClassicWideMixHero(
+                        ShapesWideMixHero(
                             songs = songs,
                             isLoading = isInitialLoading,
                             skeletonAlpha = skeletonAlpha,
@@ -2490,15 +2501,18 @@ fun YourMixContent(
                             onSpinClick = onSpinClick,
                             onSongClick = onSongClick,
                             onSongLongPress = onSongLongPress,
-                            maxCollageHeight = collageRoom
+                            maxCollageHeight = collageRoom,
+                            animateIntro = !shapesIntroPlayed,
+                            onIntroPlayed = { shapesIntroPlayed = true },
+                            weekListening = weekListening
                         )
-                    } else HeroSection(
+                    } else ShapesMixHero(
                         songs = songs,
+                        isLoading = isInitialLoading,
+                        skeletonAlpha = skeletonAlpha,
                         onPlayClick = onPlayClick,
                         onSpinClick = onSpinClick,
-                        isDarkMode = isDarkMode,
-                        isLoading = isInitialLoading,
-                        skeletonAlpha = skeletonAlpha
+                        weekListening = weekListening
                     )
                 }
             }
@@ -2509,7 +2523,7 @@ fun YourMixContent(
                 item(key = "ready-offline") {
                     Column {
                         Spacer(modifier = Modifier.height(24.dp))
-                        JumpBackInSection(
+                        ShapesSongPills(
                             songs = offlineSongs,
                             onSongClick = onOfflineSongClick,
                             onSongLongPress = onSongLongPress,
@@ -2522,33 +2536,27 @@ fun YourMixContent(
             }
 
             // The wide hero already carries the collage.
-            if (!wideHero) item {
-                if (isInitialLoading) {
-                    OrganicSongLayoutSkeleton(skeletonAlpha = skeletonAlpha)
-                } else if (songs.isNotEmpty()) {
-                    var visible by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); visible = true }
-                    Box(Modifier.graphicsLayer {
-                        alpha = if (visible) 1f else 0f
-                        scaleX = if (visible) 1f else 0.9f
-                        scaleY = if (visible) 1f else 0.9f
-                    }) {
-                        OrganicSongLayout(
-                            songs = songs,
-                            onSongClick = onSongClick,
-                            onSongLongPress = onSongLongPress
-                        )
-                    }
-                }
+            if (!wideHero) item(key = "collage") {
+                ShapesCollage(
+                    songs = songs,
+                    isLoading = isInitialLoading,
+                    skeletonAlpha = skeletonAlpha,
+                    onSongClick = onSongClick,
+                    onSongLongPress = onSongLongPress,
+                    maxHeight = Dp.Infinity,
+                    animateIntro = !shapesIntroPlayed,
+                    onIntroPlayed = { shapesIntroPlayed = true },
+                    modifier = Modifier.padding(top = 20.dp)
+                )
             }
-            
+
             // What is played most, one tap away (#373).
             if (com.ivor.ivormusic.data.HomeSection.SPEED_DIAL !in hiddenSections &&
                 !isInitialLoading && speedDial.size >= SPEED_DIAL_MIN
             ) item(key = "speed-dial") {
                 Column {
-                    Spacer(modifier = Modifier.height(32.dp))
-                    SpeedDialSection(
+                    Spacer(modifier = Modifier.height(28.dp))
+                    ShapesSpeedDial(
                         songs = speedDial,
                         onSongClick = onSpeedDialClick,
                         onSongLongPress = onSongLongPress,
@@ -2575,8 +2583,8 @@ fun YourMixContent(
                         // Absent for someone who has not played an album yet,
                         // rather than a shelf of the recommendations above it
                         // under an "albums" title - what it used to show.
-                        Spacer(modifier = Modifier.height(32.dp))
-                        RecentAlbumsSection(
+                        Spacer(modifier = Modifier.height(24.dp))
+                        ShapesRecentAlbums(
                             albums = recentAlbums,
                             onAlbumClick = onRecentAlbumClick,
                             onShowAll = onShowAllInLibrary
@@ -2590,24 +2598,30 @@ fun YourMixContent(
             // absent for someone with no playlists, rather than an empty title.
             item {
                 if (!isInitialLoading) {
-                    PlaylistsShelfSection(
-                        title = stringResource(R.string.spotlight_your_playlists),
-                        playlists = ownPlaylists,
-                        onPlaylistClick = onPlaylistClick,
-                        onShowAll = onShowAllInLibrary,
-                        likedCount = likedCount,
-                        onLikedClick = onLikedClick
-                    )
+                    Column {
+                        if (ownPlaylists.isNotEmpty() || likedCount > 0) Spacer(Modifier.height(24.dp))
+                        ShapesPlaylistShelf(
+                            title = stringResource(R.string.spotlight_your_playlists),
+                            playlists = ownPlaylists,
+                            onPlaylistClick = onPlaylistClick,
+                            onShowAll = onShowAllInLibrary,
+                            likedCount = likedCount,
+                            onLikedClick = onLikedClick
+                        )
+                    }
                 }
             }
 
             if (com.ivor.ivormusic.data.HomeSection.ARTISTS !in hiddenSections) item {
-                if (!isInitialLoading) {
-                    TopArtistsSection(
-                        artists = topArtists,
-                        photos = artistPhotos,
-                        onArtistClick = onArtistClick
-                    )
+                if (!isInitialLoading && topArtists.isNotEmpty()) {
+                    Column {
+                        Spacer(Modifier.height(24.dp))
+                        ShapesArtists(
+                            artists = topArtists,
+                            photos = artistPhotos,
+                            onArtistClick = onArtistClick
+                        )
+                    }
                 }
             }
 
@@ -2616,13 +2630,17 @@ fun YourMixContent(
             // and given their own rail rather than dropped, since they are
             // still some of the best things to put on.
             if (com.ivor.ivormusic.data.HomeSection.MIXES !in hiddenSections) item {
-                if (!isInitialLoading) {
-                    PlaylistsShelfSection(
-                        title = stringResource(R.string.home_section_mixes),
-                        playlists = mixes,
-                        onPlaylistClick = onPlaylistClick,
-                        onShowAll = null
-                    )
+                if (!isInitialLoading && mixes.isNotEmpty()) {
+                    Column {
+                        Spacer(Modifier.height(24.dp))
+                        ShapesPlaylistShelf(
+                            title = stringResource(R.string.home_section_mixes),
+                            playlists = mixes,
+                            onPlaylistClick = onPlaylistClick,
+                            onShowAll = null,
+                            mixes = true
+                        )
+                    }
                 }
             }
 
@@ -2645,7 +2663,7 @@ fun YourMixContent(
                         // Nothing to resume for a brand new user, and an empty
                         // "Jump back in" is worse than no section at all.
                         Spacer(modifier = Modifier.height(24.dp))
-                        JumpBackInSection(
+                        ShapesSongPills(
                             songs = recentlyPlayed,
                             onSongClick = onRecentClick,
                             onSongLongPress = onSongLongPress,
@@ -3447,12 +3465,24 @@ fun SearchContent(
     localOnly: Boolean = false,
     onSongLongPress: ((Song) -> Unit)? = null,
     requestInitialFocus: Boolean = true,
+    /** Ctrl+F: back to the search box with the cursor in it; see [SearchScreen]. */
+    requestKeyboardFocus: Boolean = false,
+    onKeyboardFocusConsumed: () -> Unit = {},
     /** Hoisted by HomeScreen: survives tab switches, reachable by the nav bar. */
     listState: LazyListState = rememberLazyListState()
 ) {
     var viewedPlaylist by remember { mutableStateOf<com.ivor.ivormusic.data.PlaylistDisplayItem?>(null) }
     var viewedArtist by remember { mutableStateOf<com.ivor.ivormusic.data.ArtistItem?>(null) }
     var viewedVideoPlaylist by remember { mutableStateOf<com.ivor.ivormusic.data.VideoPlaylist?>(null) }
+    // The box is on the search page itself, so a page opened from a result
+    // closes first, then the list goes back up to where the box is.
+    LaunchedEffect(requestKeyboardFocus) {
+        if (!requestKeyboardFocus) return@LaunchedEffect
+        viewedVideoPlaylist = null
+        viewedPlaylist = null
+        viewedArtist = null
+        listState.scrollToItem(0)
+    }
 
     val currentScreen = when {
         viewedVideoPlaylist != null -> "videoPlaylist"
@@ -3502,6 +3532,8 @@ fun SearchContent(
                 videoMode = videoMode,
                 localOnly = localOnly,
                 requestInitialFocus = requestInitialFocus,
+                requestKeyboardFocus = requestKeyboardFocus,
+                onKeyboardFocusConsumed = onKeyboardFocusConsumed,
                 listState = listState
             )
         }

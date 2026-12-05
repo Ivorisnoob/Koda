@@ -210,7 +210,7 @@ internal fun ClassicWideMixHero(
 }
 
 @Composable
-private fun MixSongRow(
+internal fun MixSongRow(
     song: Song,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
