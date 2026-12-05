@@ -513,7 +513,8 @@ class ThemePreferences(context: Context) {
                 _videoGestures.value = readVideoGestures()
             KEY_VIDEO_SHADERS_ENABLED, KEY_VIDEO_SHADER_PRESET, KEY_VIDEO_SHADERS_SHARPNESS,
             KEY_VIDEO_SHADERS_CONTRAST, KEY_VIDEO_SHADERS_BRIGHTNESS,
-            KEY_VIDEO_SHADERS_SATURATION, KEY_VIDEO_SHADERS_CUSTOM_CODE ->
+            KEY_VIDEO_SHADERS_SATURATION, KEY_VIDEO_SHADERS_CUSTOM_CODE,
+            KEY_VIDEO_SHADER_LAYERS, KEY_VIDEO_SHADER_SAVED_LOOKS ->
                 _videoShaders.value = readVideoShaders()
             KEY_VIDEO_FEED_POSTS, KEY_VIDEO_FEED_LIVE, KEY_VIDEO_FEED_HIDE_WATCHED_HOME,
             KEY_VIDEO_FEED_EXPLORE, KEY_VIDEO_FEED_HIDE_RESTRICTED ->
@@ -875,6 +876,8 @@ class ThemePreferences(context: Context) {
         private const val KEY_PREFER_HDR = "prefer_hdr_video"
         private const val KEY_VIDEO_SHADERS_ENABLED = "video_shaders_enabled"
         private const val KEY_VIDEO_SHADER_PRESET = "video_shader_preset"
+        private const val KEY_VIDEO_SHADER_LAYERS = "video_shader_layers"
+        private const val KEY_VIDEO_SHADER_SAVED_LOOKS = "video_shader_saved_looks"
         private const val KEY_VIDEO_SHADERS_SHARPNESS = "video_shaders_sharpness"
         private const val KEY_VIDEO_SHADERS_CONTRAST = "video_shaders_contrast"
         private const val KEY_VIDEO_SHADERS_BRIGHTNESS = "video_shaders_brightness"
@@ -1689,7 +1692,16 @@ class ThemePreferences(context: Context) {
      */
     fun readVideoShaders(): VideoShaderCustomization = VideoShaderCustomization(
         masterEnabled = prefs.getBoolean(KEY_VIDEO_SHADERS_ENABLED, false),
-        activePreset = VideoShaderPreset.fromId(prefs.getString(KEY_VIDEO_SHADER_PRESET, null)),
+        // The stack, or the single look an install from before stacks stored.
+        layers = if (prefs.contains(KEY_VIDEO_SHADER_LAYERS)) {
+            ShaderLayer.decode(prefs.getString(KEY_VIDEO_SHADER_LAYERS, null))
+        } else {
+            VideoShaderPreset.fromId(prefs.getString(KEY_VIDEO_SHADER_PRESET, null))
+                .takeIf { it != VideoShaderPreset.NONE }
+                ?.let { listOf(ShaderLayer(it)) }
+                .orEmpty()
+        },
+        savedLooks = decodeSavedShaderLooks(prefs.getString(KEY_VIDEO_SHADER_SAVED_LOOKS, null)),
         sharpness = prefs.getFloat(KEY_VIDEO_SHADERS_SHARPNESS, VideoShaderCustomization.SHARPNESS_OFF)
             .coerceIn(VideoShaderCustomization.SHARPNESS_RANGE),
         contrast = prefs.getFloat(KEY_VIDEO_SHADERS_CONTRAST, VideoShaderCustomization.NEUTRAL_CONTRAST)
@@ -1705,7 +1717,11 @@ class ThemePreferences(context: Context) {
     fun setVideoShaders(customization: VideoShaderCustomization) {
         prefs.edit()
             .putBoolean(KEY_VIDEO_SHADERS_ENABLED, customization.masterEnabled)
+            // The first look is still written under the old key, so a backup
+            // restored on a build from before stacks keeps one of them.
             .putString(KEY_VIDEO_SHADER_PRESET, customization.activePreset.id)
+            .putString(KEY_VIDEO_SHADER_LAYERS, ShaderLayer.encode(customization.layers))
+            .putString(KEY_VIDEO_SHADER_SAVED_LOOKS, encodeSavedShaderLooks(customization.savedLooks))
             .putFloat(KEY_VIDEO_SHADERS_SHARPNESS, customization.sharpness)
             .putFloat(KEY_VIDEO_SHADERS_CONTRAST, customization.contrast)
             .putFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, customization.brightness)

@@ -22,6 +22,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -2011,15 +2015,11 @@ private fun PlayerSettingsSections(
                                 stringResource(R.string.vpc_shaders),
                                 // Sliders moved under no preset still change
                                 // the picture, so "Original" would be untrue.
-                                stringResource(
-                                    when {
-                                        !videoShadersInstalled || !videoShaders.isEffectActive ->
-                                            R.string.vsp_preset_none
-                                        videoShaders.activePreset == VideoShaderPreset.NONE ->
-                                            R.string.vpc_shaders_adjusted
-                                        else -> videoShaders.activePreset.titleRes
-                                    }
-                                )
+                                if (!videoShadersInstalled || !videoShaders.isEffectActive) {
+                                    stringResource(R.string.vsp_preset_none)
+                                } else {
+                                    shaderLookName(videoShaders)
+                                }
                             )
                         )
                     }
@@ -3237,24 +3237,63 @@ private fun ShaderDeck(
                 modifier = Modifier.padding(top = 4.dp)
             )
         } else {
+            ShaderCombineHint(settings = settings, modifier = Modifier.padding(bottom = 2.dp))
             SettingsGrid(
                 VideoShaderPreset.entries.map { preset ->
                     { modifier ->
-                        val selected = settings.activePreset == preset
+                        val position = settings.layers.indexOfFirst { it.preset == preset }
+                        val selected = if (preset == VideoShaderPreset.NONE) {
+                            settings.layers.isEmpty()
+                        } else {
+                            position >= 0
+                        }
+                        val stacks = preset != VideoShaderPreset.NONE && preset != VideoShaderPreset.CUSTOM
                         PresetCell(
                             icon = preset.icon,
                             label = stringResource(preset.titleRes),
                             selected = selected,
+                            // Numbered only in a stack, where the order is what it draws.
+                            order = if (settings.isCombined && position >= 0) position + 1 else null,
                             modifier = modifier,
                             onClick = {
-                                if (!selected) {
+                                // In a stack, a tap on one of its looks keeps that one alone.
+                                if (!selected || settings.isCombined) {
                                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    onChange(settings.copy(activePreset = preset))
+                                    onChange(settings.withOnly(preset))
                                 }
+                            },
+                            onLongClickLabel = if (stacks) {
+                                stringResource(if (position >= 0) R.string.vs_layer_remove else R.string.vs_layer_add)
+                            } else {
+                                null
+                            },
+                            onLongClick = if (stacks) {
+                                {
+                                    if (settings.canAdd(preset)) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onChange(settings.withToggled(preset))
+                                    } else {
+                                        haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                                    }
+                                }
+                            } else {
+                                null
                             }
                         )
                     }
                 }
+            )
+            // Below the grid, so a row appearing never moves a tile under a finger.
+            ShaderLayerStrengths(
+                settings = settings,
+                onPreview = onPreview,
+                onChange = onChange,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            SavedShaderLooks(
+                settings = settings,
+                onChange = onChange,
+                modifier = Modifier.padding(top = 6.dp)
             )
         }
     }
@@ -3265,13 +3304,18 @@ private fun ShaderDeck(
  * one fills and squares off - with the look's icon over its name, since
  * thirteen words in a grid are read one by one and thirteen icons are found.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PresetCell(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Where the look sits in a stack, 1 first; null when it is not in one. */
+    order: Int? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null
 ) {
     val corner by animateDpAsState(
         targetValue = if (selected) 14.dp else 24.dp,
@@ -3292,11 +3336,18 @@ private fun PresetCell(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
+    val shape = RoundedCornerShape(corner)
     Surface(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 68.dp),
-        shape = RoundedCornerShape(corner),
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .clip(shape)
+            .semantics { this.selected = selected }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel
+            ),
+        shape = shape,
         color = container,
         contentColor = content
     ) {
@@ -3305,12 +3356,31 @@ private fun PresetCell(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) content else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
+            if (order != null) {
+                // The position in the stack, in place of the icon: in a stack
+                // the order is the thing to read, and the name says the rest.
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(content),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = order.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = container
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) content else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = label,

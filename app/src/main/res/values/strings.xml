@@ -2582,6 +2582,23 @@
     <string name="vs_not_used">Not used by this preset</string>
     <string name="vs_reset_picture">Reset picture</string>
 
+    <!-- Combining looks and saving them, in Settings and in the player's settings panel -->
+    <string name="vs_combine_hint">Touch and hold a look to add it on top</string>
+    <string name="vs_combine_full">Three looks at most. Touch and hold one to take it off.</string>
+    <string name="vs_layer_add">Add on top</string>
+    <string name="vs_layer_remove">Take off</string>
+    <!-- Two or three look names joined, as the Shaders tab and Settings name a stack: "Vintage + VHS". -->
+    <string name="vs_layer_join">%1$s + %2$s</string>
+    <string name="vs_strength">Strength</string>
+    <string name="vs_layer_remove_cd">Remove %1$s</string>
+    <string name="vs_saved_looks">Your looks</string>
+    <string name="vs_save_look">Save look</string>
+    <string name="vs_save_look_title">Save this look</string>
+    <string name="vs_save_look_body">Keeps the looks, their strength and the picture sliders together under one name.</string>
+    <string name="vs_save_look_name">Name</string>
+    <string name="vs_saved_looks_full">Delete one of your looks to save another</string>
+    <string name="vs_delete_look_title">Delete “%1$s”?</string>
+
     <!-- Shaders in the player's settings panel -->
     <string name="vpc_shaders">Shaders</string>
     <string name="vpc_shaders_adjusted">Adjusted</string>

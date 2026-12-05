@@ -53,12 +53,112 @@ enum class VideoShaderPreset(
     }
 }
 
+/** Saved looks as a JSON array, the way the preference stores them. */
+internal fun encodeSavedShaderLooks(looks: List<SavedShaderLook>): String {
+    val array = org.json.JSONArray()
+    looks.forEach { look ->
+        array.put(
+            org.json.JSONObject()
+                .put("id", look.id)
+                .put("name", look.name)
+                .put("layers", ShaderLayer.encode(look.layers))
+                .put("sharpness", look.sharpness.toDouble())
+                .put("contrast", look.contrast.toDouble())
+                .put("brightness", look.brightness.toDouble())
+                .put("saturation", look.saturation.toDouble())
+        )
+    }
+    return array.toString()
+}
+
+/** The stored array back; anything unreadable is left out rather than failing the rest. */
+internal fun decodeSavedShaderLooks(stored: String?): List<SavedShaderLook> {
+    if (stored.isNullOrBlank()) return emptyList()
+    val array = try {
+        org.json.JSONArray(stored)
+    } catch (e: org.json.JSONException) {
+        return emptyList()
+    }
+    return (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index) ?: return@mapNotNull null
+        val id = item.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val layers = ShaderLayer.decode(item.optString("layers"))
+        SavedShaderLook(
+            id = id,
+            name = item.optString("name").take(SavedShaderLook.MAX_NAME_LENGTH),
+            layers = layers,
+            sharpness = item.optDouble("sharpness", 0.0).toFloat()
+                .coerceIn(VideoShaderCustomization.SHARPNESS_RANGE),
+            contrast = item.optDouble("contrast", 1.0).toFloat()
+                .coerceIn(VideoShaderCustomization.CONTRAST_RANGE),
+            brightness = item.optDouble("brightness", 0.0).toFloat()
+                .coerceIn(VideoShaderCustomization.BRIGHTNESS_RANGE),
+            saturation = item.optDouble("saturation", 1.0).toFloat()
+                .coerceIn(VideoShaderCustomization.SATURATION_RANGE)
+        )
+    }.take(VideoShaderCustomization.MAX_SAVED_LOOKS)
+}
+
 /** A shader to start a custom one from. */
 class VideoShaderTemplate(@StringRes val titleRes: Int, val source: String)
 
 /**
+ * One look in the stack: drawn over what the looks before it made, blended
+ * with that picture by [strength] (1 is the look in full).
+ */
+data class ShaderLayer(
+    val preset: VideoShaderPreset,
+    val strength: Float = FULL_STRENGTH
+) {
+    companion object {
+        const val FULL_STRENGTH = 1f
+
+        /** Below a tenth a look is invisible, and the slider would look broken. */
+        val STRENGTH_RANGE = 0.1f..1f
+
+        /**
+         * Stored as `vintage@1.0;vhs@0.7`. Unknown ids are dropped, so a look
+         * removed in a later version leaves the rest of a stack standing.
+         */
+        fun encode(layers: List<ShaderLayer>): String =
+            layers.joinToString(";") { "${it.preset.id}@${it.strength}" }
+
+        fun decode(stored: String?): List<ShaderLayer> {
+            if (stored.isNullOrBlank()) return emptyList()
+            return stored.split(';').mapNotNull { part ->
+                val id = part.substringBefore('@')
+                val preset = VideoShaderPreset.entries.firstOrNull { it.id == id }
+                    ?.takeIf { it != VideoShaderPreset.NONE }
+                    ?: return@mapNotNull null
+                val strength = part.substringAfter('@', "").toFloatOrNull() ?: FULL_STRENGTH
+                ShaderLayer(preset, strength.coerceIn(STRENGTH_RANGE))
+            }.distinctBy { it.preset }.take(VideoShaderCustomization.MAX_LAYERS)
+        }
+    }
+}
+
+/**
+ * A look the listener named and kept: the stack and the picture sliders as
+ * they were when it was saved. Applying one puts both back.
+ */
+data class SavedShaderLook(
+    /** Stable across renames, so a delete never takes the wrong one. */
+    val id: String,
+    val name: String,
+    val layers: List<ShaderLayer>,
+    val sharpness: Float,
+    val contrast: Float,
+    val brightness: Float,
+    val saturation: Float
+) {
+    companion object {
+        const val MAX_NAME_LENGTH = 32
+    }
+}
+
+/**
  * Everything the video shader stage draws from: whether it is installed at
- * all, the look, and the picture sliders that tune every built-in look.
+ * all, the looks, and the picture sliders that tune every built-in look.
  */
 data class VideoShaderCustomization(
     /**
@@ -66,7 +166,12 @@ data class VideoShaderCustomization(
      * graph when a player is built, so a change waits for the next one.
      */
     val masterEnabled: Boolean = false,
-    val activePreset: VideoShaderPreset = VideoShaderPreset.NONE,
+    /**
+     * The looks, drawn in order, each over the last; empty is the original
+     * picture. [VideoShaderPreset.CUSTOM] is always alone: it is the user's
+     * whole shader, with no strength or sliders reaching it.
+     */
+    val layers: List<ShaderLayer> = emptyList(),
     /** Contrast-adaptive sharpening, 0 (off) to 1. */
     val sharpness: Float = SHARPNESS_OFF,
     /** Multiplier around mid grey, [CONTRAST_RANGE]. */
@@ -76,8 +181,83 @@ data class VideoShaderCustomization(
     /** 0 is black and white, 1 the video's own colour, [SATURATION_RANGE]. */
     val saturation: Float = NEUTRAL_SATURATION,
     /** The fragment shader [VideoShaderPreset.CUSTOM] runs. */
-    val customShaderSource: String = DEFAULT_CUSTOM_SHADER
+    val customShaderSource: String = DEFAULT_CUSTOM_SHADER,
+    /** Looks the listener saved, newest last. */
+    val savedLooks: List<SavedShaderLook> = emptyList()
 ) {
+    /** The first look, or [VideoShaderPreset.NONE] when there is none. */
+    val activePreset: VideoShaderPreset
+        get() = layers.firstOrNull()?.preset ?: VideoShaderPreset.NONE
+
+    /** More than one look, drawn one over another. */
+    val isCombined: Boolean get() = layers.size > 1
+
+    /**
+     * Whether Sharpen reaches the picture: it is applied to the first look
+     * that sharpens, or to the frame itself when there is no look.
+     */
+    val sharpenUsed: Boolean
+        get() = layers.isEmpty() || layers.any { it.preset.sharpens }
+
+    /** [preset] alone, at full strength; [VideoShaderPreset.NONE] clears the stack. */
+    fun withOnly(preset: VideoShaderPreset): VideoShaderCustomization =
+        copy(layers = if (preset == VideoShaderPreset.NONE) emptyList() else listOf(ShaderLayer(preset)))
+
+    /**
+     * [preset] added on top of the stack, or taken out of it when it is already
+     * there. Original and Custom do not stack, so they replace it. Unchanged
+     * when the stack is full: the caller says so.
+     */
+    fun withToggled(preset: VideoShaderPreset): VideoShaderCustomization {
+        if (preset == VideoShaderPreset.NONE || preset == VideoShaderPreset.CUSTOM) return withOnly(preset)
+        val stack = layers.filter { it.preset != VideoShaderPreset.CUSTOM }
+        return when {
+            stack.any { it.preset == preset } -> copy(layers = stack.filterNot { it.preset == preset })
+            stack.size >= MAX_LAYERS -> this
+            else -> copy(layers = stack + ShaderLayer(preset))
+        }
+    }
+
+    fun canAdd(preset: VideoShaderPreset): Boolean =
+        layers.any { it.preset == preset } ||
+            layers.count { it.preset != VideoShaderPreset.CUSTOM } < MAX_LAYERS
+
+    fun withStrength(preset: VideoShaderPreset, strength: Float): VideoShaderCustomization =
+        copy(layers = layers.map { if (it.preset == preset) it.copy(strength = strength) else it })
+
+    /** The saved look whose stack and sliders this is, if any. */
+    val matchingLook: SavedShaderLook?
+        get() = savedLooks.firstOrNull { look ->
+            look.layers == layers &&
+                look.sharpness == sharpness &&
+                look.contrast == contrast &&
+                look.brightness == brightness &&
+                look.saturation == saturation
+        }
+
+    fun applying(look: SavedShaderLook): VideoShaderCustomization = copy(
+        layers = look.layers,
+        sharpness = look.sharpness,
+        contrast = look.contrast,
+        brightness = look.brightness,
+        saturation = look.saturation
+    )
+
+    fun savingAs(name: String): VideoShaderCustomization = copy(
+        savedLooks = savedLooks + SavedShaderLook(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name.trim().take(SavedShaderLook.MAX_NAME_LENGTH),
+            layers = layers,
+            sharpness = sharpness,
+            contrast = contrast,
+            brightness = brightness,
+            saturation = saturation
+        )
+    )
+
+    fun withoutLook(id: String): VideoShaderCustomization =
+        copy(savedLooks = savedLooks.filterNot { it.id == id })
+
     /** Every slider where it leaves the picture alone. */
     val isPictureNeutral: Boolean
         get() = sharpness == SHARPNESS_OFF &&
@@ -97,6 +277,16 @@ data class VideoShaderCustomization(
     )
 
     companion object {
+        /**
+         * Each look is another full-frame pass, and the heavier ones read
+         * thirteen taps a pixel: three is as many as a mid-range phone draws
+         * at 1080p without dropping frames, and more than reads as a look.
+         */
+        const val MAX_LAYERS = 3
+
+        /** Saved looks are a short shelf of chips, not a library. */
+        const val MAX_SAVED_LOOKS = 12
+
         const val SHARPNESS_OFF = 0f
         const val NEUTRAL_CONTRAST = 1f
         const val NEUTRAL_BRIGHTNESS = 0f
