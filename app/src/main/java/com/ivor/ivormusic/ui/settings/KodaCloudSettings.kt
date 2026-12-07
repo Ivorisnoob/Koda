@@ -120,6 +120,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
     var renaming by remember { mutableStateOf<KodaCloud.Device?>(null) }
     var removing by remember { mutableStateOf<KodaCloud.Device?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var keptStale by remember { mutableStateOf(emptySet<String>()) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
     var server by remember { mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault(KodaCloud.DEFAULT_SERVER)) }
@@ -239,6 +240,21 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                         }
                     }
                 }
+                // A device the server hasn't seen in 90 days: offered for removal, once.
+                KodaCloud.staleDevices(state).forEach { device ->
+                    if (device.id !in keptStale) item(key = "stale_${device.id}") {
+                        CloudNote(
+                            Icons.Rounded.PhonelinkErase,
+                            stringResource(R.string.cloud_device_stale, deviceLabel(device)),
+                            tone = MaterialTheme.colorScheme.tertiaryContainer,
+                            action = stringResource(R.string.cloud_remove) to { removing = device },
+                            secondary = stringResource(R.string.cloud_not_now) to {
+                                KodaCloud.keepStaleDevice(state, device)
+                                keptStale = keptStale + device.id
+                            },
+                        )
+                    }
+                }
                 item(key = "devices") {
                     SettingsSection(title = stringResource(R.string.cloud_devices)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,6 +264,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                                     key(device.id) {
                                         DeviceCard(
                                             device,
+                                            lastSeenMs = KodaCloud.lastSeen(state, device),
                                             onRename = { renaming = device },
                                             onRemove = { removing = device },
                                         )
@@ -487,15 +504,19 @@ private fun CloudNote(
     text: String,
     tone: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     action: Pair<String, () -> Unit>? = null,
+    secondary: Pair<String, () -> Unit>? = null,
 ) {
     Surface(color = tone, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
             Column(Modifier.weight(1f)) {
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                if (action != null) {
+                if (action != null || secondary != null) {
                     Spacer(Modifier.height(10.dp))
-                    FilledTonalButton(onClick = action.second, shape = RoundedCornerShape(16.dp)) { Text(action.first) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        action?.let { FilledTonalButton(onClick = it.second, shape = RoundedCornerShape(16.dp)) { Text(it.first) } }
+                        secondary?.let { TextButton(onClick = it.second) { Text(it.first) } }
+                    }
                 }
             }
         }
@@ -717,7 +738,7 @@ private fun deviceLabel(device: KodaCloud.Device): String =
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DeviceCard(device: KodaCloud.Device, onRename: () -> Unit, onRemove: () -> Unit) {
+private fun DeviceCard(device: KodaCloud.Device, lastSeenMs: Long?, onRename: () -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -763,6 +784,19 @@ private fun DeviceCard(device: KodaCloud.Device, onRename: () -> Unit, onRemove:
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
+                // When the server last saw it sign in; this device is here now.
+                if (!device.isThisDevice && lastSeenMs != null) {
+                    Text(
+                        if (lastSeenMs > 0) stringResource(
+                            R.string.cloud_device_seen,
+                            android.text.format.DateUtils.getRelativeTimeSpanString(
+                                lastSeenMs, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                            ).toString(),
+                        ) else stringResource(R.string.cloud_device_never_seen),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
             Box {
                 IconButton(onClick = { menu = true }) {

@@ -29,6 +29,8 @@ The formats are koda-cloud's `spec/v1/collections.md`, written exactly as Koda f
 
 Settings, Koda Cloud shows the account's plan as the server reports it (`GET /v1/account`, read through the client's `usage.read`): its name, storage (the encrypted library, ops and snapshots with their restore points) against its limit in binary megabytes, devices, and restore history. It is read after every sync, a refused one too, and kept in `plan.json`. At the device limit Add a device is turned off and says how to make room; a device past it, which the server keeps read-only, says it only receives changes. A `limit_reached` error names its limit. The app never checks a plan of its own: limits live in the server's configuration. A client without `usage.read` hides the card.
 
+The same answer's `devices_seen` gives when the server last saw each device sign in. Each other device in the list says when it was last seen ("Not seen yet" for 0), and one not seen for 90 days (counted from when it was added if it was never seen) is offered for removal above the list, through the usual removal; "Not now" keeps it until it is seen again and then goes quiet again (`stale_kept_<device id>` in the `koda_cloud` preferences).
+
 ## Playing across devices
 
 The live connection (koda-cloud `spec/v1/live.md`, client calls `live.*`) is `app/.../cloud/CloudLive.kt`: a WebSocket kept open while the profile has an account and Koda is on screen or playing, as Koda for iPhone keeps it. Local Only mode holds it, like sync.

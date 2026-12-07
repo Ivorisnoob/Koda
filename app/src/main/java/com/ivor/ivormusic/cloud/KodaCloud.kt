@@ -82,6 +82,8 @@ object KodaCloud {
         val restoreDays: Int,
         /** This device is past the device limit: it receives changes but can't send them. */
         val isReadOnly: Boolean,
+        /** When the server last saw each active device sign in, by device id; 0 for never. */
+        val devicesSeen: Map<String, Long> = emptyMap(),
     ) {
         val storageFraction: Float
             get() = if (syncLimit > 0) (syncBytes.toDouble() / syncLimit).coerceIn(0.0, 1.0).toFloat() else 0f
@@ -90,6 +92,9 @@ object KodaCloud {
             .put("plan", name).put("read_only", isReadOnly)
             .put("limits", JSONObject().put("devices", deviceLimit).put("sync_bytes", syncLimit).put("restore_days", restoreDays))
             .put("usage", JSONObject().put("devices", devices).put("sync_bytes", syncBytes))
+            .put("devices_seen", org.json.JSONArray().apply {
+                for ((id, ms) in devicesSeen) put(JSONObject().put("device_id", id).put("last_seen_ms", ms))
+            })
             .toString()
 
         companion object {
@@ -97,6 +102,13 @@ object KodaCloud {
             fun from(answer: JSONObject): Plan {
                 val limits = answer.optJSONObject("limits") ?: JSONObject()
                 val usage = answer.optJSONObject("usage") ?: JSONObject()
+                val seen = answer.optJSONArray("devices_seen")
+                val devicesSeen = LinkedHashMap<String, Long>()
+                if (seen != null) for (i in 0 until seen.length()) {
+                    val d = seen.optJSONObject(i) ?: continue
+                    val id = d.optString("device_id").takeIf { it.isNotEmpty() } ?: continue
+                    devicesSeen[id] = d.optLong("last_seen_ms").coerceAtLeast(0)
+                }
                 return Plan(
                     name = answer.optString("plan"),
                     devices = usage.optInt("devices"),
@@ -105,6 +117,7 @@ object KodaCloud {
                     syncLimit = limits.optLong("sync_bytes"),
                     restoreDays = limits.optInt("restore_days"),
                     isReadOnly = answer.optBoolean("read_only"),
+                    devicesSeen = devicesSeen,
                 )
             }
         }
@@ -958,6 +971,39 @@ object KodaCloud {
 
     fun seenRecoveredDevices() {
         _state.update { it.copy(justRecovered = false) }
+    }
+
+    // MARK: Old devices
+
+    /** A device the server hasn't seen sign in for this long is offered for removal. */
+    const val STALE_AFTER_MS = 90L * 24 * 60 * 60 * 1000
+
+    /**
+     * When the server last saw [device] sign in: from the plan's `devices_seen`,
+     * 0 when it never has, null when the server didn't say (an older server, or
+     * no plan read yet).
+     */
+    fun lastSeen(state: State, device: Device): Long? = state.plan?.devicesSeen?.get(device.id)
+
+    /**
+     * The account's other devices not seen for [STALE_AFTER_MS] (one never seen
+     * counts from when it was added), less any the person said to keep since.
+     */
+    fun staleDevices(state: State, nowMs: Long = System.currentTimeMillis()): List<Device> {
+        if (!started) return emptyList()
+        return state.devices.filter { device ->
+            if (!device.isActive || device.isThisDevice) return@filter false
+            val seen = lastSeen(state, device) ?: return@filter false
+            val since = if (seen > 0) seen else device.addedMs ?: return@filter false
+            nowMs - since > STALE_AFTER_MS && prefs().getLong("stale_kept_${device.id}", -1L) != since
+        }
+    }
+
+    /** "Not now" on an old device: not offered again until it is seen and then goes quiet again. */
+    fun keepStaleDevice(state: State, device: Device) {
+        val seen = lastSeen(state, device) ?: return
+        val since = if (seen > 0) seen else device.addedMs ?: return
+        prefs().edit().putLong("stale_kept_${device.id}", since).apply()
     }
 
     /** New recovery words; the old ones stop working once the server has the new bundle. Shown once. */

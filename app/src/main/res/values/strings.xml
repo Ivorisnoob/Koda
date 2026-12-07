@@ -3186,6 +3186,10 @@
     <string name="cloud_this_device">This device</string>
     <string name="cloud_another_device">Another device</string>
     <string name="cloud_device_sub">%1$s · added %2$s</string>
+    <string name="cloud_device_seen">Last seen %1$s</string>
+    <string name="cloud_device_never_seen">Not seen yet</string>
+    <string name="cloud_device_stale">Your %1$s hasn’t been seen in 90 days. Remove it?</string>
+    <string name="cloud_not_now">Not now</string>
     <string name="cloud_rename">Rename</string>
     <string name="cloud_rename_title">Name this device</string>
     <string name="cloud_join_body">On a device already in your account, open Koda Cloud and choose Add a device. Scan the code it shows, or type its letters and the server it names.</string>
