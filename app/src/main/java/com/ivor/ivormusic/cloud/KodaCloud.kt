@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.URI
@@ -262,6 +263,7 @@ object KodaCloud {
         scheduledFor = 0
         handle?.let { runCatching { CloudCore.call("account.close", "account" to it) } }
         handle = null
+        closeLists()
         token = null
         mirror = CloudMirror()
         history = CloudHistory()
@@ -271,6 +273,7 @@ object KodaCloud {
     /** Adopts an account this device just made, joined or recovered, and syncs it. */
     private fun adopt(account: Long) {
         handle = account
+        resetLists()
         mirror = CloudMirror()
         history = CloudHistory()
         historyChanged = true
@@ -288,6 +291,7 @@ object KodaCloud {
         keyStore?.delete()
         listOfNotNull(stateFile, mirrorFile, historyFile, planFile).forEach { it.delete() }
         rotationKey?.let { prefs().edit().remove(it).apply() }
+        resetLists()
         handle = null
         token = null
         mirror = CloudMirror()
@@ -303,6 +307,10 @@ object KodaCloud {
         files.optString("keys").takeIf { it.isNotEmpty() }?.let { keyStore?.save(it) }
         files.optString("state").takeIf { files.has("state") }?.let { text -> stateFile?.let { writeAtomically(it, text) } }
         mirrorFile?.let { writeAtomically(it, mirror.toJson()) }
+        lists?.let { lists ->
+            runCatching { CloudCore.call("playlists.save", "playlists" to lists).optString("state") }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }?.let { text -> listsFile?.let { writeAtomically(it, text) } }
+        }
         if (historyChanged) {
             historyChanged = false
             historyFile?.let { writeAtomically(it, history.toJson()) }
@@ -447,7 +455,7 @@ object KodaCloud {
     private fun libraryChanged() {
         if (handle == null || _state.value.isSyncing) return
         scope.launch {
-            if (changes().isNotEmpty()) syncSoon(3_000)
+            if (changes().isNotEmpty() || ownPlaylists()?.let { listEdits(it).isNotEmpty() } == true) syncSoon(3_000)
         }
     }
 
@@ -496,9 +504,12 @@ object KodaCloud {
                 // A device's first sync: restore what snapshots hold before reading ops.
                 restoreSnapshots(account, http, token)
             }
+            ownPlaylists()?.let { lists -> startOwnPlaylists(account, http, token, lists) }
             writeChanges(account)
             push(account, http, token, origin)
             pull(account, http, token, origin)
+            // Both playlist collections pulled to the end: convert, then this device's edits.
+            ownPlaylists()?.let { lists -> if (afterPull(account, lists)) push(account, http, token, origin) }
             CloudCore.bytes(CloudCore.call("account.ack", "account" to account), "body")?.let { ack ->
                 http.send("POST", "/v1/sync/ack", ack, token)
                 CloudCore.call("account.acked", "account" to account)
@@ -559,7 +570,10 @@ object KodaCloud {
     private fun changes(): List<Pending> {
         val now = libraryState()
         val out = ArrayList<Pending>()
+        // With own_playlists, playlists are written through the client and `playlists` no more.
+        val merged = ownPlaylists() != null
         for (collection in CloudLibrary.registers) {
+            if (merged && collection == "playlists") continue
             val current = now[collection].orEmpty()
             val synced = mirror.values(collection).filterKeys { owns(collection, it) }
             for ((key, value) in current.toSortedMap()) if (synced[key] != value) out += Pending(collection, key, value)
@@ -578,6 +592,7 @@ object KodaCloud {
             val version = write(account, change.collection, change.key, change.value) ?: continue
             mirror.set(change.collection, change.key, version, change.value)
         }
+        ownPlaylists()?.let { lists -> editLists(account, lists) }
         if (ProfileManager.activeProfileId(app) != profile) return
         writeProfileName(account)
         val plays = StatsRepository(app).loadHistory()
@@ -657,6 +672,24 @@ object KodaCloud {
 
     private suspend fun merge(answer: JSONObject) {
         val changes = answer.optJSONArray("changes") ?: return
+        ownPlaylists()?.let { lists ->
+            // Both playlist collections go to the client as they came, in order.
+            val pulled = JSONArray()
+            for (i in 0 until changes.length()) {
+                val change = changes.optJSONObject(i) ?: continue
+                if (change.optString("collection") in LIST_COLLECTIONS) pulled.put(change)
+            }
+            if (pulled.length() > 0) {
+                try {
+                    val changed = CloudCore.call("playlists.apply", "playlists" to lists, "changes" to pulled)
+                    applyLists(lists, CloudCore.strings(changed.optJSONArray("changed")))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    KLog.w(log, "Koda Cloud's client couldn't merge playlists")
+                }
+            }
+        }
         val items = LinkedHashMap<String, MutableList<CloudLibrary.Item>>()
         for (i in 0 until changes.length()) {
             val change = changes.optJSONObject(i) ?: continue
@@ -674,6 +707,14 @@ object KodaCloud {
         if (collection == "inbox") return applyInbox(items)
         if (collection == "profile") return applyProfile(items)
         if (collection !in CloudLibrary.registers) return
+        if (collection == "playlists" && ownPlaylists() != null) {
+            // Shown from own_playlists now; kept so snapshots written here still hold it.
+            for (item in items) {
+                val known = mirror.version(collection, item.key)
+                if (known == null || item.version > known) mirror.set(collection, item.key, item.version, item.value)
+            }
+            return
+        }
         val applied = ArrayList<String>()
         for (item in items) {
             val known = mirror.version(collection, item.key)
@@ -789,7 +830,8 @@ object KodaCloud {
 
     /** Every collection this device restores and writes snapshots of. */
     private fun snapshotCollections(): List<String> =
-        CloudLibrary.registers + "history" + "profile" + listOfNotNull("inbox".takeIf { serverKeeps(it) })
+        CloudLibrary.registers + "history" + "profile" +
+            listOfNotNull(OWN_PLAYLISTS.takeIf { serverKeeps(it) }, "inbox".takeIf { serverKeeps(it) })
 
     // MARK: Send to device
 
@@ -864,25 +906,37 @@ object KodaCloud {
 
     /** On a device's first sync, each collection's current snapshot (collections.md, "Snapshots"). */
     private suspend fun restoreSnapshots(account: Long, http: CloudHttp, token: String) {
-        for (collection in snapshotCollections()) {
-            try {
-                val list = http.send("GET", "/v1/sync/snapshots?collection=$collection", token = token)
-                val pick = CloudCore.call("account.snapshot_pick", "account" to account, "body" to CloudCore.b64(list), "collection" to collection)
-                val id = pick.optString("snapshot_id").takeIf { pick.has("snapshot_id") && !pick.isNull("snapshot_id") } ?: continue
-                val parts = pick.optInt("parts")
-                if (parts <= 0) continue
-                for (n in 1..parts) {
-                    val part = http.send("GET", "/v1/sync/snapshots/$id/parts/$n", token = token)
-                    CloudCore.call("account.snapshot_take_part", "account" to account, "n" to n, "body" to CloudCore.b64(part))
-                }
-                val restored = CloudCore.call("account.snapshot_restore", "account" to account)
-                CloudCore.bytes(restored, "body")?.let { CloudLibrary.readSnapshot(it) }?.let { apply(it, collection) }
-                save()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                KLog.w(log, "Koda Cloud snapshot of $collection wasn't restored")
+        for (collection in snapshotCollections()) restoreSnapshot(account, http, token, collection)
+    }
+
+    /** Restores the newest snapshot of [collection], when the client says one is worth taking. */
+    private suspend fun restoreSnapshot(account: Long, http: CloudHttp, token: String, collection: String) {
+        try {
+            val list = http.send("GET", "/v1/sync/snapshots?collection=$collection", token = token)
+            val pick = CloudCore.call("account.snapshot_pick", "account" to account, "body" to CloudCore.b64(list), "collection" to collection)
+            val id = pick.optString("snapshot_id").takeIf { pick.has("snapshot_id") && !pick.isNull("snapshot_id") } ?: return
+            val parts = pick.optInt("parts")
+            if (parts <= 0) return
+            for (n in 1..parts) {
+                val part = http.send("GET", "/v1/sync/snapshots/$id/parts/$n", token = token)
+                CloudCore.call("account.snapshot_take_part", "account" to account, "n" to n, "body" to CloudCore.b64(part))
             }
+            val restored = CloudCore.call("account.snapshot_restore", "account" to account)
+            val body = CloudCore.bytes(restored, "body")
+            if (body != null && collection in LIST_COLLECTIONS) {
+                ownPlaylists()?.let { lists ->
+                    val changed = CloudCore.call(
+                        "playlists.apply_snapshot", "playlists" to lists, "collection" to collection, "body" to CloudCore.b64(body),
+                    )
+                    applyLists(lists, CloudCore.strings(changed.optJSONArray("changed")))
+                }
+            }
+            if (collection != OWN_PLAYLISTS) body?.let { CloudLibrary.readSnapshot(it) }?.let { apply(it, collection) }
+            save()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w(log, "Koda Cloud snapshot of $collection wasn't restored")
         }
     }
 
@@ -897,11 +951,19 @@ object KodaCloud {
                 in CloudLibrary.registers, "inbox", "profile" -> mirror.snapshotItems(collection)
                 else -> emptyList()
             }
-            if (items.isEmpty()) continue
+            // Merged playlists are the client's to write, converted items marked.
+            val body = if (collection == OWN_PLAYLISTS) {
+                ownPlaylists()?.let { lists ->
+                    runCatching { CloudCore.bytes(CloudCore.call("playlists.snapshot", "playlists" to lists, "collection" to collection), "body") }.getOrNull()
+                }?.takeIf { CloudLibrary.readSnapshot(it)?.isNotEmpty() == true }
+            } else {
+                items.takeIf { it.isNotEmpty() }?.let { CloudLibrary.snapshot(it) }
+            }
+            if (body == null) continue
             try {
                 val made = CloudCore.call(
                     "account.snapshot", "account" to account, "collection" to collection,
-                    "body" to CloudCore.b64(CloudLibrary.snapshot(items)), "now_ms" to CloudCore.nowMs,
+                    "body" to CloudCore.b64(body), "now_ms" to CloudCore.nowMs,
                 )
                 val created = http.send("POST", "/v1/sync/snapshots", CloudCore.bytes(made, "body"), token)
                 val id = CloudCore.call("snapshot.created", "body" to CloudCore.b64(created)).optString("snapshot_id")
@@ -1072,6 +1134,7 @@ object KodaCloud {
             // Kept before anything else can fail: the device is in the account now.
             setNameRole(NAME_WAITS)
             handle = account
+            resetLists()
             mirror = CloudMirror()
             history = CloudHistory()
             historyChanged = true
@@ -1097,6 +1160,192 @@ object KodaCloud {
 
     fun seenRecoveredDevices() {
         _state.update { it.copy(justRecovered = false) }
+    }
+
+    // MARK: Playlists that merge
+
+    private const val OWN_PLAYLISTS = "own_playlists"
+
+    /** The collections the client's playlists merge: `own_playlists`, and `playlists` to convert from. */
+    private val LIST_COLLECTIONS = setOf(OWN_PLAYLISTS, "playlists")
+
+    /** The client's playlists (`playlists.*`), open while the server keeps `own_playlists`. */
+    private var lists: Long? = null
+    private val listsFile: File? get() = folder?.let { File(it, "playlists.json") }
+    private val listsFedKey: String? get() = profile?.let { "own_fed_$it" }
+    private val listsKnownKey: String? get() = profile?.let { "own_known_$it" }
+
+    /**
+     * The client's playlists when playlists sync as `own_playlists` (the
+     * server lists it in `GET /v1/status`), opened from `playlists.json` the
+     * first time; null with a server that doesn't, which keeps to `playlists`.
+     */
+    private fun ownPlaylists(): Long? {
+        if (handle == null || !serverKeeps(OWN_PLAYLISTS)) return null
+        lists?.let { return it }
+        val saved = listsFile?.takeIf { it.exists() }?.readText().orEmpty()
+        lists = try {
+            CloudCore.call("playlists.open", "state" to saved).optLong("playlists")
+        } catch (e: Exception) {
+            if (saved.isEmpty()) {
+                KLog.w(log, "Koda Cloud's client doesn't merge playlists")
+                return null
+            }
+            // Unreadable: begin again from what the mirror and the account hold.
+            KLog.w(log, "Koda Cloud's saved playlists couldn't be read")
+            listsFedKey?.let { prefs().edit().remove(it).apply() }
+            runCatching { CloudCore.call("playlists.open", "state" to "").optLong("playlists") }.getOrNull()
+        }
+        return lists
+    }
+
+    private fun closeLists() {
+        lists?.let { runCatching { CloudCore.call("playlists.close", "playlists" to it) } }
+        lists = null
+    }
+
+    /** A new account, or none: the merged playlists start again. */
+    private fun resetLists() {
+        closeLists()
+        listsFile?.delete()
+        prefs().edit().apply {
+            listsFedKey?.let { remove(it) }
+            listsKnownKey?.let { remove(it) }
+        }.apply()
+    }
+
+    /**
+     * The first sync with `own_playlists`: the client gets the `playlists`
+     * items this device has (its mirror) to convert from, and the newest
+     * snapshot of `own_playlists` when this device has none of its ops yet.
+     */
+    private suspend fun startOwnPlaylists(account: Long, http: CloudHttp, token: String, lists: Long) {
+        val key = listsFedKey ?: return
+        if (prefs().getBoolean(key, false)) return
+        val items = mirror.snapshotItems("playlists")
+        if (items.isNotEmpty()) {
+            try {
+                CloudCore.call(
+                    "playlists.apply_snapshot", "playlists" to lists, "collection" to "playlists",
+                    "body" to CloudCore.b64(CloudLibrary.snapshot(items)),
+                )
+            } catch (e: Exception) {
+                KLog.w(log, "Koda Cloud's client didn't take the synced playlists")
+                return
+            }
+        }
+        restoreSnapshot(account, http, token, OWN_PLAYLISTS)
+        prefs().edit().putBoolean(key, true).apply()
+        save()
+    }
+
+    /** After a full pull: converts `playlists`, then writes this device's edits. Whether it wrote anything. */
+    private suspend fun afterPull(account: Long, lists: Long): Boolean {
+        var wrote = false
+        try {
+            val converted = CloudCore.call("playlists.convert", "playlists" to lists, "account" to account, "now_ms" to CloudCore.nowMs)
+            if (converted.optInt("ops") > 0) wrote = true
+            applyLists(lists, CloudCore.strings(converted.optJSONArray("converted")))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w(log, "Koda Cloud's client couldn't convert playlists")
+        }
+        if (editLists(account, lists)) wrote = true
+        // What this device has now: a playlist missing from here later was deleted here.
+        val here = PlaylistRepository(app).userPlaylists.value.mapNotNull { CloudLibrary.canonicalUuid(it.id) }.toSet()
+        listsKnownKey?.let { prefs().edit().putStringSet(it, here).apply() }
+        save()
+        return wrote
+    }
+
+    /** Shows the merged playlists [ids] here as the client reads them: changed, added or deleted. */
+    private suspend fun applyLists(lists: Long, ids: List<String>) {
+        if (ids.isEmpty()) return
+        val repo = PlaylistRepository(app)
+        for (id in ids) {
+            val existing = repo.userPlaylists.value.find { CloudLibrary.canonicalUuid(it.id) == id }
+            val shown = runCatching { CloudCore.call("playlists.get", "playlists" to lists, "id" to id).optJSONObject("playlist") }
+                .getOrElse { continue }
+            if (shown == null) {
+                existing?.let { repo.deletePlaylist(it.id) }
+                continue
+            }
+            val songs = shown.optJSONArray("songs")
+            val list = buildList {
+                if (songs != null) for (i in 0 until songs.length()) CloudLibrary.songFrom(songs.optJSONObject(i))?.let { add(it) }
+            }
+            val created = shown.optLong("created_ms").takeIf { it > 0 } ?: existing?.createdAt ?: System.currentTimeMillis()
+            repo.applySyncedPlaylist(
+                id = existing?.id ?: id.lowercase(), name = shown.optString("name"),
+                description = shown.optString("summary").takeIf { !shown.isNull("summary") && it.isNotBlank() },
+                createdAt = created, songs = list, travels = CloudLibrary::travels,
+            )
+        }
+    }
+
+    /**
+     * The edits that make the client's playlists read as this device's: each
+     * playlist that differs in name, summary or songs, and each one deleted
+     * here since the last sync (null). `offline` is carried through untouched.
+     */
+    private fun listEdits(lists: Long): List<Pair<String, JSONObject?>> {
+        val shown = HashMap<String, JSONObject>()
+        val all = runCatching { CloudCore.call("playlists.list", "playlists" to lists).optJSONArray("playlists") }.getOrNull()
+            ?: return emptyList()
+        for (i in 0 until all.length()) all.optJSONObject(i)?.let { shown[it.optString("id")] = it }
+        val out = ArrayList<Pair<String, JSONObject?>>()
+        val here = HashSet<String>()
+        for (p in PlaylistRepository(app).userPlaylists.value) {
+            val id = CloudLibrary.canonicalUuid(p.id) ?: continue
+            here += id
+            val current = shown[id]
+            val draft = draftOf(p, current)
+            if (current == null || !sameList(draft, current)) out += id to draft
+        }
+        val known = listsKnownKey?.let { prefs().getStringSet(it, null) }.orEmpty()
+        for (id in shown.keys.sorted()) if (id !in here && id in known) out += id to null
+        return out
+    }
+
+    /** [p] as a draft for `playlists.edit`, keeping the client's copy of each song that stays. */
+    private fun draftOf(p: com.ivor.ivormusic.data.UserPlaylist, current: JSONObject?): JSONObject {
+        val theirs = HashMap<String, ArrayDeque<JSONObject>>()
+        current?.optJSONArray("songs")?.let { a ->
+            for (i in 0 until a.length()) a.optJSONObject(i)?.let { s -> theirs.getOrPut(s.optString("id")) { ArrayDeque() }.addLast(s) }
+        }
+        val songs = JSONArray()
+        for (s in p.songs) if (CloudLibrary.travels(s)) songs.put(theirs[s.id]?.removeFirstOrNull() ?: CloudLibrary.songJson(s))
+        val created = current?.takeIf { it.has("created_ms") && !it.isNull("created_ms") }?.optLong("created_ms") ?: p.createdAt
+        return JSONObject()
+            .put("created_ms", created)
+            .put("name", p.name)
+            .put("summary", p.description?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("offline", current?.optBoolean("offline") ?: false)
+            .put("songs", songs)
+    }
+
+    private fun sameList(draft: JSONObject, current: JSONObject): Boolean {
+        fun summary(o: JSONObject) = if (o.isNull("summary")) "" else o.optString("summary").trim()
+        fun ids(o: JSONObject) = o.optJSONArray("songs")?.let { a -> List(a.length()) { a.optJSONObject(it)?.optString("id") } }.orEmpty()
+        return draft.optString("name") == current.optString("name") && summary(draft) == summary(current) && ids(draft) == ids(current)
+    }
+
+    /** Writes each of this device's playlist edits through the client, which writes the ops. Whether any were written. */
+    private fun editLists(account: Long, lists: Long): Boolean {
+        var wrote = false
+        for ((id, draft) in listEdits(lists)) {
+            try {
+                val edited = CloudCore.call(
+                    "playlists.edit", "playlists" to lists, "account" to account, "id" to id,
+                    "playlist" to (draft ?: JSONObject.NULL), "now_ms" to CloudCore.nowMs,
+                )
+                if (edited.optInt("ops") > 0) wrote = true
+            } catch (e: Exception) {
+                KLog.w(log, "Koda Cloud refused a playlist edit")
+            }
+        }
+        return wrote
     }
 
     // MARK: The profile's name

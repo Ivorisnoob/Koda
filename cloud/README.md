@@ -21,6 +21,7 @@ Without the libraries the app still builds and runs. Settings, Koda Cloud then s
 
 - **likes**: liked songs, keyed `song:<video id>`. Albums, playlists and artists saved on iPhone or Mac are kept and passed on, never shown or changed here.
 - **playlists**: your own playlists, keyed by their UUID in upper case. Covers and songs from this device's files stay on this device. Playlists are device-wide on Android, not per profile, so they sync with whichever profile has Koda Cloud.
+- **own_playlists**: with a server whose `GET /v1/status` lists it, playlists sync here instead, merged field by field and song by song by the client's `playlists.*` calls (koda-cloud `core`), so a rename on one device and a reorder on another both stay. The first time, the client gets the `playlists` items this device has; after each full pull it converts the playlists not yet in `own_playlists`, and each playlist that differs here (name, description, songs), or that was deleted here since the last sync, is written as an edit. Every pulled change of either collection is shown here. Nothing more is written to `playlists`; a playlist's `offline` setting is kept as it is. With a server that doesn't list it, playlists sync as `playlists`, as before.
 - **history**: every YouTube play, keyed `play:<video id>:<start ms>`, with how long it was heard. Clearing history, or removing plays, writes a clear.
 - **profile**: the profile's name (`name`, up to 64 bytes). The device that makes the account writes its profile's name, and writes it again when the profile is renamed. A device that joins, by pairing or with the recovery words, writes none until it has the account's; it then renames its profile to it and keeps it current from there. An account made before this has its first device write the name. No picture yet.
 - **inbox**: what one device sends another that isn't connected (Send to device, below). Kept as registers in `mirror.json` so snapshots hold it.
@@ -53,5 +54,6 @@ Each profile's files are under `files/cloud/<profile id>/`:
 - `mirror.json`: the last synced value and clock of each key
 - `history.json`: everything this device knows of the account's history
 - `plan.json`: the account's plan as the server last reported it
+- `playlists.json`: the client's merged playlists (`own_playlists`, and `playlists` to convert from), with the server that keeps them
 
 The whole folder is excluded from Android's backups and isn't in Koda's own. A restored device joins the account again rather than taking on another device's identity.
