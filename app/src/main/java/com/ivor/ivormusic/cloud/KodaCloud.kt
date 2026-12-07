@@ -142,6 +142,8 @@ object KodaCloud {
         val account: Long? = null,
         /** The account's plan as the server last said, kept in `plan.json`; null until the first answer. */
         val plan: Plan? = null,
+        /** The collections the server accepts (`GET /v1/status`); null until it has said. */
+        val collections: Set<String>? = null,
     )
 
     const val PLATFORM = "android"
@@ -236,7 +238,7 @@ object KodaCloud {
             mirror = CloudMirror.from(mirrorFile?.takeIf { it.exists() }?.readText())
             history = CloudHistory.from(historyFile?.takeIf { it.exists() }?.readText())
             val plan = runCatching { planFile?.takeIf { it.exists() }?.readText()?.let { Plan.from(JSONObject(it)) } }.getOrNull()
-            _state.update { it.copy(hasAccount = handle != null, account = handle, plan = plan) }
+            _state.update { it.copy(hasAccount = handle != null, account = handle, plan = plan, collections = savedCollections(origin)) }
             refreshInfo()
             syncSoon(1_000)
         } catch (e: Exception) {
@@ -476,6 +478,7 @@ object KodaCloud {
             val token = session(origin)
             val http = CloudHttp(origin)
             fetchChain(account, origin, token)
+            readStatus(origin)
             if (rotationKey?.let { prefs().getBoolean(it, false) } == true) rotateEpoch(account, http, token)
             if (CloudCore.call("account.cursor", "account" to account).optString("cursor").isEmpty()) {
                 // A device's first sync: restore what snapshots hold before reading ops.
@@ -655,6 +658,7 @@ object KodaCloud {
     /** Applies changes, from ops or a snapshot, to one collection. */
     private suspend fun apply(items: List<CloudLibrary.Item>, collection: String) {
         if (collection == "history") return applyHistory(items)
+        if (collection == "inbox") return applyInbox(items)
         if (collection !in CloudLibrary.registers) return
         val applied = ArrayList<String>()
         for (item in items) {
@@ -735,11 +739,118 @@ object KodaCloud {
         stats.mergeSynced(plays.filter { history.isShown(it.songId, it.at) }.mapNotNull { it.toEntry() })
     }
 
+    // MARK: What the server keeps
+
+    private var statusReadMs = 0L
+
+    /**
+     * The collections the server accepts (`GET /v1/status`), read at most every
+     * 15 minutes and kept per server, so a sync without an answer goes by the
+     * last one. A collection added after v1's first ten is written only to a
+     * server that lists it: a push naming one it doesn't know is refused whole.
+     */
+    private suspend fun readStatus(origin: String) {
+        if (_state.value.collections != null && System.currentTimeMillis() - statusReadMs < 15 * 60_000L) return
+        try {
+            val body = CloudHttp(origin).send("GET", "/v1/status")
+            val listed = CloudCore.strings(JSONObject(String(body)).optJSONArray("collections")).filter { it.isNotEmpty() }.toSet()
+            statusReadMs = System.currentTimeMillis()
+            prefs().edit().putString("collections_$origin", org.json.JSONArray(listed.toList()).toString()).apply()
+            _state.update { it.copy(collections = listed) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w(log, "Koda Cloud couldn't read the server's status")
+            if (_state.value.collections == null) _state.update { it.copy(collections = savedCollections(origin)) }
+        }
+    }
+
+    private fun savedCollections(origin: String?): Set<String>? {
+        val text = origin?.let { prefs().getString("collections_$it", null) } ?: return null
+        return runCatching { CloudCore.strings(org.json.JSONArray(text)).toSet() }.getOrNull()
+    }
+
+    /** Whether the server lists [collection] in `GET /v1/status`. */
+    internal fun serverKeeps(collection: String): Boolean = _state.value.collections?.contains(collection) == true
+
+    /** Every collection this device restores and writes snapshots of. */
+    private fun snapshotCollections(): List<String> =
+        CloudLibrary.registers + "history" + listOfNotNull("inbox".takeIf { serverKeeps(it) })
+
+    // MARK: Send to device
+
+    /** A `play_item` sent more than this long ago is opened instead: music starting by itself much later would surprise. */
+    private const val INBOX_PLAY_MS = 10L * 60 * 1000
+
+    /** An inbox item older than this is removed without being carried out. */
+    private const val INBOX_DROP_MS = 30L * 24 * 60 * 60 * 1000
+
+    /**
+     * Writes a `play_item` or `open_item` for a device that isn't connected
+     * to the `inbox` collection (collections.md, "`inbox`"); it carries it out
+     * when it next syncs. False when it can't be sent: no account, Local Only
+     * mode, or a server that doesn't list `inbox`.
+     */
+    internal suspend fun sendToInbox(to: String, action: String, item: JSONObject): Boolean = withContext(confined) {
+        openActiveProfile()
+        val account = handle ?: return@withContext false
+        val origin = origin ?: return@withContext false
+        if (_state.value.isRemoved || ThemePreferences.isLocalOnly(app)) return@withContext false
+        if (_state.value.collections == null) readStatus(origin)
+        if (!serverKeeps("inbox")) return@withContext false
+        val id = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        val key = "send:$id"
+        val value = JSONObject()
+            .put("action", action)
+            .put("item", item)
+            .put("sent_ms", System.currentTimeMillis())
+            .put("to", to)
+            .toString()
+        val version = write(account, "inbox", key, value) ?: return@withContext false
+        mirror.set("inbox", key, version, value)
+        save()
+        syncSoon(300)
+        true
+    }
+
+    /**
+     * Inbox items: each is kept as a register, and one addressed to this device
+     * is taken: removed first (written and saved), then carried out, so it is
+     * carried out at most once (collections.md, "`inbox`").
+     */
+    private suspend fun applyInbox(items: List<CloudLibrary.Item>) {
+        val account = handle ?: return
+        val me = runCatching { CloudCore.call("account.info", "account" to account).optString("device_id") }
+            .getOrNull()?.takeIf { it.isNotEmpty() } ?: return
+        var took = false
+        for (item in items) {
+            val known = mirror.version("inbox", item.key)
+            if (known != null && known >= item.version) continue
+            mirror.set("inbox", item.key, item.version, item.value)
+            if (!item.key.startsWith("send:")) continue
+            val o = item.value?.let { runCatching { JSONObject(it) }.getOrNull() } ?: continue
+            if (o.optString("to") != me) continue
+            val action = o.optString("action").takeIf { it == "play_item" || it == "open_item" } ?: continue
+            val sent = CloudLive.SendItem.from(o.optJSONObject("item")) ?: continue
+            val sentMs = (o.opt("sent_ms") as? Number)?.toLong() ?: continue
+            val removed = write(account, "inbox", item.key, null) ?: continue
+            mirror.set("inbox", item.key, removed, null)
+            save()
+            took = true
+            val age = System.currentTimeMillis() - sentMs
+            if (age > INBOX_DROP_MS) continue
+            val carried = if (action == "play_item" && age > INBOX_PLAY_MS) "open_item" else action
+            val from = _state.value.devices.firstOrNull { it.id == item.version.device }?.name
+            CloudLive.carryOutSent(carried, sent, from)
+        }
+        if (took) syncSoon(1_000)
+    }
+
     // MARK: Snapshots
 
     /** On a device's first sync, each collection's current snapshot (collections.md, "Snapshots"). */
     private suspend fun restoreSnapshots(account: Long, http: CloudHttp, token: String) {
-        for (collection in CloudLibrary.registers + "history") {
+        for (collection in snapshotCollections()) {
             try {
                 val list = http.send("GET", "/v1/sync/snapshots?collection=$collection", token = token)
                 val pick = CloudCore.call("account.snapshot_pick", "account" to account, "body" to CloudCore.b64(list), "collection" to collection)
@@ -769,7 +880,7 @@ object KodaCloud {
         for (collection in due) {
             val items = when (collection) {
                 "history" -> history.snapshotItems()
-                in CloudLibrary.registers -> mirror.snapshotItems(collection)
+                in CloudLibrary.registers, "inbox" -> mirror.snapshotItems(collection)
                 else -> emptyList()
             }
             if (items.isEmpty()) continue

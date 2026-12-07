@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
@@ -366,6 +367,22 @@ private fun ChannelRoot(
         },
     )
 
+    // Koda Cloud's Send to device, for the artist behind a music channel.
+    var sendingChannel by remember { mutableStateOf<com.ivor.ivormusic.data.ChannelHeader?>(null) }
+    val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    sendingChannel?.let { channel ->
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
+            com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                kind = "artist",
+                youtubeId = channel.channelId,
+                title = channel.name,
+                artist = "",
+                artworkUrl = channel.avatarUrl,
+            ),
+            onDismiss = { sendingChannel = null },
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -502,7 +519,10 @@ private fun ChannelRoot(
                                     onBlockClick = { viewModel.toggleBlocked() },
                                     onOpenMusicArtist = onOpenMusicArtist?.let { open ->
                                         { open(currentHeader.channelId, currentHeader.name) }
-                                    }
+                                    },
+                                    onSendToDevice = if (canSendToDevice && currentHeader.channelId.startsWith("UC")) {
+                                        { sendingChannel = currentHeader }
+                                    } else null
                                 )
                             }
                         )
@@ -691,7 +711,9 @@ private fun ChannelHeaderActions(
     onShareClick: () -> Unit,
     onSearchClick: () -> Unit,
     onBlockClick: () -> Unit,
-    onOpenMusicArtist: (() -> Unit)?
+    onOpenMusicArtist: (() -> Unit)?,
+    /** Koda Cloud's Send to device; null hides the row. */
+    onSendToDevice: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -744,6 +766,16 @@ private fun ChannelHeaderActions(
                         onClick = {
                             menuOpen = false
                             onOpenMusicArtist()
+                        }
+                    )
+                }
+                if (onSendToDevice != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.cloud_send_row)) },
+                        leadingIcon = { Icon(Icons.Rounded.Devices, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onSendToDevice()
                         }
                     )
                 }

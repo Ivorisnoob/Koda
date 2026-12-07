@@ -228,6 +228,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _pendingPlaylistPage.value = info.toDisplayItem()
     }
 
+    /** Opens a page already known as a list item: an album or playlist another device sent. */
+    fun requestPlaylistPage(item: PlaylistDisplayItem) {
+        _pendingPlaylistPage.value = item
+    }
+
     fun consumePlaylistPageRequest() {
         _pendingPlaylistPage.value = null
     }

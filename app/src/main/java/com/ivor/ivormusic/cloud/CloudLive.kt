@@ -70,6 +70,9 @@ interface LiveQueueHost {
     fun liveRemoveQueueItem(occurrenceId: String)
     fun livePlaySong(song: Song)
 
+    /** Plays an album, playlist or artist another device sent, from its first song. */
+    fun livePlayQueue(songs: List<Song>)
+
     /** Plays a queue another device handed over; false when the player can't take it yet. */
     fun liveTake(handed: CloudLive.HandedQueue): Boolean
 }
@@ -166,11 +169,92 @@ object CloudLive {
         val repeatMode: Int,
     )
 
+    /**
+     * Something one device sends another (live.md, "Items"): a song or video,
+     * or an album, playlist or artist, which travel only to be played or opened.
+     */
+    data class SendItem(
+        /** `song`, `video`, `album`, `playlist` or `artist`. */
+        val kind: String,
+        /** The video id, the album's browse id, the playlist's id without `VL`, or the artist's channel id. */
+        val youtubeId: String,
+        val title: String,
+        val artist: String,
+        val artworkUrl: String?,
+        val durationMs: Long = 0,
+    ) {
+        val isSong: Boolean get() = kind == "song" || kind == "video"
+
+        /** The item as the client writes it, for a command and for the inbox alike. */
+        fun toJson(): JSONObject = JSONObject()
+            .put("kind", kind)
+            .put("youtube_id", youtubeId)
+            .put("title", title.take(300))
+            .put("artist", artist.take(300))
+            .put("artwork_url", artworkUrl.orEmpty())
+            .put("duration_ms", durationMs.coerceAtLeast(0))
+
+        /** A song or video as the player takes it; null for the other kinds. */
+        fun toSong(): Song? = if (!isSong) null else Song(
+            id = youtubeId,
+            title = title,
+            artist = artist,
+            album = "",
+            duration = durationMs,
+            thumbnailUrl = artworkUrl,
+            source = SongSource.YOUTUBE,
+            isUpload = kind == "video",
+        )
+
+        companion object {
+            val KINDS = setOf("song", "video", "album", "playlist", "artist")
+
+            /** A song from this device's player or lists; null for a file, which no other device can play. */
+            fun of(song: Song): SendItem? = if (!CloudLibrary.travels(song)) null else SendItem(
+                kind = if (song.isUpload) "video" else "song",
+                youtubeId = song.id,
+                title = song.title,
+                artist = song.artist,
+                artworkUrl = song.highResThumbnailUrl ?: song.thumbnailUrl,
+                durationMs = song.duration,
+            )
+
+            /** An item another device sent; null for a kind this version doesn't know. */
+            fun from(json: JSONObject?): SendItem? {
+                val kind = json?.optString("kind")?.takeIf { it in KINDS } ?: return null
+                val id = json.optString("youtube_id").takeIf { it.isNotEmpty() } ?: return null
+                return SendItem(
+                    kind = kind,
+                    youtubeId = id,
+                    title = json.optString("title"),
+                    artist = json.optString("artist"),
+                    artworkUrl = json.optString("artwork_url").takeIf { it.isNotEmpty() },
+                    durationMs = json.optLong("duration_ms").coerceAtLeast(0),
+                )
+            }
+        }
+    }
+
+    /** How a send went: straight to the device, into the inbox for later, or nowhere. */
+    enum class SendOutcome { SENT, WAITING, UNREACHABLE }
+
+    /** An item another device asked this one to open, with who sent it when known. */
+    data class Opened(val item: SendItem, val from: String?, val token: Long)
+
     private const val TAG = "CloudLive"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+
+    /** An album, playlist or artist to open, until the app's screens take it ([consumeOpened]). */
+    private val _opened = MutableStateFlow<Opened?>(null)
+    val opened: StateFlow<Opened?> = _opened.asStateFlow()
+
+    /** A song or video sent to open: the app offers to play it. */
+    private val _sentSongs = kotlinx.coroutines.flow.MutableSharedFlow<Opened>(extraBufferCapacity = 4)
+    val sentSongs: kotlinx.coroutines.flow.SharedFlow<Opened> = _sentSongs
+    private var openedTokens = 0L
 
     private lateinit var app: Context
     private var started = false
@@ -693,7 +777,7 @@ object CloudLive {
                 // The counter it came with is written before it is carried out,
                 // so a restart can't carry it out twice.
                 KodaCloud.saveLiveState(now = true)
-                carryOut(message)
+                carryOut(message, _state.value.peers.firstOrNull { it.id == from }?.name)
                 publishSoon(300)
             }
         }
@@ -717,7 +801,7 @@ object CloudLive {
         }
     }
 
-    private fun carryOut(command: JSONObject) {
+    private fun carryOut(command: JSONObject, from: String?) {
         val song = song(command.optJSONObject("item"))
         val player = playback?.player
         val host = host
@@ -758,13 +842,141 @@ object CloudLive {
                 if (host != null) host.liveRemoveQueueItem(id)
                 else if (player != null && player.mediaItemCount > 1) indexOf(player, id)?.let(player::removeMediaItem)
             }
-            "play_item" -> if (song != null) {
-                if (host != null) host.livePlaySong(song) else if (player != null) play(player, song)
+            "play_item", "open_item" -> SendItem.from(command.optJSONObject("item"))?.let { sent ->
+                carryOutSent(command.optString("action"), sent, from)
             }
-            // open_item needs a page to open on; it waits for Send to device.
             else -> {}
         }
     }
+
+    // MARK: Send to device
+
+    /**
+     * Carries out a `play_item` or `open_item` that came as a command or from
+     * the inbox (live.md, "Send to device"). [from] names the sender, when known.
+     */
+    internal fun carryOutSent(action: String, item: SendItem, from: String?) {
+        scope.launch {
+            if (action == "play_item" && playSent(item)) return@launch
+            open(item, from)
+        }
+    }
+
+    /** Plays [item] here; false when there is no player to play it on, so it opens instead. */
+    private suspend fun playSent(item: SendItem): Boolean {
+        val host = host
+        val player = playback?.player
+        if (host == null && player == null) return false
+        val single = item.toSong()
+        if (single != null) {
+            if (host != null) host.livePlaySong(single) else if (player != null) play(player, single)
+            return true
+        }
+        val songs = songsOf(item)
+        if (songs.isEmpty()) return false
+        val now = this.host
+        val nowPlayer = playback?.player
+        when {
+            now != null -> now.livePlayQueue(songs)
+            nowPlayer != null -> {
+                nowPlayer.setMediaItems(songs.map { MusicQueueItem(song = it).toPlaybackMediaItem() }, 0, 0L)
+                nowPlayer.prepare()
+                nowPlayer.play()
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** The songs an album, playlist or artist plays, from YouTube Music; empty when they can't be had. */
+    private suspend fun songsOf(item: SendItem): List<Song> = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val youtube = YouTubeRepository(app)
+        try {
+            when (item.kind) {
+                "album" -> youtube.getAlbumSongs(item.youtubeId)
+                "playlist" -> youtube.getPlaylist(item.youtubeId)
+                "artist" -> youtube.getArtistDetails(item.youtubeId).first
+                else -> emptyList()
+            }.filter(::travels)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.i(TAG, "A sent item's songs weren't found: ${e.message}")
+            emptyList()
+        }
+    }
+
+    /**
+     * Opens [item] without playing it: its page for an album, playlist or
+     * artist, an offer to play for a song. With Koda off the screen it waits in
+     * a notification instead, since an app in the background can't open a page.
+     */
+    private fun open(item: SendItem, from: String?) {
+        val opened = Opened(item, from, ++openedTokens)
+        if (!foreground) {
+            if (CloudSentNotice.show(app, opened)) return
+            // No notifications allowed: a page waits for the app to come back.
+        }
+        if (item.isSong) {
+            // The app offers to play it while it is on screen to say so.
+            if (_sentSongs.subscriptionCount.value == 0 || !_sentSongs.tryEmit(opened)) CloudSentNotice.show(app, opened)
+        } else {
+            _opened.value = opened
+        }
+    }
+
+    /** The app's screens opened [opened]. */
+    fun consumeOpened(opened: Opened) {
+        _opened.compareAndSet(opened, null)
+    }
+
+    /** A notification of a sent item was tapped: open it now, or play a song. */
+    fun openFromNotice(item: SendItem, from: String?) {
+        if (!started) return
+        scope.launch {
+            if (item.isSong) {
+                if (!playSent(item)) _sentSongs.tryEmit(Opened(item, from, ++openedTokens))
+            } else {
+                _opened.value = Opened(item, from, ++openedTokens)
+            }
+        }
+    }
+
+    /** Whether [deviceId] is connected now, so a send reaches it at once. */
+    fun isOnline(deviceId: String): Boolean =
+        _state.value.status == Status.CONNECTED && _state.value.peers.any { it.id == deviceId }
+
+    /**
+     * Sends [item] to another of the account's devices to play or open
+     * ([action] `play_item` or `open_item`): as a command when it is connected,
+     * otherwise into the inbox, which it takes when it next syncs, as long as
+     * the server keeps an inbox (collections.md, "`inbox`").
+     */
+    suspend fun sendItem(deviceId: String, action: String, item: SendItem): SendOutcome {
+        if (isOnline(deviceId) && socket != null) {
+            try {
+                send(command(action, deviceId).put("item", item.toJson()), listOf(deviceId))
+                return SendOutcome.SENT
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KLog.i(TAG, "A sent item went to the inbox instead: ${e.message}")
+            }
+        }
+        return if (KodaCloud.sendToInbox(deviceId, action, item.toJson())) SendOutcome.WAITING else SendOutcome.UNREACHABLE
+    }
+
+    /** A command's fields, every one present as the client reads them. */
+    private fun command(action: String, target: String): JSONObject = JSONObject()
+        .put("kind", "command")
+        .put("target_device_id", target)
+        .put("action", action)
+        .put("position_ms", 0)
+        .put("volume_percent", 0)
+        .put("item", JSONObject.NULL)
+        .put("occurrence_id", JSONObject.NULL)
+        .put("to_index", 0)
+        .put("play_next", false)
 
     private fun play(player: Player, song: Song) {
         player.setMediaItems(listOf(MusicQueueItem(song = song).toPlaybackMediaItem()), 0, 0L)

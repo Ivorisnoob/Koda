@@ -717,6 +717,12 @@ class MainActivity : ComponentActivity() {
      */
     private fun takeSharedLink(intent: Intent?) {
         if (intent == null) return
+        // Something another device of the Koda Cloud account sent, from its notification.
+        com.ivor.ivormusic.cloud.CloudSentNotice.read(intent)?.let { (item, from) ->
+            neutralize(intent)
+            com.ivor.ivormusic.cloud.CloudLive.openFromNotice(item, from)
+            return
+        }
         // A launcher shortcut (ModeShortcuts): open in music or video mode.
         when (intent.action) {
             com.ivor.ivormusic.util.ModeShortcuts.ACTION_OPEN_MUSIC,
@@ -1429,6 +1435,19 @@ fun MusicApp(
         onOpenChannel = openChannel
     )
 
+    // An album, playlist or artist another device of the Koda Cloud account sent to open here.
+    com.ivor.ivormusic.ui.cloud.SentItemHandler(
+        enabled = onboardingCompleted && !isInPipMode,
+        homeViewModel = homeViewModel,
+        onNavigateHome = {
+            navController.navigate("home") {
+                popUpTo("home") { inclusive = false }
+                launchSingleTop = true
+            }
+        },
+        onOpenChannel = openChannel,
+    )
+
     com.ivor.ivormusic.ui.video.ExternalVideoHandler(
         pending = pendingExternalVideo,
         // Deliberately not gated on PiP, unlike the shared-link handler above.
@@ -2130,6 +2149,7 @@ fun MusicApp(
         // messages share it so the two can never draw over each other.
         AppSnackbarHost(
             playbackFailures = playerViewModel.playbackFailures,
+            onPlaySent = { sent -> sent.toSong()?.let(playerViewModel::playSong) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -2203,6 +2223,8 @@ fun MusicApp(
 @Composable
 private fun AppSnackbarHost(
     playbackFailures: kotlinx.coroutines.flow.Flow<PlayerViewModel.PlaybackFailure>,
+    /** Plays a song another device of the Koda Cloud account sent to open here. */
+    onPlaySent: (com.ivor.ivormusic.cloud.CloudLive.SendItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -2268,6 +2290,21 @@ private fun AppSnackbarHost(
                 withDismissAction = false,
                 duration = SnackbarDuration.Short,
             )
+        }
+    }
+
+    // A song another device sent to open: offered, never started by itself.
+    LaunchedEffect(Unit) {
+        com.ivor.ivormusic.cloud.CloudLive.sentSongs.collectLatest { sent ->
+            val message = sent.from?.let { context.getString(R.string.cloud_sent_from, it, sent.item.title) }
+                ?: context.getString(R.string.cloud_sent_from_unknown, sent.item.title)
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = context.getString(R.string.cloud_sent_play),
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) onPlaySent(sent.item)
         }
     }
 

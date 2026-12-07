@@ -3954,6 +3954,22 @@ fun PlaylistDetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var songPendingRemoval by remember { mutableStateOf<Song?>(null) }
     var showOverflow by remember { mutableStateOf(false) }
+    // Koda Cloud's Send to device, for an album or a YouTube playlist.
+    var sendToDevice by remember { mutableStateOf(false) }
+    val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    if (sendToDevice) {
+        val album = isAlbum && resolvedPlaylist.id.startsWith("MPRE")
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
+            com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                kind = if (album) "album" else "playlist",
+                youtubeId = if (album) resolvedPlaylist.id else resolvedPlaylist.id.removePrefix("VL"),
+                title = resolvedPlaylist.name,
+                artist = resolvedPlaylist.uploaderName,
+                artworkUrl = resolvedPlaylist.thumbnailUrl,
+            ),
+            onDismiss = { sendToDevice = false },
+        )
+    }
     var showSortMenu by remember { mutableStateOf(false) }
     var isReorderMode by remember { mutableStateOf(false) }
     var descriptionExpanded by remember { mutableStateOf(false) }
@@ -4682,6 +4698,16 @@ fun PlaylistDetailScreen(
                                                     shareContext.startActivity(
                                                         android.content.Intent.createChooser(send, shareContext.getString(R.string.share_playlist_chooser))
                                                     )
+                                                }
+                                            )
+                                        }
+                                        if (hasShare && canSendToDevice) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.cloud_send_row)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Devices, null) },
+                                                onClick = {
+                                                    showOverflow = false
+                                                    sendToDevice = true
                                                 }
                                             )
                                         }

@@ -345,6 +345,8 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
 
     override fun livePlaySong(song: Song) = playSong(song)
 
+    override fun livePlayQueue(songs: List<Song>) = playQueue(songs)
+
     /**
      * Plays a queue another device handed over, as the same occurrences, from
      * its position. The service is told first that the queue arrives in its

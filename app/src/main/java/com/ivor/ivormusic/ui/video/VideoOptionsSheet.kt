@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
@@ -214,6 +215,23 @@ fun VideoOptionsSheet(
      */
     onOpenChannel: (() -> Unit)? = null
 ) {
+    // Send to device replaces this sheet with its own, as the playlist picker does in the music one.
+    var sendToDevice by remember { mutableStateOf(false) }
+    val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    if (sendToDevice) {
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
+            com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                kind = "video",
+                youtubeId = video.videoId,
+                title = video.title,
+                artist = video.channelName,
+                artworkUrl = video.thumbnailUrl,
+                durationMs = video.duration * 1000,
+            ),
+            onDismiss = onDismiss,
+        )
+        return
+    }
     // Open fully expanded: in the half-expanded state the picker's list and the
     // sheet's drag-to-expand fight over scroll gestures, which reads as janky
     // scrolling.
@@ -345,6 +363,9 @@ fun VideoOptionsSheet(
             when (current) {
                 OptionsPane.ACTIONS -> ActionsPane(
                     video = video,
+                    onSendToDevice = if (canSendToDevice && !video.isLive) {
+                        { sendToDevice = true }
+                    } else null,
                     isSignedOut = isSignedOut,
                     watchLaterState = rowState(WATCH_LATER_ID),
                     playNextState = rowState(ENQUEUE_NEXT_ROW),
@@ -439,7 +460,9 @@ private fun ActionsPane(
     onToggleWatched: (() -> Unit)? = null,
     isWatched: Boolean = false,
     onRemoveFromHistory: (() -> Unit)?,
-    onOpenChannel: (() -> Unit)?
+    onOpenChannel: (() -> Unit)?,
+    /** Koda Cloud's Send to device; null hides the row. */
+    onSendToDevice: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
 
@@ -581,6 +604,16 @@ private fun ActionsPane(
                         )
                     }
                 )
+                // Koda Cloud: to another of the profile's devices, to play or open there.
+                onSendToDevice?.let { action ->
+                    OptionRowDivider()
+                    OptionRow(
+                        icon = Icons.Rounded.Devices,
+                        title = stringResource(R.string.cloud_send_row),
+                        trailing = OptionRowTrailing.CHEVRON,
+                        onClick = action
+                    )
+                }
             }
         }
 
