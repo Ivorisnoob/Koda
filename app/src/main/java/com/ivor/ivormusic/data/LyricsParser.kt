@@ -361,18 +361,36 @@ internal object LyricsParser {
             if (index == 0) return@mapIndexed span
             val previous = spans[index - 1].text.lastOrNull()
             val current = span.text.firstOrNull()
-            val needsSpace = previous?.isLetterOrDigit() == true && current?.isLetterOrDigit() == true &&
-                !isCjk(previous) && !isCjk(current) && !span.text.startsWith(' ') && !spans[index - 1].text.endsWith(' ')
+            // A word may end in a vowel mark (Arabic harakat, Hebrew points,
+            // Indic vowel signs), which is neither a letter nor a digit: read
+            // as punctuation, it ran the next word straight into this one.
+            val needsSpace = previous?.isWordCharacter() == true && current?.isWordCharacter() == true &&
+                !isUnspacedScript(previous) && !isUnspacedScript(current) &&
+                !span.text.startsWith(' ') && !spans[index - 1].text.endsWith(' ')
             if (needsSpace) span.copy(text = " ${span.text}") else span
         }
     }
 
-    private fun isCjk(char: Char): Boolean =
+    private fun Char.isWordCharacter(): Boolean =
+        isLetterOrDigit() || Character.getType(this).toByte() in markTypes
+
+    private val markTypes = setOf(
+        Character.NON_SPACING_MARK,
+        Character.COMBINING_SPACING_MARK,
+        Character.ENCLOSING_MARK
+    )
+
+    /** Scripts written without spaces between words, so timed spans are never spaced. */
+    private fun isUnspacedScript(char: Char): Boolean =
         Character.UnicodeScript.of(char.code) in setOf(
             Character.UnicodeScript.HAN,
             Character.UnicodeScript.HIRAGANA,
             Character.UnicodeScript.KATAKANA,
-            Character.UnicodeScript.HANGUL
+            Character.UnicodeScript.HANGUL,
+            Character.UnicodeScript.THAI,
+            Character.UnicodeScript.LAO,
+            Character.UnicodeScript.KHMER,
+            Character.UnicodeScript.MYANMAR
         )
 
     private fun parsePlain(content: String): ParsedLyrics? {

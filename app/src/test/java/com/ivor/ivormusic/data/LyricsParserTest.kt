@@ -58,6 +58,37 @@ class LyricsParserTest {
     }
 
     @Test
+    fun ttmlSpacesAWordEndingInAVowelMark() {
+        // The first word ends in a fatha, a mark rather than a letter.
+        val parsed = LyricsParser.parse(
+            """
+            <tt xmlns="http://www.w3.org/ns/ttml">
+              <body><div><p begin="1s" end="3s">
+                <span begin="1s" end="2s">للعالمينَ</span><span begin="2s" end="3s">يا</span>
+              </p></div></body>
+            </tt>
+            """.trimIndent()
+        )!!
+
+        assertEquals("للعالمينَ يا", parsed.lines.single().text)
+    }
+
+    @Test
+    fun ttmlLeavesThaiSpansUnspaced() {
+        val parsed = LyricsParser.parse(
+            """
+            <tt xmlns="http://www.w3.org/ns/ttml">
+              <body><div><p begin="1s" end="3s">
+                <span begin="1s" end="2s">รัก</span><span begin="2s" end="3s">เธอ</span>
+              </p></div></body>
+            </tt>
+            """.trimIndent()
+        )!!
+
+        assertEquals("รักเธอ", parsed.lines.single().text)
+    }
+
+    @Test
     fun plainTextRemainsUnsynced() {
         val parsed = LyricsParser.parse("First line\nSecond line")!!
 
