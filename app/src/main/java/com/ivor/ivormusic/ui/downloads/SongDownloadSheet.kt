@@ -43,7 +43,8 @@ import com.ivor.ivormusic.data.DownloadRepository
 import com.ivor.ivormusic.data.MusicDownloadOptions
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.ThemePreferences
-import com.ivor.ivormusic.data.lossless.LosslessClient
+import com.ivor.ivormusic.data.lossless.LosslessServerChain
+import com.ivor.ivormusic.data.lossless.answered
 import com.ivor.ivormusic.data.lossless.LosslessQuality
 import com.ivor.ivormusic.data.lossless.LosslessTrack
 import com.ivor.ivormusic.ui.components.SongArtwork
@@ -94,12 +95,18 @@ fun SongDownloadSheet(
         if (config.downloadByDefault && !qualityTouched) {
             quality = ThemePreferences.DOWNLOAD_MUSIC_QUALITY_LOSSLESS
         }
+        // A server that could not be asked has not said it lacks the song.
+        val unanswered = java.util.concurrent.atomic.AtomicBoolean(false)
         losslessLookup = try {
             kotlinx.coroutines.withTimeoutOrNull(LOSSLESS_LOOKUP_TIMEOUT_MS) {
-                LosslessClient(context, config).find(song.title, song.artist, song.duration, config.downloadQuality)
-            }.let { track ->
+                LosslessServerChain.forSong(
+                    context, config, song.title, song.artist, song.duration, config.downloadQuality,
+                    onAttempt = { _, attempt -> if (!attempt.answered) unanswered.set(true) }
+                ).find()
+            }.let { found ->
                 when {
-                    track != null -> LosslessLookup.Found(track)
+                    found != null -> LosslessLookup.Found(found.second, found.first.displayName)
+                    unanswered.get() -> LosslessLookup.Unknown
                     else -> LosslessLookup.Missing
                 }
             }
@@ -222,8 +229,16 @@ fun SongDownloadSheet(
                     (lookup as? LosslessLookup.Found)?.track?.quality?.let(::losslessTierOf) != false
                 MusicQualityCardInfo(
                     detail = when (lookup) {
-                        LosslessLookup.Checking -> stringResource(R.string.sd_lossless_checking)
-                        is LosslessLookup.Found -> stringResource(
+                        LosslessLookup.Checking -> stringResource(
+                            if (config.activeServers.size > 1) R.string.sd_lossless_checking_many
+                            else R.string.sd_lossless_checking
+                        )
+                        is LosslessLookup.Found -> if (config.activeServers.size > 1 && lookup.serverName != null) {
+                            stringResource(
+                                if (hiRes) R.string.sd_lossless_found_hires_on else R.string.sd_lossless_found_cd_on,
+                                lookup.serverName
+                            )
+                        } else stringResource(
                             if (hiRes) R.string.sd_lossless_found_hires else R.string.sd_lossless_found_cd
                         )
                         else -> stringResource(
@@ -235,7 +250,10 @@ fun SongDownloadSheet(
                         ?.let { aboutSize.format(formatDownloadSize(it)) },
                     sizeLoading = lookup == LosslessLookup.Checking,
                     available = lookup != LosslessLookup.Missing,
-                    unavailableText = stringResource(R.string.sd_lossless_missing),
+                    unavailableText = stringResource(
+                        if (config.activeServers.size > 1) R.string.sd_lossless_missing_many
+                        else R.string.sd_lossless_missing
+                    ),
                 )
             }
             val losslessHiRes = losslessOffer?.downloadQuality == LosslessQuality.HI_RES &&
@@ -320,7 +338,8 @@ fun SongDownloadSheet(
 /** Whether the lossless server has the song in a download sheet. */
 internal sealed interface LosslessLookup {
     data object Checking : LosslessLookup
-    data class Found(val track: LosslessTrack) : LosslessLookup
+    /** [serverName] is the server that has it, named when the listener has more than one. */
+    data class Found(val track: LosslessTrack, val serverName: String? = null) : LosslessLookup
     data object Missing : LosslessLookup
 
     /** The server could not be asked; the download will try it itself. */

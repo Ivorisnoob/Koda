@@ -24,15 +24,16 @@ enum class LosslessQuality(val id: String, val apiValue: String) {
 }
 
 /**
- * Everything about the listener's lossless server, read as one snapshot.
+ * Everything about the listener's lossless servers, read as one snapshot.
  *
- * Koda has no server built in. The address (which carries the server's token,
- * as `https://host/a/TOKEN/`) and the optional signing secret are typed in by
- * the listener under Settings > Advanced > Lossless audio.
+ * Koda has no server built in. Each server's address (which carries its token,
+ * as `https://host/a/TOKEN/`), optional signing secret and name are typed in by
+ * the listener under Settings > Advanced > Lossless audio, and [servers] is in
+ * the order they ranked them: a lookup asks from the top ([lookupOrder]).
  */
 data class LosslessConfig(
-    val serverUrl: String = "",
-    val secret: String = "",
+    val servers: List<LosslessServer> = emptyList(),
+    val lookupOrder: LosslessLookupOrder = LosslessLookupOrder.IN_ORDER,
     /** Play songs from the server instead of YouTube while online. */
     val streaming: Boolean = false,
     /** Only on unmetered networks: a hi-res stream is 3-10 MB a minute. */
@@ -49,25 +50,36 @@ data class LosslessConfig(
     val cacheEnabled: Boolean = true,
     val cacheSize: LosslessCacheSize = LosslessCacheSize.DEFAULT,
 ) {
-    val isConfigured: Boolean get() = serverUrl.isNotBlank()
+    /** The servers a lookup asks, top first: switched on, with an address Koda can call. */
+    val activeServers: List<LosslessServer> get() = servers.filter { it.isUsable }
+
+    /** At least one server is switched on; everything else here waits for that. */
+    val isConfigured: Boolean get() = activeServers.isNotEmpty()
+
+    /** The server asked first, for a summary that names one. */
+    val primaryServer: LosslessServer? get() = activeServers.firstOrNull()
+
+    fun server(id: String?): LosslessServer? = id?.let { wanted -> servers.firstOrNull { it.id == wanted } }
 
     /**
-     * Changes whenever the address or the secret does. Whatever was learnt
-     * from the server - addresses it handed out, songs it lacked, a refusal -
+     * Changes whenever a server that is asked changes its address or secret,
+     * is switched on or off, added, removed or moved. Whatever was learnt from
+     * the servers - addresses they handed out, songs they lacked, a refusal -
      * belongs to one fingerprint and is forgotten when it changes, so fixing a
-     * wrong secret works on the next song rather than minutes later.
+     * wrong secret, or ranking another server first, applies to the next song
+     * rather than minutes later.
      */
     val fingerprint: String
         get() = java.security.MessageDigest.getInstance("SHA-256")
-            .digest("${serverUrl.trim()}\n${secret.trim()}".toByteArray(Charsets.UTF_8))
+            .digest(
+                activeServers.joinToString("\u0000") { "${it.id}\n${it.url.trim()}\n${it.secret.trim()}" }
+                    .plus("\u0000${lookupOrder.id}")
+                    .toByteArray(Charsets.UTF_8)
+            )
             .take(8)
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     val streamsLossless: Boolean get() = isConfigured && streaming
     val offersDownloads: Boolean get() = isConfigured && downloads
-
-    /** The host alone, for a row that must never show the token. */
-    val serverHost: String?
-        get() = runCatching { android.net.Uri.parse(serverUrl).host }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
 /**
@@ -85,8 +97,11 @@ object LosslessSettings {
     private const val TAG = "LosslessSettings"
     private const val PREFS = "koda_lossless_server"
 
-    private const val KEY_URL = "server_url"
-    private const val KEY_SECRET = "server_secret"
+    /** The one server of the builds before the list; read once, moved into [KEY_SERVERS], removed. */
+    private const val KEY_LEGACY_URL = "server_url"
+    private const val KEY_LEGACY_SECRET = "server_secret"
+    private const val KEY_SERVERS = "servers"
+    private const val KEY_LOOKUP_ORDER = "lookup_order"
     private const val KEY_STREAMING = "streaming"
     private const val KEY_STREAMING_UNMETERED = "streaming_unmetered_only"
     private const val KEY_STREAMING_QUALITY = "streaming_quality"
@@ -114,9 +129,10 @@ object LosslessSettings {
             return LosslessConfig()
         }
         val p = prefs(context)
+        migrateLegacy(p)
         return LosslessConfig(
-            serverUrl = p.getString(KEY_URL, null).orEmpty(),
-            secret = p.getString(KEY_SECRET, null).orEmpty(),
+            servers = LosslessServer.listFromJson(p.getString(KEY_SERVERS, null)),
+            lookupOrder = LosslessLookupOrder.fromId(p.getString(KEY_LOOKUP_ORDER, null)),
             streaming = p.getBoolean(KEY_STREAMING, false),
             streamingUnmeteredOnly = p.getBoolean(KEY_STREAMING_UNMETERED, true),
             streamingQuality = LosslessQuality.fromId(p.getString(KEY_STREAMING_QUALITY, null)),
@@ -131,8 +147,10 @@ object LosslessSettings {
 
     fun write(context: Context, config: LosslessConfig) {
         prefs(context).edit()
-            .putString(KEY_URL, config.serverUrl.trim())
-            .putString(KEY_SECRET, config.secret.trim())
+            .putString(KEY_SERVERS, LosslessServer.listToJson(config.servers.take(LosslessServer.MAX_SERVERS)))
+            .putString(KEY_LOOKUP_ORDER, config.lookupOrder.id)
+            .remove(KEY_LEGACY_URL)
+            .remove(KEY_LEGACY_SECRET)
             .putBoolean(KEY_STREAMING, config.streaming)
             .putBoolean(KEY_STREAMING_UNMETERED, config.streamingUnmeteredOnly)
             .putString(KEY_STREAMING_QUALITY, config.streamingQuality.id)
@@ -150,9 +168,32 @@ object LosslessSettings {
             transform(read(context)).also { write(context, it) }
         }
 
-    /** Forget the server and turn everything that needed it off. */
+    /** Forget every server and turn everything that needed one off. */
     fun forget(context: Context) {
         prefs(context).edit().clear().apply()
+    }
+
+    /**
+     * A build before the list kept one bare address and secret. The first read
+     * after updating makes it the list's only entry, so nobody sets their
+     * server up again; written with `commit` under the lock, so two readers
+     * racing cannot each mint it with a different id.
+     */
+    private fun migrateLegacy(p: SharedPreferences) {
+        if (p.contains(KEY_SERVERS) || !p.contains(KEY_LEGACY_URL)) return
+        synchronized(this) {
+            if (p.contains(KEY_SERVERS) || !p.contains(KEY_LEGACY_URL)) return
+            val server = LosslessServer.fromLegacy(
+                p.getString(KEY_LEGACY_URL, null),
+                p.getString(KEY_LEGACY_SECRET, null)
+            )
+            p.edit()
+                .putString(KEY_SERVERS, LosslessServer.listToJson(listOfNotNull(server)))
+                .remove(KEY_LEGACY_URL)
+                .remove(KEY_LEGACY_SECRET)
+                .commit()
+            KLog.i(TAG, "Moved the lossless server into the server list")
+        }
     }
 
     @Suppress("DEPRECATION")

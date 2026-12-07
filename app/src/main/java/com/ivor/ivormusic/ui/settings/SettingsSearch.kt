@@ -903,7 +903,9 @@ internal fun buildSettingsSearchIndex(
             "lossless", "flac", "hi-res", "hires", "hi res", "cd quality", "24-bit", "24 bit",
             "audiophile", "bit perfect", "server", "lossless server", "lossless download",
             "lossless streaming", "high quality", "best quality", "audio quality",
-            "kept songs", "lossless cache", "offline lossless", "verify quality", "spectrum"
+            "kept songs", "lossless cache", "offline lossless", "verify quality", "spectrum",
+            "servers", "add server", "lossless servers", "backup server", "server order",
+            "server priority", "test server", "what is a lossless server"
         )
     ) { onOpenPage(SettingsPage.LOSSLESS) }
     entry(

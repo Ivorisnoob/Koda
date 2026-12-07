@@ -164,6 +164,10 @@ internal fun AudioQualitySheet(viewModel: PlayerViewModel, onDismiss: () -> Unit
         track?.lossless == true -> AudioOrigin.LOSSLESS_SERVER
         else -> AudioOrigin.YOUTUBE
     }
+    // Which of the listener's servers it came from, when one did.
+    val serverName = songId?.takeIf {
+        origin == AudioOrigin.LOSSLESS_SERVER || origin == AudioOrigin.LOSSLESS_KEPT
+    }?.let { LosslessOrigins.info(it)?.serverName }
 
     val lossless = track?.lossless == true
     // A lossless song whose file is on the device is checked whole, at its
@@ -240,7 +244,7 @@ internal fun AudioQualitySheet(viewModel: PlayerViewModel, onDismiss: () -> Unit
                 }
             }
 
-            QualityHero(track = track, origin = origin, keptWhole = keptWhole)
+            QualityHero(track = track, origin = origin, keptWhole = keptWhole, serverName = serverName)
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -283,7 +287,7 @@ internal fun AudioQualitySheet(viewModel: PlayerViewModel, onDismiss: () -> Unit
                         ?: stringResource(R.string.aq_variable),
                     Modifier.weight(1f)
                 )
-                FactTile(stringResource(R.string.aq_source), originLabel(origin), Modifier.weight(1f))
+                FactTile(stringResource(R.string.aq_source), originLabel(origin, serverName), Modifier.weight(1f))
             }
 
             FrequencyCheckCard(
@@ -317,7 +321,7 @@ internal fun AudioQualitySheet(viewModel: PlayerViewModel, onDismiss: () -> Unit
 
 /** The headline: the tier, the format in large type, and where it comes from. */
 @Composable
-private fun QualityHero(track: AudioTrackInfo?, origin: AudioOrigin, keptWhole: Boolean) {
+private fun QualityHero(track: AudioTrackInfo?, origin: AudioOrigin, keptWhole: Boolean, serverName: String?) {
     val lossless = track?.lossless == true
     val hiRes = lossless && ((track?.bitsPerSample ?: 16) > 16 || (track?.sampleRate ?: 44_100) > 48_000)
     val container by animateColorAsState(
@@ -371,8 +375,9 @@ private fun QualityHero(track: AudioTrackInfo?, origin: AudioOrigin, keptWhole: 
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = if (keptWhole && origin == AudioOrigin.LOSSLESS_SERVER) {
-                        stringResource(R.string.aq_origin_server_kept)
-                    } else originLabel(origin),
+                        if (serverName != null) stringResource(R.string.aq_origin_server_named_kept, serverName)
+                        else stringResource(R.string.aq_origin_server_kept)
+                    } else originLabel(origin, serverName),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -768,7 +773,16 @@ private fun SpectrumChart(
 }
 
 @Composable
-private fun originLabel(origin: AudioOrigin): String = stringResource(
+private fun originLabel(origin: AudioOrigin, serverName: String? = null): String = when {
+    serverName != null && origin == AudioOrigin.LOSSLESS_SERVER ->
+        stringResource(R.string.aq_origin_server_named, serverName)
+    serverName != null && origin == AudioOrigin.LOSSLESS_KEPT ->
+        stringResource(R.string.aq_origin_kept_named, serverName)
+    else -> originLabelPlain(origin)
+}
+
+@Composable
+private fun originLabelPlain(origin: AudioOrigin): String = stringResource(
     when (origin) {
         AudioOrigin.LOSSLESS_SERVER -> R.string.aq_origin_server
         AudioOrigin.LOSSLESS_KEPT -> R.string.aq_origin_kept

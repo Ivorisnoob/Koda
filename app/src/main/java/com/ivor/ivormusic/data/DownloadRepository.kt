@@ -30,6 +30,8 @@ import com.ivor.ivormusic.data.lossless.LosslessCache
 import com.ivor.ivormusic.data.lossless.LosslessClient
 import com.ivor.ivormusic.data.lossless.LosslessConfig
 import com.ivor.ivormusic.data.lossless.LosslessDownloadInfo
+import com.ivor.ivormusic.data.lossless.LosslessAttempt
+import com.ivor.ivormusic.data.lossless.LosslessServerChain
 import com.ivor.ivormusic.data.lossless.LosslessSettings
 import com.ivor.ivormusic.data.lossless.LosslessSource
 import com.ivor.ivormusic.data.lossless.LosslessUnavailableException
@@ -1138,7 +1140,7 @@ class DownloadRepository private constructor(private val context: Context) {
                                 KLog.i(TAG, "No lossless copy of ${song.title}; saving it from YouTube")
                                 null
                             } else {
-                                throw LosslessUnavailableException("Not on your lossless server")
+                                throw LosslessUnavailableException("Not on any of your lossless servers")
                             }
                     }
                     lossless = losslessFile
@@ -1364,14 +1366,24 @@ class DownloadRepository private constructor(private val context: Context) {
         }
         fromCache.delete()
 
-        val client = LosslessClient(context, config)
-        val found = try {
-            client.resolve(song.title, song.artist, song.duration, config.downloadQuality)
-        } catch (e: LosslessUnavailableException) {
-            null
-        } ?: return null
-        val (track, source) = found
-        KLog.i(TAG, "Lossless: ${song.title} -> ${track.title} by ${track.artist} (${track.quality})")
+        // Every server in rank; each one's failure moves on to the next, and
+        // only when none has the song does the caller fall back or give up.
+        // A server that could not be asked is not one that lacks the song: if
+        // any failed that way and none had it, the attempt fails and is retried
+        // rather than settling for YouTube on a passing outage.
+        var unanswered = false
+        val hit = LosslessServerChain.forSong(
+            context, config, song.title, song.artist, song.duration, config.downloadQuality,
+            onAttempt = { _, attempt ->
+                if (attempt != LosslessAttempt.FOUND && attempt != LosslessAttempt.MISSING) unanswered = true
+            }
+        ).resolve()
+        if (hit == null) {
+            if (unanswered) throw java.io.IOException("No lossless server could be asked about ${song.title}")
+            return null
+        }
+        val (server, track, source) = hit
+        KLog.i(TAG, "Lossless: ${song.title} -> ${track.title} by ${track.artist} (${track.quality}) from ${server.displayName}")
         updateProgress(request, 0.06f, DownloadStatus.DOWNLOADING)
 
         val raw = when (source) {

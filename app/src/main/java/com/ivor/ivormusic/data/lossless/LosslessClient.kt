@@ -34,7 +34,7 @@ sealed interface LosslessSource {
 class LosslessUnavailableException(message: String) : IOException(message)
 
 /**
- * Talks to the listener's lossless server, the same protocol the Windows app
+ * Talks to one of the listener's lossless servers, the same protocol the Windows app
  * speaks [verified against koda-windows LosslessServer.cs, November 2026]:
  *
  *  - `GET {base}/search?q=..&quality=..&atmos=none` -> `{tracks:[{id,title,artist,album,duration,...}]}`
@@ -47,12 +47,14 @@ class LosslessUnavailableException(message: String) : IOException(message)
  * without the query, token from the address), hex, lower case. The header
  * names are the server's, so they stay as it spells them. Requests to the
  * media itself (the manifest's segments, the file) are not signed.
+ *
+ * Several servers are walked by [LosslessServerChain]; this class knows one.
  */
 class LosslessClient(
     private val context: Context,
-    private val config: LosslessConfig,
+    private val server: LosslessServer,
 ) {
-    private val base = config.serverUrl.trim().trimEnd('/')
+    private val base = server.url.trim().trimEnd('/')
     private val token = TOKEN.find(base)?.groupValues?.get(1).orEmpty()
 
     /** Search, then let [LosslessMatcher] decide. Null when the server has no convincing copy. */
@@ -111,6 +113,16 @@ class LosslessClient(
         }
     }
 
+    /**
+     * A search the server must answer, timed: the connection test. Throws
+     * what [api] throws, so a refusal and an unreachable server read apart.
+     */
+    suspend fun check(): Long {
+        val started = System.nanoTime()
+        search("test", LosslessQuality.CD)
+        return (System.nanoTime() - started) / 1_000_000L
+    }
+
     /** One resolved source for a song, or null when the server has none. */
     suspend fun resolve(
         title: String,
@@ -127,10 +139,10 @@ class LosslessClient(
         val url = (base + pathAndQuery).toHttpUrlOrNull()
             ?: throw IOException("The lossless server address is not a valid URL")
         val builder = Request.Builder().url(url).header("User-Agent", USER_AGENT)
-        if (config.secret.isNotBlank()) {
+        if (server.secret.isNotBlank()) {
             val ts = (System.currentTimeMillis() / 1000L).toString()
             builder.header("X-LW-TS", ts)
-                .header("X-LW-Sign", sign(config.secret, ts, "GET", url.encodedPath, token))
+                .header("X-LW-Sign", sign(server.secret.trim(), ts, "GET", url.encodedPath, token))
                 .header("X-LW-Intent", "stream")
         }
         return http.newCall(builder.build()).await().use { response ->
