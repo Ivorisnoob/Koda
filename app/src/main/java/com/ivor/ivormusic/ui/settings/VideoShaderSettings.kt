@@ -7,6 +7,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -136,6 +140,7 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                     // Two to a row, a row as tall as its taller tile, so a
                     // description that wraps at a large font is never cut.
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        com.ivor.ivormusic.ui.video.ShaderCombineHint(settings = shaders)
                         VideoShaderPreset.entries.chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier
@@ -144,15 +149,42 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 pair.forEach { preset ->
-                                    val selected = shaders.activePreset == preset
+                                    val position = shaders.layers.indexOfFirst { it.preset == preset }
+                                    val selected = if (preset == VideoShaderPreset.NONE) {
+                                        shaders.layers.isEmpty()
+                                    } else {
+                                        position >= 0
+                                    }
+                                    val stacks = preset != VideoShaderPreset.NONE &&
+                                        preset != VideoShaderPreset.CUSTOM
                                     PresetTile(
                                         preset = preset,
                                         selected = selected,
+                                        order = if (shaders.isCombined && position >= 0) position + 1 else null,
                                         onClick = {
-                                            if (!selected) {
+                                            if (!selected || shaders.isCombined) {
                                                 haptics.confirm()
-                                                prefs.setVideoShaders(shaders.copy(activePreset = preset))
+                                                prefs.setVideoShaders(shaders.withOnly(preset))
                                             }
+                                        },
+                                        onLongClickLabel = if (stacks) {
+                                            stringResource(
+                                                if (position >= 0) R.string.vs_layer_remove else R.string.vs_layer_add
+                                            )
+                                        } else {
+                                            null
+                                        },
+                                        onLongClick = if (stacks) {
+                                            {
+                                                if (shaders.canAdd(preset)) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    prefs.setVideoShaders(shaders.withToggled(preset))
+                                                } else {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                                                }
+                                            }
+                                        } else {
+                                            null
                                         },
                                         modifier = Modifier
                                             .weight(1f)
@@ -163,6 +195,30 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                             }
                         }
                     }
+                }
+            }
+
+            if (shaders.layers.isNotEmpty() && shaders.activePreset != VideoShaderPreset.CUSTOM) {
+                item {
+                    SettingsCard {
+                        // Nothing to draw a drag on here: stored on release.
+                        com.ivor.ivormusic.ui.video.ShaderLayerStrengths(
+                            settings = shaders,
+                            onPreview = {},
+                            onChange = prefs::setVideoShaders,
+                            modifier = Modifier.padding(start = 14.dp, top = 10.dp, end = 14.dp, bottom = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            if (shaders.savedLooks.isNotEmpty() || shaders.isEffectActive) {
+                item {
+                    com.ivor.ivormusic.ui.video.SavedShaderLooks(
+                        settings = shaders,
+                        onChange = prefs::setVideoShaders,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                 }
             }
 
@@ -219,13 +275,17 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
  * cookie. The badge is morphed in the draw phase, so choosing a preset redraws
  * two tiles and recomposes nothing around them.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PresetTile(
     preset: VideoShaderPreset,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Where the look sits in a stack, 1 first; null when it is not in one. */
+    order: Int? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -281,17 +341,25 @@ private fun PresetTile(
         label = "presetTileBloom"
     )
 
+    val tileShape = RoundedCornerShape(corner)
     Surface(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier.graphicsLayer {
-            scaleX = pressScale
-            scaleY = pressScale
-        },
-        shape = RoundedCornerShape(corner),
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(tileShape)
+            .semantics { this.selected = selected }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel
+            ),
+        shape = tileShape,
         color = container,
-        contentColor = content,
-        interactionSource = interaction
+        contentColor = content
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
@@ -315,7 +383,8 @@ private fun PresetTile(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = stringResource(preset.titleRes),
+                // In a stack the tile names its place in it.
+                text = if (order != null) "$order. ${stringResource(preset.titleRes)}" else stringResource(preset.titleRes),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -508,15 +577,9 @@ private fun CustomShaderCard(
                         haptics.performHapticFeedback(
                             if (problem == null) HapticFeedbackType.Confirm else HapticFeedbackType.Reject
                         )
+                        val withSource = stored.copy(customShaderSource = source)
                         onSave(
-                            stored.copy(
-                                customShaderSource = source,
-                                activePreset = if (problem == null) {
-                                    VideoShaderPreset.CUSTOM
-                                } else {
-                                    stored.activePreset
-                                }
-                            )
+                            if (problem == null) withSource.withOnly(VideoShaderPreset.CUSTOM) else withSource
                         )
                     }
                 },
@@ -550,12 +613,9 @@ private fun CustomShaderCard(
 internal fun videoShadersSummary(): String {
     val context = LocalContext.current
     val shaders by remember(context) { ThemePreferences(context) }.videoShaders.collectAsState()
-    return stringResource(
-        when {
-            !shaders.masterEnabled -> R.string.cz_video_shaders_off
-            shaders.activePreset == VideoShaderPreset.NONE && !shaders.isPictureNeutral ->
-                R.string.vpc_shaders_adjusted
-            else -> shaders.activePreset.titleRes
-        }
-    )
+    return if (!shaders.masterEnabled) {
+        stringResource(R.string.cz_video_shaders_off)
+    } else {
+        com.ivor.ivormusic.ui.video.shaderLookName(shaders)
+    }
 }

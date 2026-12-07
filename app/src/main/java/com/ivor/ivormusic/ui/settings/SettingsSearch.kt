@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.Public
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Favorite
@@ -222,6 +224,11 @@ internal fun buildSettingsSearchIndex(
         listOf("lastfm", "last.fm", "scrobble", "scrobbling", "sync", "api key", "login", "listening history")) {
         onOpenPage(SettingsPage.LASTFM)
     }
+    entry("listenbrainz", stringResource(R.string.listenbrainz_title), "ListenBrainz", Icons.Rounded.Headphones,
+        listOf("listenbrainz", "listen brainz", "musicbrainz", "metabrainz", "scrobble", "scrobbling", "listens",
+            "token", "user token", "listening history")) {
+        onOpenPage(SettingsPage.LISTENBRAINZ)
+    }
 
     // Account
     entry(
@@ -240,6 +247,10 @@ internal fun buildSettingsSearchIndex(
         "sign_out", stringResource(R.string.sign_out), "Account", Icons.AutoMirrored.Rounded.Logout,
         listOf("logout", "log out", "disconnect", "remove account")
     ) { onOpenPage(SettingsPage.ACCOUNT) }
+    entry(
+        "koda_cloud", stringResource(R.string.cloud_title), "Koda Cloud", Icons.Rounded.Cloud,
+        listOf("cloud", "sync", "devices", "pair", "iphone", "mac", "windows", "recovery", "encrypted", "end-to-end")
+    ) { onOpenPage(SettingsPage.KODA_CLOUD) }
 
     // Customization
     entry(
@@ -248,6 +259,10 @@ internal fun buildSettingsSearchIndex(
             "video", "gesture", "swipe", "brightness", "volume", "hold", "long press", "2x", "speed up",
             "fast forward", "disable gestures", "accidental"
         )
+    ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
+    entry(
+        "video_double_tap_pause", stringResource(R.string.cz_video_double_tap_pause), stringResource(R.string.cz_video_player), Icons.Rounded.PlayCircle,
+        listOf("double tap", "double-tap", "middle", "centre", "center", "pause", "play", "tap to pause")
     ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
         "video_hold_rate", stringResource(R.string.cz_video_hold_rate), stringResource(R.string.cz_video_player), Icons.Rounded.PlayCircle,
@@ -542,6 +557,11 @@ internal fun buildSettingsSearchIndex(
         listOf("queue", "autoplay", "radio", "recommended", "keep playing", "endless")
     ) { onOpenPage(SettingsPage.PLAYBACK) }
     entry(
+        "queue_skip_recent", stringResource(R.string.sp_queue_skip_recent), stringResource(R.string.settings_playback_and_quality),
+        Icons.AutoMirrored.Rounded.QueueMusic,
+        listOf("repeat", "repeating", "same songs", "already played", "heard", "duplicates", "radio", "autoplay", "queue")
+    ) { onOpenPage(SettingsPage.PLAYBACK) }
+    entry(
         "pitch_control", stringResource(R.string.sp_pitch_control), stringResource(R.string.settings_playback_and_quality),
         Icons.Rounded.GraphicEq,
         listOf("pitch", "key", "semitone", "transpose", "karaoke", "tune", "lower", "higher")
@@ -771,6 +791,10 @@ internal fun buildSettingsSearchIndex(
     entry(
         "download_lyrics", stringResource(R.string.sp_download_lyrics), "Storage and cache", Icons.Rounded.GraphicEq,
         listOf("lyrics", "lrc", "offline lyrics", "download lyrics", "synced lyrics")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "download_lyrics_files", stringResource(R.string.sp_download_lyrics_files), "Storage and cache", Icons.Rounded.GraphicEq,
+        listOf("lrc", "lrc files", "lyrics files", "sidecar", "documents", "other players", "poweramp")
     ) { onOpenPage(SettingsPage.STORAGE) }
     entry(
         "cache_music", stringResource(R.string.sp_cache_music), "Storage and cache", Icons.Rounded.Save,

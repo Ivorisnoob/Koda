@@ -108,6 +108,49 @@ object DownloadMuxer {
         }
     }
 
+    /**
+     * Rewrite a fragmented audio M4A as an ordinary one: one `moov` with the
+     * whole sample table, then the samples. The audio itself is copied
+     * untouched.
+     *
+     * YouTube serves its AAC as DASH (an empty `moov`, a `sidx`, then a few
+     * dozen `moof`/`mdat` fragments), and jaudiotagger refuses to write tags
+     * into that layout at all ("incorrect offsets written", verified December
+     * 2026 against itag 140 with jaudiotagger 3.0.1), so every music download
+     * was published with no tags (#386). An ordinary M4A tags cleanly.
+     *
+     * @return true when [output] holds the audio track; false when the copy
+     * failed or was stopped, and the caller keeps the original.
+     */
+    fun remuxAudio(
+        input: File,
+        output: File,
+        shouldContinue: () -> Boolean = { true }
+    ): Boolean {
+        var muxer: MediaMuxer? = null
+        var extractor: MediaExtractor? = null
+        return try {
+            extractor = MediaExtractor().apply { setDataSource(input.absolutePath) }
+            val track = selectTrack(extractor, "audio/") ?: run {
+                KLog.e(TAG, "No audio track in ${input.name}")
+                return false
+            }
+            val format = extractor.getTrackFormat(track)
+            muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val outputTrack = muxer.addTrack(format)
+            muxer.start()
+            if (!copyTrack(extractor, muxer, outputTrack, format, shouldContinue)) return false
+            muxer.stop()
+            output.length() > 0
+        } catch (e: Exception) {
+            KLog.e(TAG, "Audio remux failed: ${e.message}", e)
+            false
+        } finally {
+            runCatching { muxer?.release() }
+            runCatching { extractor?.release() }
+        }
+    }
+
     private fun selectTrack(extractor: MediaExtractor, mimePrefix: String): Int? {
         for (i in 0 until extractor.trackCount) {
             val mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue

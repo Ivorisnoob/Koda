@@ -494,6 +494,25 @@ fun HomeScreen(
         }
     }
 
+    // Ctrl+F: the Search tab of this mode, with the cursor in the box. Not while
+    // a player covers Home, and not where video Home has Search switched off.
+    var keyboardSearchFocus by remember { mutableStateOf(false) }
+    val searchTab = VideoHomeDestination.SEARCH.tabId
+    val searchReachable = !videoMode ||
+        videoHomeConfiguration.orderedVisibleDestinations.any { it.tabId == searchTab }
+    com.ivor.ivormusic.ui.keyboard.KeyboardShortcutHandler(
+        enabled = searchReachable && !hasExpandedVideoPlayer && !showPlayerSheet,
+    ) { press ->
+        if (com.ivor.ivormusic.ui.keyboard.appShortcutFor(press) != com.ivor.ivormusic.ui.keyboard.Shortcut.Search) {
+            return@KeyboardShortcutHandler false
+        }
+        if (!press.repeat) {
+            goToTab(searchTab, videoMode)
+            keyboardSearchFocus = true
+        }
+        true
+    }
+
     // Every tab's scroll position, remembered HERE rather than inside the tab
     // content, for two reasons.
     //
@@ -809,7 +828,43 @@ fun HomeScreen(
         hasVideoMiniPlayer = hasVideoMiniPlayer,
         musicPlayWhenReady = playWhenReady,
     )
-    val musicPillVisible = currentSong != null && !musicMiniParked
+    // Koda Cloud: while another of the profile's devices plays and this one
+    // doesn't, its pill ("Playing on <device>") stands where the music pill
+    // would, as Koda for iPhone's mini player does.
+    val liveState by com.ivor.ivormusic.cloud.CloudLive.state.collectAsState()
+    val liveRemote = liveState.remote
+    var liveRemoteSheet by remember { mutableStateOf<String?>(null) }
+
+    // An album from Classic's Recent albums or Spotlight's rotation: a device
+    // album has a page of its own in the Library, opened by name; a streaming
+    // one opens its release page, else plays the songs heard from it.
+    fun openRecentAlbum(album: RecentAlbum) {
+        if (album.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
+            noteLibraryReturn()
+            viewedAlbumFromPlayer = album.title
+            selectedTab = 2
+            return
+        }
+        scope.launch {
+            val page = viewModel.resolveRecentAlbum(album)
+            // The resolve can take a network round trip; if the user has
+            // moved on, a late jump to Library would yank them away.
+            if (selectedTab != 0 || videoMode) return@launch
+            if (page != null) {
+                noteLibraryReturn()
+                viewedPlaylistFromHome = page
+                selectedTab = 2
+            } else {
+                val queue = viewModel.recentAlbumQueue(album)
+                if (queue.isNotEmpty()) {
+                    playerViewModel.playQueue(queue)
+                    showPlayerSheet = true
+                }
+            }
+        }
+    }
+    val showsLiveRemote = liveRemote != null && !musicMiniParked && !showPlayerSheet
+    val musicPillVisible = (currentSong != null || liveRemote != null) && !musicMiniParked
     // From 600dp across, navigation moves to a rail on the start edge and the
     // page starts where the rail ends. The horizontal safe-drawing inset is
     // taken here too: a phone on its side has its cutout and (with three-button
@@ -1328,6 +1383,8 @@ fun HomeScreen(
                                                 onFilterChange = { spotlightFilter = it },
                                                 isOffline = !homeOnline,
                                                 offlineSongs = homeOfflineSongs,
+                                                onRecentAlbumClick = { album -> openRecentAlbum(album) },
+                                                onOpenLiveDevice = { id -> liveRemoteSheet = id },
                                             )
                                         } else {
                                             // Music Mode: Show original content. The first load
@@ -1341,7 +1398,9 @@ fun HomeScreen(
                                             val classicTopArtists by viewModel.topArtists.collectAsState()
                                             val classicArtistPhotos by viewModel.artistPhotos.collectAsState()
                                             val classicSpeedDial by viewModel.speedDial.collectAsState()
+                                            val classicWeek by viewModel.weekListening.collectAsState()
                                             YourMixContent(
+                                                weekListening = classicWeek,
                                                 likedCount = classicLiked.size,
                                                 // Straight onto the likes, as the Library's
                                                 // own Liked row opens them.
@@ -1362,34 +1421,7 @@ fun HomeScreen(
                                                     showPlayerSheet = true
                                                 },
                                                 recentAlbums = classicRecentAlbums,
-                                                onRecentAlbumClick = { album ->
-                                                    // A device album has a page of its own in
-                                                    // the Library, opened by name.
-                                                    if (album.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
-                                                        noteLibraryReturn()
-                                                        viewedAlbumFromPlayer = album.title
-                                                        selectedTab = 2
-                                                        return@YourMixContent
-                                                    }
-                                                    scope.launch {
-                                                        val page = viewModel.resolveRecentAlbum(album)
-                                                        // The resolve can take a network round
-                                                        // trip; if the user has moved on, a late
-                                                        // jump to Library would yank them away.
-                                                        if (selectedTab != 0 || videoMode) return@launch
-                                                        if (page != null) {
-                                                            noteLibraryReturn()
-                                                            viewedPlaylistFromHome = page
-                                                            selectedTab = 2
-                                                        } else {
-                                                            val queue = viewModel.recentAlbumQueue(album)
-                                                            if (queue.isNotEmpty()) {
-                                                                playerViewModel.playQueue(queue)
-                                                                showPlayerSheet = true
-                                                            }
-                                                        }
-                                                    }
-                                                },
+                                                onRecentAlbumClick = { album -> openRecentAlbum(album) },
                                                 songs = songs,
                                                 isInitialLoading = isLoading && songs.isEmpty(),
                                                 recentlyPlayed = recentlyPlayed,
@@ -1514,6 +1546,8 @@ fun HomeScreen(
                         localOnly = localOnly,
                         requestInitialFocus = homeNavigation.searchOpensKeyboard &&
                             !hasExpandedVideoPlayer && !showPlayerSheet,
+                        requestKeyboardFocus = keyboardSearchFocus,
+                        onKeyboardFocusConsumed = { keyboardSearchFocus = false },
                         listState = if (videoMode) videoSearchScrollState else musicSearchScrollState
                     )
                     2 -> {
@@ -2003,11 +2037,53 @@ fun HomeScreen(
             }
         }
 
+        // Another device's pill, in the music pill's place and shape. Kept on
+        // its last device while it leaves, so it fades out showing it.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showsLiveRemote,
+            enter = androidx.compose.animation.fadeIn() +
+                androidx.compose.animation.scaleIn(initialScale = 0.85f),
+            exit = androidx.compose.animation.fadeOut() +
+                androidx.compose.animation.scaleOut(targetScale = 0.85f),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            val shownRemote = remember { mutableStateOf(liveRemote) }
+            if (liveRemote != null) shownRemote.value = liveRemote
+            shownRemote.value?.let { peer ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = contentStartInset, end = contentEndInset)
+                        .navigationBarsPadding()
+                        .padding(bottom = miniPlayerCollapsedSpacing)
+                        .offset { androidx.compose.ui.unit.IntOffset(0, miniPlayerFollowOffsetPx().toInt()) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    com.ivor.ivormusic.ui.cloud.LiveRemoteMiniPlayer(
+                        peer = peer,
+                        onOpen = { liveRemoteSheet = peer.id },
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .let { if (useRail) it.widthIn(max = MINI_PLAYER_MAX_WIDE_WIDTH) else it }
+                            .fillMaxWidth()
+                            .height(68.dp),
+                    )
+                }
+            }
+        }
+        liveRemoteSheet?.let { id ->
+            com.ivor.ivormusic.ui.cloud.LiveRemoteSheet(id, onDismiss = { liveRemoteSheet = null })
+        }
+        // Play here from Spotlight's device row has no sheet open to say why
+        // it failed; the sheet hosts its own while it is up.
+        if (liveRemoteSheet == null) com.ivor.ivormusic.ui.cloud.LiveHandoffFailureDialog()
+
         // Expandable Player (Mini <-> Full Screen). Parked rather than drawn
         // while the video bar has Home to itself, unless it is open: a
-        // handover can ask for it expanded, and that always wins.
+        // handover can ask for it expanded, and that always wins. Another
+        // device's pill (above) stands in for it while that device plays.
         androidx.compose.animation.AnimatedVisibility(
-            visible = !musicMiniParked || showPlayerSheet,
+            visible = (!musicMiniParked && !showsLiveRemote) || showPlayerSheet,
             enter = androidx.compose.animation.fadeIn() +
                 androidx.compose.animation.scaleIn(initialScale = 0.85f),
             exit = androidx.compose.animation.fadeOut() +
@@ -2085,9 +2161,12 @@ fun HomeScreen(
         
         // Update available indicator. Anchored bottom-start above the floating
         // overlays (shared bottomOverlayInset) rather than the top bar, where it
-        // used to sit on top of the settings/profile icons.
+        // used to sit on top of the settings/profile icons. Home only (#384):
+        // it used to float over every tab, the players and the profile, and
+        // the dialog still opens on its own once per release.
         androidx.compose.animation.AnimatedVisibility(
-            visible = updateResult is UpdateResult.UpdateAvailable,
+            visible = updateResult is UpdateResult.UpdateAvailable &&
+                selectedTab == 0 && !showPlayerSheet && !hasExpandedVideoPlayer && !showProfileScreen,
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(
                 initialScale = 0.8f,
                 animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
@@ -2306,6 +2385,12 @@ fun YourMixContent(
     /** The most played songs, for the speed dial; see [speedDialFrom]. */
     speedDial: List<Song> = emptyList(),
     onSpeedDialClick: (Song) -> Unit = {},
+    /**
+     * The last seven days of listening, for the week badge beside Your Mix.
+     * Required, null only when nothing was heard: a default would let a call
+     * site ship without the badge and nothing would say so.
+     */
+    weekListening: WeekListening?,
     /** Sections switched off under Home and navigation. */
     hiddenSections: Set<com.ivor.ivormusic.data.HomeSection> = emptySet(),
     /** Albums behind the play history, newest first. */
@@ -2362,6 +2447,9 @@ fun YourMixContent(
     // One pass over the merged list: what the user made or saved, and the
     // mixes YouTube Music generated for them, each to its own rail.
     val (mixes, ownPlaylists) = remember(playlists) { playlists.partition { isAutoMix(it.name) } }
+    // The collage springs in once per visit to Home, not every time it scrolls
+    // back into view (ShapesCollage).
+    var shapesIntroPlayed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     // Do not leave an infinite transition running behind the loaded Home.
     // Reading its value here invalidates this whole composition on every
@@ -2429,7 +2517,7 @@ fun YourMixContent(
                     if (wideHero) {
                         // Title, actions and the next songs beside the
                         // collage, rather than stacked above it.
-                        ClassicWideMixHero(
+                        ShapesWideMixHero(
                             songs = songs,
                             isLoading = isInitialLoading,
                             skeletonAlpha = skeletonAlpha,
@@ -2437,15 +2525,18 @@ fun YourMixContent(
                             onSpinClick = onSpinClick,
                             onSongClick = onSongClick,
                             onSongLongPress = onSongLongPress,
-                            maxCollageHeight = collageRoom
+                            maxCollageHeight = collageRoom,
+                            animateIntro = !shapesIntroPlayed,
+                            onIntroPlayed = { shapesIntroPlayed = true },
+                            weekListening = weekListening
                         )
-                    } else HeroSection(
+                    } else ShapesMixHero(
                         songs = songs,
+                        isLoading = isInitialLoading,
+                        skeletonAlpha = skeletonAlpha,
                         onPlayClick = onPlayClick,
                         onSpinClick = onSpinClick,
-                        isDarkMode = isDarkMode,
-                        isLoading = isInitialLoading,
-                        skeletonAlpha = skeletonAlpha
+                        weekListening = weekListening
                     )
                 }
             }
@@ -2456,7 +2547,7 @@ fun YourMixContent(
                 item(key = "ready-offline") {
                     Column {
                         Spacer(modifier = Modifier.height(24.dp))
-                        JumpBackInSection(
+                        ShapesSongPills(
                             songs = offlineSongs,
                             onSongClick = onOfflineSongClick,
                             onSongLongPress = onSongLongPress,
@@ -2469,33 +2560,27 @@ fun YourMixContent(
             }
 
             // The wide hero already carries the collage.
-            if (!wideHero) item {
-                if (isInitialLoading) {
-                    OrganicSongLayoutSkeleton(skeletonAlpha = skeletonAlpha)
-                } else if (songs.isNotEmpty()) {
-                    var visible by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); visible = true }
-                    Box(Modifier.graphicsLayer {
-                        alpha = if (visible) 1f else 0f
-                        scaleX = if (visible) 1f else 0.9f
-                        scaleY = if (visible) 1f else 0.9f
-                    }) {
-                        OrganicSongLayout(
-                            songs = songs,
-                            onSongClick = onSongClick,
-                            onSongLongPress = onSongLongPress
-                        )
-                    }
-                }
+            if (!wideHero) item(key = "collage") {
+                ShapesCollage(
+                    songs = songs,
+                    isLoading = isInitialLoading,
+                    skeletonAlpha = skeletonAlpha,
+                    onSongClick = onSongClick,
+                    onSongLongPress = onSongLongPress,
+                    maxHeight = Dp.Infinity,
+                    animateIntro = !shapesIntroPlayed,
+                    onIntroPlayed = { shapesIntroPlayed = true },
+                    modifier = Modifier.padding(top = 20.dp)
+                )
             }
-            
+
             // What is played most, one tap away (#373).
             if (com.ivor.ivormusic.data.HomeSection.SPEED_DIAL !in hiddenSections &&
                 !isInitialLoading && speedDial.size >= SPEED_DIAL_MIN
             ) item(key = "speed-dial") {
                 Column {
-                    Spacer(modifier = Modifier.height(32.dp))
-                    SpeedDialSection(
+                    Spacer(modifier = Modifier.height(28.dp))
+                    ShapesSpeedDial(
                         songs = speedDial,
                         onSongClick = onSpeedDialClick,
                         onSongLongPress = onSongLongPress,
@@ -2522,8 +2607,8 @@ fun YourMixContent(
                         // Absent for someone who has not played an album yet,
                         // rather than a shelf of the recommendations above it
                         // under an "albums" title - what it used to show.
-                        Spacer(modifier = Modifier.height(32.dp))
-                        RecentAlbumsSection(
+                        Spacer(modifier = Modifier.height(24.dp))
+                        ShapesRecentAlbums(
                             albums = recentAlbums,
                             onAlbumClick = onRecentAlbumClick,
                             onShowAll = onShowAllInLibrary
@@ -2537,24 +2622,30 @@ fun YourMixContent(
             // absent for someone with no playlists, rather than an empty title.
             item {
                 if (!isInitialLoading) {
-                    PlaylistsShelfSection(
-                        title = stringResource(R.string.spotlight_your_playlists),
-                        playlists = ownPlaylists,
-                        onPlaylistClick = onPlaylistClick,
-                        onShowAll = onShowAllInLibrary,
-                        likedCount = likedCount,
-                        onLikedClick = onLikedClick
-                    )
+                    Column {
+                        if (ownPlaylists.isNotEmpty() || likedCount > 0) Spacer(Modifier.height(24.dp))
+                        ShapesPlaylistShelf(
+                            title = stringResource(R.string.spotlight_your_playlists),
+                            playlists = ownPlaylists,
+                            onPlaylistClick = onPlaylistClick,
+                            onShowAll = onShowAllInLibrary,
+                            likedCount = likedCount,
+                            onLikedClick = onLikedClick
+                        )
+                    }
                 }
             }
 
             if (com.ivor.ivormusic.data.HomeSection.ARTISTS !in hiddenSections) item {
-                if (!isInitialLoading) {
-                    TopArtistsSection(
-                        artists = topArtists,
-                        photos = artistPhotos,
-                        onArtistClick = onArtistClick
-                    )
+                if (!isInitialLoading && topArtists.isNotEmpty()) {
+                    Column {
+                        Spacer(Modifier.height(24.dp))
+                        ShapesArtists(
+                            artists = topArtists,
+                            photos = artistPhotos,
+                            onArtistClick = onArtistClick
+                        )
+                    }
                 }
             }
 
@@ -2563,13 +2654,17 @@ fun YourMixContent(
             // and given their own rail rather than dropped, since they are
             // still some of the best things to put on.
             if (com.ivor.ivormusic.data.HomeSection.MIXES !in hiddenSections) item {
-                if (!isInitialLoading) {
-                    PlaylistsShelfSection(
-                        title = stringResource(R.string.home_section_mixes),
-                        playlists = mixes,
-                        onPlaylistClick = onPlaylistClick,
-                        onShowAll = null
-                    )
+                if (!isInitialLoading && mixes.isNotEmpty()) {
+                    Column {
+                        Spacer(Modifier.height(24.dp))
+                        ShapesPlaylistShelf(
+                            title = stringResource(R.string.home_section_mixes),
+                            playlists = mixes,
+                            onPlaylistClick = onPlaylistClick,
+                            onShowAll = null,
+                            mixes = true
+                        )
+                    }
                 }
             }
 
@@ -2592,7 +2687,7 @@ fun YourMixContent(
                         // Nothing to resume for a brand new user, and an empty
                         // "Jump back in" is worse than no section at all.
                         Spacer(modifier = Modifier.height(24.dp))
-                        JumpBackInSection(
+                        ShapesSongPills(
                             songs = recentlyPlayed,
                             onSongClick = onRecentClick,
                             onSongLongPress = onSongLongPress,
@@ -2811,161 +2906,6 @@ fun TopBarSection(
     }
 }
 
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun HeroSection(
-    songs: List<Song>,
-    onPlayClick: () -> Unit,
-    /** Opens Spin on the mix: the other way to start it, by the wheel. */
-    onSpinClick: () -> Unit,
-    isDarkMode: Boolean = true,
-    /** First load: the artist line has no data yet, the rest of this is static. */
-    isLoading: Boolean = false,
-    skeletonAlpha: Float = com.ivor.ivormusic.ui.components.rememberSkeletonAlpha()
-) {
-    val firstSong = songs.firstOrNull()
-    val secondSong = songs.getOrNull(1)
-    val textColor = MaterialTheme.colorScheme.onBackground
-    val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(top = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top
-    ) {
-        // Left side - Title and subtitle. Weighted, so it takes what Play
-        // leaves rather than the other way round: unweighted, a long pair of
-        // artist names was measured first at its full width and Play was
-        // squeezed into the remainder, narrower on some mixes than others.
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 16.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.your_mix_line1),
-                style = MaterialTheme.typography.displayLarge,
-                color = textColor
-            )
-            Text(
-                text = stringResource(R.string.your_mix_line2),
-                style = MaterialTheme.typography.displayLarge,
-                color = textColor
-            )
-            
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (isLoading) {
-                // Same 20dp band the artist line occupies, so the title above
-                // and the layout below do not shift when the names arrive.
-                com.ivor.ivormusic.ui.components.SkeletonTextLine(
-                    width = 168.dp,
-                    height = 14.dp,
-                    modifier = Modifier.padding(vertical = 3.dp),
-                    alpha = skeletonAlpha
-                )
-            } else {
-                Text(
-                    text = (firstSong?.artist.takeIf { !isUnknownArtist(it) } ?: stringResource(R.string.unknown_artist)).let { artist ->
-                        (secondSong?.artist.takeIf { !isUnknownArtist(it) })?.let { second -> stringResource(R.string.artists_joined, artist, second) } ?: artist
-                    },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                    color = secondaryTextColor,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-            }
-        }
-        
-        // Right side - Play, with Spin as a badge on its lower-right edge: the
-        // two ways to start the mix, in order or by the wheel, as one control.
-        // It sits the way the incognito badge sits on the profile avatar, and
-        // keeps the hero at its own height with Play where it always was.
-        Box(modifier = Modifier.padding(top = 32.dp)) {
-            FilledIconButton(
-                onClick = onPlayClick,
-                modifier = Modifier.size(IconButtonDefaults.largeContainerSize()),
-                shapes = IconButtonDefaults.shapes(), // Enables shape morphing on press
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = stringResource(R.string.cd_play),
-                    modifier = Modifier.size(IconButtonDefaults.largeIconSize)
-                )
-            }
-            SpinBadge(
-                onClick = onSpinClick,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 4.dp, y = 4.dp)
-            )
-        }
-    }
-}
-
-/**
- * [OrganicSongLayout] with the artwork not yet loaded: the same rotated pill
- * and two circles, at the same sizes and offsets, so the collage does not
- * rearrange itself when the songs arrive.
- */
-@Composable
-internal fun OrganicSongLayoutSkeleton(
-    skeletonAlpha: Float
-) {
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .widthIn(max = ORGANIC_LAYOUT_MAX_WIDTH)
-            .fillMaxWidth()
-            .height(480.dp)
-    ) {
-        if (maxWidth <= 0.dp || maxHeight <= 0.dp) return@BoxWithConstraints
-
-        val boxWidth = maxWidth
-        val boxHeight = maxHeight
-
-        com.ivor.ivormusic.ui.components.SkeletonBox(
-            modifier = Modifier
-                .width(260.dp)
-                .height(500.dp)
-                .align(Alignment.Center)
-                .offset(x = 0.dp, y = 30.dp)
-                .graphicsLayer { rotationZ = 30f },
-            shape = RoundedCornerShape(50),
-            alpha = skeletonAlpha
-        )
-
-        com.ivor.ivormusic.ui.components.SkeletonBox(
-            modifier = Modifier
-                .size(boxWidth * 0.29f)
-                .align(Alignment.TopStart)
-                .offset(x = boxWidth * 0.04f, y = boxHeight * 0.05f)
-                .graphicsLayer { rotationZ = -10f },
-            shape = CircleShape,
-            alpha = skeletonAlpha
-        )
-
-        com.ivor.ivormusic.ui.components.SkeletonBox(
-            modifier = Modifier
-                .size(boxWidth * 0.26f)
-                .align(Alignment.BottomEnd)
-                .offset(x = boxWidth * (-0.05f), y = 0.dp)
-                .graphicsLayer { rotationZ = 5f },
-            shape = CircleShape,
-            alpha = skeletonAlpha
-        )
-    }
-    }
-}
-
 /**
  * Stand-in for one of the home carousels. The section title is real - it never
  * depended on the data - and only the cards are placeholders.
@@ -3037,325 +2977,6 @@ private fun HomeCarouselSkeleton(
  */
 private val ORGANIC_LAYOUT_MAX_WIDTH = 460.dp
 
-@Composable
-fun OrganicSongLayout(
-    songs: List<Song>,
-    onSongClick: (Song) -> Unit,
-    onSongLongPress: ((Song) -> Unit)? = null
-) {
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .widthIn(max = ORGANIC_LAYOUT_MAX_WIDTH)
-            .fillMaxWidth()
-            .height(480.dp)
-    ) {
-        // Guard against invalid dimensions during transitions
-        if (maxWidth <= 0.dp || maxHeight <= 0.dp) {
-            return@BoxWithConstraints
-        }
-        
-        val boxWidth = maxWidth
-        val boxHeight = maxHeight
-        val context = androidx.compose.ui.platform.LocalContext.current
-        
-        // Circle sizes - percentage of screen width
-        val circle1Size = boxWidth * 0.29f  // Top-left circle
-        val circle2Size = boxWidth * 0.26f  // Bottom-right circle
-        
-        // Main: Large Pill shape - rotated diagonally right-to-left
-        if (songs.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .width(260.dp)
-                    .height(500.dp)
-                    .align(Alignment.Center)
-                    .offset(x = 0.dp, y = 30.dp)
-                    .graphicsLayer { rotationZ = 30f }
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                    .songRowClick(
-                        onClick = { onSongClick(songs[0]) },
-                        onLongClick = onSongLongPress?.let { press -> { press(songs[0]) } }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                val imageUrl = songs[0].highResThumbnailUrl ?: songs[0].thumbnailUrl
-                val localUri = songs[0].albumArtUri
-                
-                if (imageUrl != null || localUri != null) {
-                    val request = remember(context, localUri, imageUrl) {
-                        coil.request.ImageRequest.Builder(context)
-                            .data(localUri ?: imageUrl)
-                            .crossfade(true)
-                            .build()
-                    }
-                    coil.compose.SubcomposeAsyncImage(
-                        model = request,
-                        contentDescription = songs[0].title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        loading = {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f)
-                                )
-                            }
-                        },
-                        error = {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        }
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                com.ivor.ivormusic.ui.components.NowPlayingMark(
-                    songs[0].id,
-                    Modifier.fillMaxSize(),
-                    barSize = 48.dp,
-                )
-            }
-        }
-        
-        // Circle 1 - Top Left (responsive size)
-        if (songs.size > 1) {
-            Box(
-                modifier = Modifier
-                    .size(circle1Size)
-                    .align(Alignment.TopStart)
-                    .offset(x = boxWidth * 0.04f, y = boxHeight * 0.05f)
-                    .graphicsLayer { rotationZ = -10f }
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .songRowClick(
-                        onClick = { onSongClick(songs[1]) },
-                        onLongClick = onSongLongPress?.let { press -> { press(songs[1]) } }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                val imageUrl = songs[1].highResThumbnailUrl ?: songs[1].thumbnailUrl
-                val localUri = songs[1].albumArtUri
-                
-                if (imageUrl != null || localUri != null) {
-                    val request = remember(context, localUri, imageUrl) {
-                        coil.request.ImageRequest.Builder(context)
-                            .data(localUri ?: imageUrl)
-                            .crossfade(true)
-                            .build()
-                    }
-                    coil.compose.SubcomposeAsyncImage(
-                        model = request,
-                        contentDescription = songs[1].title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        loading = {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                )
-                            }
-                        },
-                        error = {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                com.ivor.ivormusic.ui.components.NowPlayingMark(
-                    songs[1].id,
-                    Modifier.fillMaxSize(),
-                    barSize = 28.dp,
-                )
-            }
-        }
-        
-        // Circle 2 - Bottom Right (responsive size)
-        if (songs.size > 2) {
-            Box(
-                modifier = Modifier
-                    .size(circle2Size)
-                    .align(Alignment.BottomEnd)
-                    .offset(x = boxWidth * (-0.05f), y = boxHeight * (0.0f))
-                    .graphicsLayer { rotationZ = 5f }
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .songRowClick(
-                        onClick = { onSongClick(songs[2]) },
-                        onLongClick = onSongLongPress?.let { press -> { press(songs[2]) } }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                val imageUrl = songs[2].highResThumbnailUrl ?: songs[2].thumbnailUrl
-                val localUri = songs[2].albumArtUri
-                
-                if (imageUrl != null || localUri != null) {
-                    val request = remember(context, localUri, imageUrl) {
-                        coil.request.ImageRequest.Builder(context)
-                            .data(localUri ?: imageUrl)
-                            .crossfade(true)
-                            .build()
-                    }
-                    coil.compose.SubcomposeAsyncImage(
-                        model = request,
-                        contentDescription = songs[2].title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        loading = {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                )
-                            }
-                        },
-                        error = {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                com.ivor.ivormusic.ui.components.NowPlayingMark(
-                    songs[2].id,
-                    Modifier.fillMaxSize(),
-                    barSize = 28.dp,
-                )
-            }
-        }
-    }
-    }
-}
-
-@Composable
-fun SongStripCard(
-    song: Song,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .songRowClick(onClick = onClick, onLongClick = onLongClick),
-        contentAlignment = Alignment.Center
-    ) {
-        val imageUrl = song.highResThumbnailUrl ?: song.thumbnailUrl
-        val localUri = song.albumArtUri
-        
-        if (imageUrl != null || localUri != null) {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val request = remember(context, localUri, imageUrl) {
-                coil.request.ImageRequest.Builder(context)
-                    .data(localUri ?: imageUrl)
-                    .crossfade(true)
-                    .build()
-            }
-            coil.compose.SubcomposeAsyncImage(
-                model = request,
-                contentDescription = song.title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                loading = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(32.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        )
-                    }
-                },
-                error = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(32.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        )
-                    }
-                }
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-            }
-        }
-        com.ivor.ivormusic.ui.components.NowPlayingMark(
-            song.id,
-            Modifier.fillMaxSize(),
-            barSize = 28.dp,
-        )
-    }
-}
-
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchContent(
@@ -3394,12 +3015,24 @@ fun SearchContent(
     localOnly: Boolean = false,
     onSongLongPress: ((Song) -> Unit)? = null,
     requestInitialFocus: Boolean = true,
+    /** Ctrl+F: back to the search box with the cursor in it; see [SearchScreen]. */
+    requestKeyboardFocus: Boolean = false,
+    onKeyboardFocusConsumed: () -> Unit = {},
     /** Hoisted by HomeScreen: survives tab switches, reachable by the nav bar. */
     listState: LazyListState = rememberLazyListState()
 ) {
     var viewedPlaylist by remember { mutableStateOf<com.ivor.ivormusic.data.PlaylistDisplayItem?>(null) }
     var viewedArtist by remember { mutableStateOf<com.ivor.ivormusic.data.ArtistItem?>(null) }
     var viewedVideoPlaylist by remember { mutableStateOf<com.ivor.ivormusic.data.VideoPlaylist?>(null) }
+    // The box is on the search page itself, so a page opened from a result
+    // closes first, then the list goes back up to where the box is.
+    LaunchedEffect(requestKeyboardFocus) {
+        if (!requestKeyboardFocus) return@LaunchedEffect
+        viewedVideoPlaylist = null
+        viewedPlaylist = null
+        viewedArtist = null
+        listState.scrollToItem(0)
+    }
 
     val currentScreen = when {
         viewedVideoPlaylist != null -> "videoPlaylist"
@@ -3449,6 +3082,8 @@ fun SearchContent(
                 videoMode = videoMode,
                 localOnly = localOnly,
                 requestInitialFocus = requestInitialFocus,
+                requestKeyboardFocus = requestKeyboardFocus,
+                onKeyboardFocusConsumed = onKeyboardFocusConsumed,
                 listState = listState
             )
         }
@@ -3553,72 +3188,6 @@ fun SearchContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun RecentAlbumsSection(
-    albums: List<RecentAlbum>,
-    onAlbumClick: (RecentAlbum) -> Unit,
-    onShowAll: (() -> Unit)? = null
-) {
-    if (albums.isEmpty()) return
-
-    val cardBgColor = MaterialTheme.colorScheme.surfaceContainerHigh
-
-    // We need at least one large, one medium, one small for full effect,
-    // but the component handles fewer items gracefully.
-    val state = rememberCarouselState { albums.size }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HomeSectionHeader(title = stringResource(R.string.home_section_recent_albums), onShowAll = onShowAll)
-
-        HorizontalMultiBrowseCarousel(
-            state = state,
-            preferredItemWidth = 200.dp,
-            itemSpacing = 8.dp,
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(240.dp)
-        ) { index ->
-            val album = albums[index]
-            Box(
-                modifier = Modifier
-                    // 28dp is the M3 carousel item radius; shapes.medium (12dp)
-                    // made these read as generic cards.
-                    .maskClip(RoundedCornerShape(28.dp))
-                    .background(cardBgColor)
-                    .songRowClick(onClick = { onAlbumClick(album) }, onLongClick = null),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Album,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(32.dp)
-                )
-                if (album.artwork != null) {
-                    val label = if (album.artist.isNotBlank()) "${album.title}, ${album.artist}" else album.title
-                    AsyncImage(
-                        model = album.artwork,
-                        contentDescription = label,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                    val sized = com.ivor.ivormusic.data.googleImageAtSize(album.artwork, 600)
-                    if (sized != null && sized != album.artwork) {
-                        AsyncImage(
-                            model = sized,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
  * Section header for a horizontal shelf: the title, plus the arrow button
  * Material requires so every item is reachable without scrolling sideways.
@@ -3671,128 +3240,8 @@ internal fun HomeSectionHeader(
     }
 }
 
-/**
- * A rail of playlist covers - the user's own playlists, or YouTube Music's
- * mixes for them - so Classic reaches them without a detour through Library.
- * Same card shape as [JumpBackInSection], for the same reason: captions under
- * the art rule out a masking carousel. The caller decides which playlists
- * belong ([isAutoMix] splits the two shelves).
- *
- * [likedCount] above zero leads the rail with the Liked songs tile, the one
- * entry to the user's likes on this Home.
- */
-@Composable
-fun PlaylistsShelfSection(
-    title: String,
-    playlists: List<com.ivor.ivormusic.data.PlaylistDisplayItem>,
-    onPlaylistClick: (com.ivor.ivormusic.data.PlaylistDisplayItem) -> Unit,
-    onShowAll: (() -> Unit)?,
-    likedCount: Int = 0,
-    onLikedClick: () -> Unit = {}
-) {
-    // distinctBy: a LazyRow key seen twice throws, and three sources merge here.
-    val shown = remember(playlists) {
-        playlists.distinctBy { it.id }.take(PLAYLIST_SHELF_ITEMS)
-    }
-    if (shown.isEmpty() && likedCount <= 0) return
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Spacer(modifier = Modifier.height(24.dp))
-        HomeSectionHeader(title = title, onShowAll = onShowAll)
-
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (likedCount > 0) {
-                item(key = "liked_tile") {
-                    LikedSongsTile(count = likedCount, onClick = onLikedClick)
-                }
-            }
-            items(shown, key = { "playlist_${it.id}" }) { playlist ->
-                Column(
-                    modifier = Modifier
-                        .width(ARTWORK_SIZE)
-                        .homeCardClickable(HOME_CARD_SHAPE, onClick = { onPlaylistClick(playlist) })
-                        .padding(bottom = CAPTION_BOTTOM_INSET)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(ARTWORK_SIZE)
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        if (playlist.thumbnailUrl != null) {
-                            // Layered over the icon, so a cover that fails to
-                            // load leaves the playlist glyph rather than a hole;
-                            // the drawn-size cover then over the original, so a
-                            // resize miss costs sharpness, not the picture.
-                            AsyncImage(
-                                model = playlist.thumbnailUrl,
-                                contentDescription = playlist.name,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                            val sized = com.ivor.ivormusic.data.googleImageAtSize(playlist.thumbnailUrl, 512)
-                            if (sized != null && sized != playlist.thumbnailUrl) {
-                                AsyncImage(
-                                    model = sized,
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(CAPTION_GAP))
-
-                    Text(
-                        text = playlist.name,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = CAPTION_SIDE_INSET)
-                    )
-                    val subtitle = when {
-                        playlist.itemCount >= 0 -> androidx.compose.ui.res.pluralStringResource(
-                            R.plurals.n_songs, playlist.itemCount, playlist.itemCount
-                        )
-                        else -> playlist.uploaderName
-                    }
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = CAPTION_SIDE_INSET)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Covers on the Classic playlists rail; the header arrow reaches the rest. */
-private const val PLAYLIST_SHELF_ITEMS = 20
-
 /** How long an app left running goes before a return to it checks for an update again. */
 private const val UPDATE_RECHECK_MS = 6L * 60L * 60L * 1000L
-
-/** Square artwork edge, and the rail's item width. */
-internal val ARTWORK_SIZE = 140.dp
 
 /**
  * A rail card's shape: the artwork's own 28dp, so the press ripple and the
@@ -3812,114 +3261,3 @@ internal val CAPTION_BOTTOM_INSET = 10.dp
 /** Space between artwork and the first caption line. */
 internal val CAPTION_GAP = 8.dp
 
-/**
- * The user's own play history, newest first - the "resume what you were doing"
- * rail. Distinct from the mix above it on purpose: this is the one section on
- * the screen that is not a recommendation.
- *
- * A LazyRow of cards, not a carousel. Both M3 carousel layouts mask their items
- * to a shrinking rect at the container edges, and that mask covers the whole
- * item - so captions under the artwork get sliced mid-word ("Let Down" renders
- * as "et Down"). Material's own guidance points here: if carousel items need
- * real text, use a series of cards instead. Recent Albums above keeps the
- * carousel because its items are pure artwork with nothing to clip.
- */
-@Composable
-fun JumpBackInSection(
-    songs: List<Song>,
-    onSongClick: (Song) -> Unit,
-    onSongLongPress: ((Song) -> Unit)? = null,
-    onShowAll: (() -> Unit)? = null,
-    /** Another rail of songs in the same cards (Ready offline); null is Jump back in. */
-    title: String? = null,
-    subtitle: String? = null
-) {
-    if (songs.isEmpty()) return
-
-    val textColor = MaterialTheme.colorScheme.onSurface
-    val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val cardBgColor = MaterialTheme.colorScheme.surfaceContainerHigh
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HomeSectionHeader(
-            title = title ?: stringResource(R.string.home_section_jump_back_in),
-            onShowAll = onShowAll,
-            subtitle = subtitle
-        )
-
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(songs, key = { "recent_${it.id}" }) { song ->
-                // Clipped to the artwork's shape so the press ripple is a
-                // rounded card rather than a square. The captions are inset
-                // (CAPTION_*_INSET) so that curve never reaches their glyphs -
-                // the reason this column once had no clip at all.
-                Column(
-                    modifier = Modifier
-                        .width(ARTWORK_SIZE)
-                        .homeCardClickable(
-                            HOME_CARD_SHAPE,
-                            onClick = { onSongClick(song) },
-                            onLongClick = onSongLongPress?.let { press -> { press(song) } }
-                        )
-                        .padding(bottom = CAPTION_BOTTOM_INSET)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(ARTWORK_SIZE)
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(cardBgColor)
-                    ) {
-                        if (song.albumArtUri != null || song.thumbnailUrl != null) {
-                            AsyncImage(
-                                model = song.highResThumbnailUrl ?: song.albumArtUri ?: song.thumbnailUrl,
-                                contentDescription = song.title,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                        com.ivor.ivormusic.ui.components.NowPlayingMark(
-                            song.id,
-                            Modifier.fillMaxSize(),
-                            barSize = 36.dp,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(CAPTION_GAP))
-
-                    // No fixed row height: the column wraps its content, so the
-                    // captions grow with the user's font scale instead of being
-                    // cut off by a hardcoded carousel height.
-                    Text(
-                        text = song.title.takeIf { !isUnknownTitle(it) } ?: stringResource(R.string.untitled_song),
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = com.ivor.ivormusic.ui.components.nowPlayingTitleColor(song.id, textColor),
-                        modifier = Modifier.padding(horizontal = CAPTION_SIDE_INSET)
-                    )
-                    Text(
-                        text = song.artist.takeIf { !isUnknownArtist(it) } ?: stringResource(R.string.unknown_artist),
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = secondaryTextColor,
-                        modifier = Modifier.padding(horizontal = CAPTION_SIDE_INSET)
-                    )
-                }
-            }
-        }
-    }
-}

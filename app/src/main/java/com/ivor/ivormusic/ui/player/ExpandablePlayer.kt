@@ -177,6 +177,22 @@ fun ExpandablePlayer(
         if (!isExpanded) styleWheel.dismiss()
     }
 
+    // The player overlays the NavHost rather than navigating away from it, so
+    // a search field underneath keeps input focus and its keyboard stays up.
+    // The window is laid out around that keyboard, so the expanded player was
+    // squeezed into the space above it: an oval cover, the title over the
+    // controls. Drop the focus and the keyboard as the player opens, the way
+    // VideoPlayerOverlay already does; clearing focus too keeps the field from
+    // calling the keyboard back when the app returns from the background.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(isExpanded) {
+        if (isExpanded) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+
     // Keep the screen awake while the expanded player is open and playing,
     // mirroring the video overlay's hold. Collapsed playback deliberately
     // holds nothing: audio in the mini pill is meant to survive screen-off.
@@ -259,8 +275,16 @@ fun ExpandablePlayer(
     // composition and answers whenever it is enabled; the collapse handler
     // also stands down while the queue is open, so neither depends on that.
     val queueOpen = remember { mutableStateOf(false) }
-    LaunchedEffect(isExpanded) { if (!isExpanded) queueOpen.value = false }
-    PredictiveBackHandler(enabled = isExpanded && !queueOpen.value) { events ->
+    // The lyrics likewise: back from them returns to the cover. The queue
+    // closes first when both are open, being the one drawn on top.
+    val lyricsOpen = remember { mutableStateOf(false) }
+    LaunchedEffect(isExpanded) {
+        if (!isExpanded) {
+            queueOpen.value = false
+            lyricsOpen.value = false
+        }
+    }
+    PredictiveBackHandler(enabled = isExpanded && !queueOpen.value && !lyricsOpen.value) { events ->
         try {
             events.collect { event ->
                 expand.snapTo(
@@ -277,8 +301,8 @@ fun ExpandablePlayer(
             playerScope.launch { expand.animateTo(1f, expandSpec) }
         }
     }
-    androidx.activity.compose.BackHandler(enabled = isExpanded && queueOpen.value) {
-        queueOpen.value = false
+    androidx.activity.compose.BackHandler(enabled = isExpanded && (queueOpen.value || lyricsOpen.value)) {
+        if (queueOpen.value) queueOpen.value = false else lyricsOpen.value = false
     }
 
 
@@ -763,6 +787,7 @@ fun ExpandablePlayer(
                                 LocalOpenAudioQuality provides openAudioQuality,
                                 LocalNowPlayingOptionsOpen provides nowPlayingOptionsOpen,
                                 LocalPlayerQueueOpen provides queueOpen,
+                                LocalPlayerLyricsOpen provides lyricsOpen,
                             ) {
                                 LandscapeNowPlaying(
                                     viewModel = viewModel,
@@ -811,6 +836,7 @@ fun ExpandablePlayer(
                             LocalOpenAudioQuality provides openAudioQuality,
                             LocalNowPlayingOptionsOpen provides nowPlayingOptionsOpen,
                             LocalPlayerQueueOpen provides queueOpen,
+                            LocalPlayerLyricsOpen provides lyricsOpen,
                         ) {
                         when (activeStyle) {
                             PlayerStyle.CLASSIC -> {
@@ -927,6 +953,20 @@ fun ExpandablePlayer(
                             }
                             PlayerStyle.HERO -> {
                                 HeroPlayerSheetContent(
+                                    viewModel = viewModel,
+                                    ambientBackground = ambientBackground,
+                                    onCollapse = { onExpandChange(false) },
+                                    onLoadMore = {
+                                        viewModel.loadMoreRecommendations()
+                                    },
+                                    onArtistClick = onArtistClick,
+                                    onWatchAsVideo = onWatchAsVideo,
+                                    onAlbumClick = onAlbumClick,
+                                    onOpenAlbum = onOpenAlbum
+                                )
+                            }
+                            PlayerStyle.CUSTOM -> {
+                                CustomPlayerSheetContent(
                                     viewModel = viewModel,
                                     ambientBackground = ambientBackground,
                                     onCollapse = { onExpandChange(false) },

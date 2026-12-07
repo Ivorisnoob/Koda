@@ -1347,6 +1347,23 @@ internal fun PlaybackSettingsPage(
 
                     SettingsDivider()
 
+                    // Reads and writes its own snapshot, like Pitch below: the
+                    // player reads the preference fresh when it adds songs.
+                    val queueContext = androidx.compose.ui.platform.LocalContext.current
+                    val queuePrefs = androidx.compose.runtime.remember(queueContext) {
+                        com.ivor.ivormusic.data.ThemePreferences(queueContext)
+                    }
+                    val skipRecent by queuePrefs.queueSkipRecent.collectAsState()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.History,
+                        title = stringResource(R.string.sp_queue_skip_recent),
+                        subtitle = stringResource(R.string.sp_queue_skip_recent_sub),
+                        enabled = skipRecent,
+                        onToggle = queuePrefs::setQueueSkipRecent
+                    )
+
+                    SettingsDivider()
+
                     // Reads and writes its own snapshot, as the newer pages do,
                     // rather than threading through SettingsScreen: the player
                     // and the service follow the preference live.
@@ -2400,6 +2417,24 @@ internal fun StorageSettingsPage(
                             downloadLyrics = it
                             ThemePreferences.setSaveLyricsWithDownloads(downloadContext, it)
                         }
+                    )
+                    // Public .lrc files are what other players read beside a
+                    // song; off, Koda keeps its copy private. Meaningless when
+                    // lyrics are not saved or downloads are private anyway.
+                    var lyricsFilesBeside by remember {
+                        mutableStateOf(ThemePreferences.saveLyricsFilesBesideSongs(downloadContext))
+                    }
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Lyrics,
+                        title = stringResource(R.string.sp_download_lyrics_files),
+                        subtitle = stringResource(R.string.sp_download_lyrics_files_sub),
+                        enabled = lyricsFilesBeside,
+                        onToggle = {
+                            lyricsFilesBeside = it
+                            ThemePreferences.setSaveLyricsFilesBesideSongs(downloadContext, it)
+                        },
+                        explanation = stringResource(R.string.si_download_lyrics_files),
+                        available = downloadLyrics && sharedDownloads && !privateDownloadsEnabled
                     )
                 }
                 SettingsFootnote(

@@ -123,8 +123,10 @@ class DownloadStorage(private val context: Context) {
     }
 
     /**
-     * Create lyric data beside a music download. It follows the audio's chosen
-     * visibility, unlike artwork which is always private.
+     * Create a public lyric file beside a music download. Only used when the
+     * listener asked for `.lrc` files next to their songs
+     * ([ThemePreferences.saveLyricsFilesBesideSongs]); otherwise lyrics go to
+     * [createPrivateMusicLyrics].
      */
     fun createPendingMusicCompanion(
         displayName: String,
@@ -145,6 +147,15 @@ class DownloadStorage(private val context: Context) {
      */
     fun createPrivateMusicArtwork(id: String): Uri? =
         createPrivatePending("artwork_${safePrivateId(id)}.jpg", DownloadMediaType.MUSIC)
+
+    /**
+     * Koda's own copy of a download's lyrics, for offline display. Private for
+     * the same reason as artwork: published as text/plain, every lyric file was
+     * filed as a document and listed under Documents in the Files app. The
+     * lyrics are also embedded in the M4A, which is what other players read.
+     */
+    fun createPrivateMusicLyrics(id: String): Uri? =
+        createPrivatePending("lyrics_${safePrivateId(id)}.lrc", DownloadMediaType.MUSIC)
 
     @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
     private fun createMediaStorePending(
@@ -325,6 +336,32 @@ class DownloadStorage(private val context: Context) {
         }
     }
 
+    /** Whether a companion is a lyric file published beside a song in Downloads/Koda/Music. */
+    fun isSharedMusicLyrics(uri: Uri): Boolean {
+        if (uri.scheme != "content") return false
+        return try {
+            resolver.query(
+                uri,
+                arrayOf(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    MediaStore.MediaColumns.MIME_TYPE,
+                    MediaStore.MediaColumns.DISPLAY_NAME
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use false
+                val name = cursor.getString(2).orEmpty().lowercase()
+                cursor.getString(0).orEmpty().startsWith(DownloadMediaType.MUSIC.relativePath) &&
+                    (cursor.getString(1).orEmpty().startsWith("text/") ||
+                        name.endsWith(".lrc") || name.endsWith(".ttml"))
+            } ?: false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     /**
      * Copy a previously published cover into app-only storage, then remove its
      * MediaStore row so gallery apps stop indexing it. Copy-before-delete keeps
@@ -332,7 +369,22 @@ class DownloadStorage(private val context: Context) {
      */
     fun moveSharedArtworkToPrivate(source: Uri, id: String): Uri? {
         if (!isSharedMusicArtwork(source)) return null
-        val target = createPrivateMusicArtwork(id) ?: return null
+        return moveToPrivate(source, createPrivateMusicArtwork(id))
+    }
+
+    /**
+     * The lyric counterpart of [moveSharedArtworkToPrivate], so the files stop
+     * being listed under Documents. Same copy-before-delete order: a row Koda
+     * no longer owns (after a reinstall, say) fails the delete, and the
+     * public file is simply left where it is.
+     */
+    fun moveSharedLyricsToPrivate(source: Uri, id: String): Uri? {
+        if (!isSharedMusicLyrics(source)) return null
+        return moveToPrivate(source, createPrivateMusicLyrics(id))
+    }
+
+    private fun moveToPrivate(source: Uri, privateTarget: Uri?): Uri? {
+        val target = privateTarget ?: return null
         val copied = runCatching {
             resolver.openInputStream(source)?.use { input ->
                 openOutput(target)?.use { output -> input.copyTo(output) }

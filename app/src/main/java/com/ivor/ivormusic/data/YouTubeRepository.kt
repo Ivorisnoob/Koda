@@ -254,6 +254,12 @@ class YouTubeRepository(private val context: Context) {
 
     suspend fun searchPlaylists(query: String): List<PlaylistDisplayItem> = musicSearch.searchPlaylists(query)
 
+    /** YouTube Music's suggestions for a partly typed query; empty on any failure. */
+    suspend fun musicSearchSuggestions(query: String): SearchSuggestions = musicSearch.suggestions(query)
+
+    /** YouTube's completions for a partly typed video search; empty on any failure. */
+    suspend fun videoSearchSuggestions(query: String): List<String> = videoSearch.suggestions(query)
+
     // --- Music home, shelves, artists and radio (MusicBrowse) ---
 
     suspend fun getRecommendations(): List<Song> = musicBrowse.getRecommendations()
@@ -279,6 +285,8 @@ class YouTubeRepository(private val context: Context) {
         musicBrowse.getRelatedSongs(videoId, limit)
 
     suspend fun getSongFromPanel(videoId: String): Song? = musicBrowse.getSongFromPanel(videoId)
+
+    suspend fun getSongsByIds(videoIds: List<String>): List<Song> = musicBrowse.getSongsByIds(videoIds)
 
     // --- Music playlists, albums and the library (MusicPlaylists) ---
 

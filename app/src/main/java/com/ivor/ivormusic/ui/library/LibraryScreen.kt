@@ -1302,7 +1302,9 @@ fun LibraryMainScreen(
                             sort = LibraryPlaylistSort.from(themePreferences.libraryPlaylistSort.collectAsState().value),
                             onSortChange = { themePreferences.setLibraryPlaylistSort(it.name) },
                             customOrder = themePreferences.libraryPlaylistOrder.collectAsState().value,
-                            onCustomOrderChange = themePreferences::setLibraryPlaylistOrder
+                            onCustomOrderChange = themePreferences::setLibraryPlaylistOrder,
+                            favoriteIds = themePreferences.favoritePlaylists.collectAsState().value,
+                            onToggleFavorite = { playlist -> themePreferences.toggleFavoritePlaylist(playlist.id) }
                         )
                     }
                     LibraryTab.Artists -> {
@@ -1875,11 +1877,42 @@ fun PlaylistsGrid(
     onSortChange: (LibraryPlaylistSort) -> Unit,
     /** Playlist ids in the listener's order, for [LibraryPlaylistSort.Custom]. */
     customOrder: List<String>,
-    onCustomOrderChange: (List<String>) -> Unit
+    onCustomOrderChange: (List<String>) -> Unit,
+    /**
+     * Favorite playlists, newest favorite first. They lead the grid whatever
+     * the sort, so the few played every day are never a scroll away. No
+     * default: one call site, wired.
+     */
+    favoriteIds: List<String>,
+    onToggleFavorite: (PlaylistDisplayItem) -> Unit
 ) {
     var showHiddenSheet by remember { mutableStateOf(false) }
     var showArrangeSheet by remember { mutableStateOf(false) }
     val sortedPlaylists = remember(playlists, sort, customOrder) { sort.apply(playlists, customOrder) }
+    // Favorites first, in the order they were made favorites; the rest keep
+    // the chosen sort after them.
+    val arrangedPlaylists = remember(sortedPlaylists, favoriteIds) {
+        val rank = favoriteIds.withIndex().associate { (index, id) -> id to index }
+        val (favorites, rest) = sortedPlaylists.partition { it.id in rank }
+        favorites.sortedBy { rank.getValue(it.id) } + rest
+    }
+    val favoriteSet = remember(favoriteIds) { favoriteIds.toHashSet() }
+
+    // The finder. Matches a playlist's name, its owner and its description by
+    // the same rules as every other search on the device (case, accents and
+    // word order ignored), across local, account and saved playlists alike.
+    var filter by rememberSaveable { mutableStateOf("") }
+    val filterTerms = remember(filter) { com.ivor.ivormusic.data.LocalSearchMatcher.terms(filter) }
+    val filtering = filterTerms.isNotEmpty()
+    fun PlaylistDisplayItem.matchesFilter(): Boolean =
+        com.ivor.ivormusic.data.LocalSearchMatcher.matches(filterTerms, name, uploaderName, description)
+    val shownPlaylists = remember(arrangedPlaylists, filterTerms) {
+        if (filterTerms.isEmpty()) arrangedPlaylists else arrangedPlaylists.filter { it.matchesFilter() }
+    }
+    val shownFromVideoMode = remember(fromVideoMode, filterTerms) {
+        if (filterTerms.isEmpty()) fromVideoMode else fromVideoMode.filter { it.matchesFilter() }
+    }
+    val totalPlaylists = playlists.size + fromVideoMode.size
 
     LazyVerticalGrid(
         // 150dp cells: two across any phone, as the grid always was, and more
@@ -1897,11 +1930,13 @@ fun PlaylistsGrid(
     ) {
         // Liked songs as a full-width hero banner, same card the Songs tab
         // uses, instead of an odd square tile among the playlists
-        item(key = "liked_hero", span = { GridItemSpan(maxLineSpan) }) {
-            ExpressiveLikedSongsCard(
-                count = likedSongs.size,
-                onClick = onLikedSongsClick
-            )
+        if (!filtering) {
+            item(key = "liked_hero", span = { GridItemSpan(maxLineSpan) }) {
+                ExpressiveLikedSongsCard(
+                    count = likedSongs.size,
+                    onClick = onLikedSongsClick
+                )
+            }
         }
 
         // The header stands whenever there is either a playlist or something
@@ -1963,6 +1998,27 @@ fun PlaylistsGrid(
                 }
             }
         }
+        // Offered once there are enough playlists to lose one among, and kept
+        // while it holds text even if the list shrinks under it.
+        if (totalPlaylists >= PLAYLIST_FINDER_MIN || filter.isNotEmpty()) {
+            item(key = "playlists_finder", span = { GridItemSpan(maxLineSpan) }) {
+                PlaylistFinderField(value = filter, onValueChange = { filter = it })
+            }
+        }
+        if (filtering && shownPlaylists.isEmpty() && shownFromVideoMode.isEmpty()) {
+            item(key = "playlists_no_match", span = { GridItemSpan(maxLineSpan) }) {
+                EmptyLibraryState(
+                    icon = Icons.Rounded.Search,
+                    title = stringResource(R.string.lib_find_none, filter.trim()),
+                    subtitle = stringResource(R.string.lib_find_none_hint),
+                    action = {
+                        TextButton(onClick = { filter = "" }) {
+                            Text(stringResource(R.string.cd_clear_search))
+                        }
+                    }
+                )
+            }
+        }
         if (playlists.isEmpty()) {
             item(key = "playlists_empty", span = { GridItemSpan(maxLineSpan) }) {
                 EmptyLibraryState(
@@ -1980,7 +2036,7 @@ fun PlaylistsGrid(
             }
         }
 
-        items(sortedPlaylists) { playlist ->
+        items(shownPlaylists, key = { "playlist_${it.id}" }) { playlist ->
             val isLocalPlaylist = localPlaylistIds.contains(playlist.id)
             // Kept, not owned: renaming or deleting one would be a write
             // against somebody else's playlist, so it gets "Remove from
@@ -2013,14 +2069,17 @@ fun PlaylistsGrid(
                 modeAction = PlaylistModeAction(playlistModes[playlist.id], PlaylistMode.MUSIC) { mode ->
                     onPlaylistModeChange(playlist.id, mode)
                 },
+                isFavorite = playlist.id in favoriteSet,
+                onToggleFavorite = { onToggleFavorite(playlist) },
                 selected = LocalLibraryOpenItem.current?.playlistId == playlist.id,
+                modifier = Modifier.animateItem(),
                 onClick = { onPlaylistClick(playlist) }
             )
         }
 
         // Video mode's own device playlists, playable here as songs. Read-only
         // in this mode (no edit menu): they are edited where they live.
-        if (fromVideoMode.isNotEmpty()) {
+        if (shownFromVideoMode.isNotEmpty()) {
             item(key = "from_video_header", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     text = stringResource(R.string.lib_from_video_mode),
@@ -2030,7 +2089,7 @@ fun PlaylistsGrid(
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
-            items(fromVideoMode, key = { "from_video_${it.id}" }) { playlist ->
+            items(shownFromVideoMode, key = { "from_video_${it.id}" }) { playlist ->
                 ExpressivePlaylistCard(
                     name = playlist.name ?: stringResource(R.string.untitled_song),
                     count = playlist.itemCount,
@@ -2062,6 +2121,46 @@ fun PlaylistsGrid(
             onDismiss = { showArrangeSheet = false }
         )
     }
+}
+
+/** From this many playlists the Playlists tab offers its finder. */
+private const val PLAYLIST_FINDER_MIN = 6
+
+/**
+ * The Playlists tab's finder: a pill field that narrows the grid as it is
+ * typed in. The keyboard's search key only closes the keyboard, since the
+ * grid has already answered.
+ */
+@Composable
+private fun PlaylistFinderField(value: String, onValueChange: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        placeholder = { Text(stringResource(R.string.lib_find_playlist)) },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_clear_search))
+                }
+            }
+        } else null,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            imeAction = androidx.compose.ui.text.input.ImeAction.Search
+        ),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+            onSearch = { focusManager.clearFocus() }
+        ),
+        shape = RoundedCornerShape(28.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 /**
@@ -2630,6 +2729,11 @@ fun ExpressivePlaylistCard(
     onRemoveSaved: () -> Unit = {},
     /** Open in the detail pane beside the Library list; see [LocalLibraryOpenItem]. */
     selected: Boolean = false,
+    /** A favorite leads the Playlists tab and wears a star. */
+    isFavorite: Boolean = false,
+    /** Null where favorites are not offered; non-null puts the action in the menu. */
+    onToggleFavorite: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -2649,7 +2753,7 @@ fun ExpressivePlaylistCard(
     // No clip on the column: the artwork Surface rounds itself, and clipping
     // here used to shave the corners off the title/subtitle text below it
     Column(
-        modifier = Modifier
+        modifier = modifier
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -2711,6 +2815,25 @@ fun ExpressivePlaylistCard(
                     )
                 }
             }
+            // Favorite star, the corner the saved marker does not use.
+            if (isFavorite) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Star,
+                        contentDescription = stringResource(R.string.cd_favorite),
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(16.dp)
+                    )
+                }
+            }
             // Track-count chip floating on the artwork
             if (count > 0) {
                 Surface(
@@ -2757,12 +2880,34 @@ fun ExpressivePlaylistCard(
                     maxLines = 1
                 )
             }
-            if (isEditable || isSaved || onHide != null || modeAction != null) {
+            if (isEditable || isSaved || onHide != null || modeAction != null || onToggleFavorite != null) {
                 Box {
                     IconButton(onClick = { showMenu = true }) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = "Playlist options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        onToggleFavorite?.let { toggle ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (isFavorite) R.string.lib_favorite_remove
+                                            else R.string.lib_favorite_add
+                                        )
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    toggle()
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        if (isFavorite) Icons.Rounded.StarBorder else Icons.Rounded.Star,
+                                        contentDescription = null
+                                    )
+                                }
+                            )
+                        }
                         // Hiding is offered on every card, including the ones
                         // with nothing else in this menu: the synthesized
                         // Supermix and Your Likes entries cannot be renamed,
@@ -3904,12 +4049,13 @@ fun PlaylistDetailScreen(
     val sortedRows = remember(songRows, shownSort) { songRows.sortedForPlaylist(shownSort) { it.song } }
     val sortedSongs = remember(sortedRows) { sortedRows.map { it.song } }
 
+    // The rules every on-device search follows: title, artist and album, with
+    // case, accents and word order ignored, so "creep radiohead" and
+    // "beyonce" find what they mean.
     val filteredRows = remember(sortedRows, searchQuery) {
-        if (searchQuery.isBlank()) sortedRows
-        else sortedRows.filter { row ->
-            row.song.title.contains(searchQuery, ignoreCase = true) ||
-                row.song.artist.contains(searchQuery, ignoreCase = true)
-        }
+        val terms = com.ivor.ivormusic.data.LocalSearchMatcher.terms(searchQuery)
+        if (terms.isEmpty()) sortedRows
+        else sortedRows.filter { row -> com.ivor.ivormusic.data.LocalSearchMatcher.matchesSong(terms, row.song) }
     }
     val filteredSongs = remember(filteredRows) { filteredRows.map { it.song } }
 

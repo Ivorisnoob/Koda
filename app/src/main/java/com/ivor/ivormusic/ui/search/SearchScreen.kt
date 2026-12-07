@@ -114,6 +114,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
@@ -163,6 +166,12 @@ import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.SegmentedListItem
 import com.ivor.ivormusic.ui.video.VideoCard
 import com.ivor.ivormusic.ui.components.SegmentedFooterShape
@@ -219,6 +228,13 @@ fun SearchScreen(
     localOnly: Boolean = false,
     /** False while an expanded player covers this freshly composed screen. */
     requestInitialFocus: Boolean = true,
+    /**
+     * Ctrl+F asked for the search box. Unlike [requestInitialFocus] it can come
+     * while the screen is already up, so it is a pending request the box clears
+     * once it has the cursor, not a once-per-visit flag.
+     */
+    requestKeyboardFocus: Boolean = false,
+    onKeyboardFocusConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
     /**
      * Hoisted by HomeScreen so the results keep their place across a tab switch
@@ -281,6 +297,16 @@ fun SearchScreen(
     val showRecentSearches by searchThemePreferences.showRecentSearches.collectAsState()
     var isSearchFocused by remember { mutableStateOf(false) }
 
+    // True from the first keystroke until a search is chosen: by the keyboard's
+    // search key, a suggestion, a recent search, or Back. While it holds, the
+    // page shows suggestions instead of results and no result search is sent,
+    // so typing a long title costs one search rather than one per pause.
+    // Plain remember: leaving the tab and coming back lands on results.
+    var editing by remember { mutableStateOf(false) }
+    var suggestions by remember { mutableStateOf(com.ivor.ivormusic.data.SearchSuggestions()) }
+    val isOnline by viewModel.isOnline.collectAsState()
+    val downloadedSongs by viewModel.downloadedSongs.collectAsState()
+
     // Playlists and albums already kept, so a result the user saved earlier
     // comes back marked instead of inviting them to save it twice. One store
     // behind both, read through each mode's own shape.
@@ -330,23 +356,96 @@ fun SearchScreen(
     val primaryColor = MaterialTheme.colorScheme.primary
     val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer
     val tertiaryContainerColor = MaterialTheme.colorScheme.tertiaryContainer
-    // Filter local songs based on query
-    val filteredLocalSongs = remember(query, songs) {
+    // What this phone can play without a connection: its own files and, in
+    // music mode, every download. Matched by the same rules a playlist's own
+    // search uses (case, accents and word order ignored), so a search offline
+    // finds the downloads that are the only thing there is to play.
+    val deviceSongs = remember(songs, downloadedSongs, videoMode) {
+        if (videoMode) songs else (downloadedSongs + songs).distinctBy { it.id }
+    }
+    val downloadedIds = remember(downloadedSongs) { downloadedSongs.mapTo(hashSetOf()) { it.id } }
+    val filteredLocalSongs = remember(query, songs, deviceSongs) {
         if (query.isEmpty()) songs
-        else songs.filter { song ->
-            song.title.contains(query, ignoreCase = true) ||
-            song.artist.contains(query, ignoreCase = true) ||
-            song.album.contains(query, ignoreCase = true)
+        else com.ivor.ivormusic.data.LocalSearchMatcher.songs(query, deviceSongs)
+    }
+
+    // Suggestions follow the typing, a short pause after each keystroke so a
+    // fast typist sends one request per word rather than per letter. Kept on
+    // screen while the next ones load, so the list does not blink empty.
+    LaunchedEffect(query, videoMode, editing, isOnline) {
+        if (!editing || localOnly || parsedLink != null || query.isBlank()) {
+            if (query.isBlank()) suggestions = com.ivor.ivormusic.data.SearchSuggestions()
+            return@LaunchedEffect
         }
+        if (!isOnline) {
+            suggestions = com.ivor.ivormusic.data.SearchSuggestions()
+            return@LaunchedEffect
+        }
+        delay(SUGGESTION_DEBOUNCE_MS)
+        suggestions = viewModel.searchSuggestions(query.trim(), videoMode)
+    }
+
+    // Choosing a search: the one way out of typing that runs it.
+    fun submitSearch(text: String) {
+        val chosen = text.trim()
+        if (chosen.isEmpty()) return
+        if (chosen != query) query = chosen
+        editing = false
+        viewModel.addToSearchHistory(chosen)
+        focusManager.clearFocus()
+    }
+
+    // Back while suggestions show is "I'm done typing": the results for what is
+    // in the box. With the keyboard up, the system takes the first Back to
+    // close it, which leaves the suggestions in reach to scroll.
+    androidx.activity.compose.BackHandler(enabled = editing && query.isNotBlank()) {
+        editing = false
+        focusManager.clearFocus()
     }
     
+    // The best match above the songs. YouTube Music ranks what it suggests, so
+    // when the first thing it offers for a search is an artist named by what
+    // was typed, that artist is what the search was for. Read through the
+    // suggestion cache, which typing the query has usually filled already.
+    var bestArtist by remember { mutableStateOf<com.ivor.ivormusic.data.ArtistItem?>(null) }
+    LaunchedEffect(query, editing, videoMode, isOnline, selectedCategory) {
+        bestArtist = null
+        if (editing || videoMode || localOnly || !isOnline || parsedLink != null) return@LaunchedEffect
+        if (selectedCategory != SearchCategory.SONGS || query.trim().length < 2) return@LaunchedEffect
+        val first = viewModel.searchSuggestions(query.trim(), false).results.firstOrNull()
+        val artist = (first as? com.ivor.ivormusic.data.SuggestedResult.ArtistResult)?.artist
+            ?: return@LaunchedEffect
+        val terms = com.ivor.ivormusic.data.LocalSearchMatcher.terms(query)
+        if (com.ivor.ivormusic.data.LocalSearchMatcher.matches(terms, artist.name)) bestArtist = artist
+    }
+
     // Search YouTube/Videos/Artists/Albums/Playlists when query changes.
     // Local-only mode never fetches: the local library filter below is
     // the entire search experience.
-    LaunchedEffect(query, videoMode, selectedCategory, selectedVideoCategory, selectedDateFilter, selectedSort) {
+    LaunchedEffect(query, videoMode, selectedCategory, selectedVideoCategory, selectedDateFilter, selectedSort, editing, isOnline) {
+        // Still typing: the suggestions are the answer for now. What the
+        // results lists hold stays put, hidden, until a search is chosen.
+        if (editing && query.isNotBlank()) {
+            isLoading = false
+            return@LaunchedEffect
+        }
         if (parsedLink != null) {
             // A pasted link is resolved by its own effect below; make sure no
             // stale text-search results linger behind the link result card.
+            isLoading = false
+            youtubeResults = emptyList()
+            videoSongResults = emptyList()
+            videoResults = emptyList()
+            videoPlaylistResults = emptyList()
+            channelResults = emptyList()
+            artistResults = emptyList()
+            albumResults = emptyList()
+            playlistResults = emptyList()
+            return@LaunchedEffect
+        }
+        if (query.length >= 2 && !localOnly && !isOnline) {
+            // Offline, a request would only time out behind a spinner. The
+            // lists clear and the page falls through to what is on the phone.
             isLoading = false
             youtubeResults = emptyList()
             videoSongResults = emptyList()
@@ -376,10 +475,9 @@ fun SearchScreen(
                 dateFilter = selectedDateFilter,
                 sort = selectedSort
             )
-            if (!cached) {
-                isLoading = true
-                delay(500) // Debounce
-            }
+            // No debounce: this runs once a search has been chosen, never per
+            // keystroke, so there is no burst of typing to wait out.
+            if (!cached) isLoading = true
 
             // Clear previous results of other types
             youtubeResults = emptyList()
@@ -430,9 +528,9 @@ fun SearchScreen(
     // nudges the list.
     LaunchedEffect(
         isNearListEnd, isLoading, youtubeResults.size, videoResults.size, videoSongResults.size,
-        query, videoMode, selectedCategory, selectedVideoCategory, selectedDateFilter, selectedSort
+        query, videoMode, selectedCategory, selectedVideoCategory, selectedDateFilter, selectedSort, editing
     ) {
-        if (!isNearListEnd || isLoading || isLoadingMore) return@LaunchedEffect
+        if (!isNearListEnd || isLoading || isLoadingMore || editing) return@LaunchedEffect
         if (localOnly || parsedLink != null || query.length < 2) return@LaunchedEffect
 
         val loadingVideos = videoMode && selectedVideoCategory == VideoSearchCategory.VIDEOS
@@ -584,56 +682,67 @@ fun SearchScreen(
                 bottom = contentPadding.calculateBottomPadding() + 140.dp
             )
         ) {
-            // ========== HERO HEADER WITH SEARCH ==========
-            item {
-                SearchHeroHeader(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onFocusChanged = { isSearchFocused = it },
-                    onSearch = {
-                        if (it.isNotBlank()) {
-                            viewModel.addToSearchHistory(it)
-                            focusManager.clearFocus()
-                        }
-                    },
-                    placeholderText = if (videoMode) stringResource(R.string.search_placeholder_videos)
-                    else stringResource(R.string.search_placeholder_music),
-                    isLinkDetected = parsedLink != null,
-                    primaryColor = primaryColor,
-                    primaryContainerColor = primaryContainerColor,
-                    tertiaryContainerColor = tertiaryContainerColor,
-                    surfaceColor = surfaceColor,
-                    textColor = textColor,
-                    secondaryTextColor = secondaryTextColor,
-                    requestInitialFocus = requestInitialFocus && !initialFocusConsumed,
-                    onInitialFocusConsumed = { initialFocusConsumed = true }
-                )
+            // ========== HEADER ==========
+            // The title scrolls away; the search box (and, once there are
+            // results, the chips that shape them) stays pinned at the top so a
+            // search can be changed from anywhere down the list.
+            item(key = SEARCH_TITLE_KEY) {
+                SearchTitle(textColor = textColor)
             }
-            
-            // Category Chips (music mode only; pointless in local-only and
-            // hidden while a pasted link resolves)
-            if (!videoMode && !localOnly && query.isNotEmpty() && parsedLink == null) {
-                item {
-                    SearchFilterChips(
-                        selectedCategory = selectedCategory,
-                        onCategorySelected = { selectedCategory = it },
+            stickyHeader(key = "search_field", contentType = "search_field") {
+                PinnedSearchBar(listState = listState) {
+                    SearchHeroHeader(
+                        query = query,
+                        onQueryChange = {
+                            query = it
+                            editing = true
+                        },
+                        onFocusChanged = { isSearchFocused = it },
+                        onSearch = { submitSearch(it) },
+                        onBack = {
+                            editing = false
+                            focusManager.clearFocus()
+                        },
+                        placeholderText = if (videoMode) stringResource(R.string.search_placeholder_videos)
+                        else stringResource(R.string.search_placeholder_music),
+                        isLinkDetected = parsedLink != null,
                         primaryColor = primaryColor,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                        primaryContainerColor = primaryContainerColor,
+                        tertiaryContainerColor = tertiaryContainerColor,
+                        surfaceColor = surfaceColor,
+                        textColor = textColor,
+                        secondaryTextColor = secondaryTextColor,
+                        requestInitialFocus = requestInitialFocus && !initialFocusConsumed,
+                        onInitialFocusConsumed = { initialFocusConsumed = true },
+                        requestKeyboardFocus = requestKeyboardFocus,
+                        onKeyboardFocusConsumed = onKeyboardFocusConsumed
                     )
+                    // Category chips: music mode only (pointless in local-only),
+                    // and hidden while a pasted link resolves or while typing,
+                    // when they would shape a search nobody has chosen yet.
+                    val showChips = query.isNotEmpty() && parsedLink == null && !editing
+                    if (showChips && !videoMode && !localOnly) {
+                        SearchFilterChips(
+                            selectedCategory = selectedCategory,
+                            onCategorySelected = { selectedCategory = it },
+                            primaryColor = primaryColor,
+                            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)
+                        )
+                    }
+                    if (showChips && videoMode) {
+                        VideoSearchFilterChips(
+                            selectedCategory = selectedVideoCategory,
+                            onCategorySelected = { selectedVideoCategory = it },
+                            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)
+                        )
+                    }
                 }
             }
 
-            // Video Mode filters, hidden while a pasted link resolves: the
-            // Videos / Playlists toggle, plus upload-date + sort chips that
-            // only apply to video results
-            if (videoMode && query.isNotEmpty() && parsedLink == null) {
-                item {
-                    VideoSearchFilterChips(
-                        selectedCategory = selectedVideoCategory,
-                        onCategorySelected = { selectedVideoCategory = it },
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                    )
-                }
+            // Video mode's upload-date and sort chips scroll with the results:
+            // two more rows pinned would leave a phone in landscape little
+            // room to read what they found.
+            if (videoMode && query.isNotEmpty() && parsedLink == null && !editing) {
                 if (selectedVideoCategory == VideoSearchCategory.VIDEOS) {
                     item {
                         VideoFilterChipRow(
@@ -654,6 +763,12 @@ fun SearchScreen(
                 }
             }
             
+            if (!isOnline && !localOnly && !editing && query.isNotBlank() && parsedLink == null) {
+                item(key = "offline_note") {
+                    OfflineNote(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                }
+            }
+
             // ========== CONTENT ==========
             when {
                 // Pasted YouTube link: resolve it into a playable hero result
@@ -777,6 +892,46 @@ fun SearchScreen(
                     }
                 }
 
+                // Typing: suggestions in place of results until one is chosen.
+                editing && query.isNotBlank() -> {
+                    item(key = "suggestions") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            SearchSuggestionsPanel(
+                                query = query,
+                                isOnline = isOnline,
+                                history = if (showRecentSearches) searchHistory else emptyList(),
+                                suggestions = suggestions,
+                                deviceMatches = if (videoMode) emptyList() else filteredLocalSongs,
+                                downloadedIds = downloadedIds,
+                                onSearch = { submitSearch(it) },
+                                onFill = { query = "$it " },
+                                onResult = { result ->
+                                    // The typed text is usually half a word, so
+                                    // it is not kept as a recent search; the
+                                    // panel stays for when they come back.
+                                    focusManager.clearFocus()
+                                    when (result) {
+                                        is com.ivor.ivormusic.data.SuggestedResult.SongResult -> onPlayRadio(result.song)
+                                        is com.ivor.ivormusic.data.SuggestedResult.ArtistResult -> onArtistClick(result.artist)
+                                        is com.ivor.ivormusic.data.SuggestedResult.AlbumResult -> onAlbumClick(result.album)
+                                        is com.ivor.ivormusic.data.SuggestedResult.PlaylistResult -> onPlaylistClick(result.playlist)
+                                    }
+                                },
+                                onDeviceSong = { song ->
+                                    focusManager.clearFocus()
+                                    onPlayQueue(filteredLocalSongs, song)
+                                },
+                                onDeviceSongLongPress = onSongLongPress,
+                                onSeeAllOnDevice = { submitSearch(query) },
+                                modifier = Modifier.widthIn(max = SEARCH_HISTORY_MAX_WIDTH)
+                            )
+                        }
+                    }
+                }
+
                 // Search history belongs to the field, not to either media
                 // mode. While it has focus, keep recent queries in the same
                 // predictable place and reveal the mode's browse surface again
@@ -798,10 +953,7 @@ fun SearchScreen(
                             ) {
                                 SearchHistoryList(
                                     history = searchHistory,
-                                    onHistoryClick = {
-                                        query = it
-                                        focusManager.clearFocus()
-                                    },
+                                    onHistoryClick = { submitSearch(it) },
                                     onRemoveClick = { viewModel.removeFromSearchHistory(it) },
                                     onClearAll = { viewModel.clearSearchHistory() },
                                     textColor = textColor,
@@ -965,16 +1117,7 @@ fun SearchScreen(
                         channelResults.isNotEmpty()
                     ) -> {
                     if (channelResults.isNotEmpty()) {
-                        item {
-                            ResultHeader(
-                                title = "Channels",
-                                count = channelResults.size,
-                                icon = Icons.Rounded.AccountCircle,
-                                color = MaterialTheme.colorScheme.primary,
-                                textColor = textColor,
-                                secondaryTextColor = secondaryTextColor
-                            )
-                        }
+                        item { Spacer(Modifier.height(8.dp)) }
                         items(channelResults, key = { it.channelId }) { channel ->
                             ChannelResultRow(
                                 channel = channel,
@@ -990,16 +1133,7 @@ fun SearchScreen(
                     }
 
                     if (videoPlaylistResults.isNotEmpty()) {
-                        item {
-                            ResultHeader(
-                                title = "Playlists",
-                                count = videoPlaylistResults.size,
-                                icon = Icons.Rounded.QueueMusic,
-                                color = Color(0xFF_FF9800), // Orange
-                                textColor = textColor,
-                                secondaryTextColor = secondaryTextColor
-                            )
-                        }
+                        item { Spacer(Modifier.height(8.dp)) }
                         items(videoPlaylistResults, key = { it.playlistId }) { playlist ->
                             VideoPlaylistRow(
                                 playlist = playlist,
@@ -1018,43 +1152,7 @@ fun SearchScreen(
 
                     // Video Search Results Section
                     if (videoResults.isNotEmpty()) {
-                        item {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.TravelExplore,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.size(12.dp))
-                                Text(
-                                    stringResource(R.string.source_youtube_videos),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    "${videoResults.size} results",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = secondaryTextColor
-                                )
-                            }
-                        }
+                        item { Spacer(Modifier.height(8.dp)) }
 
                         // Display video results; long-press opens the save sheet
                         run {
@@ -1087,16 +1185,7 @@ fun SearchScreen(
                 
                 
                 artistResults.isNotEmpty() -> {
-                    item {
-                        ResultHeader(
-                            title = "Artists",
-                            count = artistResults.size,
-                            icon = Icons.Rounded.Person,
-                            color = Color(0xFF9C27B0), // Purple
-                            textColor = textColor,
-                            secondaryTextColor = secondaryTextColor
-                        )
-                    }
+                    item { Spacer(Modifier.height(8.dp)) }
                     
                     val artistPairs = artistResults.chunked(artistColumns)
                     items(artistPairs) { pair ->
@@ -1130,16 +1219,7 @@ fun SearchScreen(
 
                 // --- Album Results ---
                 albumResults.isNotEmpty() -> {
-                     item {
-                        ResultHeader(
-                            title = "Albums",
-                            count = albumResults.size,
-                            icon = Icons.Rounded.Album,
-                            color = Color(0xFF_009688), // Teal
-                            textColor = textColor,
-                            secondaryTextColor = secondaryTextColor
-                        )
-                    }
+                     item { Spacer(Modifier.height(8.dp)) }
                     items(albumResults.chunked(collectionColumns)) { row ->
                         Row(modifier = Modifier.fillMaxWidth()) {
                             row.forEach { album ->
@@ -1166,16 +1246,7 @@ fun SearchScreen(
 
                 // --- Playlist Results ---
                 playlistResults.isNotEmpty() -> {
-                    item {
-                        ResultHeader(
-                            title = "Playlists",
-                            count = playlistResults.size,
-                            icon = Icons.Rounded.QueueMusic,
-                            color = Color(0xFF_FF9800), // Orange
-                            textColor = textColor,
-                            secondaryTextColor = secondaryTextColor
-                        )
-                    }
+                    item { Spacer(Modifier.height(8.dp)) }
                     items(playlistResults.chunked(collectionColumns)) { row ->
                         Row(modifier = Modifier.fillMaxWidth()) {
                             row.forEach { playlist ->
@@ -1201,16 +1272,7 @@ fun SearchScreen(
                 }
 
                 !videoMode && selectedCategory == SearchCategory.VIDEOS && videoSongResults.isNotEmpty() -> {
-                    item {
-                        ResultHeader(
-                            title = stringResource(R.string.cat_videos),
-                            count = videoSongResults.size,
-                            icon = Icons.Rounded.SmartDisplay,
-                            color = primaryColor,
-                            textColor = textColor,
-                            secondaryTextColor = secondaryTextColor
-                        )
-                    }
+                    item { Spacer(Modifier.height(8.dp)) }
                     if (searchWide) {
                         wideSongResults(
                             songs = videoSongResults,
@@ -1223,25 +1285,18 @@ fun SearchScreen(
                             secondaryTextColor = secondaryTextColor,
                             accentColor = primaryColor
                         )
-                    } else itemsIndexed(videoSongResults) { index, song ->
-                        SearchSongCard(
-                            song = song,
-                            // Radio, as on Songs: an upload's related mix is
-                            // what YouTube itself would play after it.
-                            onClick = { onPlayRadio(song) },
-                            onLongClick = onSongLongPress?.let { press -> { press(song) } },
-                            cardColor = cardColor,
-                            textColor = textColor,
-                            secondaryTextColor = secondaryTextColor,
-                            accentColor = primaryColor,
-                            isYouTube = true,
-                            shape = getSegmentedShape(index, videoSongResults.size, hasMore = isLoadingMore || videoResultsExhausted),
-                            modifier = Modifier.padding(horizontal = 20.dp)
-                        )
-                        if (index < videoSongResults.size - 1) {
-                            Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
-                        }
-                    }
+                    } else phoneSongResults(
+                        songs = videoSongResults,
+                        keyPrefix = "video-songs",
+                        hasMore = isLoadingMore || videoResultsExhausted,
+                        leadWithBestMatch = true,
+                        onPlay = { onPlayRadio(it) },
+                        onLongPress = onSongLongPress,
+                        cardColor = cardColor,
+                        textColor = textColor,
+                        secondaryTextColor = secondaryTextColor,
+                        accentColor = primaryColor
+                    )
                     item {
                         SearchPagingFooter(
                             isLoadingMore = isLoadingMore,
@@ -1254,45 +1309,22 @@ fun SearchScreen(
                 }
 
                 youtubeResults.isNotEmpty() -> {
-                    // YouTube Search Results Section
-                    item {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.TravelExplore,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.size(12.dp))
-                            Text(
-                                stringResource(R.string.source_youtube_music),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = textColor
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                "${youtubeResults.size} results",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = secondaryTextColor
+                    item { Spacer(Modifier.height(8.dp)) }
+                    bestArtist?.let { artist ->
+                        item(key = "best_artist") {
+                            SearchBestArtistCard(
+                                artist = artist,
+                                onClick = {
+                                    viewModel.addToSearchHistory(query)
+                                    onArtistClick(artist)
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .padding(bottom = 20.dp)
                             )
                         }
                     }
-                    
+
                     if (searchWide) {
                         wideSongResults(
                             songs = youtubeResults,
@@ -1305,25 +1337,20 @@ fun SearchScreen(
                             secondaryTextColor = secondaryTextColor,
                             accentColor = primaryColor
                         )
-                    } else itemsIndexed(youtubeResults) { index, song ->
-                        SearchSongCard(
-                            song = song,
-                            // Radio, not the result list: the other hits are
-                            // usually the same track from other uploaders.
-                            onClick = { onPlayRadio(song) },
-                            onLongClick = onSongLongPress?.let { press -> { press(song) } },
-                            cardColor = cardColor,
-                            textColor = textColor,
-                            secondaryTextColor = secondaryTextColor,
-                            accentColor = primaryColor,
-                            isYouTube = true,
-                            shape = getSegmentedShape(index, youtubeResults.size, hasMore = isLoadingMore || songResultsExhausted),
-                            modifier = Modifier.padding(horizontal = 20.dp)
-                        )
-                        if (index < youtubeResults.size - 1) {
-                            Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
-                        }
-                    }
+                    } else phoneSongResults(
+                        songs = youtubeResults,
+                        keyPrefix = "songs",
+                        hasMore = isLoadingMore || songResultsExhausted,
+                        // An artist best match already leads; a song card
+                        // under it would be two answers to one question.
+                        leadWithBestMatch = bestArtist == null,
+                        onPlay = { onPlayRadio(it) },
+                        onLongPress = onSongLongPress,
+                        cardColor = cardColor,
+                        textColor = textColor,
+                        secondaryTextColor = secondaryTextColor,
+                        accentColor = primaryColor
+                    )
                     
                     // Pages now arrive on scroll; this footer only reports state.
                     item {
@@ -1340,44 +1367,18 @@ fun SearchScreen(
                     // Local Library matches section
                     if (filteredLocalSongs.isNotEmpty()) {
                         item {
-                            Spacer(modifier = Modifier.height(24.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = primaryColor.copy(alpha = 0.15f),
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.MusicNote,
-                                            contentDescription = null,
-                                            tint = primaryColor,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.size(12.dp))
-                                Text(
-                                    stringResource(R.string.source_local_library),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    "${filteredLocalSongs.size} matches",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = secondaryTextColor
-                                )
-                            }
+                            Text(
+                                stringResource(R.string.search_suggest_on_device),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor,
+                                modifier = Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .padding(top = 28.dp, bottom = 12.dp)
+                                    .semantics { heading() }
+                            )
                         }
-                        
+
                         val localDisplayed = filteredLocalSongs.take(visibleLocalCount)
                         val hasMoreLocalMatches = filteredLocalSongs.size > visibleLocalCount
                         
@@ -1440,14 +1441,20 @@ fun SearchScreen(
                                 }
                                 Spacer(modifier = Modifier.height(20.dp))
                                 Text(
-                                    stringResource(R.string.search_no_results),
+                                    stringResource(
+                                        if (isOnline || localOnly) R.string.search_no_results
+                                        else R.string.search_offline_nothing
+                                    ),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = textColor
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    stringResource(R.string.search_no_results_hint),
+                                    stringResource(
+                                        if (isOnline || localOnly) R.string.search_no_results_hint
+                                        else R.string.search_offline_nothing_hint
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = secondaryTextColor
                                 )
@@ -1514,6 +1521,8 @@ private fun SearchHeroHeader(
     onQueryChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit,
     onSearch: (String) -> Unit,
+    /** Ends typing: the keyboard goes and what is in the box shows its results. */
+    onBack: () -> Unit,
     placeholderText: String,
     isLinkDetected: Boolean,
     primaryColor: Color,
@@ -1523,7 +1532,9 @@ private fun SearchHeroHeader(
     textColor: Color,
     secondaryTextColor: Color,
     requestInitialFocus: Boolean,
-    onInitialFocusConsumed: () -> Unit
+    onInitialFocusConsumed: () -> Unit,
+    requestKeyboardFocus: Boolean,
+    onKeyboardFocusConsumed: () -> Unit
 ) {
     // Once per visit: this header is a lazy item, so it re-enters composition
     // on scroll and relayout, and each re-entry used to pop the keyboard.
@@ -1537,6 +1548,15 @@ private fun SearchHeroHeader(
         onInitialFocusConsumed()
         focusRequester.requestFocus()
         keyboardController?.show()
+    }
+    // Ctrl+F. Cleared once taken, so a re-entry on scroll finds nothing pending.
+    // The delay lets a tab switch settle first; no soft keyboard, since a key
+    // press means a hardware one is in use.
+    LaunchedEffect(requestKeyboardFocus) {
+        if (!requestKeyboardFocus) return@LaunchedEffect
+        delay(150)
+        onKeyboardFocusConsumed()
+        focusRequester.requestFocus()
     }
 
     val context = LocalContext.current
@@ -1582,69 +1602,71 @@ private fun SearchHeroHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 20.dp)
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            // Title
-            Text(
-                stringResource(R.string.search_title),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = textColor
-            )
-            
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Flat expressive search field: no elevation, no shadow. The shape
-            // is the design - a pill container on surfaceContainerHigh with a
-            // hairline outlineVariant border that becomes a 1.5dp primary ring
-            // on focus - instead of depth. PixelPlayer's DockedSearchBar this
-            // is measured against tints everything primaryContainer and paints
-            // its placeholder in primary; this stays neutral until focus, then
-            // answers with the primary border and leading icon.
+            // A filled pill with no outline at rest: its shape and tone are
+            // the design, as on Home's floating bars. Focus answers three ways
+            // at once, so it never rests on colour alone: a 2dp primary ring
+            // fades in, the container steps up a tone, and the magnifier turns
+            // into a Back arrow that ends typing. A press gives a little.
             val searchInteraction = remember { MutableInteractionSource() }
             val isFieldFocused by searchInteraction.collectIsFocusedAsState()
+            val isFieldPressed by searchInteraction.collectIsPressedAsState()
             LaunchedEffect(isFieldFocused) { onFocusChanged(isFieldFocused) }
             val fieldContainer by animateColorAsState(
-                targetValue = if (isFieldFocused || query.isNotEmpty()) {
+                targetValue = if (isFieldFocused) {
                     MaterialTheme.colorScheme.surfaceContainerHighest
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerHigh
                 },
                 label = "searchFieldContainer"
             )
-            val fieldBorder by animateColorAsState(
-                targetValue = if (isFieldFocused) {
-                    primaryColor
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
-                label = "searchFieldBorder"
+            val ringAlpha by animateFloatAsState(
+                targetValue = if (isFieldFocused) 1f else 0f,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "searchFieldRing"
             )
-            val fieldBorderWidth by animateFloatAsState(
-                targetValue = if (isFieldFocused) 1.5f else 1f,
-                label = "searchFieldBorderWidth"
+            val pressScale by animateFloatAsState(
+                targetValue = if (isFieldPressed) 0.98f else 1f,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "searchFieldPress"
             )
+            val ringColor = primaryColor
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 60.dp)
-                    .clip(RoundedCornerShape(28.dp))
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    }
+                    .clip(CircleShape)
                     .background(fieldContainer)
-                    .border(
-                        width = fieldBorderWidth.dp,
-                        color = fieldBorder,
-                        shape = RoundedCornerShape(28.dp)
-                    )
-                    .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    .drawWithContent {
+                        drawContent()
+                        if (ringAlpha > 0f) {
+                            val stroke = 2.dp.toPx()
+                            drawRoundRect(
+                                color = ringColor.copy(alpha = ringAlpha),
+                                topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
+                                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
+                            )
+                        }
+                    }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Morph the magnifier into a link icon (with a springy
-                // pop) the moment a YouTube URL is detected.
+                // The magnifier pops into a link icon the moment a YouTube URL
+                // is pasted, and into Back while the field has focus.
+                val leading = when {
+                    isLinkDetected -> SearchLeading.LINK
+                    isFieldFocused -> SearchLeading.BACK
+                    else -> SearchLeading.SEARCH
+                }
                 AnimatedContent(
-                    targetState = isLinkDetected,
+                    targetState = leading,
                     transitionSpec = {
                         (scaleIn(
                             initialScale = 0.4f,
@@ -1656,17 +1678,27 @@ private fun SearchHeroHeader(
                             (scaleOut(targetScale = 0.4f, animationSpec = tween(120)) + fadeOut(tween(120)))
                     },
                     label = "searchLeadingIcon"
-                ) { linkDetected ->
-                    Icon(
-                        if (linkDetected) Icons.Rounded.Link else Icons.Default.Search,
-                        contentDescription = null,
-                        tint = if (linkDetected || isFieldFocused) primaryColor
-                        else secondaryTextColor,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .padding(9.dp)
-                    )
+                ) { state ->
+                    if (state == SearchLeading.BACK) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.cd_back),
+                                tint = primaryColor
+                            )
+                        }
+                    } else {
+                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (state == SearchLeading.LINK) Icons.Rounded.Link else Icons.Default.Search,
+                                contentDescription = null,
+                                tint = if (state == SearchLeading.LINK) primaryColor else secondaryTextColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
+                Spacer(Modifier.width(2.dp))
 
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
@@ -1678,11 +1710,32 @@ private fun SearchHeroHeader(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    // A TextFieldValue held here so text put in from outside
+                    // (the arrow on a suggestion, voice) arrives with the
+                    // cursor after it, ready to keep typing. The String
+                    // overload kept the old cursor index, mid-word.
+                    var typedValue by remember {
+                        mutableStateOf(
+                            androidx.compose.ui.text.input.TextFieldValue(
+                                query, androidx.compose.ui.text.TextRange(query.length)
+                            )
+                        )
+                    }
+                    val fieldValue = if (typedValue.text == query) typedValue
+                    else androidx.compose.ui.text.input.TextFieldValue(
+                        query, androidx.compose.ui.text.TextRange(query.length)
+                    )
                     androidx.compose.foundation.text.BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
+                        value = fieldValue,
+                        onValueChange = { value ->
+                            typedValue = value
+                            if (value.text != query) onQueryChange(value.text)
+                        },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = textColor,
+                            fontWeight = FontWeight.Medium
+                        ),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(primaryColor),
                         interactionSource = searchInteraction,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -1694,6 +1747,18 @@ private fun SearchHeroHeader(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
+                            // A hardware Enter searches on its release and
+                            // keeps both halves. Searching on the press left
+                            // the release with nothing focused, and Compose
+                            // answers a key with no focus by focusing the
+                            // first thing it finds: this field, again.
+                            .onPreviewKeyEvent { event ->
+                                val enter = event.key == androidx.compose.ui.input.key.Key.Enter ||
+                                    event.key == androidx.compose.ui.input.key.Key.NumPadEnter
+                                if (!enter) return@onPreviewKeyEvent false
+                                if (event.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) onSearch(query)
+                                true
+                            }
                     )
                 }
 
@@ -1760,8 +1825,6 @@ private fun SearchHeroHeader(
                     }
                 }
             }
-            
-            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }
@@ -1916,6 +1979,76 @@ private val SEARCH_WIDE_MIN_WIDTH = 840.dp
 /** The widest the results page grows before it centres. */
 private val SEARCH_PAGE_MAX_WIDTH = 1440.dp
 
+/** The pause after a keystroke before suggestions are asked for. */
+private const val SUGGESTION_DEBOUNCE_MS = 180L
+
+/** The title's lazy key, read by [PinnedSearchBar] to know where the bar sits. */
+private const val SEARCH_TITLE_KEY = "search_title"
+
+/** The page title, above the pinned bar; it scrolls away, the bar does not. */
+@Composable
+private fun SearchTitle(textColor: Color) {
+    Text(
+        stringResource(R.string.search_title),
+        style = MaterialTheme.typography.headlineLarge,
+        fontWeight = FontWeight.Bold,
+        color = textColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 20.dp)
+            .padding(top = 16.dp, bottom = 20.dp)
+            .semantics { heading() }
+    )
+}
+
+/**
+ * The search box's pinned strip. The list pins it once the title has gone,
+ * which would put it under the status bar, so it is drawn lower by however
+ * much of the status bar it would otherwise sit beneath: nothing while the
+ * title is on screen, the whole inset once it is pinned, and smoothly in
+ * between. The move is a layer translation and the backdrop is drawn upward
+ * to fill the gap, both read in the draw phase, so scrolling never recomposes
+ * the bar. Results slide under it; a hairline appears once they do.
+ */
+@Composable
+private fun PinnedSearchBar(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val statusTop = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current)
+    val backdrop = MaterialTheme.colorScheme.background
+    val hairline = MaterialTheme.colorScheme.outlineVariant
+    fun titleBottom(): Int? = listState.layoutInfo.visibleItemsInfo
+        .firstOrNull { it.key == SEARCH_TITLE_KEY }
+        ?.let { it.offset + it.size }
+    fun lift(): Float = (statusTop - (titleBottom() ?: 0)).coerceIn(0, statusTop).toFloat()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(1f)
+            .graphicsLayer { translationY = lift() }
+            .drawBehind {
+                val up = lift()
+                drawRect(
+                    color = backdrop,
+                    topLeft = androidx.compose.ui.geometry.Offset(0f, -up),
+                    size = androidx.compose.ui.geometry.Size(size.width, size.height + up)
+                )
+                val pinned = (titleBottom() ?: 0) <= statusTop
+                if (pinned) {
+                    drawRect(
+                        color = hairline,
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()),
+                        size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())
+                    )
+                }
+            }
+            .padding(top = 4.dp, bottom = 12.dp),
+        content = content
+    )
+}
+
 /** Recent searches: a reading column, whatever the window. */
 private val SEARCH_HISTORY_MAX_WIDTH = 720.dp
 
@@ -2009,6 +2142,227 @@ private fun androidx.compose.foundation.lazy.LazyListScope.wideSongResults(
             if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
         if (rowIndex < rows.lastIndex) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+    }
+}
+
+/** What sits at the start of the search bar. */
+private enum class SearchLeading { SEARCH, LINK, BACK }
+
+/**
+ * Song results on a phone: the first one as the best match card, then the
+ * rest as one segmented group. [leadWithBestMatch] is false when something
+ * else (an artist) already leads, and the list then starts at the first song.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.phoneSongResults(
+    songs: List<Song>,
+    keyPrefix: String,
+    hasMore: Boolean,
+    leadWithBestMatch: Boolean,
+    onPlay: (Song) -> Unit,
+    onLongPress: ((Song) -> Unit)?,
+    cardColor: Color,
+    textColor: Color,
+    secondaryTextColor: Color,
+    accentColor: Color,
+) {
+    val top = songs.firstOrNull() ?: return
+    val listed = if (leadWithBestMatch) songs.drop(1) else songs
+    if (leadWithBestMatch) {
+        item(key = "$keyPrefix-best") {
+            SearchBestSongCard(
+                song = top,
+                onPlay = { onPlay(top) },
+                onOptions = onLongPress?.let { press -> { press(top) } },
+                modifier = Modifier
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp)
+            )
+        }
+    }
+    itemsIndexed(listed) { index, song ->
+        SearchSongCard(
+            song = song,
+            // Radio, not the result list: the other hits are usually the same
+            // track from other uploaders.
+            onClick = { onPlay(song) },
+            onLongClick = onLongPress?.let { press -> { press(song) } },
+            cardColor = cardColor,
+            textColor = textColor,
+            secondaryTextColor = secondaryTextColor,
+            accentColor = accentColor,
+            isYouTube = true,
+            shape = getSegmentedShape(index, listed.size, hasMore = hasMore),
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+        if (index < listed.size - 1) {
+            Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+        }
+    }
+}
+
+/**
+ * The phone's best match when it is a song: large cover, the title given room
+ * for two lines, and Play as a real button. The card itself plays too; its
+ * options are a visible button as well as a long press, so they are in reach
+ * of anyone who never long-presses.
+ */
+@Composable
+private fun SearchBestSongCard(
+    song: Song,
+    onPlay: () -> Unit,
+    onOptions: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(32.dp)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .songRowClick(onClick = onPlay, onLongClick = onOptions, song = song)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(128.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            ) {
+                AsyncImage(
+                    model = song.highResThumbnailUrl ?: song.albumArtUri ?: song.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                com.ivor.ivormusic.ui.components.NowPlayingMark(song.id, Modifier.fillMaxSize(), barSize = 28.dp)
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.search_best_match),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = song.title.takeIf { !isUnknownTitle(it) } ?: stringResource(R.string.untitled_song),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = com.ivor.ivormusic.ui.components.nowPlayingTitleColor(
+                        song.id,
+                        MaterialTheme.colorScheme.onSurface
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = song.artist.takeIf { !isUnknownArtist(it) } ?: stringResource(R.string.unknown_artist),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Button(
+                        onClick = onPlay,
+                        contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.cd_play), maxLines = 1)
+                    }
+                    if (onOptions != null) {
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = onOptions) {
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(R.string.cd_more_options),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The best match when it is an artist: a round photo, the name large, and
+ * what YouTube says of their audience. The whole card opens the artist.
+ */
+@Composable
+private fun SearchBestArtistCard(
+    artist: com.ivor.ivormusic.data.ArtistItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                model = com.ivor.ivormusic.data.googleImageAtSize(artist.thumbnailUrl, 480),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(112.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
+            Spacer(Modifier.width(18.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.search_best_match),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = artist.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOfNotNull(
+                        stringResource(R.string.label_artist),
+                        artist.subscriberCount?.takeIf(String::isNotBlank)
+                    ).joinToString(" • "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            // The chevron points the way the page will open.
+            val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current ==
+                androidx.compose.ui.unit.LayoutDirection.Rtl
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .graphicsLayer { scaleX = if (rtl) -1f else 1f }
+            )
+        }
     }
 }
 
@@ -2130,52 +2484,6 @@ fun VideoSearchFilterChips(
                 )
             }
         }
-    }
-}
-
-@Composable
-fun ResultHeader(
-    title: String,
-    count: Int,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    color: Color,
-    textColor: Color,
-    secondaryTextColor: Color
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = color.copy(alpha = 0.15f),
-            modifier = Modifier.size(32.dp)
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.size(12.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = textColor
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        Text(
-            "$count results",
-            style = MaterialTheme.typography.bodySmall,
-            color = secondaryTextColor
-        )
     }
 }
 

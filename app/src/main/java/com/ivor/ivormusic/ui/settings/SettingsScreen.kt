@@ -264,6 +264,7 @@ private class PolygonShape(private val polygon: RoundedPolygon) : Shape {
 internal enum class SettingsPage {
     HUB,
     ACCOUNT,
+    KODA_CLOUD,
     APPEARANCE,
     PLAYER,
     PLAYBACK,
@@ -278,6 +279,7 @@ internal enum class SettingsPage {
     LYRICS,
     LYRICS_APPEARANCE,
     LASTFM,
+    LISTENBRAINZ,
     SPONSORBLOCK,
     APP_ICON,
     BACKUP,
@@ -871,6 +873,8 @@ fun SettingsScreen(
         )
 
         SettingsPage.LASTFM -> LastFmSettingsPage(onBack = { page = SettingsPage.HUB })
+        SettingsPage.KODA_CLOUD -> KodaCloudSettingsPage(onBack = { page = SettingsPage.HUB })
+        SettingsPage.LISTENBRAINZ -> ListenBrainzSettingsPage(onBack = { page = SettingsPage.HUB })
         SettingsPage.LYRICS_APPEARANCE -> LyricsAppearancePage(
             onBack = { page = SettingsPage.LYRICS_APPEARANCE.parent }
         )
@@ -1753,6 +1757,11 @@ private fun SettingsHub(
                             iconShape = MaterialShapes.Sunny.toShape(),
                             explanation = stringResource(R.string.si_hub_account)
                         )
+                        SettingsDivider()
+                        KodaCloudHubRow(
+                            onClick = { onOpenPage(SettingsPage.KODA_CLOUD) },
+                            selected = selectedPage == SettingsPage.KODA_CLOUD
+                        )
                     }
                 }
             }
@@ -1842,6 +1851,11 @@ private fun SettingsHub(
                         LastFmHubRow(
                             onClick = { onOpenPage(SettingsPage.LASTFM) },
                             selected = selectedPage == SettingsPage.LASTFM
+                        )
+                        SettingsDivider()
+                        ListenBrainzHubRow(
+                            onClick = { onOpenPage(SettingsPage.LISTENBRAINZ) },
+                            selected = selectedPage == SettingsPage.LISTENBRAINZ
                         )
                         SettingsDivider()
                         SettingsHubRow(

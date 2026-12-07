@@ -1,14 +1,26 @@
 package com.ivor.ivormusic.ui.video
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.AutoFixOff
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Brush
@@ -24,23 +36,35 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.data.SavedShaderLook
+import com.ivor.ivormusic.data.ShaderLayer
 import com.ivor.ivormusic.data.VideoShaderCustomization
 import com.ivor.ivormusic.data.VideoShaderPreset
 import com.ivor.ivormusic.util.rememberKodaHaptics
@@ -86,14 +110,14 @@ internal fun ShaderPictureSliders(
         PictureSlider(
             label = stringResource(R.string.vs_sharpen),
             valueText = when {
-                !shown.activePreset.sharpens -> unused
+                !shown.sharpenUsed -> unused
                 shown.sharpness == VideoShaderCustomization.SHARPNESS_OFF -> stringResource(R.string.vs_off)
                 else -> percent(shown.sharpness)
             },
             value = shown.sharpness,
             range = VideoShaderCustomization.SHARPNESS_RANGE,
             neutral = VideoShaderCustomization.SHARPNESS_OFF,
-            enabled = shown.activePreset.sharpens,
+            enabled = shown.sharpenUsed,
             onValue = { preview(shown.copy(sharpness = it)) },
             onFinished = finish
         )
@@ -143,12 +167,13 @@ private fun PictureSlider(
     neutral: Float,
     enabled: Boolean,
     onValue: (Float) -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val haptics = rememberKodaHaptics()
     val detent = (range.endInclusive - range.start) * NEUTRAL_DETENT
     val changed = enabled && value != neutral
-    Column {
+    Column(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,6 +221,315 @@ private fun PictureSlider(
             valueRange = range,
             enabled = enabled
         )
+    }
+}
+
+/**
+ * What the picture is wearing, in a few words: a saved look's name when it is
+ * one, the looks joined ("Vintage + VHS"), the one look, Adjusted when only the
+ * sliders moved, or Original.
+ */
+@Composable
+internal fun shaderLookName(settings: VideoShaderCustomization): String {
+    settings.matchingLook?.name?.takeIf { it.isNotBlank() }?.let { return it }
+    val layers = settings.layers
+    if (layers.isEmpty()) {
+        return stringResource(
+            if (settings.isPictureNeutral) R.string.vsp_preset_none else R.string.vpc_shaders_adjusted
+        )
+    }
+    var name = stringResource(layers[0].preset.titleRes)
+    for (index in 1 until layers.size) {
+        name = stringResource(R.string.vs_layer_join, name, stringResource(layers[index].preset.titleRes))
+    }
+    return name
+}
+
+/**
+ * The line over the looks saying how to stack them, and the limit once three
+ * are. Always shown, so it never appears under a finger and moves the grid.
+ */
+@Composable
+internal fun ShaderCombineHint(settings: VideoShaderCustomization, modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(
+            if (settings.layers.size >= VideoShaderCustomization.MAX_LAYERS) {
+                R.string.vs_combine_full
+            } else {
+                R.string.vs_combine_hint
+            }
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(horizontal = 4.dp)
+    )
+}
+
+/**
+ * One strength slider per chosen look, drawn as it moves and stored on
+ * release like the picture sliders. With more than one look each row can take
+ * its look off; a single look is changed from the grid instead.
+ */
+@Composable
+internal fun ShaderLayerStrengths(
+    settings: VideoShaderCustomization,
+    onPreview: (VideoShaderCustomization) -> Unit,
+    onChange: (VideoShaderCustomization) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var dragged by remember { mutableStateOf<VideoShaderCustomization?>(null) }
+    val shown = dragged ?: settings
+    if (shown.layers.isEmpty() || shown.activePreset == VideoShaderPreset.CUSTOM) return
+    val haptics = rememberKodaHaptics()
+    val finish = {
+        dragged?.let(onChange)
+        dragged = null
+    }
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = stringResource(R.string.vs_strength),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        )
+        shown.layers.forEach { layer ->
+            key(layer.preset) {
+                val name = stringResource(layer.preset.titleRes)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PictureSlider(
+                        label = name,
+                        valueText = percent(layer.strength),
+                        value = layer.strength,
+                        range = ShaderLayer.STRENGTH_RANGE,
+                        neutral = ShaderLayer.FULL_STRENGTH,
+                        enabled = true,
+                        onValue = { value ->
+                            val next = shown.withStrength(layer.preset, value)
+                            dragged = next
+                            onPreview(next)
+                        },
+                        onFinished = finish,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (shown.isCombined) {
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                onChange(settings.withToggled(layer.preset))
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.vs_layer_remove_cd, name),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The looks the listener saved, as a row of chips, and the chip that saves
+ * the current one. A tap puts a saved look back, looks and sliders together;
+ * touch and hold asks to delete it. Saving is offered only for something not
+ * already saved, and never for a custom shader, which has its own page.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SavedShaderLooks(
+    settings: VideoShaderCustomization,
+    onChange: (VideoShaderCustomization) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberKodaHaptics()
+    var saving by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<SavedShaderLook?>(null) }
+    val current = settings.matchingLook
+    val canSave = settings.isEffectActive &&
+        settings.activePreset != VideoShaderPreset.CUSTOM &&
+        current == null
+    if (settings.savedLooks.isEmpty() && !canSave) return
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.vs_saved_looks),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(settings.savedLooks, key = { it.id }) { look ->
+                LookChip(
+                    label = look.name,
+                    icon = null,
+                    selected = look.id == current?.id,
+                    onClick = {
+                        if (look.id != current?.id) {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            onChange(settings.applying(look))
+                        }
+                    },
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        deleting = look
+                    },
+                    onLongClickLabel = stringResource(R.string.action_delete)
+                )
+            }
+            if (canSave) {
+                item(key = "save") {
+                    LookChip(
+                        label = stringResource(R.string.vs_save_look),
+                        icon = Icons.Rounded.Add,
+                        selected = false,
+                        onClick = { saving = true },
+                        onLongClick = null,
+                        onLongClickLabel = null
+                    )
+                }
+            }
+        }
+    }
+
+    if (saving) {
+        val suggested = shaderLookName(settings)
+        var name by remember { mutableStateOf(suggested) }
+        val full = settings.savedLooks.size >= VideoShaderCustomization.MAX_SAVED_LOOKS
+        AlertDialog(
+            onDismissRequest = { saving = false },
+            title = { Text(stringResource(R.string.vs_save_look_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(
+                            if (full) R.string.vs_saved_looks_full else R.string.vs_save_look_body
+                        )
+                    )
+                    if (!full) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it.take(SavedShaderLook.MAX_NAME_LENGTH) },
+                            label = { Text(stringResource(R.string.vs_save_look_name)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (!full) {
+                    TextButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            onChange(settings.savingAs(name))
+                            saving = false
+                        },
+                        enabled = name.isNotBlank()
+                    ) {
+                        Text(stringResource(R.string.action_save))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { saving = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    deleting?.let { look ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.vs_delete_look_title, look.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onChange(settings.withoutLook(look.id))
+                        deleting = null
+                    }
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
+/** A saved look, or the Save chip: the chosen one fills and squares off, as the preset cells do. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LookChip(
+    label: String,
+    icon: ImageVector?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    onLongClickLabel: String?
+) {
+    val corner by animateDpAsState(
+        targetValue = if (selected) 12.dp else 20.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "lookChipCorner"
+    )
+    val container by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "lookChipContainer"
+    )
+    val content = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val shape = RoundedCornerShape(corner)
+    Surface(
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .clip(shape)
+            .semantics { this.selected = selected }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel
+            ),
+        shape = shape,
+        color = container,
+        contentColor = content
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 180.dp)
+            )
+        }
     }
 }
 

@@ -99,6 +99,41 @@ internal object DownloadedAudioMetadata {
 }
 
 /**
+ * Whether [file] is a fragmented MP4: any top-level `moof` box, the layout
+ * YouTube serves its M4A audio in and jaudiotagger cannot tag (#386). Reads
+ * only the box headers, walking from one to the next.
+ */
+internal fun isFragmentedMp4(file: File): Boolean = try {
+    java.io.RandomAccessFile(file, "r").use { raf ->
+        val length = raf.length()
+        var position = 0L
+        val header = ByteArray(16)
+        var found = false
+        while (!found && position + 8 <= length) {
+            raf.seek(position)
+            raf.readFully(header, 0, 8)
+            var size = ((header[0].toLong() and 0xFF) shl 24) or
+                ((header[1].toLong() and 0xFF) shl 16) or
+                ((header[2].toLong() and 0xFF) shl 8) or
+                (header[3].toLong() and 0xFF)
+            val type = String(header, 4, 4, Charsets.ISO_8859_1)
+            if (size == 1L && position + 16 <= length) {
+                raf.readFully(header, 8, 8)
+                size = (8 until 16).fold(0L) { acc, i -> (acc shl 8) or (header[i].toLong() and 0xFF) }
+            } else if (size == 0L) {
+                size = length - position
+            }
+            if (type == "moof") found = true
+            if (size < 8) break
+            position += size
+        }
+        found
+    }
+} catch (e: java.io.IOException) {
+    false
+}
+
+/**
  * Copy first, enrich second, and remove a rejected copy. Kept independent of
  * jaudiotagger so the non-destructive fallback contract has a JVM unit test.
  */

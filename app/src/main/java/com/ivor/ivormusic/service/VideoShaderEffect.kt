@@ -4,6 +4,7 @@ import android.content.Context
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.GLES20
+import androidx.media3.common.GlTextureInfo
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
@@ -12,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
+import com.ivor.ivormusic.data.ShaderLayer
 import com.ivor.ivormusic.data.VideoShaderCustomization
 import com.ivor.ivormusic.data.VideoShaderPreset
 import com.ivor.ivormusic.util.KLog
@@ -48,6 +50,12 @@ class VideoShaderEffect(
  * [FRAGMENT_MAIN]), which is what lets Sharpen and the picture sliders tune
  * any of them rather than only the looks that happened to read them.
  *
+ * Looks stack: each is a pass drawn over the picture the one before it made,
+ * through two scratch textures taken in turn, and the last draws straight into
+ * the stage's output. A look's strength is mixed in by the look itself
+ * (`uStrength`), Sharpen reaches the first look that sharpens, and the picture
+ * sliders only the last, so a stack is tuned once rather than once per look.
+ *
  * A look that fails to build or draw on this GPU is left out for the rest of
  * the player's life and its frames are copied; it never fails playback.
  */
@@ -58,16 +66,24 @@ internal class VideoShaderProgram(
 ) : BaseGlShaderProgram(useHdr, 1) {
 
     private val resolution = FloatArray(2)
+    private var width = 0
+    private var height = 0
 
     private var copyPass: ShaderPass? = null
     private val presetPasses = HashMap<VideoShaderPreset, ShaderPass>()
     private val brokenPresets = HashSet<VideoShaderPreset>()
+
+    /** Where a look that is not the last draws, two taken in turn. Made when a stack first needs them. */
+    private val scratch = arrayOfNulls<GlTextureInfo>(2)
 
     /** The source [customPass] was built from, or failed to build from: one attempt per edit. */
     private var customSource: String? = null
     private var customPass: ShaderPass? = null
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        if (inputWidth != width || inputHeight != height) releaseScratch()
+        width = inputWidth
+        height = inputHeight
         resolution[0] = inputWidth.toFloat()
         resolution[1] = inputHeight.toFloat()
         return Size(inputWidth, inputHeight)
@@ -75,32 +91,99 @@ internal class VideoShaderProgram(
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         val settings = control.settings
-        val pass = passFor(settings)
-        if (pass != null) {
-            try {
-                pass.draw(inputTexId, resolution, presentationTimeUs, settings)
+        // An HDR frame is linear light above 1.0 here, and every look is
+        // written for an SDR picture: it is copied at full precision instead.
+        if (!useHdr && settings.isEffectActive) {
+            if (settings.activePreset == VideoShaderPreset.CUSTOM) {
+                val pass = customPassFor(settings.customShaderSource)
+                if (pass != null) {
+                    try {
+                        pass.draw(inputTexId, resolution, presentationTimeUs, Uniforms.of(settings))
+                        return
+                    } catch (e: Exception) {
+                        // GlProgram answers a uniform the driver dropped with a
+                        // NullPointerException rather than a GL error, hence Exception.
+                        KLog.w(TAG, "Custom shader failed to draw, copying frames: ${e.message}")
+                        retire(VideoShaderPreset.CUSTOM)
+                    }
+                }
+            } else if (drawStack(inputTexId, presentationTimeUs, settings)) {
                 return
-            } catch (e: Exception) {
-                // GlProgram answers a uniform the driver dropped with a
-                // NullPointerException rather than a GL error, hence Exception.
-                KLog.w(TAG, "${settings.activePreset} failed to draw, copying frames: ${e.message}")
-                retire(settings.activePreset)
             }
         }
         try {
-            copy().draw(inputTexId, resolution, presentationTimeUs, settings)
+            copy().draw(inputTexId, resolution, presentationTimeUs, Uniforms.NEUTRAL)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
     }
 
-    private fun passFor(settings: VideoShaderCustomization): ShaderPass? {
-        // An HDR frame is linear light above 1.0 here, and every look is
-        // written for an SDR picture: it is copied at full precision instead.
-        if (useHdr || !settings.isEffectActive) return null
-        val preset = settings.activePreset
-        if (preset == VideoShaderPreset.CUSTOM) return customPassFor(settings.customShaderSource)
-        if (preset in brokenPresets) return null
+    /**
+     * Draws every look of the stack in turn. False when nothing was drawn into
+     * the output (every look broken here, or one failed mid-stack), so the
+     * caller copies the frame; the output framebuffer is focused again first.
+     */
+    private fun drawStack(
+        inputTexId: Int,
+        presentationTimeUs: Long,
+        settings: VideoShaderCustomization
+    ): Boolean {
+        // Only the picture sliders moved: the frame, tuned.
+        val layers = settings.layers.ifEmpty { listOf(ShaderLayer(VideoShaderPreset.NONE)) }
+        val steps = layers.mapNotNull { layer -> passFor(layer.preset)?.let { layer to it } }
+        if (steps.isEmpty()) return false
+
+        val sharpened = steps.indexOfFirst { (layer, _) ->
+            layer.preset == VideoShaderPreset.NONE || layer.preset.sharpens
+        }
+        val output = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, output, 0)
+
+        var source = inputTexId
+        steps.forEachIndexed { index, (layer, pass) ->
+            val last = index == steps.lastIndex
+            try {
+                val target = if (last) null else scratchTexture(index % 2)
+                if (target != null) {
+                    GlUtil.focusFramebufferUsingCurrentContext(target.fboId, width, height)
+                } else if (index > 0) {
+                    GlUtil.focusFramebufferUsingCurrentContext(output[0], width, height)
+                }
+                pass.draw(
+                    source,
+                    resolution,
+                    presentationTimeUs,
+                    Uniforms(
+                        sharpness = if (index == sharpened) settings.sharpness else 0f,
+                        contrast = if (last) settings.contrast else VideoShaderCustomization.NEUTRAL_CONTRAST,
+                        brightness = if (last) settings.brightness else VideoShaderCustomization.NEUTRAL_BRIGHTNESS,
+                        saturation = if (last) settings.saturation else VideoShaderCustomization.NEUTRAL_SATURATION,
+                        strength = layer.strength
+                    )
+                )
+                if (target != null) source = target.texId
+            } catch (e: Exception) {
+                KLog.w(TAG, "${layer.preset} failed to draw, copying frames: ${e.message}")
+                retire(layer.preset)
+                runCatching { GlUtil.focusFramebufferUsingCurrentContext(output[0], width, height) }
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun scratchTexture(slot: Int): GlTextureInfo =
+        scratch[slot] ?: MotionGl.texture(width, height).also { scratch[slot] = it }
+
+    private fun releaseScratch() {
+        for (slot in scratch.indices) {
+            MotionGl.releaseQuietly(scratch[slot])
+            scratch[slot] = null
+        }
+    }
+
+    private fun passFor(preset: VideoShaderPreset): ShaderPass? {
+        if (preset == VideoShaderPreset.CUSTOM || preset in brokenPresets) return null
         presetPasses[preset]?.let { return it }
         return try {
             ShaderPass(FRAGMENT_HEADER + lookSource(preset) + FRAGMENT_MAIN).also { presetPasses[preset] = it }
@@ -142,6 +225,7 @@ internal class VideoShaderProgram(
 
     override fun release() {
         super.release()
+        releaseScratch()
         try {
             presetPasses.values.forEach { it.delete() }
             presetPasses.clear()
@@ -151,6 +235,34 @@ internal class VideoShaderProgram(
             copyPass = null
         } catch (e: GlUtil.GlException) {
             KLog.w(TAG, "Releasing shaders: ${e.message}")
+        }
+    }
+
+    /** What one pass is drawn with. */
+    private data class Uniforms(
+        val sharpness: Float,
+        val contrast: Float,
+        val brightness: Float,
+        val saturation: Float,
+        val strength: Float
+    ) {
+        companion object {
+            val NEUTRAL = Uniforms(
+                sharpness = VideoShaderCustomization.SHARPNESS_OFF,
+                contrast = VideoShaderCustomization.NEUTRAL_CONTRAST,
+                brightness = VideoShaderCustomization.NEUTRAL_BRIGHTNESS,
+                saturation = VideoShaderCustomization.NEUTRAL_SATURATION,
+                strength = ShaderLayer.FULL_STRENGTH
+            )
+
+            /** A single pass carrying every setting, for the custom shader. */
+            fun of(settings: VideoShaderCustomization) = Uniforms(
+                sharpness = settings.sharpness,
+                contrast = settings.contrast,
+                brightness = settings.brightness,
+                saturation = settings.saturation,
+                strength = ShaderLayer.FULL_STRENGTH
+            )
         }
     }
 
@@ -174,6 +286,7 @@ internal class VideoShaderProgram(
         private val hasContrast = has("uContrast")
         private val hasBrightness = has("uBrightness")
         private val hasSaturation = has("uSaturation")
+        private val hasStrength = has("uStrength")
 
         private fun has(uniform: String): Boolean = program.getUniformLocation(uniform) >= 0
 
@@ -181,7 +294,7 @@ internal class VideoShaderProgram(
             inputTexId: Int,
             resolution: FloatArray,
             presentationTimeUs: Long,
-            settings: VideoShaderCustomization
+            uniforms: Uniforms
         ) {
             program.use()
             if (hasFrame) program.setSamplerTexIdUniform("uTex", inputTexId, 0)
@@ -189,15 +302,11 @@ internal class VideoShaderProgram(
             // Wrapped, because a float holding hours of microseconds as seconds
             // steps too coarsely to animate grain by.
             if (hasTime) program.setFloatUniform("uTime", (presentationTimeUs % TIME_WRAP_US) / 1_000_000f)
-            if (hasSharpness) {
-                program.setFloatUniform(
-                    "uSharpness",
-                    if (settings.activePreset.sharpens) settings.sharpness else 0f
-                )
-            }
-            if (hasContrast) program.setFloatUniform("uContrast", settings.contrast)
-            if (hasBrightness) program.setFloatUniform("uBrightness", settings.brightness)
-            if (hasSaturation) program.setFloatUniform("uSaturation", settings.saturation)
+            if (hasSharpness) program.setFloatUniform("uSharpness", uniforms.sharpness)
+            if (hasContrast) program.setFloatUniform("uContrast", uniforms.contrast)
+            if (hasBrightness) program.setFloatUniform("uBrightness", uniforms.brightness)
+            if (hasSaturation) program.setFloatUniform("uSaturation", uniforms.saturation)
+            if (hasStrength) program.setFloatUniform("uStrength", uniforms.strength)
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             GlUtil.checkGlError()
@@ -346,6 +455,7 @@ uniform float uSharpness;
 uniform float uContrast;
 uniform float uBrightness;
 uniform float uSaturation;
+uniform float uStrength;
 varying vec2 vTexCoord;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -433,10 +543,22 @@ float bayer4(vec2 p) {
 }
 """
 
-/** The picture sliders, after the look, so they tune all of them alike. */
+/**
+ * The look blended with the picture it was drawn over by its strength, then
+ * the picture sliders, after the look, so they tune all of them alike.
+ *
+ * A look that moves the picture (VHS, CRT, Pixel, Vintage) defines
+ * LOOK_OWNS_STRENGTH and scales its own movement instead: cross-faded with the
+ * unmoved frame, half strength would be two pictures, one over the other.
+ */
 private const val FRAGMENT_MAIN = """
 void main() {
-  vec3 rgb = look(vTexCoord) + uBrightness;
+#ifdef LOOK_OWNS_STRENGTH
+  vec3 rgb = look(vTexCoord);
+#else
+  vec3 rgb = mix(texture2D(uTex, vTexCoord).rgb, look(vTexCoord), uStrength);
+#endif
+  rgb += uBrightness;
   rgb = (rgb - 0.5) * uContrast + 0.5;
   rgb = mix(vec3(lumaOf(rgb)), rgb, uSaturation);
   gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
@@ -581,11 +703,13 @@ vec3 look(vec2 uv) {
  * as each frame is pulled down, with grain and the odd scratch.
  */
 private const val LOOK_VINTAGE = """
+#define LOOK_OWNS_STRENGTH
 vec3 look(vec2 uv) {
   // Eighteen frames a second, the rate the film itself ran at.
   float tick = floor(uTime * 18.0);
-  uv += (vec2(hash(vec2(tick, 1.0)), hash(vec2(tick, 2.0))) - 0.5) * 0.004;
-  vec3 rgb = texture2D(uTex, uv).rgb;
+  uv += (vec2(hash(vec2(tick, 1.0)), hash(vec2(tick, 2.0))) - 0.5) * 0.004 * uStrength;
+  vec3 here = texture2D(uTex, uv).rgb;
+  vec3 rgb = here;
   float l = lumaOf(rgb);
   rgb = mix(rgb, l * vec3(1.12, 0.93, 0.68), 0.62);
   rgb = rgb * 0.84 + 0.08;
@@ -598,7 +722,7 @@ vec3 look(vec2 uv) {
     float off = abs(uv.x - hash(vec2(seed, 5.0)));
     rgb += there * (1.0 - smoothstep(0.0, 0.0012, off)) * 0.22;
   }
-  return rgb * vignetteAt(uv, 0.42);
+  return mix(here, rgb * vignetteAt(uv, 0.42), uStrength);
 }
 """
 
@@ -608,44 +732,50 @@ vec3 look(vec2 uv) {
  * at the bottom of the picture.
  */
 private const val LOOK_VHS = """
+#define LOOK_OWNS_STRENGTH
 vec3 look(vec2 uv) {
   float row = floor(uv.y * 240.0);
   float field = floor(uTime * 30.0);
-  uv.x += (hash(vec2(row, field)) - 0.5) * 0.0016;
+  uv.x += (hash(vec2(row, field)) - 0.5) * 0.0016 * uStrength;
   // The tracking band, a strip a twentieth of the picture tall, rolling upward.
   float along = fract(uv.y + uTime * 0.11);
-  float band = smoothstep(0.0, 0.015, along) * (1.0 - smoothstep(0.03, 0.05, along));
+  float band = smoothstep(0.0, 0.015, along) * (1.0 - smoothstep(0.03, 0.05, along)) * uStrength;
   uv.x += band * (hash(vec2(row, field + 9.0)) - 0.5) * 0.035;
   // Head switching: the last few lines lean over.
-  float foot = 1.0 - smoothstep(0.0, 0.025, uv.y);
+  float foot = (1.0 - smoothstep(0.0, 0.025, uv.y)) * uStrength;
   uv.x += foot * (0.02 + (hash(vec2(row, field + 5.0)) - 0.5) * 0.04);
 
   vec3 here = texture2D(uTex, uv).rgb;
+  vec2 bleed = vec2(0.0035 * uStrength, 0.0);
   vec3 smear = (here
-    + texture2D(uTex, uv + vec2(0.0035, 0.0)).rgb
-    + texture2D(uTex, uv + vec2(0.0070, 0.0)).rgb
-    + texture2D(uTex, uv - vec2(0.0035, 0.0)).rgb
-    + texture2D(uTex, uv - vec2(0.0070, 0.0)).rgb) * 0.2;
+    + texture2D(uTex, uv + bleed).rgb
+    + texture2D(uTex, uv + bleed * 2.0).rgb
+    + texture2D(uTex, uv - bleed).rgb
+    + texture2D(uTex, uv - bleed * 2.0).rgb) * 0.2;
   float l = mix(lumaOf(here), lumaOf(smear), 0.35);
   vec3 rgb = vec3(l) + (smear - lumaOf(smear)) * 1.15;
 
   rgb += (hash(uv * 300.0 + uTime) - 0.5) * 0.07;
   rgb += (band + foot) * (hash(vec2(row * 3.0, uv.x * 40.0 + uTime)) - 0.35) * 0.22;
-  return (rgb * 0.9 + 0.05) * vec3(1.03, 1.0, 0.95);
+  return mix(here, (rgb * 0.9 + 0.05) * vec3(1.03, 1.0, 0.95), uStrength);
 }
 """
 
 private const val LOOK_CRT = """
+#define LOOK_OWNS_STRENGTH
 vec3 look(vec2 uv) {
   // Bulge the picture as curved glass does; outside it is the tube's bezel.
-  vec2 c = (uv - 0.5) * 2.1;
-  vec2 p = c * (1.0 + pow(abs(c.yx) * 0.16, vec2(2.0))) * 0.5 + 0.5;
+  // Strength flattens the glass toward the plain frame.
+  vec2 c = (uv - 0.5) * mix(2.0, 2.1, uStrength);
+  vec2 p = c * (1.0 + pow(abs(c.yx) * 0.16 * uStrength, vec2(2.0))) * 0.5 + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return vec3(0.0);
   // Red and blue land a hair either side of green.
+  vec2 fringe = vec2(0.0016 * uStrength, 0.0);
   vec3 rgb = vec3(
-    texture2D(uTex, p + vec2(0.0016, 0.0)).r,
+    texture2D(uTex, p + fringe).r,
     texture2D(uTex, p).g,
-    texture2D(uTex, p - vec2(0.0016, 0.0)).b);
+    texture2D(uTex, p - fringe).b);
+  vec3 glass = rgb;
   // Scanlines, thinner where the picture is bright, as a hot beam spreads.
   float beam = sin(scanlinesAt(p.y)) * 0.5 + 0.5;
   rgb *= mix(0.62 + 0.38 * beam, 1.0, lumaOf(rgb) * 0.6) * 1.12;
@@ -653,7 +783,7 @@ vec3 look(vec2 uv) {
   float bar = fract(p.y - uTime * 0.07);
   rgb *= 1.0 + 0.05 * (1.0 - smoothstep(0.0, 0.12, bar));
   float corners = p.x * p.y * (1.0 - p.x) * (1.0 - p.y) * 16.0;
-  return rgb * clamp(pow(corners, 0.22), 0.0, 1.0);
+  return mix(glass, rgb * clamp(pow(corners, 0.22), 0.0, 1.0), uStrength);
 }
 """
 
@@ -664,14 +794,18 @@ vec3 look(vec2 uv) {
  * a checkerboard of speckles rather than a picture.
  */
 private const val LOOK_PIXEL = """
+#define LOOK_OWNS_STRENGTH
 vec3 look(vec2 uv) {
   vec2 res = max(uResolution, vec2(1.0));
-  float across = min(res.x, 160.0);
+  // From the frame's own pixels at no strength to 160 across at full, on a
+  // logarithmic scale so each step of the slider looks like the same step.
+  float across = exp(mix(log(res.x), log(min(res.x, 160.0)), uStrength));
   vec2 cell = vec2(1.0 / across, res.x / (across * res.y));
   vec2 index = floor(uv / cell);
-  vec3 rgb = texture2D(uTex, (index + 0.5) * cell).rgb;
-  rgb = mix(vec3(lumaOf(rgb)), rgb, 1.25);
-  return floor(rgb * 5.0 + 0.5 + (bayer4(index) - 0.47) * 0.4) / 5.0;
+  vec3 block = texture2D(uTex, (index + 0.5) * cell).rgb;
+  vec3 rgb = mix(vec3(lumaOf(block)), block, 1.25);
+  rgb = floor(rgb * 5.0 + 0.5 + (bayer4(index) - 0.47) * 0.4) / 5.0;
+  return mix(block, rgb, uStrength);
 }
 """
 

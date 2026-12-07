@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -309,6 +310,13 @@ internal fun AccountSettingsPage(
                         title = stringResource(R.string.lastfm_title),
                         subtitle = stringResource(R.string.ac_lastfm_sub),
                         onClick = { onOpenPage(SettingsPage.LASTFM) },
+                        showChevron = true
+                    )
+                    SettingsRow(
+                        icon = Icons.Rounded.Headphones,
+                        title = stringResource(R.string.listenbrainz_title),
+                        subtitle = stringResource(R.string.ac_listenbrainz_sub),
+                        onClick = { onOpenPage(SettingsPage.LISTENBRAINZ) },
                         showChevron = true
                     )
                     SettingsRow(

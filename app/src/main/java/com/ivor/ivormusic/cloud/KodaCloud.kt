@@ -1,0 +1,1063 @@
+package com.ivor.ivormusic.cloud
+
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
+import com.ivor.ivormusic.data.HistorySync
+import com.ivor.ivormusic.data.LikedSongsRepository
+import com.ivor.ivormusic.data.PlaylistRepository
+import com.ivor.ivormusic.data.ProfileManager
+import com.ivor.ivormusic.data.StatsRepository
+import com.ivor.ivormusic.data.ThemePreferences
+import com.ivor.ivormusic.util.KLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.URI
+import java.net.URLEncoder
+
+/**
+ * Koda Cloud for the active profile: its account on this device, and keeping
+ * the library in step with the profile's other devices (koda-cloud). The
+ * account's keys are sealed by a Keystore key ([CloudKeyStore]); the server
+ * only ever holds ciphertext.
+ *
+ * A sync: sign in if the session is gone, read new chain links and the key
+ * updates they bring, restore snapshots on a device's first sync, turn what
+ * changed in the library into ops, push them, pull and merge other devices'
+ * ops, acknowledge them, and write a snapshot of any collection that is due
+ * one. It runs on start, coming to the foreground, a few seconds after the
+ * library changes (half a minute after a play), every five minutes, and from
+ * Sync now. Local Only mode holds every sync.
+ *
+ * **Process-wide state**, the seventeenth: the settings page, the pairing sheet
+ * and the app's start and foreground hooks act on one account, and two copies
+ * of it would each write the same ops. Everything mutable is touched only on
+ * [confined], one coroutine at a time, as Koda for iPhone keeps its service on
+ * the main actor.
+ */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+object KodaCloud {
+    /** A device the account lists. */
+    data class Device(
+        val id: String,
+        /** The name it gave itself, sealed in the chain; null until it names itself. */
+        val name: String?,
+        /** `android`, `ios`, `macos` or `windows`, as it said. */
+        val platform: String?,
+        val addedMs: Long?,
+        val isActive: Boolean,
+        val isThisDevice: Boolean,
+    )
+
+    /**
+     * What the server says the account's plan allows and what it uses
+     * (`GET /v1/account`, read through the client's `usage.read`). Limits live
+     * on the server; the app only shows them (koda-cloud invariant 5).
+     */
+    data class Plan(
+        /** The plan's name in the server's configuration, such as `free`. */
+        val name: String,
+        val devices: Int,
+        val deviceLimit: Int,
+        /** The encrypted library on the server: ops and snapshots, with their restore points. */
+        val syncBytes: Long,
+        val syncLimit: Long,
+        val restoreDays: Int,
+        /** This device is past the device limit: it receives changes but can't send them. */
+        val isReadOnly: Boolean,
+    ) {
+        val storageFraction: Float
+            get() = if (syncLimit > 0) (syncBytes.toDouble() / syncLimit).coerceIn(0.0, 1.0).toFloat() else 0f
+
+        fun toJson(): String = JSONObject()
+            .put("plan", name).put("read_only", isReadOnly)
+            .put("limits", JSONObject().put("devices", deviceLimit).put("sync_bytes", syncLimit).put("restore_days", restoreDays))
+            .put("usage", JSONObject().put("devices", devices).put("sync_bytes", syncBytes))
+            .toString()
+
+        companion object {
+            /** The client's answer, which is also the shape kept in `plan.json`. */
+            fun from(answer: JSONObject): Plan {
+                val limits = answer.optJSONObject("limits") ?: JSONObject()
+                val usage = answer.optJSONObject("usage") ?: JSONObject()
+                return Plan(
+                    name = answer.optString("plan"),
+                    devices = usage.optInt("devices"),
+                    deviceLimit = limits.optInt("devices"),
+                    syncBytes = usage.optLong("sync_bytes"),
+                    syncLimit = limits.optLong("sync_bytes"),
+                    restoreDays = limits.optInt("restore_days"),
+                    isReadOnly = answer.optBoolean("read_only"),
+                )
+            }
+        }
+    }
+
+    data class State(
+        val isAvailable: Boolean = false,
+        /** The linked client reads the plan (`usage.read`); without it the plan is never shown. */
+        val readsPlan: Boolean = false,
+        val hasAccount: Boolean = false,
+        val server: String = "",
+        val devices: List<Device> = emptyList(),
+        val isSyncing: Boolean = false,
+        val lastSyncedMs: Long? = null,
+        val lastError: String? = null,
+        val pendingCount: Int = 0,
+        /** The server says this device was removed, or the account is gone: it can only leave now. */
+        val isRemoved: Boolean = false,
+        /** Set once this device recovers an account, until the person has looked at its devices. */
+        val justRecovered: Boolean = false,
+        /** The client's handle of the account open now, so the live connection follows a profile switch. */
+        val account: Long? = null,
+        /** The account's plan as the server last said, kept in `plan.json`; null until the first answer. */
+        val plan: Plan? = null,
+    )
+
+    const val PLATFORM = "android"
+
+    private val confined = Dispatchers.Default.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + confined)
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    private lateinit var app: Context
+    private var started = false
+    private var handle: Long? = null
+    private var token: Pair<String, Long>? = null
+    private var mirror = CloudMirror()
+    private var history = CloudHistory()
+    private var historyChanged = false
+    private var profile: String? = null
+    private var scheduled: Job? = null
+    private var scheduledFor = 0L
+    private var again = false
+    private var isChangingChain = false
+    private var readsPlan = false
+
+    private val log = "KodaCloud"
+
+    // MARK: Starting
+
+    /** Once, from the application: opens the active profile's account and starts watching the library. */
+    fun start(context: Context) {
+        if (started) return
+        started = true
+        app = context.applicationContext
+        scope.launch {
+            // Loads the native library: off the main thread, once.
+            val available = CloudCore.isAvailable
+            readsPlan = available && runCatching { CloudCore.call("usage.read", "body" to "") }.isSuccess
+            _state.update { it.copy(isAvailable = available, readsPlan = readsPlan) }
+            if (!available) return@launch
+            openActiveProfile()
+            launch { LikedSongsRepository(app).likedSongs.drop(1).debounce(500).collect { libraryChanged() } }
+            launch { PlaylistRepository(app).userPlaylists.drop(1).debounce(500).collect { libraryChanged() } }
+            launch { HistorySync.played.collect { if (handle != null) syncSoon(30_000) } }
+            launch { HistorySync.removals.collect { historyRemoved(it) } }
+            launch {
+                while (true) {
+                    delay(300_000)
+                    sync()
+                }
+            }
+        }
+    }
+
+    /** The app came to the foreground. */
+    fun becameActive() {
+        if (!started) return
+        scope.launch { if (_state.value.isAvailable) syncSoon(500) }
+    }
+
+    /** Koda's own server: the address filled in until the person types another. */
+    const val DEFAULT_SERVER = "koda-cloud.ivorisnoob.lol"
+
+    /** The server new accounts go to: the last one typed, or [DEFAULT_SERVER] when none was. */
+    var serverDraft: String
+        get() = prefs().getString("server", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_SERVER
+        set(value) = prefs().edit().putString("server", value).apply()
+
+    private fun prefs() = app.getSharedPreferences("koda_cloud", Context.MODE_PRIVATE)
+
+    private val folder: File? get() = profile?.let { CloudFiles.folder(app, it) }
+    private val keyStore: CloudKeyStore? get() = profile?.let { CloudKeyStore(app, it) }
+    private val stateFile: File? get() = folder?.let { File(it, "state.json") }
+    private val mirrorFile: File? get() = folder?.let { File(it, "mirror.json") }
+    private val historyFile: File? get() = folder?.let { File(it, "history.json") }
+    private val planFile: File? get() = folder?.let { File(it, "plan.json") }
+
+    /** Set while a recovered account still owes its epoch rotation (recovery.md). */
+    private val rotationKey: String? get() = profile?.let { "rotate_$it" }
+
+    /** Takes the active profile's account, if it has one, when the profile changed (or on start). */
+    internal fun openActiveProfile() {
+        val active = ProfileManager.activeProfileId(app)
+        if (active.isEmpty() || active == profile) return
+        save()
+        close()
+        profile = active
+        val keys = keyStore?.read() ?: return
+        val saved = stateFile?.takeIf { it.exists() }?.readText().orEmpty()
+        try {
+            val opened = CloudCore.call("account.open", "keys" to keys, "state" to saved)
+            handle = opened.optLong("account").takeIf { opened.has("account") }
+            mirror = CloudMirror.from(mirrorFile?.takeIf { it.exists() }?.readText())
+            history = CloudHistory.from(historyFile?.takeIf { it.exists() }?.readText())
+            val plan = runCatching { planFile?.takeIf { it.exists() }?.readText()?.let { Plan.from(JSONObject(it)) } }.getOrNull()
+            _state.update { it.copy(hasAccount = handle != null, account = handle, plan = plan) }
+            refreshInfo()
+            syncSoon(1_000)
+        } catch (e: Exception) {
+            KLog.e(log, "Koda Cloud account didn't open", e)
+            _state.update { it.copy(lastError = e.message) }
+        }
+    }
+
+    private fun close() {
+        scheduled?.cancel()
+        scheduledFor = 0
+        handle?.let { runCatching { CloudCore.call("account.close", "account" to it) } }
+        handle = null
+        token = null
+        mirror = CloudMirror()
+        history = CloudHistory()
+        _state.value = State(isAvailable = CloudCore.isAvailable, readsPlan = readsPlan)
+    }
+
+    /** Adopts an account this device just made, joined or recovered, and syncs it. */
+    private fun adopt(account: Long) {
+        handle = account
+        mirror = CloudMirror()
+        history = CloudHistory()
+        historyChanged = true
+        _state.update { it.copy(hasAccount = true, isRemoved = false, account = account, plan = null) }
+        save()
+        refreshInfo()
+        syncSoon(100)
+    }
+
+    /** Forgets the account on this device. The account and the other devices carry on. */
+    suspend fun leave() = withContext(confined) {
+        scheduled?.cancel()
+        scheduledFor = 0
+        handle?.let { runCatching { CloudCore.call("account.close", "account" to it) } }
+        keyStore?.delete()
+        listOfNotNull(stateFile, mirrorFile, historyFile, planFile).forEach { it.delete() }
+        rotationKey?.let { prefs().edit().remove(it).apply() }
+        handle = null
+        token = null
+        mirror = CloudMirror()
+        history = CloudHistory()
+        _state.value = State(isAvailable = CloudCore.isAvailable, readsPlan = readsPlan)
+    }
+
+    /** Writes the account, the mirror and the history it knows; the keys only sealed. */
+    private fun save() {
+        val account = handle ?: return
+        val files = runCatching { CloudCore.call("account.files", "account" to account) }.getOrNull() ?: return
+        folder?.mkdirs()
+        files.optString("keys").takeIf { it.isNotEmpty() }?.let { keyStore?.save(it) }
+        files.optString("state").takeIf { files.has("state") }?.let { text -> stateFile?.let { writeAtomically(it, text) } }
+        mirrorFile?.let { writeAtomically(it, mirror.toJson()) }
+        if (historyChanged) {
+            historyChanged = false
+            historyFile?.let { writeAtomically(it, history.toJson()) }
+        }
+    }
+
+    private fun writeAtomically(file: File, text: String) {
+        try {
+            val temp = File(file.parentFile, file.name + ".tmp")
+            temp.writeText(text)
+            if (!temp.renameTo(file)) {
+                file.delete()
+                temp.renameTo(file)
+            }
+        } catch (e: Exception) {
+            KLog.e(log, "Koda Cloud couldn't write ${file.name}", e)
+        }
+    }
+
+    // MARK: Making an account
+
+    /** The canonical origin of what was typed, or a reason it isn't one. */
+    fun origin(text: String): String {
+        var typed = text.trim()
+        if (!typed.contains("://")) typed = "https://$typed"
+        val canonical = CloudCore.call("origin", "url" to typed).optString("origin")
+        val uri = try { URI(canonical) } catch (e: Exception) { null }
+            ?: throw CloudCore.Failure("malformed", "That server address isn't valid.")
+        // Plain HTTP only to this device, for a local test server (protocol.md, "Transport").
+        if (uri.scheme == "http" && uri.host != "localhost" && uri.host != "127.0.0.1") {
+            throw CloudCore.Failure("malformed", "Koda Cloud servers need an https:// address.")
+        }
+        return canonical
+    }
+
+    /** Creates an account with this device as its first. Returns the 24 recovery words, shown once. */
+    suspend fun createAccount(server: String): String = withContext(confined) {
+        openActiveProfile()
+        val origin = origin(server)
+        val created = CloudCore.call(
+            "account.create", "origin" to origin, "now_ms" to CloudCore.nowMs,
+            "name" to deviceName(), "platform" to PLATFORM,
+        )
+        val account = created.optLong("account")
+        val body = CloudCore.bytes(created, "body")
+        val words = created.optString("words")
+        if (!created.has("account") || body == null || words.isEmpty()) {
+            throw CloudCore.Failure("internal", "Koda Cloud couldn't make the account.")
+        }
+        try {
+            CloudHttp(origin).send("POST", "/v1/accounts", body)
+        } catch (e: Exception) {
+            runCatching { CloudCore.call("account.close", "account" to account) }
+            throw e
+        }
+        adopt(account)
+        words
+    }
+
+    // MARK: This device's name
+
+    /** What this device calls itself in the account's device list: the name set in Android's settings, or its model. */
+    fun deviceName(): String {
+        val named = runCatching { Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) }
+            .getOrNull()?.trim().orEmpty()
+        val model = Build.MODEL.orEmpty().trim().ifEmpty { "Android" }
+        return clipped(named.ifEmpty { model })
+    }
+
+    /** [name] cut to whole characters within 64 UTF-8 bytes. */
+    fun clipped(name: String): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < name.length) {
+            val end = name.offsetByCodePoints(i, 1)
+            val piece = name.substring(i, end)
+            if (out.toString().toByteArray().size + piece.toByteArray().size > 64) break
+            out.append(piece)
+            i = end
+        }
+        return out.toString()
+    }
+
+    // MARK: Signing in
+
+    internal val origin: String?
+        get() = handle?.let { runCatching { CloudCore.call("account.info", "account" to it).optString("origin") }.getOrNull() }
+            ?.takeIf { it.isNotEmpty() }
+
+    internal val accountHandle: Long? get() = handle
+
+    /** A session token, signing in again when the last is near its end. */
+    internal suspend fun session(origin: String, account: Long? = null): String {
+        val target = account ?: handle ?: throw CloudCore.Failure("malformed", "No account")
+        if (account == null) token?.let { (value, expires) -> if (expires - CloudCore.nowMs > 60_000) return value }
+        val http = CloudHttp(origin)
+        val challenge = http.send("POST", "/v1/auth/challenge",
+            CloudCore.bytes(CloudCore.call("account.challenge", "account" to target), "body"))
+        val request = CloudCore.call("account.session", "account" to target, "challenge" to CloudCore.b64(challenge))
+        val answer = try {
+            http.send("POST", "/v1/auth/session", CloudCore.bytes(request, "body"))
+        } catch (e: CloudHttp.Failure) {
+            // A valid signature is refused with this only when the device was removed (auth.md).
+            if (account == null && e.code == "device_removed") _state.update { it.copy(isRemoved = true) }
+            throw e
+        }
+        val session = CloudCore.call("session.read", "body" to CloudCore.b64(answer))
+        val value = session.optString("token").takeIf { it.isNotEmpty() }
+            ?: throw CloudCore.Failure("malformed", "No session")
+        if (account == null) token = value to session.optLong("expires_ms")
+        return value
+    }
+
+    /** Reads the chain links after this device's head, then the key updates they bring (keys.md). */
+    internal suspend fun fetchChain(account: Long, origin: String, token: String) {
+        val http = CloudHttp(origin)
+        while (true) {
+            val after = CloudCore.call("account.chain_after", "account" to account)
+            val path = if (after.isNull("after") || !after.has("after")) "/v1/chain" else "/v1/chain?after=${after.optLong("after")}"
+            val page = http.send("GET", path, token = token)
+            val read = CloudCore.call("account.chain_page", "account" to account, "body" to CloudCore.b64(page))
+            if (!read.optBoolean("has_more")) break
+        }
+        val info = CloudCore.call("account.info", "account" to account)
+        if (info.optString("keys") == "current") return
+        while (true) {
+            val after = CloudCore.call("account.key_updates_after", "account" to account).optLong("after")
+            val page = http.send("GET", "/v1/key-updates?after=$after", token = token)
+            val read = CloudCore.call("account.key_updates_page", "account" to account, "body" to CloudCore.b64(page))
+            if (!read.optBoolean("has_more")) break
+        }
+        val keys = CloudCore.call("account.apply_key_updates", "account" to account).optString("keys")
+        if (keys == "missing") {
+            throw CloudCore.Failure("missing", "This device is waiting for the account's new keys. Try again in a moment.")
+        }
+    }
+
+    // MARK: Syncing
+
+    private fun libraryChanged() {
+        if (handle == null || _state.value.isSyncing) return
+        scope.launch {
+            if (changes().isNotEmpty()) syncSoon(3_000)
+        }
+    }
+
+    /** Syncs after [delayMs], or sooner if one is already due sooner. Called on [confined]. */
+    private fun syncSoon(delayMs: Long) {
+        if (handle == null) return
+        val whenMs = System.currentTimeMillis() + delayMs
+        if (scheduledFor != 0L && scheduledFor <= whenMs) return
+        scheduled?.cancel()
+        scheduledFor = whenMs
+        scheduled = scope.launch {
+            delay(delayMs)
+            scheduledFor = 0
+            sync()
+        }
+    }
+
+    /** Settings opened: follow a profile switch since the last sync, and show the newest device list. */
+    fun refresh() {
+        if (started) scope.launch {
+            if (!_state.value.isAvailable) return@launch
+            openActiveProfile()
+            refreshInfo()
+        }
+    }
+
+    /** Sync now, from Settings. */
+    fun syncNow() {
+        if (started) scope.launch { sync() }
+    }
+
+    private suspend fun sync() {
+        openActiveProfile()
+        val account = handle ?: return
+        val origin = origin ?: return
+        if (_state.value.isRemoved || ThemePreferences.isLocalOnly(app)) return
+        if (_state.value.isSyncing || isChangingChain) { again = true; return }
+        _state.update { it.copy(isSyncing = true) }
+        try {
+            val token = session(origin)
+            val http = CloudHttp(origin)
+            fetchChain(account, origin, token)
+            if (rotationKey?.let { prefs().getBoolean(it, false) } == true) rotateEpoch(account, http, token)
+            if (CloudCore.call("account.cursor", "account" to account).optString("cursor").isEmpty()) {
+                // A device's first sync: restore what snapshots hold before reading ops.
+                restoreSnapshots(account, http, token)
+            }
+            writeChanges(account)
+            push(account, http, token, origin)
+            pull(account, http, token, origin)
+            CloudCore.bytes(CloudCore.call("account.ack", "account" to account), "body")?.let { ack ->
+                http.send("POST", "/v1/sync/ack", ack, token)
+                CloudCore.call("account.acked", "account" to account)
+            }
+            writeSnapshots(account, http, token)
+            _state.update { it.copy(lastSyncedMs = System.currentTimeMillis(), lastError = null) }
+        } catch (e: CloudHttp.Failure) {
+            if (e.code == "session_expired") {
+                // The token outlived its session: the next sync signs in again.
+                token = null
+                again = true
+                _state.update { it.copy(lastError = null) }
+            } else {
+                KLog.w(log, "Koda Cloud sync failed: ${e.code}")
+                _state.update { it.copy(lastError = e.friendly) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w(log, "Koda Cloud sync failed", e)
+            _state.update { it.copy(lastError = e.message) }
+        } finally {
+            // Also after a refusal: a limit reached is exactly when the plan is worth seeing.
+            if (currentCoroutineContext().isActive) readPlan(origin)
+            _state.update { it.copy(isSyncing = false) }
+            save()
+            refreshInfo()
+            if (again) { again = false; syncSoon(200) }
+        }
+    }
+
+    /**
+     * Asks the server for the account's plan and usage. Quietly keeps the last
+     * answer when it can't: the plan is shown, never needed.
+     */
+    private suspend fun readPlan(origin: String) {
+        if (!readsPlan || token == null) return
+        try {
+            val body = CloudHttp(origin).send("GET", "/v1/account", token = session(origin))
+            val read = Plan.from(CloudCore.call("usage.read", "body" to CloudCore.b64(body)))
+            if (read == _state.value.plan) return
+            _state.update { it.copy(plan = read) }
+            planFile?.let { writeAtomically(it, read.toJson()) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w(log, "Koda Cloud couldn't read the plan", e)
+        }
+    }
+
+    /** One register change waiting to be written. */
+    private data class Pending(val collection: String, val key: String, val value: String?)
+
+    /** Keys this app writes: the rest of `likes` (albums, playlists, artists saved on iPhone) are kept, never touched. */
+    private fun owns(collection: String, key: String) = collection != "likes" || key.startsWith("song:")
+
+    /** Every difference between the library and the mirror. */
+    private fun changes(): List<Pending> {
+        val now = libraryState()
+        val out = ArrayList<Pending>()
+        for (collection in CloudLibrary.registers) {
+            val current = now[collection].orEmpty()
+            val synced = mirror.values(collection).filterKeys { owns(collection, it) }
+            for ((key, value) in current.toSortedMap()) if (synced[key] != value) out += Pending(collection, key, value)
+            for (key in synced.keys.sorted()) if (key !in current) out += Pending(collection, key, null)
+        }
+        return out
+    }
+
+    private fun libraryState(): Map<String, Map<String, String>> = CloudLibrary.state(
+        LikedSongsRepository(app).likedSongs.value,
+        PlaylistRepository(app).userPlaylists.value,
+    )
+
+    private suspend fun writeChanges(account: Long) {
+        for (change in changes()) {
+            val version = write(account, change.collection, change.key, change.value) ?: continue
+            mirror.set(change.collection, change.key, version, change.value)
+        }
+        if (ProfileManager.activeProfileId(app) != profile) return
+        val plays = StatsRepository(app).loadHistory()
+        for ((key, value) in history.unsent(plays)) {
+            val version = write(account, "history", key, value) ?: continue
+            history.apply(key, value, version)
+            historyChanged = true
+        }
+    }
+
+    /** Writes one change as an op; its clock, or null if the client refused it. */
+    private fun write(account: Long, collection: String, key: String, value: String?): CloudLibrary.Version? = try {
+        val written = CloudCore.call(
+            "account.write", "account" to account, "collection" to collection,
+            "change" to CloudCore.b64(CloudLibrary.change(key, value)), "now_ms" to CloudCore.nowMs,
+        )
+        CloudLibrary.Version.ofOp(written)
+    } catch (e: Exception) {
+        KLog.w(log, "Koda Cloud refused a change to $collection")
+        null
+    }
+
+    /** Plays the listener removed here become clears, so they go on every device. */
+    private fun historyRemoved(removal: HistorySync.Removal) {
+        val account = handle ?: return
+        if (_state.value.isRemoved) return
+        val key = CloudHistory.clearKey(removal.from, removal.to, removal.songId)
+        val item = CloudHistory.clearItem(removal.from, removal.to, removal.songId)
+        val version = write(account, "history", key, item) ?: return
+        history.apply(key, item, version)
+        historyChanged = true
+        save()
+        syncSoon(3_000)
+    }
+
+    /**
+     * Pushes everything waiting. A push refused with `stale_epoch` means the
+     * epoch moved while the ops waited: with the new chain and keys fetched,
+     * the client writes them again under it (keys.md), and the push goes again.
+     */
+    private suspend fun push(account: Long, http: CloudHttp, token: String, origin: String) {
+        var staleTries = 0
+        while (true) {
+            val push = CloudCore.call("account.push", "account" to account)
+            val body = CloudCore.bytes(push, "body") ?: break
+            try {
+                http.send("POST", "/v1/sync/push", body, token)
+            } catch (e: CloudHttp.Failure) {
+                if (e.code == "stale_epoch" && staleTries < 3) {
+                    staleTries++
+                    fetchChain(account, origin, token)
+                    CloudCore.call("account.push_stale", "account" to account)
+                    continue
+                }
+                throw e
+            }
+            CloudCore.call("account.pushed", "account" to account, "count" to push.optInt("count"))
+            save()
+        }
+    }
+
+    private suspend fun pull(account: Long, http: CloudHttp, token: String, origin: String) {
+        while (true) {
+            val cursor = CloudCore.call("account.cursor", "account" to account).optString("cursor")
+            val path = if (cursor.isEmpty()) "/v1/sync/pull" else "/v1/sync/pull?cursor=${URLEncoder.encode(cursor, "UTF-8")}"
+            val page = http.send("GET", path, token = token)
+            val pulled = CloudCore.call("account.pull", "account" to account, "body" to CloudCore.b64(page), "now_ms" to CloudCore.nowMs)
+            merge(pulled)
+            if (pulled.optBoolean("need_chain")) {
+                fetchChain(account, origin, token)
+                merge(CloudCore.call("account.retry", "account" to account, "now_ms" to CloudCore.nowMs))
+            }
+            save()
+            if (!pulled.optBoolean("has_more")) break
+        }
+    }
+
+    private suspend fun merge(answer: JSONObject) {
+        val changes = answer.optJSONArray("changes") ?: return
+        val items = LinkedHashMap<String, MutableList<CloudLibrary.Item>>()
+        for (i in 0 until changes.length()) {
+            val change = changes.optJSONObject(i) ?: continue
+            val collection = change.optString("collection").takeIf { it.isNotEmpty() } ?: continue
+            val bytes = change.optString("change").takeIf { it.isNotEmpty() }?.let { CloudCore.unb64(it) } ?: continue
+            val (key, value) = CloudLibrary.read(bytes) ?: continue
+            items.getOrPut(collection) { ArrayList() } += CloudLibrary.Item(key, value, CloudLibrary.Version.ofOp(change))
+        }
+        for ((collection, list) in items) apply(list, collection)
+    }
+
+    /** Applies changes, from ops or a snapshot, to one collection. */
+    private suspend fun apply(items: List<CloudLibrary.Item>, collection: String) {
+        if (collection == "history") return applyHistory(items)
+        if (collection !in CloudLibrary.registers) return
+        val applied = ArrayList<String>()
+        for (item in items) {
+            val known = mirror.version(collection, item.key)
+            if (known != null && known >= item.version) continue
+            if (!owns(collection, item.key)) {
+                // Not this app's to show, but kept, so snapshots written here still hold it.
+                mirror.set(collection, item.key, item.version, item.value)
+                continue
+            }
+            if (!applyRegister(collection, item.key, item.value)) continue
+            mirror.set(collection, item.key, item.version, item.value)
+            applied += item.key
+        }
+        if (applied.isEmpty()) return
+        // The mirror keeps each item as this device now writes it, so it isn't written back.
+        val now = libraryState()[collection].orEmpty()
+        for (key in applied) mirror.version(collection, key)?.let { mirror.set(collection, key, it, now[key]) }
+    }
+
+    /** Puts one item into the library, or takes it out; false for a change this version doesn't understand. */
+    private suspend fun applyRegister(collection: String, key: String, value: String?): Boolean {
+        when (collection) {
+            "likes" -> {
+                val id = key.removePrefix("song:")
+                val liked = LikedSongsRepository(app)
+                if (value == null) {
+                    if (liked.isLiked(id)) liked.unlikeSong(id)
+                } else {
+                    val song = CloudLibrary.songFrom(runCatching { JSONObject(value) }.getOrNull()) ?: return false
+                    if (song.id != id) return false
+                    if (!liked.isLiked(id)) liked.likeSong(song)
+                }
+            }
+            "playlists" -> {
+                val playlists = PlaylistRepository(app)
+                val existing = playlists.userPlaylists.value.find { CloudLibrary.canonicalUuid(it.id) == key }
+                if (value == null) {
+                    existing?.let { playlists.deletePlaylist(it.id) }
+                    return true
+                }
+                if (CloudLibrary.canonicalUuid(key) != key) return false
+                val o = runCatching { JSONObject(value) }.getOrNull() ?: return false
+                val name = o.optString("name").takeIf { o.has("name") } ?: return false
+                val songs = o.optJSONArray("songs")
+                val list = buildList {
+                    if (songs != null) for (i in 0 until songs.length()) CloudLibrary.songFrom(songs.optJSONObject(i))?.let { add(it) }
+                }
+                val created = if (o.has("created")) ((o.optDouble("created") + CloudLibrary.REFERENCE_DATE_SECONDS) * 1000).toLong()
+                else System.currentTimeMillis()
+                playlists.applySyncedPlaylist(
+                    id = existing?.id ?: key.lowercase(), name = name,
+                    description = o.optString("summary").takeIf { o.has("summary") && !o.isNull("summary") && it.isNotBlank() },
+                    createdAt = created, songs = list, travels = CloudLibrary::travels,
+                )
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** History in one go: clears first, then the plays still shown once every change is in. */
+    private suspend fun applyHistory(items: List<CloudLibrary.Item>) {
+        val plays = ArrayList<CloudHistory.Play>()
+        val clears = ArrayList<CloudHistory.Clear>()
+        for (item in items) {
+            when (val applied = history.apply(item.key, item.value, item.version)) {
+                is CloudHistory.Applied.NewPlay -> plays += applied.play
+                is CloudHistory.Applied.NewClear -> clears += applied.clear
+                else -> {}
+            }
+        }
+        if (plays.isEmpty() && clears.isEmpty()) return
+        historyChanged = true
+        if (ProfileManager.activeProfileId(app) != profile) return
+        val stats = StatsRepository(app)
+        for (clear in clears) stats.applySyncedClear(clear.from, clear.to, clear.song)
+        stats.mergeSynced(plays.filter { history.isShown(it.songId, it.at) }.mapNotNull { it.toEntry() })
+    }
+
+    // MARK: Snapshots
+
+    /** On a device's first sync, each collection's current snapshot (collections.md, "Snapshots"). */
+    private suspend fun restoreSnapshots(account: Long, http: CloudHttp, token: String) {
+        for (collection in CloudLibrary.registers + "history") {
+            try {
+                val list = http.send("GET", "/v1/sync/snapshots?collection=$collection", token = token)
+                val pick = CloudCore.call("account.snapshot_pick", "account" to account, "body" to CloudCore.b64(list), "collection" to collection)
+                val id = pick.optString("snapshot_id").takeIf { pick.has("snapshot_id") && !pick.isNull("snapshot_id") } ?: continue
+                val parts = pick.optInt("parts")
+                if (parts <= 0) continue
+                for (n in 1..parts) {
+                    val part = http.send("GET", "/v1/sync/snapshots/$id/parts/$n", token = token)
+                    CloudCore.call("account.snapshot_take_part", "account" to account, "n" to n, "body" to CloudCore.b64(part))
+                }
+                val restored = CloudCore.call("account.snapshot_restore", "account" to account)
+                CloudCore.bytes(restored, "body")?.let { CloudLibrary.readSnapshot(it) }?.let { apply(it, collection) }
+                save()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KLog.w(log, "Koda Cloud snapshot of $collection wasn't restored")
+            }
+        }
+    }
+
+    /** A snapshot of each collection the client says is due, from everything this device knows of it. */
+    private suspend fun writeSnapshots(account: Long, http: CloudHttp, token: String) {
+        val due = runCatching {
+            CloudCore.strings(CloudCore.call("account.snapshot_due", "account" to account, "now_ms" to CloudCore.nowMs).optJSONArray("collections"))
+        }.getOrNull() ?: return
+        for (collection in due) {
+            val items = when (collection) {
+                "history" -> history.snapshotItems()
+                in CloudLibrary.registers -> mirror.snapshotItems(collection)
+                else -> emptyList()
+            }
+            if (items.isEmpty()) continue
+            try {
+                val made = CloudCore.call(
+                    "account.snapshot", "account" to account, "collection" to collection,
+                    "body" to CloudCore.b64(CloudLibrary.snapshot(items)), "now_ms" to CloudCore.nowMs,
+                )
+                val created = http.send("POST", "/v1/sync/snapshots", CloudCore.bytes(made, "body"), token)
+                val id = CloudCore.call("snapshot.created", "body" to CloudCore.b64(created)).optString("snapshot_id")
+                if (id.isEmpty()) continue
+                for (n in 1..maxOf(made.optInt("parts"), 1)) {
+                    val part = CloudCore.call("account.snapshot_part", "account" to account, "n" to n)
+                    http.send("PUT", "/v1/sync/snapshots/$id/parts/$n", CloudCore.bytes(part, "body"), token)
+                }
+                CloudCore.call("account.snapshot_uploaded", "account" to account)
+                save()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KLog.w(log, "Koda Cloud snapshot of $collection wasn't written")
+            }
+        }
+    }
+
+    // MARK: Changing the chain
+
+    /** Runs [body] with syncs held off, after any sync already running. */
+    private suspend fun <T> changingChain(body: suspend () -> T): T = withContext(confined) {
+        while (_state.value.isSyncing || isChangingChain) delay(150)
+        isChangingChain = true
+        try {
+            body()
+        } finally {
+            isChangingChain = false
+            if (again) { again = false; syncSoon(200) }
+        }
+    }
+
+    /**
+     * Appends a link the client wrote: sent again once if the answer was lost,
+     * since an identical retry changes nothing (chain.md); on a refusal the
+     * client forgets it. A `chain_conflict` means another device wrote first:
+     * the chain is fetched and the link written again on top, once.
+     */
+    private suspend fun appendLink(method: String, params: Map<String, Any?>, account: Long, http: CloudHttp, token: String) {
+        for (attempt in 0 until 2) {
+            fetchChain(account, http.origin, token)
+            val call = JSONObject().apply {
+                for ((k, v) in params) put(k, v)
+                put("account", account)
+                put("now_ms", CloudCore.nowMs)
+            }
+            val body = CloudCore.bytes(CloudCore.call(method, call), "body")
+            try {
+                try {
+                    http.send("POST", "/v1/chain", body, token)
+                } catch (e: CloudHttp.Failure) {
+                    if (e.status != 0) throw e
+                    http.send("POST", "/v1/chain", body, token)
+                }
+                CloudCore.call("account.chain_written", "account" to account)
+                save()
+                refreshInfo()
+                return
+            } catch (e: CloudHttp.Failure) {
+                runCatching { CloudCore.call("account.chain_refused", "account" to account) }
+                if (e.code == "chain_conflict" && attempt == 0) continue
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Removes another device: it can't read anything written from now on (a
+     * new epoch and account key, sealed to every device that stays), and its
+     * session ends. What it already has stays on it.
+     */
+    suspend fun removeDevice(id: String) {
+        changingChain {
+            val account = handle ?: throw CloudCore.Failure("malformed", "No account")
+            val origin = origin ?: throw CloudCore.Failure("malformed", "No account")
+            appendLink("account.remove_device", mapOf("device_id" to id), account, CloudHttp(origin), session(origin))
+        }
+        withContext(confined) { syncSoon(300) }
+    }
+
+    /** Names a device of the account (this one, or another the person recognises). */
+    suspend fun rename(device: Device, to: String) {
+        val name = clipped(to.trim())
+        if (name.isEmpty()) return
+        val platform = if (device.isThisDevice) PLATFORM else device.platform.orEmpty()
+        changingChain {
+            val account = handle ?: throw CloudCore.Failure("malformed", "No account")
+            val origin = origin ?: throw CloudCore.Failure("malformed", "No account")
+            appendLink(
+                "account.rename", mapOf("device_id" to device.id, "name" to name, "platform" to platform),
+                account, CloudHttp(origin), session(origin)
+            )
+        }
+    }
+
+    /** Names this device the first time it holds the account's keys, after joining by pairing. */
+    internal suspend fun nameThisDevice() {
+        val id = withContext(confined) {
+            handle?.let { runCatching { CloudCore.call("account.info", "account" to it).optString("device_id") }.getOrNull() }
+        }?.takeIf { it.isNotEmpty() } ?: return
+        try {
+            rename(Device(id, null, PLATFORM, null, isActive = true, isThisDevice = true), deviceName())
+        } catch (e: Exception) {
+            KLog.w(log, "Koda Cloud couldn't name this device")
+        }
+    }
+
+    /** A new epoch: after a recovery, so a lost device's keys open nothing new (recovery.md). */
+    private suspend fun rotateEpoch(account: Long, http: CloudHttp, token: String) {
+        val wasChanging = isChangingChain
+        isChangingChain = true
+        try {
+            appendLink("account.rotate_epoch", emptyMap(), account, http, token)
+            rotationKey?.let { prefs().edit().remove(it).apply() }
+        } finally {
+            isChangingChain = wasChanging
+        }
+    }
+
+    // MARK: Recovery and the account
+
+    /** The client's BIP-39 word list, for checking recovery words as they are typed. */
+    val wordList: List<String> by lazy {
+        runCatching { CloudCore.strings(CloudCore.call("recovery.word_list").optJSONArray("words")) }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Recovers the account the 24 words open, on [server], with this device as
+     * a new one in it, then moves the account to a new epoch so any device lost
+     * with the old keys reads nothing from now on.
+     */
+    suspend fun recover(server: String, words: String) = withContext(confined) {
+        openActiveProfile()
+        val origin = origin(server)
+        val http = CloudHttp(origin)
+        val started = CloudCore.call("recovery.start", "origin" to origin, "words" to words)
+        if (!started.has("recovery")) throw CloudCore.Failure("internal", "Koda Cloud couldn't start the recovery.")
+        val recovery = started.optLong("recovery")
+        var finished = false
+        try {
+            val grant = try {
+                val challenge = http.send("POST", "/v1/recovery/challenge",
+                    CloudCore.bytes(CloudCore.call("recovery.challenge", "recovery" to recovery), "body"))
+                val request = CloudCore.call("recovery.bundle", "recovery" to recovery, "challenge" to CloudCore.b64(challenge))
+                val bundle = http.send("POST", "/v1/recovery/bundle", CloudCore.bytes(request, "body"))
+                CloudCore.call("recovery.take_bundle", "recovery" to recovery, "body" to CloudCore.b64(bundle)).optString("token")
+            } catch (e: CloudHttp.Failure) {
+                if (e.status in 400..499 && e.code != "rate_limited") {
+                    throw CloudCore.Failure("refused", "These words don't open an account on this server. Check each word, and that the server is the one the account was made on.")
+                }
+                throw e
+            }
+            while (true) {
+                val after = CloudCore.call("recovery.chain_after", "recovery" to recovery)
+                val path = if (!after.has("after") || after.isNull("after")) "/v1/recovery/chain" else "/v1/recovery/chain?after=${after.optLong("after")}"
+                val page = http.send("GET", path, token = grant)
+                if (!CloudCore.call("recovery.chain_page", "recovery" to recovery, "body" to CloudCore.b64(page)).optBoolean("has_more")) break
+            }
+            val add = CloudCore.call(
+                "recovery.add_device", "recovery" to recovery, "name" to deviceName(),
+                "platform" to PLATFORM, "now_ms" to CloudCore.nowMs,
+            )
+            http.send("POST", "/v1/recovery/device", CloudCore.bytes(add, "body"), grant)
+            val done = CloudCore.call("recovery.done", "recovery" to recovery)
+            if (!done.has("account")) throw CloudCore.Failure("internal", "Koda Cloud couldn't finish the recovery.")
+            finished = true
+            val account = done.optLong("account")
+            // Kept before anything else can fail: the device is in the account now.
+            handle = account
+            mirror = CloudMirror()
+            history = CloudHistory()
+            historyChanged = true
+            rotationKey?.let { prefs().edit().putBoolean(it, true).apply() }
+            _state.update { it.copy(hasAccount = true, isRemoved = false, justRecovered = true, account = account) }
+            save()
+            refreshInfo()
+            try {
+                rotateEpoch(account, http, session(origin))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The next sync rotates it.
+                KLog.w(log, "Koda Cloud recovery's new epoch waits")
+            }
+            save()
+            refreshInfo()
+            syncSoon(200)
+        } finally {
+            if (!finished) runCatching { CloudCore.call("recovery.close", "recovery" to recovery) }
+        }
+    }
+
+    fun seenRecoveredDevices() {
+        _state.update { it.copy(justRecovered = false) }
+    }
+
+    /** New recovery words; the old ones stop working once the server has the new bundle. Shown once. */
+    suspend fun replaceRecoveryWords(): String = changingChain {
+        val account = handle ?: throw CloudCore.Failure("malformed", "No account")
+        val origin = origin ?: throw CloudCore.Failure("malformed", "No account")
+        val token = session(origin)
+        fetchChain(account, origin, token)
+        val replaced = CloudCore.call("account.replace_recovery", "account" to account)
+        val words = replaced.optString("words").takeIf { it.isNotEmpty() }
+            ?: throw CloudCore.Failure("internal", "Koda Cloud couldn't make new words.")
+        CloudHttp(origin).send("PUT", "/v1/recovery/bundle", CloudCore.bytes(replaced, "body"), token)
+        CloudCore.call("account.recovery_replaced", "account" to account)
+        save()
+        words
+    }
+
+    /** Deletes the account from the server, for every device, then leaves it here. Libraries stay. */
+    suspend fun deleteAccount() {
+        changingChain {
+            val account = handle ?: throw CloudCore.Failure("malformed", "No account")
+            val origin = origin ?: throw CloudCore.Failure("malformed", "No account")
+            val token = session(origin)
+            val http = CloudHttp(origin)
+            val challenge = http.send("POST", "/v1/account/delete-challenge", token = token)
+            val request = CloudCore.call("account.delete", "account" to account, "challenge" to CloudCore.b64(challenge))
+            http.send("DELETE", "/v1/account", CloudCore.bytes(request, "body"), token)
+        }
+        leave()
+    }
+
+    // MARK: Pairing's side
+
+    /** Runs [body] on the service's own thread, for pairing. */
+    internal suspend fun <T> onService(body: suspend () -> T): T = withContext(confined) { body() }
+
+    internal fun adoptPaired(account: Long) = adopt(account)
+
+    internal fun saveNow() = save()
+
+    internal fun syncSoonFromPairing() = syncSoon(1_000)
+
+    // MARK: The live connection's side (CloudLive)
+
+    /** Whether the live connection may run now: an account, and not held by Local Only mode. */
+    internal fun liveAllowed(): Boolean =
+        started && _state.value.let { it.isAvailable && it.hasAccount && !it.isRemoved } && !ThemePreferences.isLocalOnly(app)
+
+    /** A session token for the live connection's hello, signing in when the last is near its end. */
+    internal suspend fun liveSession(origin: String): String = withContext(confined) { session(origin) }
+
+    /** The server ended the session early (the live connection's `bye`): sign in afresh next time. */
+    internal fun dropSession() {
+        scope.launch { token = null }
+    }
+
+    /** Another device pushed, or the chain moved: sync after [delayMs]. */
+    internal fun syncSoonFromLive(delayMs: Long) {
+        scope.launch { syncSoon(delayMs) }
+    }
+
+    /**
+     * Writes the client's state file alone: what the live connection changes
+     * (the counters of the messages it sent and carried out), with no Keystore
+     * write. [now] waits for it, for a command that is about to be carried out.
+     */
+    internal suspend fun saveLiveState(now: Boolean) {
+        val write = {
+            val account = handle
+            val file = stateFile
+            if (account != null && file != null) {
+                runCatching { CloudCore.call("account.files", "account" to account) }.getOrNull()
+                    ?.takeIf { it.has("state") }?.optString("state")
+                    ?.let { folder?.mkdirs(); writeAtomically(file, it) }
+            }
+        }
+        if (now) withContext(confined) { write() } else scope.launch { write() }
+    }
+
+    fun refreshInfo() {
+        val account = handle ?: return
+        val info = runCatching { CloudCore.call("account.info", "account" to account) }.getOrNull() ?: return
+        val host = runCatching { URI(info.optString("origin")).host }.getOrNull().orEmpty()
+        val list = info.optJSONArray("devices")
+        val devices = buildList {
+            if (list != null) for (i in 0 until list.length()) {
+                val d = list.optJSONObject(i) ?: continue
+                val id = d.optString("device_id").takeIf { it.isNotEmpty() } ?: continue
+                add(
+                    Device(
+                        id = id,
+                        name = d.optString("name").takeIf { d.has("name") && !d.isNull("name") && it.isNotEmpty() },
+                        platform = d.optString("platform").takeIf { d.has("platform") && !d.isNull("platform") && it.isNotEmpty() },
+                        addedMs = d.optLong("added_ms").takeIf { it > 0 },
+                        isActive = d.optBoolean("active"),
+                        isThisDevice = d.optBoolean("this_device"),
+                    )
+                )
+            }
+        }
+        _state.update { it.copy(server = host, pendingCount = info.optInt("pending"), devices = devices) }
+    }
+}

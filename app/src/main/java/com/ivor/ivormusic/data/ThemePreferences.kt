@@ -325,6 +325,9 @@ class ThemePreferences(context: Context) {
 
     // Queue Settings
     private val _autoLoadQueue = MutableStateFlow(getAutoLoadQueuePreference())
+    private val _queueSkipRecent = MutableStateFlow(prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false))
+    /** Radio and auto-queue leave out songs heard in the last day. Off by default. */
+    val queueSkipRecent: StateFlow<Boolean> = _queueSkipRecent.asStateFlow()
     val autoLoadQueue: StateFlow<Boolean> = _autoLoadQueue.asStateFlow()
 
     // Crossfade Settings
@@ -400,6 +403,11 @@ class ThemePreferences(context: Context) {
     // come back to their places when that profile does.
     private val _libraryPlaylistOrder = MutableStateFlow(readLibraryPlaylistOrder())
     val libraryPlaylistOrder: StateFlow<List<String>> = _libraryPlaylistOrder.asStateFlow()
+    // Favourite playlists, newest favourite first: they lead the Playlists tab
+    // whatever its sort. Device-wide like the order above, and kept for ids not
+    // listed right now for the same reason.
+    private val _favoritePlaylists = MutableStateFlow(readFavoritePlaylists())
+    val favoritePlaylists: StateFlow<List<String>> = _favoritePlaylists.asStateFlow()
 
     // The Subscriptions feed's own controls. Persisted for the reason the
     // Library sort is: they were held in composition state, and the tab lives
@@ -499,12 +507,14 @@ class ThemePreferences(context: Context) {
             KEY_VIDEO_HOLD_SPEED, KEY_VIDEO_BRIGHTNESS_SWIPE, KEY_VIDEO_VOLUME_SWIPE,
             KEY_VIDEO_HOLD_SPEED_RATE, KEY_VIDEO_CONTROLS_HIDE_SECONDS,
             KEY_VIDEO_CENTRE_BUTTONS, KEY_VIDEO_SKIP_SECONDS, KEY_VIDEO_TIME_DISPLAY,
+            KEY_VIDEO_DOUBLE_TAP_PAUSE,
             KEY_VIDEO_SHOW_CAPTIONS, KEY_VIDEO_SHOW_FULLSCREEN, KEY_VIDEO_SHOW_SCREEN_LOCK,
             KEY_VIDEO_SHOW_PIP_BUTTON, KEY_VIDEO_SHOW_SPEED_SHORTCUT ->
                 _videoGestures.value = readVideoGestures()
             KEY_VIDEO_SHADERS_ENABLED, KEY_VIDEO_SHADER_PRESET, KEY_VIDEO_SHADERS_SHARPNESS,
             KEY_VIDEO_SHADERS_CONTRAST, KEY_VIDEO_SHADERS_BRIGHTNESS,
-            KEY_VIDEO_SHADERS_SATURATION, KEY_VIDEO_SHADERS_CUSTOM_CODE ->
+            KEY_VIDEO_SHADERS_SATURATION, KEY_VIDEO_SHADERS_CUSTOM_CODE,
+            KEY_VIDEO_SHADER_LAYERS, KEY_VIDEO_SHADER_SAVED_LOOKS ->
                 _videoShaders.value = readVideoShaders()
             KEY_VIDEO_FEED_POSTS, KEY_VIDEO_FEED_LIVE, KEY_VIDEO_FEED_HIDE_WATCHED_HOME,
             KEY_VIDEO_FEED_EXPLORE, KEY_VIDEO_FEED_HIDE_RESTRICTED ->
@@ -570,6 +580,7 @@ class ThemePreferences(context: Context) {
             KEY_PLAYBACK_PRELOAD_ENABLED -> _playbackPreloadEnabled.value = getPlaybackPreloadEnabledPreference()
             KEY_MAX_CACHE_SIZE_MB -> _maxCacheSizeMb.value = getMaxCacheSizeMbPreference()
             KEY_AUTO_LOAD_QUEUE -> _autoLoadQueue.value = getAutoLoadQueuePreference()
+            KEY_QUEUE_SKIP_RECENT -> _queueSkipRecent.value = prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false)
             KEY_PITCH_CONTROL -> _pitchControlEnabled.value = prefs.getBoolean(KEY_PITCH_CONTROL, false)
             KEY_CROSSFADE_ENABLED -> _crossfadeEnabled.value = getCrossfadeEnabledPreference()
             KEY_CROSSFADE_AUTO -> _crossfadeAuto.value = getCrossfadeAutoPreference()
@@ -595,6 +606,8 @@ class ThemePreferences(context: Context) {
             KEY_LIBRARY_ARTIST_SORT -> _libraryArtistSort.value = prefs.getString(KEY_LIBRARY_ARTIST_SORT, null)
             KEY_LIBRARY_ALBUM_SORT -> _libraryAlbumSort.value = prefs.getString(KEY_LIBRARY_ALBUM_SORT, null)
             KEY_LIBRARY_PLAYLIST_SORT -> _libraryPlaylistSort.value = prefs.getString(KEY_LIBRARY_PLAYLIST_SORT, null)
+            KEY_LIBRARY_PLAYLIST_ORDER -> _libraryPlaylistOrder.value = readLibraryPlaylistOrder()
+            KEY_FAVORITE_PLAYLISTS -> _favoritePlaylists.value = readFavoritePlaylists()
             KEY_SUBSCRIPTION_FEED_PERIOD ->
                 _subscriptionFeedPeriod.value = getSubscriptionFeedPeriodPreference()
             KEY_SUBSCRIPTION_FEED_ORDER ->
@@ -690,6 +703,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_VIDEO_SKIP_SECONDS = "video_skip_seconds"
         /** Frozen stored id. One of [VideoTimeDisplay.id]. */
         private const val KEY_VIDEO_TIME_DISPLAY = "video_time_display"
+        private const val KEY_VIDEO_DOUBLE_TAP_PAUSE = "video_double_tap_middle_pause"
         private const val KEY_VIDEO_SHOW_CAPTIONS = "video_show_captions"
         private const val KEY_VIDEO_SHOW_FULLSCREEN = "video_show_fullscreen"
         private const val KEY_VIDEO_SHOW_SCREEN_LOCK = "video_show_screen_lock"
@@ -862,6 +876,8 @@ class ThemePreferences(context: Context) {
         private const val KEY_PREFER_HDR = "prefer_hdr_video"
         private const val KEY_VIDEO_SHADERS_ENABLED = "video_shaders_enabled"
         private const val KEY_VIDEO_SHADER_PRESET = "video_shader_preset"
+        private const val KEY_VIDEO_SHADER_LAYERS = "video_shader_layers"
+        private const val KEY_VIDEO_SHADER_SAVED_LOOKS = "video_shader_saved_looks"
         private const val KEY_VIDEO_SHADERS_SHARPNESS = "video_shaders_sharpness"
         private const val KEY_VIDEO_SHADERS_CONTRAST = "video_shaders_contrast"
         private const val KEY_VIDEO_SHADERS_BRIGHTNESS = "video_shaders_brightness"
@@ -984,6 +1000,7 @@ class ThemePreferences(context: Context) {
 
         private const val KEY_DOWNLOAD_MUSIC_QUALITY = "download_music_quality"
         private const val KEY_DOWNLOAD_MUSIC_LYRICS = "download_music_lyrics"
+        private const val KEY_DOWNLOAD_LYRICS_FILES = "download_lyrics_files_beside_songs"
 
         /** Music download quality: the best AAC stream, about 128 kbps. Stored, so frozen. */
         const val DOWNLOAD_MUSIC_QUALITY_HIGH = "high"
@@ -1036,6 +1053,23 @@ class ThemePreferences(context: Context) {
         fun setSaveLyricsWithDownloads(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_DOWNLOAD_MUSIC_LYRICS, enabled).apply()
+        }
+
+        /**
+         * Whether a downloaded song's lyrics are also published as a `.lrc` file
+         * beside it in Downloads/Koda/Music, for other players that read
+         * sidecar files. Off by default: Android files a text file as a
+         * document, so every one of them turned up under Documents in the
+         * Files app. Koda's own copy is private either way, and the lyrics are
+         * embedded in the M4A for other players regardless.
+         */
+        fun saveLyricsFilesBesideSongs(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_DOWNLOAD_LYRICS_FILES, false)
+
+        fun setSaveLyricsFilesBesideSongs(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_DOWNLOAD_LYRICS_FILES, enabled).apply()
         }
 
         /**
@@ -1144,6 +1178,7 @@ class ThemePreferences(context: Context) {
 
         private const val KEY_MAX_CACHE_SIZE_MB = "max_cache_size_mb"
         private const val KEY_AUTO_LOAD_QUEUE = "auto_load_queue"
+        private const val KEY_QUEUE_SKIP_RECENT = "queue_skip_recently_played"
         private const val KEY_CROSSFADE_ENABLED = "crossfade_enabled"
         private const val KEY_CROSSFADE_AUTO = "crossfade_auto"
         private const val KEY_CROSSFADE_DURATION = "crossfade_duration"
@@ -1221,6 +1256,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_PLAYLIST_TRACK_SORT_PREFIX = "playlist_track_sort_"
         private const val KEY_LIBRARY_PLAYLIST_SORT = "library_playlist_sort"
         private const val KEY_LIBRARY_PLAYLIST_ORDER = "library_playlist_order"
+        private const val KEY_FAVORITE_PLAYLISTS = "favorite_playlists"
         private const val KEY_LIBRARY_ALBUM_SORT = "library_album_sort"
         private const val KEY_SUBSCRIPTION_FEED_PERIOD = "subscription_feed_period"
         private const val KEY_SUBSCRIPTION_FEED_ORDER = "subscription_feed_order"
@@ -1647,6 +1683,7 @@ class ThemePreferences(context: Context) {
         centreButtons = VideoCentreButtons.fromId(prefs.getString(KEY_VIDEO_CENTRE_BUTTONS, null)),
         skipSeconds = prefs.getInt(KEY_VIDEO_SKIP_SECONDS, 10)
             .takeIf { it in VideoGestureCustomization.SKIP_SECONDS } ?: 10,
+        doubleTapMiddleToPause = prefs.getBoolean(KEY_VIDEO_DOUBLE_TAP_PAUSE, false),
         timeDisplay = VideoTimeDisplay.fromId(prefs.getString(KEY_VIDEO_TIME_DISPLAY, null)),
         showCaptions = prefs.getBoolean(KEY_VIDEO_SHOW_CAPTIONS, true),
         showFullscreen = prefs.getBoolean(KEY_VIDEO_SHOW_FULLSCREEN, true),
@@ -1664,6 +1701,7 @@ class ThemePreferences(context: Context) {
             .putInt(KEY_VIDEO_CONTROLS_HIDE_SECONDS, customization.controlsHideSeconds)
             .putString(KEY_VIDEO_CENTRE_BUTTONS, customization.centreButtons.id)
             .putInt(KEY_VIDEO_SKIP_SECONDS, customization.skipSeconds)
+            .putBoolean(KEY_VIDEO_DOUBLE_TAP_PAUSE, customization.doubleTapMiddleToPause)
             .putString(KEY_VIDEO_TIME_DISPLAY, customization.timeDisplay.id)
             .putBoolean(KEY_VIDEO_SHOW_CAPTIONS, customization.showCaptions)
             .putBoolean(KEY_VIDEO_SHOW_FULLSCREEN, customization.showFullscreen)
@@ -1681,7 +1719,16 @@ class ThemePreferences(context: Context) {
      */
     fun readVideoShaders(): VideoShaderCustomization = VideoShaderCustomization(
         masterEnabled = prefs.getBoolean(KEY_VIDEO_SHADERS_ENABLED, false),
-        activePreset = VideoShaderPreset.fromId(prefs.getString(KEY_VIDEO_SHADER_PRESET, null)),
+        // The stack, or the single look an install from before stacks stored.
+        layers = if (prefs.contains(KEY_VIDEO_SHADER_LAYERS)) {
+            ShaderLayer.decode(prefs.getString(KEY_VIDEO_SHADER_LAYERS, null))
+        } else {
+            VideoShaderPreset.fromId(prefs.getString(KEY_VIDEO_SHADER_PRESET, null))
+                .takeIf { it != VideoShaderPreset.NONE }
+                ?.let { listOf(ShaderLayer(it)) }
+                .orEmpty()
+        },
+        savedLooks = decodeSavedShaderLooks(prefs.getString(KEY_VIDEO_SHADER_SAVED_LOOKS, null)),
         sharpness = prefs.getFloat(KEY_VIDEO_SHADERS_SHARPNESS, VideoShaderCustomization.SHARPNESS_OFF)
             .coerceIn(VideoShaderCustomization.SHARPNESS_RANGE),
         contrast = prefs.getFloat(KEY_VIDEO_SHADERS_CONTRAST, VideoShaderCustomization.NEUTRAL_CONTRAST)
@@ -1697,7 +1744,11 @@ class ThemePreferences(context: Context) {
     fun setVideoShaders(customization: VideoShaderCustomization) {
         prefs.edit()
             .putBoolean(KEY_VIDEO_SHADERS_ENABLED, customization.masterEnabled)
+            // The first look is still written under the old key, so a backup
+            // restored on a build from before stacks keeps one of them.
             .putString(KEY_VIDEO_SHADER_PRESET, customization.activePreset.id)
+            .putString(KEY_VIDEO_SHADER_LAYERS, ShaderLayer.encode(customization.layers))
+            .putString(KEY_VIDEO_SHADER_SAVED_LOOKS, encodeSavedShaderLooks(customization.savedLooks))
             .putFloat(KEY_VIDEO_SHADERS_SHARPNESS, customization.sharpness)
             .putFloat(KEY_VIDEO_SHADERS_CONTRAST, customization.contrast)
             .putFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, customization.brightness)
@@ -2652,6 +2703,14 @@ class ThemePreferences(context: Context) {
         _autoLoadQueue.value = enabled
     }
 
+    /** Fresh read, for the player deciding what to add: see [isAutoLoadQueueEnabled]. */
+    fun isQueueSkipRecentEnabled(): Boolean = prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false)
+
+    fun setQueueSkipRecent(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_QUEUE_SKIP_RECENT, enabled).apply()
+        _queueSkipRecent.value = enabled
+    }
+
     // --- Pitch ---
 
     /** Fresh read: whether the pitch control is offered, and so whether a stored pitch applies. */
@@ -2965,6 +3024,24 @@ class ThemePreferences(context: Context) {
         } catch (e: org.json.JSONException) {
             emptyList()
         }
+    }
+
+    private fun readFavoritePlaylists(): List<String> {
+        val stored = prefs.getString(KEY_FAVORITE_PLAYLISTS, null) ?: return emptyList()
+        return try {
+            val ids = org.json.JSONArray(stored)
+            List(ids.length()) { ids.getString(it) }
+        } catch (e: org.json.JSONException) {
+            emptyList()
+        }
+    }
+
+    /** Favourites [id] (it goes to the front) or, when it already is one, takes it off. */
+    fun toggleFavoritePlaylist(id: String) {
+        val current = _favoritePlaylists.value
+        val next = if (id in current) current - id else listOf(id) + current
+        prefs.edit().putString(KEY_FAVORITE_PLAYLISTS, org.json.JSONArray(next).toString()).apply()
+        _favoritePlaylists.value = next
     }
 
     /** Puts [ids] first, in that order, and keeps every id not listed after them. */
@@ -3308,5 +3385,7 @@ enum class PlayerStyle {
     /** Rotary instrument: a tick-ring dial spun to scrub */
     DIAL,
     /** Full-bleed artwork over a tonal deck with an oversized play disc */
-    HERO
+    HERO,
+    /** A layout the user built themselves (`data/playerlayout/`) */
+    CUSTOM
 }

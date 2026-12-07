@@ -24,7 +24,7 @@ Markers: **[verified <month year>]** probed live, trust until YouTube changes; *
 | `docs/ui-conventions.md` | Images, thumbnails, snackbars, motion, interface scale |
 | `docs/ci.md` | GitHub workflows, APK size, Telegram beta/release posts |
 
-`DESIGN.md` is the public design-system doc; `ROADMAP.md` holds planned work and **Known defects** (check there before re-diagnosing a bug).
+`DESIGN.md` is the public design-system doc; `ROADMAP.md` holds only what is next: open bugs, **Known defects** (check there before re-diagnosing a bug) and planned work, with no shipped history.
 
 ---
 
@@ -81,6 +81,8 @@ Changelog:
 ## 2. Orientation
 
 **Koda** (package `com.ivor.ivormusic`, GitHub `ivorisnoob/Koda`): Android music and video player over YouTube Music. Kotlin + Compose + Material 3 Expressive. No official API keys - NewPipe Extractor plus direct InnerTube calls.
+
+**Koda is a family; this repository is the Android one and the reference.** The siblings are separate repositories with their own `CLAUDE.md`: **Koda for iPhone and Mac** (`Ivorisnoob/iKoda`, SwiftUI, iOS/macOS 26+, locally `E:\Ivors\Developement\open-source\Koda-iOS`) and **Koda for Windows** (`Ivorisnoob/koda-windows`, WinUI 3 on .NET, locally `F:\koda-windows`). They are native rewrites, not ports: nothing here is shared code, so a change here never needs a matching edit there, but they import Android's backup file, so **the backup format is a cross-platform contract** - read `docs/identity.md` before changing a store's name or shape. A Linux app exists but is not announced yet; leave it out of public docs until the owner says so. The README's "Koda on other devices" table is where the family is listed.
 
 MVVM with StateFlow and **no DI framework**: ViewModels build repositories directly, so several `YouTubeRepository` instances coexist and cross-instance freshness is a real concern. Repositories persist through SharedPreferences.
 
@@ -271,7 +273,7 @@ The rules most often needed in each area. Each is a summary; open the doc before
 - Every `PlayerView` Koda draws captions over calls `disableBuiltInSubtitles()`. A video download keeps the caption tracks picked in the download sheet (`DownloadedCaptionStore`), read when it is played from disk.
 - SponsorBlock: opt-in, sends only a hash prefix, per-category skip/manual/ignore, read-only, not on live.
 - Playback settings are a control panel (`PlayerSettingsSections`): value tabs over one deck, switches as tiles, shortcuts beneath, on four shared columns; the fullscreen panel does not dim the video. Captions are one of its tabs, and the CC button opens the panel on it (`openPlaybackSettings`); there is no captions sheet.
-- Video shaders (`VideoShaderEffect`, opt-in) are a second stage in Smooth motion's effect graph, installed when the player is built and read per frame from one snapshot (`VideoShaderControl`); the switch waits for the next player and HDR is withheld while it is on. Every built-in look is a shared header, its own `look()` and a shared tail, so Sharpen and the picture sliders tune all of them. Validate and render a shader offline before it ships.
+- Video shaders (`VideoShaderEffect`, opt-in) are a second stage in Smooth motion's effect graph, installed when the player is built and read per frame from one snapshot (`VideoShaderControl`); the switch waits for the next player and HDR is withheld while it is on. Every built-in look is a shared header, its own `look()` and a shared tail, so Sharpen and the picture sliders tune all of them. Looks stack up to three as ping-pong passes (`ShaderLayer`), each with a strength; the looks that move the picture own their strength (`LOOK_OWNS_STRENGTH`), since a fade would show two pictures. Validate and render a shader offline before it ships.
 - Live: detected by formats, not by `hlsManifestUrl`; behind-live measured from `liveTargetOffsetMs`; quality is a track cap; comments hidden on live; a live item in Shorts is handed off (emit before `close()`).
 
 ### Navigation and screens -> `docs/screens.md`
@@ -320,7 +322,8 @@ The rules most often needed in each area. Each is a summary; open the doc before
 - Backups copy allowlisted stores (renames silently drop out), carry profile-scoped stores structurally, restore with `commit()` and restart the process.
 
 ### Player UI -> `docs/player-ui.md`
-- Nine styles; adding one touches the `PlayerStyle` constant, a `<Name>PlayerContent.kt`, `ExpandablePlayer`'s `when`, and `playerStyleCatalog`, plus an overflow button opening `NowPlayingOptionsSheet`. **`POSTER` is the Canvas player - do not rename.**
+- Ten styles; adding one touches the `PlayerStyle` constant, a `<Name>PlayerContent.kt`, `ExpandablePlayer`'s `when`, and `playerStyleCatalog`, plus an overflow button opening `NowPlayingOptionsSheet`. **`POSTER` is the Canvas player - do not rename.**
+- **Custom** (`data/playerlayout/`, `ui/playerlayout/`) draws a user-built `PlayerLayout`: blocks placed as fractions of the safe area, stored device-wide in `PlayerLayoutStore` (in the backup), enum ids frozen. A block in a player's skin is drawn by that player's own `<Name>SkinBlock`, and start-from captures the real player through `captureAs` tags, so a new piece in a built-in player needs a tag and a `SkinBlock` case. Block settings follow `SkinCapabilities`. Editing opens the simple editor (`SimpleLayoutEditor`), which only swaps whole parts between players (`LayoutParts.withPartFrom`) so nothing can end up out of reach; free placement is Advanced mode (`PlayerLayoutEditor`), one button away. Both are hosted once in `MainActivity` and opened through `PlayerLayoutEditorBus`. Pieces drawn as a miniature read `LocalPlayerMiniature` and drop their shadows. Never put real player pieces in a `FlowRow`.
 - Shared contracts: `SwipeToSkip`, `ExpressiveScrubber` (visual only; haptics through `KodaHaptics`), the waveform (decoded through the cache-backed source, frozen once drawn), `rememberSmoothProgress` (the position is extrapolated from the 1Hz sample at `LocalPlaybackSpeed`; **read it only inside a deferred lambda**).
 - `NowPlayingOptionsSheet` is a control panel - tiles, then pills, then the speed and volume deck - while `SongOptionsSheet` stays a list. Volume is the device's `STREAM_MUSIC` level (`util/MediaVolume.kt`), never an app-level gain on `player.volume`. It wears the scheme of the player behind it, album colours included: a surface takes the app scheme **or** the artwork scheme whole, never roles from both.
 - Three queue views share `QueueReorder`/`QueueRowContainer`: drag handle first, swaps per frame, occurrence-qualified keys, guarded auto-scroll. Every style's queue flag is `rememberPlayerQueueOpen()`, so back closes the queue before it collapses the player. Classic's queue is the Up next tab of a panel that also holds Lyrics and Related (the song's radio; YouTube's own Related page is unprobed).
@@ -363,7 +366,7 @@ The rules most often needed in each area. Each is a summary; open the doc before
 
 ## 8. Keeping this true
 
-- **Once the user has tested it, the work updates `ROADMAP.md`** (Planned -> Shipped, fixed defects leave Known defects), then fix any prose here or in `docs/` that leaned on the old behaviour. Not before: untested work is recorded in the handoff report only. A request to push counts as tested unless the user says otherwise, so the docs are written before that push (section 1).
+- **Once the user has tested it, the work updates `ROADMAP.md`** (a shipped item or fixed defect is deleted; the file keeps no history), then fix any prose here or in `docs/` that leaned on the old behaviour. Not before: untested work is recorded in the handoff report only. A request to push counts as tested unless the user says otherwise, so the docs are written before that push (section 1).
 - **A new fact goes in the topic doc for its area**, marked `[verified]`, `[scar]` or `[judgement]`. It only earns a line in this file if every session needs it. Keep this file a summary - do not paste detail back in.
 - Re-derive `[drifts]` numbers before quoting them; `DESIGN.md` carries its own copies.
 - GitHub issues are the task list. Every open issue carries `area:` (interface/playback/foundations/reach), `size:` (XS-XL, effort) and `priority:` (P0-P3, user impact). Details in `docs/workflow.md`.

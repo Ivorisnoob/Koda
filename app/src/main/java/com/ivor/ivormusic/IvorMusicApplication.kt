@@ -25,6 +25,30 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
         // and every failure stays contained so a missing Discord install
         // cannot reach startup.
         com.ivor.ivormusic.presence.DiscordPresenceManager.start(this)
+        // Koda Cloud: nothing happens until the active profile has an account,
+        // and a build without the native client says so in Settings instead.
+        com.ivor.ivormusic.cloud.KodaCloud.start(this)
+        // Its live connection (other devices on now, remote control, Play
+        // here) runs while Koda is on screen or playing.
+        com.ivor.ivormusic.cloud.CloudLive.start(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            /** Activities between onStart and onStop: above zero, Koda is on screen. */
+            private var visible = 0
+
+            override fun onActivityStarted(activity: android.app.Activity) {
+                com.ivor.ivormusic.cloud.KodaCloud.becameActive()
+                if (visible++ == 0) com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(true)
+            }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityResumed(activity: android.app.Activity) {}
+            override fun onActivityPaused(activity: android.app.Activity) {}
+            override fun onActivityStopped(activity: android.app.Activity) {
+                visible = (visible - 1).coerceAtLeast(0)
+                if (visible == 0) com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(false)
+            }
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
     }
 
     /**

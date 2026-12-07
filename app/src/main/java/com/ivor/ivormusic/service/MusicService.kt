@@ -293,6 +293,21 @@ class MusicService : MediaLibraryService() {
     private var arranging = false
 
     /**
+     * True from a Koda Cloud handoff's [CMD_ADOPT_HANDOFF_ORDER] until its
+     * queue lands: shuffle turning on for it must not shuffle the old queue,
+     * since the new one arrives already in its handed-over order.
+     */
+    private var adoptingHandoff = false
+
+    /** What Koda Cloud's live connection reads and drives while this service runs. */
+    private val livePlayback = object : com.ivor.ivormusic.cloud.LivePlayback {
+        override val player: Player get() = this@MusicService.player
+        override val rate: Float get() = playbackSpeed
+        override fun skip(forward: Boolean) = requestManualSkip(forward = forward)
+        override fun unshuffledOrder(): List<String>? = queueShuffle.unshuffledOrder()
+    }
+
+    /**
      * Songs heard in the last [RECENT_PLAY_WINDOW_MS], plus every song this
      * service has played since. A shuffle built while this is known plays the
      * rest first (see [QueueShuffle]). Seeded from play history
@@ -354,6 +369,16 @@ class MusicService : MediaLibraryService() {
         const val CMD_SKIP_TO_INDEX = "com.ivor.ivormusic.SKIP_TO_INDEX"
         const val CMD_RESTORE_PLAYBACK = "com.ivor.ivormusic.RESTORE_PLAYBACK"
         const val ARG_SKIP_INDEX = "skip_index"
+
+        /**
+         * Koda Cloud's Play here: the next queue set is one another device
+         * handed over, with [ARG_HANDOFF_SHUFFLED] and, when shuffled, the
+         * occurrence ids in their order before shuffle ([ARG_HANDOFF_ORDER]).
+         * Sent just before shuffle mode and the queue themselves.
+         */
+        const val CMD_ADOPT_HANDOFF_ORDER = "com.ivor.ivormusic.ADOPT_HANDOFF_ORDER"
+        const val ARG_HANDOFF_SHUFFLED = "handoff_shuffled"
+        const val ARG_HANDOFF_ORDER = "handoff_order"
 
         /**
          * Set the music playback rate. Carries [ARG_PLAYBACK_SPEED], and
@@ -447,6 +472,9 @@ class MusicService : MediaLibraryService() {
 
         // 7. React to the user switching profile.
         observeProfileSwitches()
+
+        // 8. Koda Cloud's other devices see what plays here, and can control it.
+        com.ivor.ivormusic.cloud.CloudLive.attach(livePlayback)
     }
 
     /**
@@ -524,6 +552,7 @@ class MusicService : MediaLibraryService() {
 
     override fun onDestroy() {
         KLog.i(TAG, "MusicService Destroying...")
+        com.ivor.ivormusic.cloud.CloudLive.detach(livePlayback)
         // The widgets keep the track but must not keep claiming it is playing:
         // they render from a stored snapshot with no session of their own, so
         // nothing else would ever correct a playing flag left behind here.
@@ -930,6 +959,24 @@ class MusicService : MediaLibraryService() {
         }
     }
 
+    // ListenBrainz, built the same lazy way and for the same reason. The two
+    // integrations are independent: either can be on with the other off.
+    private var listenBrainzTracker: ListenBrainzPlaybackTracker? = null
+    private var listenBrainzTrackerLoad: Job? = null
+
+    private suspend fun loadListenBrainzTracker() {
+        try {
+            val repository = withContext(Dispatchers.IO) {
+                com.ivor.ivormusic.data.ListenBrainzRepository.get(applicationContext)
+            }
+            listenBrainzTracker = ListenBrainzPlaybackTracker(repository)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            KLog.e(TAG, "ListenBrainz tracker unavailable", e)
+        }
+    }
+
     private fun observePreferences() {
         serviceScope.launch {
             while (isActive) {
@@ -945,6 +992,14 @@ class MusicService : MediaLibraryService() {
                         com.ivor.ivormusic.data.LastFmRepository.mayBeEnabled(this@MusicService)
                     ) {
                         lastFmTrackerLoad = launch { loadLastFmTracker() }
+                    }
+                    val listenBrainz = listenBrainzTracker
+                    if (listenBrainz != null) {
+                        listenBrainz.sample(player)
+                    } else if (listenBrainzTrackerLoad == null &&
+                        com.ivor.ivormusic.data.ListenBrainzRepository.mayBeEnabled(this@MusicService)
+                    ) {
+                        listenBrainzTrackerLoad = launch { loadListenBrainzTracker() }
                     }
                 }
                 delay(250)
@@ -1051,6 +1106,8 @@ class MusicService : MediaLibraryService() {
             engine.setShuffleMode(shuffleModeEnabled)
             val keys = player.occurrenceKeys()
             when {
+                // A handed-over queue brings its own order; see adoptingHandoff.
+                shuffleModeEnabled && adoptingHandoff -> Unit
                 shuffleModeEnabled && !queueShuffle.isOn -> arrangeQueue(
                     queueShuffle.turnOn(keys, player.currentMediaItemIndex, isRecent(keys), java.util.Random())
                 )
@@ -1071,6 +1128,7 @@ class MusicService : MediaLibraryService() {
             super.onMediaItemTransition(mediaItem, reason)
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                 lastFmTracker?.reset()
+                listenBrainzTracker?.reset()
                 // Repeat-one comes back round as the same occurrence; each pass
                 // is a play of its own.
                 listeningRecorder.restart()
@@ -1196,6 +1254,18 @@ class MusicService : MediaLibraryService() {
                 )
             ) {
                 publishWidgetState()
+            }
+            // Koda Cloud's presence: what plays, where in it, and how much is left.
+            if (events.containsAny(
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                )
+            ) {
+                com.ivor.ivormusic.cloud.CloudLive.playerChanged()
             }
         }
 
@@ -1438,6 +1508,7 @@ class MusicService : MediaLibraryService() {
                     .add(SessionCommand(CMD_SKIP_PREVIOUS, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SKIP_TO_INDEX, Bundle.EMPTY))
                     .add(SessionCommand(CMD_RESTORE_PLAYBACK, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_ADOPT_HANDOFF_ORDER, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SET_PLAYBACK_SPEED, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SET_PLAYBACK_PITCH, Bundle.EMPTY))
                     .add(SessionCommand(CMD_CYCLE_REPEAT, Bundle.EMPTY))
@@ -1541,6 +1612,15 @@ class MusicService : MediaLibraryService() {
                     args.getInt(ARG_PLAYBACK_PITCH, 0),
                     persist = args.getBoolean(ARG_PLAYBACK_PITCH_PERSIST, true),
                 )
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            CMD_ADOPT_HANDOFF_ORDER -> {
+                // The next queue that lands is one another device handed
+                // over: it keeps that device's order from before shuffle.
+                val shuffled = args.getBoolean(ARG_HANDOFF_SHUFFLED, false)
+                val order = args.getStringArrayList(ARG_HANDOFF_ORDER)
+                adoptingHandoff = shuffled
+                pendingRestoredOrder = if (shuffled) order?.toList() else null
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             CMD_RESTORE_PLAYBACK -> serviceScope.future {
@@ -1711,6 +1791,7 @@ class MusicService : MediaLibraryService() {
         val restored = pendingRestoredOrder
         if (restored != null) {
             pendingRestoredOrder = null
+            adoptingHandoff = false
             queueShuffle.adopt(keys, restored.takeIf { player.shuffleModeEnabled })
             return
         }

@@ -194,6 +194,35 @@ class PlaylistRepository(private val context: Context) {
         }))
     }
 
+    /**
+     * A playlist as another of the listener's devices has it, through Koda
+     * Cloud: its name, summary, creation time and songs. One already here keeps
+     * its cover, and the songs that never travel (device files) stay at the
+     * end; a new one gets a generated cover. Its [id] is the playlist's own.
+     */
+    suspend fun applySyncedPlaylist(
+        id: String,
+        name: String,
+        description: String?,
+        createdAt: Long,
+        songs: List<Song>,
+        travels: (Song) -> Boolean,
+    ) = writing {
+        val existing = _userPlaylists.value.find { it.id.equals(id, ignoreCase = true) }
+        val playlist = if (existing != null) {
+            existing.copy(
+                name = name, description = description, createdAt = createdAt,
+                songs = songs + existing.songs.filterNot(travels)
+            )
+        } else {
+            UserPlaylist(
+                id = id, name = name, description = description, createdAt = createdAt, songs = songs,
+                coverUri = "file://${generateCoverArt(name, id)}"
+            )
+        }
+        savePlaylist(playlist)
+    }
+
     suspend fun deletePlaylist(playlistId: String) = writing {
         val file = File(playlistDir, "$playlistId.json")
         if (file.exists()) file.delete()
