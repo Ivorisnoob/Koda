@@ -22,6 +22,7 @@ Without the libraries the app still builds and runs. Settings, Koda Cloud then s
 - **likes**: liked songs, keyed `song:<video id>`. Albums, playlists and artists saved on iPhone or Mac are kept and passed on, never shown or changed here.
 - **playlists**: your own playlists, keyed by their UUID in upper case. Covers and songs from this device's files stay on this device. Playlists are device-wide on Android, not per profile, so they sync with whichever profile has Koda Cloud.
 - **history**: every YouTube play, keyed `play:<video id>:<start ms>`, with how long it was heard. Clearing history, or removing plays, writes a clear.
+- **profile**: the profile's name (`name`, up to 64 bytes). The device that makes the account writes its profile's name, and writes it again when the profile is renamed. A device that joins, by pairing or with the recovery words, writes none until it has the account's; it then renames its profile to it and keeps it current from there. An account made before this has its first device write the name. No picture yet.
 - **inbox**: what one device sends another that isn't connected (Send to device, below). Kept as registers in `mirror.json` so snapshots hold it.
 
 The formats are koda-cloud's `spec/v1/collections.md`, written exactly as Koda for iPhone and Mac writes them.

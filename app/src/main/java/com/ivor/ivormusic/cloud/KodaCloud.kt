@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -187,6 +189,14 @@ object KodaCloud {
             launch { LikedSongsRepository(app).likedSongs.drop(1).debounce(500).collect { libraryChanged() } }
             launch { PlaylistRepository(app).userPlaylists.drop(1).debounce(500).collect { libraryChanged() } }
             launch { HistorySync.played.collect { if (handle != null) syncSoon(30_000) } }
+            launch {
+                // A profile renamed here goes to the account's other devices.
+                ProfileManager(app).profiles
+                    .map { list -> list.firstOrNull { it.id == profile }?.name }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect { withContext(confined) { if (profileNameChange() != null) syncSoon(3_000) } }
+            }
             launch { HistorySync.removals.collect { historyRemoved(it) } }
             launch {
                 while (true) {
@@ -348,6 +358,8 @@ object KodaCloud {
             runCatching { CloudCore.call("account.close", "account" to account) }
             throw e
         }
+        // The device that makes the account names it after its profile.
+        setNameRole(NAME_WRITES)
         adopt(account)
         words
     }
@@ -567,6 +579,7 @@ object KodaCloud {
             mirror.set(change.collection, change.key, version, change.value)
         }
         if (ProfileManager.activeProfileId(app) != profile) return
+        writeProfileName(account)
         val plays = StatsRepository(app).loadHistory()
         for ((key, value) in history.unsent(plays)) {
             val version = write(account, "history", key, value) ?: continue
@@ -659,6 +672,7 @@ object KodaCloud {
     private suspend fun apply(items: List<CloudLibrary.Item>, collection: String) {
         if (collection == "history") return applyHistory(items)
         if (collection == "inbox") return applyInbox(items)
+        if (collection == "profile") return applyProfile(items)
         if (collection !in CloudLibrary.registers) return
         val applied = ArrayList<String>()
         for (item in items) {
@@ -775,7 +789,7 @@ object KodaCloud {
 
     /** Every collection this device restores and writes snapshots of. */
     private fun snapshotCollections(): List<String> =
-        CloudLibrary.registers + "history" + listOfNotNull("inbox".takeIf { serverKeeps(it) })
+        CloudLibrary.registers + "history" + "profile" + listOfNotNull("inbox".takeIf { serverKeeps(it) })
 
     // MARK: Send to device
 
@@ -880,7 +894,7 @@ object KodaCloud {
         for (collection in due) {
             val items = when (collection) {
                 "history" -> history.snapshotItems()
-                in CloudLibrary.registers, "inbox" -> mirror.snapshotItems(collection)
+                in CloudLibrary.registers, "inbox", "profile" -> mirror.snapshotItems(collection)
                 else -> emptyList()
             }
             if (items.isEmpty()) continue
@@ -1056,6 +1070,7 @@ object KodaCloud {
             finished = true
             val account = done.optLong("account")
             // Kept before anything else can fail: the device is in the account now.
+            setNameRole(NAME_WAITS)
             handle = account
             mirror = CloudMirror()
             history = CloudHistory()
@@ -1082,6 +1097,75 @@ object KodaCloud {
 
     fun seenRecoveredDevices() {
         _state.update { it.copy(justRecovered = false) }
+    }
+
+    // MARK: The profile's name
+
+    /** This device writes the profile's name (it made the account, or has taken the account's). */
+    private const val NAME_WRITES = "writes"
+
+    /** This device joined the account and writes no name until it has applied the account's. */
+    private const val NAME_WAITS = "waits"
+
+    private val nameRoleKey: String? get() = profile?.let { "profile_name_$it" }
+
+    private fun setNameRole(role: String) {
+        nameRoleKey?.let { prefs().edit().putString(it, role).apply() }
+    }
+
+    /**
+     * Whether this device writes the profile's name (collections.md, `profile`).
+     * An account from before the collection has no role kept: the device that
+     * made it, the first in its chain, writes it and the others wait.
+     */
+    private fun nameRole(): String? {
+        val key = nameRoleKey ?: return null
+        prefs().getString(key, null)?.let { return it }
+        val devices = _state.value.devices.filter { it.addedMs != null }
+        if (devices.isEmpty()) return null
+        val role = if (devices.minBy { it.addedMs!! }.isThisDevice) NAME_WRITES else NAME_WAITS
+        setNameRole(role)
+        return role
+    }
+
+    /** The `name` item for [name]: cut to 64 bytes, or null when nothing is left. */
+    private fun profileNameItem(name: String): String? {
+        val cut = clipped(name.trim())
+        if (cut.isEmpty()) return null
+        return JSONObject().put("name", cut).toString()
+    }
+
+    /** The `name` item this device would write now, or null when it writes none or has nothing new. */
+    private fun profileNameChange(): String? {
+        if (handle == null || nameRole() != NAME_WRITES) return null
+        val id = profile ?: return null
+        val item = profileNameItem(ProfileManager(app).get(id)?.name.orEmpty()) ?: return null
+        return item.takeIf { mirror.values("profile")["name"] != it }
+    }
+
+    private fun writeProfileName(account: Long) {
+        val item = profileNameChange() ?: return
+        val version = write(account, "profile", "name", item) ?: return
+        mirror.set("profile", "name", version, item)
+    }
+
+    /** The account's profile name becomes this profile's, and from then this device keeps it current. */
+    private fun applyProfile(items: List<CloudLibrary.Item>) {
+        for (item in items) {
+            val known = mirror.version("profile", item.key)
+            if (known != null && known >= item.version) continue
+            mirror.set("profile", item.key, item.version, item.value)
+            if (item.key != "name") continue
+            val o = item.value?.let { runCatching { JSONObject(it) }.getOrNull() } ?: continue
+            val name = o.opt("name") as? String ?: continue
+            // A name outside 1 to 64 bytes is left alone.
+            if (name.toByteArray(Charsets.UTF_8).size !in 1..64 || name.isBlank()) continue
+            val id = profile ?: continue
+            ProfileManager(app).updateIdentity(id, name = name)
+            setNameRole(NAME_WRITES)
+            // Kept as this device would write it, so it isn't written back.
+            profileNameItem(name)?.let { mirror.set("profile", "name", item.version, it) }
+        }
     }
 
     // MARK: Old devices
@@ -1151,7 +1235,11 @@ object KodaCloud {
     /** Runs [body] on the service's own thread, for pairing. */
     internal suspend fun <T> onService(body: suspend () -> T): T = withContext(confined) { body() }
 
-    internal fun adoptPaired(account: Long) = adopt(account)
+    internal fun adoptPaired(account: Long) {
+        // Joining an account takes its profile's name rather than giving it one.
+        setNameRole(NAME_WAITS)
+        adopt(account)
+    }
 
     internal fun saveNow() = save()
 
