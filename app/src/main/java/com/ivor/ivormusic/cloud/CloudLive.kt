@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -152,6 +153,8 @@ object CloudLive {
         val handoffFailure: Failure? = null,
         /** Whether this device's own player means to play. */
         val isPlayingHere: Boolean = false,
+        /** A command given to each device, by id, until its presence says it was carried out. */
+        val pending: Map<String, PendingCommand> = emptyMap(),
     ) {
         /**
          * The device this one shows and controls: one that is playing while
@@ -161,6 +164,16 @@ object CloudLive {
             get() = if (isPlayingHere) null
             else peers.filter { it.isPlaying }.maxByOrNull { it.presence?.heardMs ?: 0L }
     }
+
+    /** A command sent, or held to send, to another device: shown as pending, never as done. */
+    data class PendingCommand(
+        val id: Long,
+        val action: String,
+        val positionMs: Long,
+        val volumePercent: Int,
+        /** On its way; the device's next presence settles it. */
+        val sent: Boolean = false,
+    )
 
     /** Why a Play here failed; the screens word it. */
     sealed interface Failure {
@@ -261,6 +274,10 @@ object CloudLive {
     data class Opened(val item: SendItem, val from: String?, val token: Long)
 
     private const val TAG = "CloudLive"
+
+    /** How long a command waits for the connection, and then for the device to say it was done. */
+    private const val COMMAND_HOLD_MS = 10_000L
+    private var commandIds = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(State())
@@ -791,7 +808,13 @@ object CloudLive {
                     volumePercent = message.optInt("volume_percent"),
                     heardMs = nowMs,
                 )
-                _state.update { state -> state.copy(peers = state.peers.map { if (it.id == from) it.copy(presence = presence) else it }) }
+                _state.update { state ->
+                    state.copy(
+                        peers = state.peers.map { if (it.id == from) it.copy(presence = presence) else it },
+                        // A command sent to it is done now: its presence says what it did.
+                        pending = if (state.pending[from]?.sent == true) state.pending - from else state.pending,
+                    )
+                }
                 forgetSilentLater()
             }
             "handoff_request" -> handOver(message.optString("nonce"), from)
@@ -1033,48 +1056,64 @@ object CloudLive {
 
     // MARK: Controlling another device
 
+    private fun markSent(peer: String, id: Long, sent: Boolean) {
+        _state.update { state ->
+            val pending = state.pending[peer]
+            if (pending?.id == id) state.copy(pending = state.pending + (peer to pending.copy(sent = sent))) else state
+        }
+    }
+
     /**
-     * Sends [action] to [peer], and shows its result here at once rather than
-     * when the device's next presence arrives.
+     * Sends [action] to [peer]. While the connection is down or coming back
+     * it is held for up to [COMMAND_HOLD_MS] and sent once it is back. It is
+     * shown as pending ([State.pending]) and never as done until the device's
+     * own presence says so; one that can't be sent, or that no presence
+     * follows in time, rolls back and says the device couldn't be reached.
      */
     fun command(action: String, peer: Peer, positionMs: Long = 0, volumePercent: Int = 0) {
         scope.launch {
-            // Between connections a command can't go: showing it done would
-            // leave the screen saying something the other device never heard.
-            if (_state.value.status != Status.CONNECTED || socket == null) {
-                KLog.i(TAG, "A command waited on no connection and was dropped")
-                return@launch
-            }
-            val command = JSONObject()
-                .put("kind", "command")
-                .put("target_device_id", peer.id)
-                .put("action", action)
+            val id = ++commandIds
+            _state.update { it.copy(pending = it.pending + (peer.id to PendingCommand(id, action, positionMs, volumePercent))) }
+            val message = command(action, peer.id)
                 .put("position_ms", positionMs)
                 .put("volume_percent", volumePercent)
-                .put("item", JSONObject.NULL)
-                .put("occurrence_id", JSONObject.NULL)
-                .put("to_index", 0)
-                .put("play_next", false)
-            val now = serverNow()
-            _state.update { state ->
-                state.copy(peers = state.peers.map { p ->
-                    val presence = p.presence
-                    if (p.id != peer.id || presence == null) return@map p
-                    val shown = when (action) {
-                        "play", "pause" -> presence.copy(positionMs = presence.positionAt(now), atServerMs = now, isPlaying = action == "play")
-                        "seek" -> presence.copy(positionMs = positionMs, atServerMs = now)
-                        "set_volume" -> presence.copy(volumePercent = volumePercent)
-                        else -> presence
+            val sent = kotlinx.coroutines.withTimeoutOrNull(COMMAND_HOLD_MS) {
+                var done = false
+                while (!done) {
+                    _state.first { state -> state.status == Status.CONNECTED && state.peers.any { it.id == peer.id } }
+                    if (socket != null) {
+                        // Marked on its way first, so a presence that answers
+                        // it at once still settles it.
+                        markSent(peer.id, id, true)
+                        try {
+                            send(message, listOf(peer.id))
+                            done = true
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            markSent(peer.id, id, false)
+                            KLog.i(TAG, "A command wasn't sent yet: ${e.message}")
+                        }
                     }
-                    p.copy(presence = shown.copy(heardMs = nowMs))
-                })
+                    if (!done) delay(500)
+                }
+                true
+            } == true
+            if (sent) {
+                // Done once the device's next presence arrives (it publishes one after a command).
+                val heard = kotlinx.coroutines.withTimeoutOrNull(COMMAND_HOLD_MS) {
+                    _state.first { it.pending[peer.id]?.id != id }
+                } != null
+                if (heard) return@launch
+            } else {
+                KLog.i(TAG, "A command waited for the connection and wasn't sent")
             }
-            try {
-                send(command, listOf(peer.id))
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                KLog.i(TAG, "A command wasn't sent: ${e.message}")
+            val stillPending = _state.value.pending[peer.id]?.id == id
+            if (stillPending) {
+                _state.update { it.copy(pending = it.pending - peer.id) }
+                android.widget.Toast.makeText(
+                    app, app.getString(R.string.cloud_live_failed_unreachable, peer.name), android.widget.Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
