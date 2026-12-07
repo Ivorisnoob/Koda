@@ -129,7 +129,7 @@ class StatsRepository(private val context: Context) {
      * measured time current with [updateListened]; null when nothing was
      * written (incognito, the debounce, a failed write).
      */
-    suspend fun addPlayEvent(song: Song, listenedMs: Long? = null): PlayHistoryEntry? = withContext(Dispatchers.IO) {
+    suspend fun addPlayEvent(song: Song, listenedMs: Long? = null, at: Long? = null): PlayHistoryEntry? = withContext(Dispatchers.IO) {
         // Incognito leaves no listening record, which is what makes the stats
         // screen and "recently played" honest about the session it describes.
         if (IncognitoMode.isEnabled(context)) return@withContext null
@@ -137,6 +137,10 @@ class StatsRepository(private val context: Context) {
             try {
                 val historyFile = historyFile()
                 val history = readHistory(historyFile)
+
+                // A play another device handed over (Koda Cloud's Play here)
+                // keeps the start its history key has, so it stays one play.
+                if (at != null) return@withLock addHandedPlay(historyFile, history, song, listenedMs, at)
 
                 // DEBOUNCE: Don't add the same song if it was added less than 10 seconds ago
                 // This prevents duplicate entries from media item resolution loops.
@@ -168,6 +172,47 @@ class StatsRepository(private val context: Context) {
                 null
             }
         }
+    }
+
+    /**
+     * A play started on another device, recorded under its start [at]: the
+     * play already here (synced from that device) gets the longer heard time,
+     * or a new one goes in its place by time. Caller holds [mutex].
+     */
+    private fun addHandedPlay(
+        historyFile: File,
+        history: List<PlayHistoryEntry>,
+        song: Song,
+        listenedMs: Long?,
+        at: Long,
+    ): PlayHistoryEntry {
+        val index = history.indexOfFirst { it.songId == song.id && it.timestamp == at }
+        if (index >= 0) {
+            val kept = history[index]
+            val updated = kept.copy(listenedMs = maxOf(kept.listenedMs ?: 0L, listenedMs ?: 0L))
+            if (updated != kept) writeHistory(historyFile, history.toMutableList().also { it[index] = updated })
+            HistorySync.played()
+            return updated
+        }
+        val entry = PlayHistoryEntry(
+            songId = song.id,
+            title = song.title,
+            artist = song.artist,
+            album = song.album,
+            timestamp = at,
+            duration = song.duration,
+            thumbnailUrl = song.thumbnailUrl ?: song.albumArtUri?.toString(),
+            source = song.source,
+            albumId = song.albumId,
+            listenedMs = listenedMs,
+        )
+        if ((history.firstOrNull()?.timestamp ?: Long.MIN_VALUE) > at) {
+            writeHistory(historyFile, (listOf(entry) + history).sortedByDescending { it.timestamp })
+        } else {
+            appendLine(historyFile, entry, history)
+        }
+        HistorySync.played()
+        return entry
     }
 
     /**

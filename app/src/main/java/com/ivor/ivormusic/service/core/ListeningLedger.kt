@@ -89,6 +89,15 @@ class ListeningLedger {
         return closing
     }
 
+    /**
+     * The occurrence being counted carries on a play another device started
+     * (Koda Cloud's Play here): [priorMs] heard there counts here too.
+     */
+    fun carryOn(priorMs: Long) {
+        if (occurrence == null) return
+        listened += priorMs.coerceAtLeast(0)
+    }
+
     /** The last word on the occurrence being counted, if it was recorded and moved on. */
     fun close(): Action? {
         val id = occurrence ?: return null

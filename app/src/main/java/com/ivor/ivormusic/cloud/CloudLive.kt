@@ -57,6 +57,19 @@ interface LivePlayback {
 
     /** The queue's occurrence ids in their order before shuffle; null while unshuffled. */
     fun unshuffledOrder(): List<String>?
+
+    /**
+     * Play here: another device takes the current play (live.md, "The play
+     * carries on"). Its start, heard time and whether it was scrobbled; from now
+     * it is neither counted nor scrobbled here. Null when nothing is counted.
+     */
+    fun handOverPlay(): CloudLive.HandedPlay?
+
+    /** The hand-over didn't happen and this device plays on: count and scrobble the play again. */
+    fun keepPlay()
+
+    /** A play another device handed over: recorded under its start, counted on from its heard time. */
+    fun carryOnPlay(play: CloudLive.CarriedPlay)
 }
 
 /**
@@ -235,6 +248,12 @@ object CloudLive {
         }
     }
 
+    /** The play this device hands over with its queue (`handoff_play`). */
+    data class HandedPlay(val startedMs: Long, val heardMs: Long, val scrobbled: Boolean)
+
+    /** A play another device handed over, for the queue occurrence that carries it on here. */
+    data class CarriedPlay(val occurrence: String, val startedMs: Long, val heardMs: Long, val scrobbled: Boolean)
+
     /** How a send went: straight to the device, into the inbox for later, or nowhere. */
     enum class SendOutcome { SENT, WAITING, UNREACHABLE }
 
@@ -280,6 +299,13 @@ object CloudLive {
     /** A queue this device handed over, until the other device says it plays. */
     private data class Handing(val nonce: String, val to: String, val untilMs: Long)
     private var handing: Handing? = null
+    private var handingTimeout: Job? = null
+
+    /** The `handoff_play` that came with the Play here this device asked for: its nonce and the play. */
+    private var handedPlay: Pair<String, HandedPlay>? = null
+
+    /** A carried play waiting for the player to attach. */
+    private var carryPending: CarriedPlay? = null
 
     /** The server's clock minus this device's, for views that tick a position. */
     @Volatile private var offsetMs = 0L
@@ -355,6 +381,10 @@ object CloudLive {
     /** MusicService started: presence follows its player from now. */
     fun attach(playback: LivePlayback) {
         this.playback = playback
+        carryPending?.let {
+            playback.carryOnPlay(it)
+            carryPending = null
+        }
         if (started) playerChanged()
     }
 
@@ -765,11 +795,23 @@ object CloudLive {
                 forgetSilentLater()
             }
             "handoff_request" -> handOver(message.optString("nonce"), from)
+            "handoff_play" -> {
+                // Kept for the Play here this device asked for; its state comes next.
+                val asked = asked
+                if (asked != null && asked.first == message.optString("nonce") && asked.second == from) {
+                    handedPlay = asked.first to HandedPlay(
+                        startedMs = message.optLong("started_ms"),
+                        heardMs = message.optLong("heard_ms").coerceAtLeast(0),
+                        scrobbled = message.optBoolean("scrobbled"),
+                    )
+                }
+            }
             "handoff_state" -> takeOver(message, from)
             "handoff_done" -> {
                 val handing = handing
                 if (handing != null && handing.nonce == message.optString("nonce") && handing.to == from) {
                     this.handing = null
+                    handingTimeout?.cancel()
                     if (handing.untilMs > nowMs) playback?.player?.pause()
                 }
             }
@@ -1044,6 +1086,7 @@ object CloudLive {
         scope.launch {
             val nonce = hex(randomBytes(16))
             asked = nonce to peer.id
+            handedPlay = null
             _state.update { it.copy(takingFrom = peer.id, handoffFailure = null) }
             askedTimeout?.cancel()
             askedTimeout = scope.launch {
@@ -1080,16 +1123,45 @@ object CloudLive {
     private suspend fun handOver(nonce: String, to: String) {
         val player = playback?.player ?: return
         if (nonce.isEmpty() || player.currentMediaItem?.toQueueSong()?.let(::travels) != true) return
+        // The play goes first, as its own message, so a target from before it
+        // refuses only that and still takes the queue. From here this device
+        // neither counts nor scrobbles it, unless the hand-over doesn't happen.
+        val play = playback?.handOverPlay()
+        if (play != null) {
+            try {
+                send(
+                    JSONObject()
+                        .put("kind", "handoff_play")
+                        .put("nonce", nonce)
+                        .put("target_device_id", to)
+                        .put("started_ms", play.startedMs)
+                        .put("heard_ms", play.heardMs)
+                        .put("scrobbled", play.scrobbled),
+                    listOf(to),
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KLog.i(TAG, "The play wasn't handed over: ${e.message}")
+            }
+        }
         var window = 600
         while (window >= 25) {
             try {
                 send(handoffState(player, nonce, to, window), listOf(to))
                 handing = Handing(nonce, to, nowMs + 10_000)
+                handingTimeout?.cancel()
+                handingTimeout = scope.launch {
+                    delay(10_000)
+                    // No word that it plays there: this device plays on, and the play is its own again.
+                    if (handing?.nonce == nonce) playback?.keepPlay()
+                }
                 return
             } catch (e: CloudCore.Failure) {
                 // Long titles made it too big for one message: a smaller window around the song.
                 if (e.kind != "limit_reached") {
                     KLog.i(TAG, "The queue wasn't handed over: ${e.kind}")
+                    playback?.keepPlay()
                     return
                 }
                 window /= 2
@@ -1097,9 +1169,11 @@ object CloudLive {
                 throw e
             } catch (e: Exception) {
                 KLog.i(TAG, "The queue wasn't handed over: ${e.message}")
+                playback?.keepPlay()
                 return
             }
         }
+        playback?.keepPlay()
     }
 
     private fun handoffState(player: Player, nonce: String, to: String, window: Int): JSONObject {
@@ -1212,6 +1286,12 @@ object CloudLive {
                 _state.update { it.copy(handoffFailure = Failure.NotReady) }
                 return
             }
+            // The play carries on here under its history key (live.md, "The play carries on").
+            handedPlay?.takeIf { it.first == asked.first }?.second?.let { play ->
+                val carried = CarriedPlay(items[startIndex].id, play.startedMs, play.heardMs, play.scrobbled)
+                val attached = playback
+                if (attached != null) attached.carryOnPlay(carried) else carryPending = carried
+            }
             try {
                 send(
                     JSONObject().put("kind", "handoff_done").put("nonce", asked.first).put("source_device_id", from),
@@ -1223,6 +1303,7 @@ object CloudLive {
                 KLog.i(TAG, "Play here wasn't confirmed: ${e.message}")
             }
         } finally {
+            handedPlay = null
             _state.update { it.copy(takingFrom = null) }
         }
     }

@@ -298,7 +298,31 @@ class MusicService : MediaLibraryService() {
         override val rate: Float get() = playbackSpeed
         override fun skip(forward: Boolean) = requestManualSkip(forward = forward)
         override fun unshuffledOrder(): List<String>? = queueShuffle.unshuffledOrder()
+
+        override fun handOverPlay(): com.ivor.ivormusic.cloud.CloudLive.HandedPlay? {
+            val (started, heard) = listeningRecorder.handOver() ?: return null
+            // Both asked, so neither scrobbles it from now.
+            val lastFm = lastFmTracker?.handOver() == true
+            val listenBrainz = listenBrainzTracker?.handOver() == true
+            return com.ivor.ivormusic.cloud.CloudLive.HandedPlay(started, heard, scrobbled = lastFm || listenBrainz)
+        }
+
+        override fun keepPlay() {
+            listeningRecorder.keep()
+            lastFmTracker?.keep()
+            listenBrainzTracker?.keep()
+        }
+
+        override fun carryOnPlay(play: com.ivor.ivormusic.cloud.CloudLive.CarriedPlay) {
+            carriedPlay = play
+            listeningRecorder.carryOn(play)
+            lastFmTracker?.carryOn(play)
+            listenBrainzTracker?.carryOn(play)
+        }
     }
+
+    /** The last play another device handed over, for a scrobbler that loads after it arrived. */
+    private var carriedPlay: com.ivor.ivormusic.cloud.CloudLive.CarriedPlay? = null
 
     /**
      * Songs heard in the last [RECENT_PLAY_WINDOW_MS], plus every song this
@@ -941,7 +965,7 @@ class MusicService : MediaLibraryService() {
             val repository = withContext(Dispatchers.IO) {
                 com.ivor.ivormusic.data.LastFmRepository.get(applicationContext)
             }
-            lastFmTracker = LastFmPlaybackTracker(repository)
+            lastFmTracker = LastFmPlaybackTracker(repository).also { tracker -> carriedPlay?.let(tracker::carryOn) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -959,7 +983,7 @@ class MusicService : MediaLibraryService() {
             val repository = withContext(Dispatchers.IO) {
                 com.ivor.ivormusic.data.ListenBrainzRepository.get(applicationContext)
             }
-            listenBrainzTracker = ListenBrainzPlaybackTracker(repository)
+            listenBrainzTracker = ListenBrainzPlaybackTracker(repository).also { tracker -> carriedPlay?.let(tracker::carryOn) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {

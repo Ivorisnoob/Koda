@@ -37,7 +37,8 @@ internal class ListeningRecorder(
     private val ledger = ListeningLedger()
 
     private sealed interface Write {
-        data class Record(val occurrence: String, val song: Song, val listenedMs: Long) : Write
+        /** [at]: the start another device's play is keyed by (Play here), or null for now. */
+        data class Record(val occurrence: String, val song: Song, val listenedMs: Long, val at: Long? = null) : Write
         data class Amend(val occurrence: String, val listenedMs: Long) : Write
     }
 
@@ -45,6 +46,15 @@ internal class ListeningRecorder(
 
     /** The song each occurrence was when it started counting; read at record time. */
     private var countingSong: Pair<String, Song>? = null
+
+    /** The occurrence handed to another device by Play here: no more time is counted for it here. */
+    private var handed: String? = null
+
+    /** A play another device handed over, until its occurrence starts counting here. */
+    private var carried: com.ivor.ivormusic.cloud.CloudLive.CarriedPlay? = null
+
+    /** The occurrence counting on a handed-over play, and the start its play is recorded under. */
+    private var carriedStart: Pair<String, Long>? = null
 
     /**
      * The entry each recorded occurrence became, for its amendments. Only the
@@ -62,7 +72,7 @@ internal class ListeningRecorder(
                             // Fresh read: the switch is flipped from Settings and
                             // from the History page, each on its own instance.
                             if (!preferences.isSaveMusicHistoryEnabled()) continue
-                            val entry = stats.addPlayEvent(write.song, write.listenedMs) ?: continue
+                            val entry = stats.addPlayEvent(write.song, write.listenedMs, at = write.at) ?: continue
                             synchronized(written) {
                                 written[write.occurrence] = entry
                                 while (written.size > 16) written.remove(written.keys.first())
@@ -92,9 +102,42 @@ internal class ListeningRecorder(
         if (occurrence != null && countingSong?.first != occurrence) {
             item.toQueueSong()?.let { countingSong = occurrence to it }
         }
-        for (action in ledger.sample(occurrence, player.isPlaying, monotonicMillis())) {
+        if (handed != null && occurrence != handed) handed = null
+        // A play handed to another device stops here: the ledger hears it pause.
+        val playing = player.isPlaying && occurrence != handed
+        for (action in ledger.sample(occurrence, playing, monotonicMillis())) {
             dispatch(action)
         }
+        carried?.takeIf { it.occurrence == occurrence }?.let { play ->
+            ledger.carryOn(play.heardMs)
+            carriedStart = play.occurrence to play.startedMs
+            carried = null
+        }
+    }
+
+    /**
+     * Play here: another device takes the play counting now (koda-cloud
+     * live.md, "The play carries on"). Returns when it started, as its history
+     * key has it, and how long it was heard; from now it counts no more here.
+     */
+    fun handOver(): Pair<Long, Long>? {
+        val (occurrence, listened) = ledger.current ?: return null
+        handed = occurrence
+        val recorded = synchronized(written) { written[occurrence]?.timestamp }
+        val started = recorded
+            ?: carriedStart?.takeIf { it.first == occurrence }?.second
+            ?: (System.currentTimeMillis() - listened)
+        return started to listened
+    }
+
+    /** The hand-over didn't happen and this device plays on: count the play again. */
+    fun keep() {
+        handed = null
+    }
+
+    /** [play] was handed over from another device: record it under its start, counting on from its heard time. */
+    fun carryOn(play: com.ivor.ivormusic.cloud.CloudLive.CarriedPlay) {
+        carried = play
     }
 
     /** Repeat-one came round: the same occurrence is a new play from here. */
@@ -127,7 +170,8 @@ internal class ListeningRecorder(
         when (action) {
             is ListeningLedger.Action.Record -> {
                 val song = countingSong?.takeIf { it.first == action.occurrence }?.second ?: return
-                writes.trySend(Write.Record(action.occurrence, song, action.listenedMs))
+                val at = carriedStart?.takeIf { it.first == action.occurrence }?.second
+                writes.trySend(Write.Record(action.occurrence, song, action.listenedMs, at))
             }
             is ListeningLedger.Action.Amend ->
                 writes.trySend(Write.Amend(action.occurrence, action.listenedMs))
