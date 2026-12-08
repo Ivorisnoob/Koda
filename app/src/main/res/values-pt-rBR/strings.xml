@@ -2372,6 +2372,7 @@
     <string name="cz_video_shaders_off">Desativado</string>
     <string name="vs_sharpen">Nitidez</string>
     <string name="vs_brightness">Brilho</string>
+    <string name="vs_highlights">Realces</string>
     <string name="vs_contrast">Contraste</string>
     <string name="vs_saturation">Saturação</string>
     <string name="vs_off">Desativado</string>

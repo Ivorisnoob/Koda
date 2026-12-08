@@ -323,7 +323,7 @@ internal fun buildSettingsSearchIndex(
         "video_shaders_picture", stringResource(R.string.sp_video_shaders_picture), stringResource(R.string.sp_video_shaders), Icons.Rounded.Contrast,
         listOf(
             "sharpen", "sharpness", "upscale", "upscaling", "cas", "enhance", "detail",
-            "brightness", "contrast", "saturation", "colour", "color", "picture"
+            "brightness", "highlights", "highlight", "contrast", "saturation", "colour", "color", "picture"
         )
     ) { onOpenPage(SettingsPage.VIDEO_SHADERS) }
     entry(

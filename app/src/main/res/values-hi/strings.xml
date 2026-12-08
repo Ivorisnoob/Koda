@@ -2318,6 +2318,7 @@
     <string name="cz_video_shaders_off">बंद</string>
     <string name="vs_sharpen">शार्पन</string>
     <string name="vs_brightness">ब्राइटनेस</string>
+    <string name="vs_highlights">हाइलाइट्स</string>
     <string name="vs_contrast">कंट्रास्ट</string>
     <string name="vs_saturation">सैचुरेशन</string>
     <string name="vs_off">बंद</string>

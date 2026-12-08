@@ -2581,6 +2581,7 @@
     <!-- The picture sliders, in Settings and in the player's settings panel -->
     <string name="vs_sharpen">Sharpen</string>
     <string name="vs_brightness">Brightness</string>
+    <string name="vs_highlights">Highlights</string>
     <string name="vs_contrast">Contrast</string>
     <string name="vs_saturation">Saturation</string>
     <string name="vs_off">Off</string>
