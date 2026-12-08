@@ -727,16 +727,22 @@ object KodaCloud {
     private suspend fun merge(answer: JSONObject) {
         val changes = answer.optJSONArray("changes") ?: return
         ownPlaylists()?.let { lists ->
-            // Both playlist collections go to the client as they came, in order.
-            val pulled = JSONArray()
-            for (i in 0 until changes.length()) {
-                val change = changes.optJSONObject(i) ?: continue
-                if (change.optString("collection") in LIST_COLLECTIONS) pulled.put(change)
-            }
-            if (pulled.length() > 0) {
+            // Both playlist collections go to the client as they came, each in
+            // order. Only what own_playlists changed is shown here: a playlist
+            // changed only in `playlists` and not converted yet reads as absent
+            // (`playlists.get` reads own_playlists), and showing that would
+            // delete it here, cover and device files with it, until the
+            // conversion after the pull brought it back.
+            for (collection in listOf(OWN_PLAYLISTS, "playlists")) {
+                val pulled = JSONArray()
+                for (i in 0 until changes.length()) {
+                    val change = changes.optJSONObject(i) ?: continue
+                    if (change.optString("collection") == collection) pulled.put(change)
+                }
+                if (pulled.length() == 0) continue
                 try {
                     val changed = CloudCore.call("playlists.apply", "playlists" to lists, "changes" to pulled)
-                    applyLists(lists, CloudCore.strings(changed.optJSONArray("changed")))
+                    if (collection == OWN_PLAYLISTS) applyLists(lists, CloudCore.strings(changed.optJSONArray("changed")))
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1035,7 +1041,8 @@ object KodaCloud {
                     val changed = CloudCore.call(
                         "playlists.apply_snapshot", "playlists" to lists, "collection" to collection, "body" to CloudCore.b64(body),
                     )
-                    applyLists(lists, CloudCore.strings(changed.optJSONArray("changed")))
+                    // A `playlists` snapshot shows nothing until converted (see merge).
+                    if (collection == OWN_PLAYLISTS) applyLists(lists, CloudCore.strings(changed.optJSONArray("changed")))
                 }
             }
             if (collection != OWN_PLAYLISTS) body?.let { CloudLibrary.readSnapshot(it) }?.let { apply(it, collection) }
