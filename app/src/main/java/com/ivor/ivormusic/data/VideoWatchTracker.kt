@@ -20,11 +20,18 @@ internal class VideoWatchTracker(
     private val preferences = ThemePreferences(context)
     private var active: Watch? = null
 
+    /**
+     * Start counting a watch. [thresholdMs] is this surface's own wait (10 s
+     * for videos, 5 s for Shorts); the listener's sync threshold shortens it
+     * when it is shorter still, and never lengthens it, so the default changes
+     * nothing here.
+     */
     fun start(player: Player, video: () -> VideoItem?, thresholdMs: Long = 10_000L) {
         close()
         val item = video() ?: return
         if (item.videoId.startsWith("external:")) return
-        active = Watch(player, item.videoId, video, thresholdMs).also { it.start() }
+        val threshold = minOf(thresholdMs, preferences.getYouTubeSyncThresholdMs())
+        active = Watch(player, item.videoId, video, threshold).also { it.start() }
     }
 
     fun close() {
