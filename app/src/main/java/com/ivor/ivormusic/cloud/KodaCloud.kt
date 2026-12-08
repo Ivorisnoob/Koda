@@ -5,8 +5,10 @@ import android.os.Build
 import android.provider.Settings
 import com.ivor.ivormusic.data.HistorySync
 import com.ivor.ivormusic.data.LikedSongsRepository
+import com.ivor.ivormusic.data.OfflineKeeper
 import com.ivor.ivormusic.data.PlaylistRepository
 import com.ivor.ivormusic.data.ProfileManager
+import com.ivor.ivormusic.data.SavedPlaylistsRepository
 import com.ivor.ivormusic.data.StatsRepository
 import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.util.KLog
@@ -189,6 +191,8 @@ object KodaCloud {
             openActiveProfile()
             launch { LikedSongsRepository(app).likedSongs.drop(1).debounce(500).collect { libraryChanged() } }
             launch { PlaylistRepository(app).userPlaylists.drop(1).debounce(500).collect { libraryChanged() } }
+            launch { SavedPlaylistsRepository(app).savedPlaylists.drop(1).debounce(500).collect { libraryChanged() } }
+            launch { OfflineKeeper.marks.drop(1).debounce(500).collect { libraryChanged() } }
             launch { HistorySync.played.collect { if (handle != null) syncSoon(30_000) } }
             launch {
                 // A profile renamed here goes to the account's other devices.
@@ -563,8 +567,25 @@ object KodaCloud {
     /** One register change waiting to be written. */
     private data class Pending(val collection: String, val key: String, val value: String?)
 
-    /** Keys this app writes: the rest of `likes` (albums, playlists, artists saved on iPhone) are kept, never touched. */
-    private fun owns(collection: String, key: String) = collection != "likes" || key.startsWith("song:")
+    /** Keys this app writes: followed artists in `likes` (saved on iPhone or Mac) are kept, never touched. */
+    private fun owns(collection: String, key: String) =
+        collection != "likes" || key.startsWith("song:") || CloudLibrary.isSavedKey(key)
+
+    private const val KEEP_OFFLINE = "keep_offline"
+
+    /** The register collections this device writes: `keep_offline` only to a server that lists it. */
+    private fun registerCollections(): List<String> =
+        CloudLibrary.registers + listOfNotNull(KEEP_OFFLINE.takeIf { serverKeeps(it) })
+
+    /**
+     * Whether this device can read [value] as it would write it: an item it
+     * can't (an album from a newer app, say) is left alone, never removed.
+     */
+    private fun readable(collection: String, key: String, value: String): Boolean = when {
+        collection == KEEP_OFFLINE -> CloudLibrary.keepReadable(key, value)
+        collection == "likes" && CloudLibrary.isSavedKey(key) -> CloudLibrary.savedFrom(key, value) != null
+        else -> true
+    }
 
     /** Every difference between the library and the mirror. */
     private fun changes(): List<Pending> {
@@ -572,22 +593,55 @@ object KodaCloud {
         val out = ArrayList<Pending>()
         // With own_playlists, playlists are written through the client and `playlists` no more.
         val merged = ownPlaylists() != null
-        for (collection in CloudLibrary.registers) {
+        for (collection in registerCollections()) {
             if (merged && collection == "playlists") continue
             val current = now[collection].orEmpty()
-            val synced = mirror.values(collection).filterKeys { owns(collection, it) }
+            val synced = mirror.values(collection).filter { (key, value) -> owns(collection, key) && readable(collection, key, value) }
             for ((key, value) in current.toSortedMap()) if (synced[key] != value) out += Pending(collection, key, value)
             for (key in synced.keys.sorted()) if (key !in current) out += Pending(collection, key, null)
         }
         return out
     }
 
-    private fun libraryState(): Map<String, Map<String, String>> = CloudLibrary.state(
-        LikedSongsRepository(app).likedSongs.value,
-        PlaylistRepository(app).userPlaylists.value,
-    )
+    private fun libraryState(): Map<String, Map<String, String>> {
+        val likes = mirror.values("likes")
+        return CloudLibrary.state(
+            LikedSongsRepository(app).likedSongs.value,
+            PlaylistRepository(app).userPlaylists.value,
+            SavedPlaylistsRepository(app).savedPlaylists.value,
+            OfflineKeeper.marks.value,
+        ) { likes[it] }
+    }
+
+    private val savedFedKey: String? get() = profile?.let { "saved_fed_$it" }
+
+    /**
+     * Once, the first sync after saved albums and playlists began to sync
+     * here: those another device saved, which this device kept unshown until
+     * now, are saved here, so they meet this device's as the union rather than
+     * being written as removed.
+     */
+    private fun feedSaved() {
+        val key = savedFedKey ?: return
+        if (prefs().getBoolean(key, false)) return
+        val saved = SavedPlaylistsRepository(app)
+        for ((k, value) in mirror.values("likes")) {
+            if (!CloudLibrary.isSavedKey(k)) continue
+            val item = CloudLibrary.savedFrom(k, value) ?: continue
+            if (saved.savedPlaylists.value.none { OfflineKeeper.savedKey(it) == k }) saved.save(item)
+        }
+        // Kept as this device writes them, so they aren't all written back for
+        // differing only in how the JSON is spelled.
+        val now = libraryState()["likes"].orEmpty()
+        for (k in mirror.values("likes").keys.filter { CloudLibrary.isSavedKey(it) }) {
+            val version = mirror.version("likes", k) ?: continue
+            now[k]?.let { mirror.set("likes", k, version, it) }
+        }
+        prefs().edit().putBoolean(key, true).apply()
+    }
 
     private suspend fun writeChanges(account: Long) {
+        feedSaved()
         for (change in changes()) {
             val version = write(account, change.collection, change.key, change.value) ?: continue
             mirror.set(change.collection, change.key, version, change.value)
@@ -698,7 +752,8 @@ object KodaCloud {
             val (key, value) = CloudLibrary.read(bytes) ?: continue
             items.getOrPut(collection) { ArrayList() } += CloudLibrary.Item(key, value, CloudLibrary.Version.ofOp(change))
         }
-        for ((collection, list) in items) apply(list, collection)
+        // Saves before marks: a mark counts only while its album or playlist is saved.
+        for ((collection, list) in items.entries.sortedBy { if (it.key == "likes") 0 else 1 }) apply(list, collection)
     }
 
     /** Applies changes, from ops or a snapshot, to one collection. */
@@ -706,6 +761,7 @@ object KodaCloud {
         if (collection == "history") return applyHistory(items)
         if (collection == "inbox") return applyInbox(items)
         if (collection == "profile") return applyProfile(items)
+        if (collection == KEEP_OFFLINE) return applyKeepOffline(items)
         if (collection !in CloudLibrary.registers) return
         if (collection == "playlists" && ownPlaylists() != null) {
             // Shown from own_playlists now; kept so snapshots written here still hold it.
@@ -724,7 +780,12 @@ object KodaCloud {
                 mirror.set(collection, item.key, item.version, item.value)
                 continue
             }
-            if (!applyRegister(collection, item.key, item.value)) continue
+            if (!applyRegister(collection, item.key, item.value)) {
+                // A saved album or playlist this version can't read: left alone,
+                // but kept, so snapshots written here still hold it.
+                if (collection == "likes" && CloudLibrary.isSavedKey(item.key)) mirror.set(collection, item.key, item.version, item.value)
+                continue
+            }
             mirror.set(collection, item.key, item.version, item.value)
             applied += item.key
         }
@@ -738,6 +799,8 @@ object KodaCloud {
     private suspend fun applyRegister(collection: String, key: String, value: String?): Boolean {
         when (collection) {
             "likes" -> {
+                if (CloudLibrary.isSavedKey(key)) return applySaved(key, value)
+                if (!key.startsWith("song:")) return false
                 val id = key.removePrefix("song:")
                 val liked = LikedSongsRepository(app)
                 if (value == null) {
@@ -773,6 +836,47 @@ object KodaCloud {
             else -> return false
         }
         return true
+    }
+
+    /** A saved album or YouTube playlist from another device, or its removal. */
+    private fun applySaved(key: String, value: String?): Boolean {
+        val saved = SavedPlaylistsRepository(app)
+        val existing = saved.savedPlaylists.value.firstOrNull { OfflineKeeper.savedKey(it) == key }
+        if (value == null) {
+            existing?.let { saved.remove(it.id) }
+            return true
+        }
+        val item = CloudLibrary.savedFrom(key, value) ?: return false
+        // One saved here keeps its own id and address; only what it says is refreshed.
+        saved.save(if (existing != null) item.copy(id = existing.id, url = existing.url, isAlbum = existing.isAlbum) else item)
+        return true
+    }
+
+    /**
+     * Keep offline everywhere for saved albums and playlists (collections.md,
+     * `keep_offline`). A mark counts only while the item is saved: one for an
+     * item not saved here is kept in the mirror, and the next sync, coming
+     * after this pull, writes its removal, as every device does.
+     */
+    private fun applyKeepOffline(items: List<CloudLibrary.Item>) {
+        val saved = SavedPlaylistsRepository(app).savedPlaylists.value.mapNotNullTo(HashSet()) { OfflineKeeper.savedKey(it) }
+        for (item in items) {
+            val known = mirror.version(KEEP_OFFLINE, item.key)
+            if (known != null && known >= item.version) continue
+            val value = item.value
+            if (value == null) {
+                mirror.set(KEEP_OFFLINE, item.key, item.version, null)
+                OfflineKeeper.setSynced(item.key, false)
+                continue
+            }
+            if (!CloudLibrary.keepReadable(item.key, value)) {
+                // Left alone: kept for snapshots, never acted on or removed.
+                mirror.set(KEEP_OFFLINE, item.key, item.version, value)
+                continue
+            }
+            mirror.set(KEEP_OFFLINE, item.key, item.version, CloudLibrary.KEEP_ITEM)
+            if (item.key in saved) OfflineKeeper.setSynced(item.key, true)
+        }
     }
 
     /** History in one go: clears first, then the plays still shown once every change is in. */
@@ -831,7 +935,10 @@ object KodaCloud {
     /** Every collection this device restores and writes snapshots of. */
     private fun snapshotCollections(): List<String> =
         CloudLibrary.registers + "history" + "profile" +
-            listOfNotNull(OWN_PLAYLISTS.takeIf { serverKeeps(it) }, "inbox".takeIf { serverKeeps(it) })
+            listOfNotNull(
+                OWN_PLAYLISTS.takeIf { serverKeeps(it) }, "inbox".takeIf { serverKeeps(it) },
+                KEEP_OFFLINE.takeIf { serverKeeps(it) },
+            )
 
     // MARK: Send to device
 
@@ -948,7 +1055,7 @@ object KodaCloud {
         for (collection in due) {
             val items = when (collection) {
                 "history" -> history.snapshotItems()
-                in CloudLibrary.registers, "inbox", "profile" -> mirror.snapshotItems(collection)
+                in CloudLibrary.registers, "inbox", "profile", KEEP_OFFLINE -> mirror.snapshotItems(collection)
                 else -> emptyList()
             }
             // Merged playlists are the client's to write, converted items marked.
@@ -1245,7 +1352,8 @@ object KodaCloud {
         try {
             val converted = CloudCore.call("playlists.convert", "playlists" to lists, "account" to account, "now_ms" to CloudCore.nowMs)
             if (converted.optInt("ops") > 0) wrote = true
-            applyLists(lists, CloudCore.strings(converted.optJSONArray("converted")))
+            // A converted playlist has no `offline` of its own yet: this device's mark stays.
+            applyLists(lists, CloudCore.strings(converted.optJSONArray("converted")), takeOffline = false)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1260,7 +1368,7 @@ object KodaCloud {
     }
 
     /** Shows the merged playlists [ids] here as the client reads them: changed, added or deleted. */
-    private suspend fun applyLists(lists: Long, ids: List<String>) {
+    private suspend fun applyLists(lists: Long, ids: List<String>, takeOffline: Boolean = true) {
         if (ids.isEmpty()) return
         val repo = PlaylistRepository(app)
         for (id in ids) {
@@ -1276,18 +1384,22 @@ object KodaCloud {
                 if (songs != null) for (i in 0 until songs.length()) CloudLibrary.songFrom(songs.optJSONObject(i))?.let { add(it) }
             }
             val created = shown.optLong("created_ms").takeIf { it > 0 } ?: existing?.createdAt ?: System.currentTimeMillis()
+            val localId = existing?.id ?: id.lowercase()
             repo.applySyncedPlaylist(
-                id = existing?.id ?: id.lowercase(), name = shown.optString("name"),
+                id = localId, name = shown.optString("name"),
                 description = shown.optString("summary").takeIf { !shown.isNull("summary") && it.isNotBlank() },
                 createdAt = created, songs = list, travels = CloudLibrary::travels,
             )
+            // After the playlist is here, so the keeper finds it.
+            if (takeOffline) OfflineKeeper.setSynced(OfflineKeeper.ownKey(localId), shown.optBoolean("offline"))
         }
     }
 
     /**
      * The edits that make the client's playlists read as this device's: each
      * playlist that differs in name, summary or songs, and each one deleted
-     * here since the last sync (null). `offline` is carried through untouched.
+     * here since the last sync (null), and each one kept offline here, or no
+     * longer, since.
      */
     private fun listEdits(lists: Long): List<Pair<String, JSONObject?>> {
         val shown = HashMap<String, JSONObject>()
@@ -1321,18 +1433,41 @@ object KodaCloud {
             .put("created_ms", created)
             .put("name", p.name)
             .put("summary", p.description?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            .put("offline", current?.optBoolean("offline") ?: false)
+            .put("offline", OfflineKeeper.isKept(OfflineKeeper.ownKey(p.id)))
             .put("songs", songs)
     }
 
     private fun sameList(draft: JSONObject, current: JSONObject): Boolean {
         fun summary(o: JSONObject) = if (o.isNull("summary")) "" else o.optString("summary").trim()
         fun ids(o: JSONObject) = o.optJSONArray("songs")?.let { a -> List(a.length()) { a.optJSONObject(it)?.optString("id") } }.orEmpty()
-        return draft.optString("name") == current.optString("name") && summary(draft) == summary(current) && ids(draft) == ids(current)
+        return draft.optString("name") == current.optString("name") && summary(draft) == summary(current) &&
+            ids(draft) == ids(current) && draft.optBoolean("offline") == current.optBoolean("offline")
+    }
+
+    private val ownOfflineFedKey: String? get() = profile?.let { "own_offline_fed_$it" }
+
+    /**
+     * Once, before this device first writes `offline`: playlists another
+     * device kept offline are kept offline here, rather than written back as
+     * not kept.
+     */
+    private fun feedOwnOffline(lists: Long) {
+        val key = ownOfflineFedKey ?: return
+        if (prefs().getBoolean(key, false)) return
+        val all = runCatching { CloudCore.call("playlists.list", "playlists" to lists).optJSONArray("playlists") }.getOrNull() ?: return
+        val here = PlaylistRepository(app).userPlaylists.value
+        for (i in 0 until all.length()) {
+            val p = all.optJSONObject(i) ?: continue
+            if (!p.optBoolean("offline")) continue
+            val local = here.firstOrNull { CloudLibrary.canonicalUuid(it.id) == p.optString("id") } ?: continue
+            OfflineKeeper.setSynced(OfflineKeeper.ownKey(local.id), true)
+        }
+        prefs().edit().putBoolean(key, true).apply()
     }
 
     /** Writes each of this device's playlist edits through the client, which writes the ops. Whether any were written. */
     private fun editLists(account: Long, lists: Long): Boolean {
+        feedOwnOffline(lists)
         var wrote = false
         for ((id, draft) in listEdits(lists)) {
             try {

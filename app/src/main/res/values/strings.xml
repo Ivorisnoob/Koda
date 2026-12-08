@@ -3192,6 +3192,13 @@
     <string name="cloud_not_now">Not now</string>
     <string name="cloud_send_row">Send to a device</string>
     <string name="cloud_send_row_sub">Play it or open it on another of your devices</string>
+    <string name="keep_offline">Keep offline</string>
+    <string name="keep_offline_everywhere">Keep offline everywhere</string>
+    <string name="keep_offline_detail">Songs added later download too</string>
+    <string name="keep_offline_everywhere_detail">Every device downloads it, new songs too</string>
+    <string name="keep_offline_waiting">Waiting for Wi-Fi</string>
+    <string name="keep_offline_on">Kept offline. Songs added later will download too.</string>
+    <string name="keep_offline_off">No longer kept offline</string>
     <string name="cloud_send_title">Send to a device</string>
     <string name="cloud_send_play">Play there</string>
     <string name="cloud_send_open">Open there</string>
