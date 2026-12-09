@@ -332,6 +332,9 @@
     <!-- Settings detail pages -->
     <string name="settings_section_youtube_music">YouTube Music</string>
     <string name="sp_save_watch_history">Save Watch History</string>
+    <string name="sp_sync_threshold">Sync threshold</string>
+    <string name="sp_sync_threshold_sub">Songs reach your YouTube history after %1$d seconds of listening, videos after %2$d</string>
+    <string name="sp_sync_threshold_choice">%1$d s</string>
     <string name="sp_replace_session_cookies">Replace Session Cookies</string>
     <string name="sp_replace_session_cookies_sub">Paste a fresh cookie header if your session goes stale</string>
     <string name="sp_sign_out_sub">Disconnect your YouTube account</string>

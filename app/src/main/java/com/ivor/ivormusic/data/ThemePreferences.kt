@@ -169,6 +169,9 @@ class ThemePreferences(context: Context) {
     private val _saveMusicHistory = MutableStateFlow(getSaveMusicHistoryPreference())
     val saveMusicHistory: StateFlow<Boolean> = _saveMusicHistory.asStateFlow()
 
+    private val _youTubeSyncThresholdSeconds = MutableStateFlow(getYouTubeSyncThresholdSeconds())
+    val youTubeSyncThresholdSeconds: StateFlow<Int> = _youTubeSyncThresholdSeconds.asStateFlow()
+
     private val _liveDownloadUpdates = MutableStateFlow(getLiveDownloadUpdatesPreference())
     val liveDownloadUpdates: StateFlow<Boolean> = _liveDownloadUpdates.asStateFlow()
 
@@ -533,6 +536,7 @@ class ThemePreferences(context: Context) {
             KEY_PLAYER_STYLE -> _playerStyle.value = getPlayerStylePreference()
             KEY_SAVE_VIDEO_HISTORY -> _saveVideoHistory.value = getSaveVideoHistoryPreference()
             KEY_SAVE_MUSIC_HISTORY -> _saveMusicHistory.value = getSaveMusicHistoryPreference()
+            KEY_YOUTUBE_SYNC_THRESHOLD -> _youTubeSyncThresholdSeconds.value = getYouTubeSyncThresholdSeconds()
             KEY_LIVE_DOWNLOAD_UPDATES -> _liveDownloadUpdates.value = getLiveDownloadUpdatesPreference()
             KEY_LIVE_PLAYBACK_UPDATES -> _livePlaybackUpdates.value = getLivePlaybackUpdatesPreference()
             KEY_TIMED_COMMENTS_ENABLED -> _timedCommentsEnabled.value = getTimedCommentsEnabledPreference()
@@ -768,6 +772,11 @@ class ThemePreferences(context: Context) {
         private const val KEY_PLAYER_STYLE = "player_style"
         private const val KEY_SAVE_VIDEO_HISTORY = "save_video_history"
         private const val KEY_SAVE_MUSIC_HISTORY = "save_music_history"
+        private const val KEY_YOUTUBE_SYNC_THRESHOLD = "youtube_sync_threshold_seconds"
+
+        /** The sync thresholds offered, in seconds; the last is the default Koda always used. */
+        val YOUTUBE_SYNC_THRESHOLDS = listOf(3, 5, 10, 15)
+        const val DEFAULT_YOUTUBE_SYNC_THRESHOLD_SECONDS = 15
         private const val KEY_LIVE_DOWNLOAD_UPDATES = "live_download_updates"
 
         /**
@@ -2000,6 +2009,26 @@ class ThemePreferences(context: Context) {
     fun setSaveMusicHistory(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SAVE_MUSIC_HISTORY, enabled).apply()
         _saveMusicHistory.value = enabled
+    }
+
+    /**
+     * The sync threshold: how long a song has to be heard, or a video played,
+     * before it goes to the signed-in account's YouTube history (issue #382).
+     * The default of 15 seconds is what songs always waited; videos and Shorts
+     * keep their own shorter waits (10 and 5 seconds) unless this is shorter
+     * still. A fresh read, for the service and the video player at decision
+     * time; an unknown stored value falls back to the default.
+     */
+    fun getYouTubeSyncThresholdSeconds(): Int =
+        prefs.getInt(KEY_YOUTUBE_SYNC_THRESHOLD, DEFAULT_YOUTUBE_SYNC_THRESHOLD_SECONDS)
+            .takeIf { it in YOUTUBE_SYNC_THRESHOLDS } ?: DEFAULT_YOUTUBE_SYNC_THRESHOLD_SECONDS
+
+    fun getYouTubeSyncThresholdMs(): Long = getYouTubeSyncThresholdSeconds() * 1_000L
+
+    fun setYouTubeSyncThresholdSeconds(seconds: Int) {
+        val value = seconds.takeIf { it in YOUTUBE_SYNC_THRESHOLDS } ?: DEFAULT_YOUTUBE_SYNC_THRESHOLD_SECONDS
+        prefs.edit().putInt(KEY_YOUTUBE_SYNC_THRESHOLD, value).apply()
+        _youTubeSyncThresholdSeconds.value = value
     }
 
     /**

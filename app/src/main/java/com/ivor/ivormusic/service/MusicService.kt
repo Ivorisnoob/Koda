@@ -211,6 +211,11 @@ class MusicService : MediaLibraryService() {
     }
     private val listeningRecorder by listeningRecorderLazy
 
+    /** See [AccountPlayReporter]. Sampled from the main loop beside the listening history. */
+    private val accountPlayReporter by lazy {
+        AccountPlayReporter(preferences = themePreferences, scope = resolveScope, youtube = { youtubeRepository })
+    }
+
     /** See [AutomaticCrossfades]. */
     private val automaticCrossfades by lazy {
         AutomaticCrossfades(
@@ -975,6 +980,8 @@ class MusicService : MediaLibraryService() {
                     // route playback came in by and whether or not the app's
                     // screen is alive.
                     listeningRecorder.sample(player)
+                    // And the account's YouTube history, by the same measure.
+                    accountPlayReporter.sample(player)
                     val tracker = lastFmTracker
                     if (tracker != null) {
                         tracker.sample(player)
@@ -1122,6 +1129,7 @@ class MusicService : MediaLibraryService() {
                 // Repeat-one comes back round as the same occurrence; each pass
                 // is a play of its own.
                 listeningRecorder.restart()
+                accountPlayReporter.restart()
             }
             automaticCrossfades.forgetAttempt()
             refreshMediaButtons()

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -238,6 +239,10 @@ internal fun buildSettingsSearchIndex(
     entry(
         "watch_history", stringResource(R.string.sp_save_watch_history), "Account", Icons.Rounded.CheckCircle,
         listOf("history", "watched", "incognito", "private", "tracking")
+    ) { onOpenPage(SettingsPage.ACCOUNT) }
+    entry(
+        "sync_threshold", stringResource(R.string.sp_sync_threshold), "Account", Icons.Rounded.Timer,
+        listOf("sync", "threshold", "history", "seconds", "count", "play", "report", "youtube")
     ) { onOpenPage(SettingsPage.ACCOUNT) }
     entry(
         "cookies", stringResource(R.string.sp_replace_session_cookies), "Account", Icons.Rounded.Cookie,
