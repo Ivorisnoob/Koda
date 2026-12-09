@@ -2297,6 +2297,7 @@
     <!-- The picture sliders, in Settings and in the player's settings panel -->
     <string name="vs_sharpen">シャープ</string>
     <string name="vs_brightness">明るさ</string>
+    <string name="vs_highlights">ハイライト</string>
     <string name="vs_contrast">コントラスト</string>
     <string name="vs_saturation">彩度</string>
     <string name="vs_off">オフ</string>

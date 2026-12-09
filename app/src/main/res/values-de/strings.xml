@@ -2317,6 +2317,7 @@
     <string name="cz_video_shaders_off">Aus</string>
     <string name="vs_sharpen">Schärfen</string>
     <string name="vs_brightness">Helligkeit</string>
+    <string name="vs_highlights">Lichter</string>
     <string name="vs_contrast">Kontrast</string>
     <string name="vs_saturation">Sättigung</string>
     <string name="vs_off">Aus</string>
