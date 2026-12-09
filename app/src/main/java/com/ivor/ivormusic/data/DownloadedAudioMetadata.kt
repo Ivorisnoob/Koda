@@ -167,6 +167,15 @@ internal fun LyricsResult.Success.toDownloadLyrics(): String = when (syncType) {
                         append('>')
                         append(span.text.singleLine(preserveEdgeSpaces = true))
                     }
+                    // LRC has no place for background vocals, so they follow
+                    // the line, as other players expect them.
+                    line.background.forEachIndexed { index, span ->
+                        if (index == 0 && !endsWith(' ')) append(' ')
+                        append('<')
+                        append(span.timeMs.coerceAtLeast(0L).toLrcTimestamp())
+                        append('>')
+                        append(span.text.singleLine(preserveEdgeSpaces = true))
+                    }
                 }
             }
         }

@@ -194,18 +194,28 @@ private class YouLyPlusProvider(
             val text = item.optNullableString("text").orEmpty()
             val syllables = item.optJSONArray("syllabus")
             val spans = mutableListOf<LrcContentSpan>()
+            // Background vocals (#369): a line of their own under this one.
+            val background = mutableListOf<LrcContentSpan>()
             if (syllables != null) {
                 for (wordIndex in 0 until syllables.length()) {
                     val word = syllables.optJSONObject(wordIndex) ?: continue
-                    val wordText = word.optNullableString("text").orEmpty()
+                    // The raw text: a syllable carries its own trailing space
+                    // where a word ends, and none inside a word.
+                    val wordText = if (word.isNull("text")) "" else word.optString("text", "")
                     val wordTime = word.optLongOrNull("time") ?: continue
-                    if (wordText.isEmpty()) continue
-                    spans += LrcContentSpan(
+                    if (wordText.isBlank()) continue
+                    val span = LrcContentSpan(
                         timeMs = wordTime,
                         text = wordText,
                         durationMs = word.optLongOrNull("duration") ?: 0L
                     )
+                    if (word.optBoolean("isBackground", false)) background += span else spans += span
                 }
+            }
+            // A line sung only in the background is the line.
+            if (spans.isEmpty()) {
+                spans += background
+                background.clear()
             }
             if (time != null && lineDuration > 0L && spans.isNotEmpty()) {
                 val lastIndex = spans.lastIndex
@@ -216,11 +226,20 @@ private class YouLyPlusProvider(
                     )
                 }
             }
-            val lineText = text.ifBlank { spans.joinToString(separator = "") { it.text }.trim() }
+            val wordText = joinedSpanText(spans)
+            // The line's own text is drawn as the line, so it may not hold the
+            // background words once they are taken out of it.
+            val lineText = if (background.isNotEmpty()) wordText else text.ifBlank { wordText }
             if (lineText.isBlank()) continue
             if (time != null) {
                 hasWords = hasWords || spans.isNotEmpty()
-                lines += LrcLine(time, lineText, spans)
+                lines += LrcLine(
+                    timeMs = time,
+                    text = lineText,
+                    contentSpans = spans,
+                    background = background,
+                    backgroundText = joinedSpanText(background)
+                )
             } else {
                 lines += LrcLine(-1L, lineText)
             }
@@ -549,14 +568,24 @@ private fun fillMissingSpanDurations(lines: List<LrcLine>): List<LrcLine> {
     return sorted.mapIndexed { lineIndex, line ->
         if (line.contentSpans.isEmpty()) return@mapIndexed line
         val lineEnd = sorted.getOrNull(lineIndex + 1)?.timeMs?.takeIf { it > line.timeMs } ?: line.timeMs + 5_000L
-        val sortedSpans = line.contentSpans.sortedBy { it.timeMs }
         line.copy(
-            contentSpans = sortedSpans.mapIndexed { spanIndex, span ->
-                if (span.durationMs > 0L) span else {
-                    val end = sortedSpans.getOrNull(spanIndex + 1)?.timeMs ?: lineEnd
-                    span.copy(durationMs = (end - span.timeMs).coerceIn(80L, 10_000L))
-                }
-            }
+            contentSpans = fillMissingDurations(line.contentSpans, lineEnd),
+            background = fillMissingDurations(line.background, lineEnd)
         )
+    }
+}
+
+private val spanWhitespace = Regex("""\s+""")
+
+private fun joinedSpanText(spans: List<LrcContentSpan>): String =
+    spans.joinToString(separator = "") { it.text }.replace(spanWhitespace, " ").trim()
+
+private fun fillMissingDurations(spans: List<LrcContentSpan>, lineEnd: Long): List<LrcContentSpan> {
+    val sortedSpans = spans.sortedBy { it.timeMs }
+    return sortedSpans.mapIndexed { spanIndex, span ->
+        if (span.durationMs > 0L) span else {
+            val end = sortedSpans.getOrNull(spanIndex + 1)?.timeMs ?: lineEnd
+            span.copy(durationMs = (end - span.timeMs).coerceIn(80L, 10_000L))
+        }
     }
 }
