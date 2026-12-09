@@ -17,6 +17,6 @@ data class LyricsConfiguration(
         get() = normalized().providerOrder.filterNot { it in disabledProviders }
 
     companion object {
-        val DEFAULT_ORDER = listOf("YouLyPlus", "BetterLyrics", "NetEase", "SimpMusic", "LRCLIB", "KuGou", "Unison")
+        val DEFAULT_ORDER = listOf("YouLyPlus", "BetterLyrics", "LRCLIB", "KuGou", "Unison")
     }
 }

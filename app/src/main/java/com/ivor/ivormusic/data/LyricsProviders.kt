@@ -82,14 +82,15 @@ internal data class HttpPayload(val code: Int, val body: String) {
 internal fun defaultWordLyricsProviders(http: LyricsHttpClient): List<RemoteLyricsProvider> = listOf(
     YouLyPlusProvider(http, priority = 0),
     BetterLyricsProvider(http, priority = 1),
-    NeteaseLyricsProvider(http, priority = 2)
+    LrcLibLyricsProvider(http, priority = 2)
 )
 
+// NetEase (through lyrics.paxsenix.org) and SimpMusic were taken out in
+// December 2026: both answered every request with 403, paxsenix having closed
+// its NetEase endpoint to apps and SimpMusic keeping its API to its own app.
 internal fun defaultFallbackLyricsProviders(http: LyricsHttpClient): List<RemoteLyricsProvider> = listOf(
-    SimpMusicLyricsProvider(http, priority = 3),
-    LrcLibLyricsProvider(http, priority = 4),
-    KuGouLyricsProvider(http, priority = 5),
-    UnisonLyricsProvider(http, priority = 6)
+    KuGouLyricsProvider(http, priority = 3),
+    UnisonLyricsProvider(http, priority = 4)
 )
 
 private class BetterLyricsProvider(
@@ -123,10 +124,9 @@ private class YouLyPlusProvider(
 
     private val mirrors = listOf(
         "https://lyricsplus.binimum.org/",
-        "https://lyricsplus.prjktla.my.id/",
-        "https://lyricsplus.prjktla.workers.dev/",
-        "https://lyricsplus.atomix.one/",
-        "https://lyricsplus-seven.vercel.app/"
+        "https://lyricsplus.prjktla.my.id/"
+        // Gone in December 2026: prjktla.workers.dev (no Worker behind it),
+        // atomix.one (no upstream) and lyricsplus-seven.vercel.app (paused).
     )
 
     override suspend fun fetch(request: LyricsRequest): ParsedLyrics? {
@@ -258,55 +258,6 @@ private class YouLyPlusProvider(
     }
 }
 
-private class NeteaseLyricsProvider(
-    private val http: LyricsHttpClient,
-    override val priority: Int
-) : RemoteLyricsProvider {
-    override val name = "NetEase"
-    private val baseUrl = "https://lyrics.paxsenix.org/"
-
-    override suspend fun fetch(request: LyricsRequest): ParsedLyrics? {
-        if (request.artist.isBlank()) return null
-        val search = http.get(baseUrl + "netease/search", mapOf("q" to "${request.title} ${request.artist}"))
-        if (!search.isSuccessful) return null
-        val songs = runCatching {
-            JSONObject(search.body).optJSONObject("result")?.optJSONArray("songs")
-        }.getOrNull() ?: return null
-        val best = closestJsonItem(songs, request.durationMs, "duration", 10_000L) ?: return null
-        val id = best.optLongOrNull("id") ?: return null
-        val lyrics = http.get(baseUrl + "netease/lyrics", mapOf("id" to id, "word" to true))
-        if (!lyrics.isSuccessful) return null
-        val root = runCatching { JSONObject(lyrics.body) }.getOrNull() ?: return null
-        val content = root.optJSONObject("klyric")?.optNullableString("lyric")
-            ?: root.optJSONObject("lrc")?.optNullableString("lyric")
-            ?: return null
-        return LyricsParser.parse(content)
-    }
-}
-
-private class SimpMusicLyricsProvider(
-    private val http: LyricsHttpClient,
-    override val priority: Int
-) : RemoteLyricsProvider {
-    override val name = "SimpMusic"
-
-    override suspend fun fetch(request: LyricsRequest): ParsedLyrics? {
-        if (request.songId.isBlank()) return null
-        val response = http.get("https://api-lyrics.simpmusic.org/v1/${Uri.encode(request.songId)}")
-        if (!response.isSuccessful) return null
-        val root = runCatching { JSONObject(response.body) }.getOrNull() ?: return null
-        if (!root.optString("type").equals("success", ignoreCase = true)) return null
-        val data = root.optJSONArray("data") ?: return null
-        val best = closestJsonItem(data, request.durationMs, "durationSeconds", 12_000L, valueIsSeconds = true)
-            ?: data.optJSONObject(0)
-            ?: return null
-        return sequenceOf("richSyncLyrics", "syncedLyrics", "plainLyric")
-            .mapNotNull { best.optNullableString(it) }
-            .mapNotNull { LyricsParser.parse(it) }
-            .firstOrNull()
-    }
-}
-
 private class LrcLibLyricsProvider(
     private val http: LyricsHttpClient,
     override val priority: Int
@@ -366,7 +317,9 @@ private class LrcLibLyricsProvider(
     private fun parseLrcLibItem(item: JSONObject?): ParsedLyrics? {
         item ?: return null
         if (item.optBoolean("instrumental", false)) return null
-        return item.optNullableString("syncedLyrics")?.let(LyricsParser::parse)
+        // Word timing where LRCLIB has it (`hasWordSync`), else its lines.
+        return item.optNullableString("lyricsfile")?.let(LrcLibLyricsfile::parse)
+            ?: item.optNullableString("syncedLyrics")?.let(LyricsParser::parse)
             ?: item.optNullableString("plainLyrics")?.let(LyricsParser::parse)
     }
 
@@ -386,6 +339,7 @@ private class LrcLibLyricsProvider(
             if (difference <= 2_000L) score += 20 else if (difference <= 10_000L) score += 8
         }
         if (item.optNullableString("syncedLyrics") != null) score += 5
+        if (item.optBoolean("hasWordSync", false)) score += 3
         return score
     }
 }
@@ -418,13 +372,9 @@ private class KuGouLyricsProvider(
                 }
             }
         }
-
-        return findCandidate(
-            mapOf(
-                "duration" to request.durationSeconds.takeIf { it > 0 }?.times(1_000),
-                "keyword" to keyword
-            )
-        )?.let { download(it) }
+        // lyrics.kugou.com's own keyword search found nothing for any song
+        // tried in December 2026, so only songs the song search finds are asked.
+        return null
     }
 
     private suspend fun findCandidate(searchParameters: Map<String, Any?>): JSONObject? {
@@ -526,27 +476,6 @@ private fun decodeWrappedLyrics(body: String): String? {
     return sequenceOf("ttml", "lyrics", "lrc", "content", "text")
         .mapNotNull { root.optNullableString(it) }
         .firstOrNull(String::isNotBlank)
-}
-
-private fun closestJsonItem(
-    array: JSONArray,
-    targetDurationMs: Long,
-    durationKey: String,
-    toleranceMs: Long,
-    valueIsSeconds: Boolean = false
-): JSONObject? {
-    val items = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-    if (items.isEmpty()) return null
-    if (targetDurationMs <= 0L) return items.first()
-    return items.minByOrNull { item ->
-        val raw = item.optDouble(durationKey, 0.0)
-        val duration = if (valueIsSeconds) (raw * 1_000.0).toLong() else raw.toLong()
-        abs(duration - targetDurationMs)
-    }?.takeIf { item ->
-        val raw = item.optDouble(durationKey, 0.0)
-        val duration = if (valueIsSeconds) (raw * 1_000.0).toLong() else raw.toLong()
-        duration <= 0L || abs(duration - targetDurationMs) <= toleranceMs
-    }
 }
 
 private fun JSONObject.optNullableString(key: String): String? {
