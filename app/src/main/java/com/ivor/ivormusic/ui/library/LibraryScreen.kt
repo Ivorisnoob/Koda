@@ -237,18 +237,26 @@ fun LibraryContent(
         if (currentRoute == LibraryRoute.Main) viewModel.refreshReadyOffline()
     }
 
-    // Arguments for routes
-    var selectedPlaylist by remember { mutableStateOf<PlaylistDisplayItem?>(null) }
-    var selectedArtistName by remember { mutableStateOf<String?>(null) }
+    // Arguments for routes. Saved alongside [currentRoute], which is saved
+    // itself: leaving Home for another screen (a channel, Settings) and coming
+    // back, or the activity being recreated, restores the route. [scar] These
+    // were plain `remember`, so the route came back as Playlist with no
+    // playlist: the page drew nothing, the Library underneath showed through
+    // but stayed covered, and every tap was eaten until back was pressed.
+    var selectedPlaylist by rememberSaveable(stateSaver = PlaylistDisplayItemSaver) {
+        mutableStateOf<PlaylistDisplayItem?>(null)
+    }
+    var selectedArtistName by rememberSaveable { mutableStateOf<String?>(null) }
     // The UC id behind the artist route when one resolved it (similar-artist
     // taps carry it); null means the screen resolves from the name itself.
-    var selectedArtistId by remember { mutableStateOf<String?>(null) }
+    var selectedArtistId by rememberSaveable { mutableStateOf<String?>(null) }
     // True while the open route is an excursion handed over from another tab:
     // back from it, or from anything opened inside it, ends the excursion on
     // that tab rather than on the Library root. Set with the hand-off that
     // opened it, cleared when back leaves.
     var returnsToCaller by remember { mutableStateOf(false) }
-    var selectedAlbumName by remember { mutableStateOf<String?>(null) }
+    var selectedAlbumName by rememberSaveable { mutableStateOf<String?>(null) }
+    // Not saved: rebuilt from the Library's songs by album name on the way back.
     var selectedAlbumSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     // What the Library already holds of a YouTube album opened as a release
     // page, shown if the full track list cannot be fetched (offline). Keyed by
@@ -290,6 +298,35 @@ fun LibraryContent(
 
     LaunchedEffect(currentRoute) {
         if (currentRoute == LibraryRoute.Main) backHistory.clear()
+    }
+
+    // A restored album route has its name but not its songs: gather them again
+    // from the Library, as a hand-off by name does.
+    LaunchedEffect(currentRoute, selectedAlbumName, songs) {
+        val album = selectedAlbumName
+        if (currentRoute == LibraryRoute.Album && album != null && selectedAlbumSongs.isEmpty()) {
+            val requested = album.trim()
+            selectedAlbumSongs = songs.filter {
+                it.album.trim().equals(requested, ignoreCase = true)
+            }.sortedInAlbumOrder()
+        }
+    }
+
+    // A route that cannot draw its page never stays open. An open route covers
+    // the Library and takes its taps, so one with nothing to show leaves a
+    // screen that looks like the Library and answers to nothing.
+    val routeHasPage = when (currentRoute) {
+        LibraryRoute.Playlist, LibraryRoute.ImportSongs, LibraryRoute.AddSongs -> selectedPlaylist != null
+        LibraryRoute.Album -> selectedAlbumName != null
+        LibraryRoute.Artist -> selectedArtistName != null
+        else -> true
+    }
+    LaunchedEffect(routeHasPage) {
+        if (!routeHasPage) {
+            backHistory.clear()
+            returnsToCaller = false
+            currentRoute = LibraryRoute.Main
+        }
     }
 
     /**
@@ -772,6 +809,37 @@ fun LibraryContent(
     }
     }
 }
+
+/**
+ * Saves the playlist a Library route has open, so the route and its page are
+ * restored together. Plain fields only; [PlaylistDisplayItem.id] is derived.
+ */
+private val PlaylistDisplayItemSaver = androidx.compose.runtime.saveable.Saver<PlaylistDisplayItem?, ArrayList<Any?>>(
+    save = { item ->
+        item?.let {
+            arrayListOf(
+                it.name, it.url, it.uploaderName, it.itemCount, it.thumbnailUrl,
+                it.description, it.releaseType?.name, it.releaseYear
+            )
+        }
+    },
+    restore = { saved ->
+        runCatching {
+            PlaylistDisplayItem(
+                name = saved[0] as String,
+                url = saved[1] as String,
+                uploaderName = saved[2] as String,
+                itemCount = saved[3] as Int,
+                thumbnailUrl = saved[4] as String?,
+                description = saved[5] as String?,
+                releaseType = (saved[6] as String?)?.let { name ->
+                    com.ivor.ivormusic.data.MusicReleaseType.entries.firstOrNull { it.name == name }
+                },
+                releaseYear = saved[7] as Int?
+            )
+        }.getOrNull()
+    }
+)
 
 /** One page under the open one in the Library's back history. */
 private data class LibraryBackEntry(

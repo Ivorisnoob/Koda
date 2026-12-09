@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.NotInterested
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -109,6 +110,7 @@ fun SongOptionsSheet(
     onRemovedFromCache: () -> Unit = {},
 ) {
     var showPlaylists by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }
     var sendToDevice by remember { mutableStateOf(false) }
     // Only a YouTube song travels: a file on this device has nothing another can play.
     val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
@@ -120,6 +122,11 @@ fun SongOptionsSheet(
     }
     if (sendToDevice && sendItem != null) {
         com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(sendItem, onDismiss = onDismiss)
+        return
+    }
+
+    if (showShare) {
+        com.ivor.ivormusic.ui.share.SongShareSheet(song = song, onDismiss = onDismiss)
         return
     }
 
@@ -281,6 +288,21 @@ fun SongOptionsSheet(
                             viewModel.removeFromMusicCache(song.id, onRemovedFromCache)
                             onDismiss()
                         }
+                    )
+                }
+            }
+
+            // Sharing, as a link on whichever service the friend listens with.
+            // A device file has no link of its own, so it needs an artist to be
+            // found by elsewhere.
+            if (song.source == SongSource.YOUTUBE || (song.title.isNotBlank() && artist != null)) {
+                OptionGroup {
+                    OptionRow(
+                        icon = Icons.Rounded.Share,
+                        title = stringResource(R.string.action_share),
+                        subtitle = stringResource(R.string.song_share_options_subtitle),
+                        trailing = OptionRowTrailing.CHEVRON,
+                        onClick = { showShare = true }
                     )
                 }
             }

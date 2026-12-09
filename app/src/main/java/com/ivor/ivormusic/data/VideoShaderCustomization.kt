@@ -65,6 +65,7 @@ internal fun encodeSavedShaderLooks(looks: List<SavedShaderLook>): String {
                 .put("sharpness", look.sharpness.toDouble())
                 .put("contrast", look.contrast.toDouble())
                 .put("brightness", look.brightness.toDouble())
+                .put("highlights", look.highlights.toDouble())
                 .put("saturation", look.saturation.toDouble())
         )
     }
@@ -93,6 +94,10 @@ internal fun decodeSavedShaderLooks(stored: String?): List<SavedShaderLook> {
                 .coerceIn(VideoShaderCustomization.CONTRAST_RANGE),
             brightness = item.optDouble("brightness", 0.0).toFloat()
                 .coerceIn(VideoShaderCustomization.BRIGHTNESS_RANGE),
+            // Absent from looks saved before the slider existed, which left
+            // the highlights alone.
+            highlights = item.optDouble("highlights", 0.0).toFloat()
+                .coerceIn(VideoShaderCustomization.HIGHLIGHTS_RANGE),
             saturation = item.optDouble("saturation", 1.0).toFloat()
                 .coerceIn(VideoShaderCustomization.SATURATION_RANGE)
         )
@@ -149,7 +154,8 @@ data class SavedShaderLook(
     val sharpness: Float,
     val contrast: Float,
     val brightness: Float,
-    val saturation: Float
+    val saturation: Float,
+    val highlights: Float = VideoShaderCustomization.NEUTRAL_HIGHLIGHTS
 ) {
     companion object {
         const val MAX_NAME_LENGTH = 32
@@ -178,6 +184,12 @@ data class VideoShaderCustomization(
     val contrast: Float = NEUTRAL_CONTRAST,
     /** Added to every channel, [BRIGHTNESS_RANGE]. */
     val brightness: Float = NEUTRAL_BRIGHTNESS,
+    /**
+     * The bright part of the picture alone, [HIGHLIGHTS_RANGE]: below 0 it is
+     * pulled down, so a blown-out sky or window gets some shape back; above 0
+     * it is lifted, so it glows. Mid-tones and shadows are left where they are.
+     */
+    val highlights: Float = NEUTRAL_HIGHLIGHTS,
     /** 0 is black and white, 1 the video's own colour, [SATURATION_RANGE]. */
     val saturation: Float = NEUTRAL_SATURATION,
     /** The fragment shader [VideoShaderPreset.CUSTOM] runs. */
@@ -232,6 +244,7 @@ data class VideoShaderCustomization(
                 look.sharpness == sharpness &&
                 look.contrast == contrast &&
                 look.brightness == brightness &&
+                look.highlights == highlights &&
                 look.saturation == saturation
         }
 
@@ -240,6 +253,7 @@ data class VideoShaderCustomization(
         sharpness = look.sharpness,
         contrast = look.contrast,
         brightness = look.brightness,
+        highlights = look.highlights,
         saturation = look.saturation
     )
 
@@ -251,7 +265,8 @@ data class VideoShaderCustomization(
             sharpness = sharpness,
             contrast = contrast,
             brightness = brightness,
-            saturation = saturation
+            saturation = saturation,
+            highlights = highlights
         )
     )
 
@@ -263,6 +278,7 @@ data class VideoShaderCustomization(
         get() = sharpness == SHARPNESS_OFF &&
             contrast == NEUTRAL_CONTRAST &&
             brightness == NEUTRAL_BRIGHTNESS &&
+            highlights == NEUTRAL_HIGHLIGHTS &&
             saturation == NEUTRAL_SATURATION
 
     /** Whether a frame comes out different from how it went in. */
@@ -273,6 +289,7 @@ data class VideoShaderCustomization(
         sharpness = SHARPNESS_OFF,
         contrast = NEUTRAL_CONTRAST,
         brightness = NEUTRAL_BRIGHTNESS,
+        highlights = NEUTRAL_HIGHLIGHTS,
         saturation = NEUTRAL_SATURATION
     )
 
@@ -290,6 +307,7 @@ data class VideoShaderCustomization(
         const val SHARPNESS_OFF = 0f
         const val NEUTRAL_CONTRAST = 1f
         const val NEUTRAL_BRIGHTNESS = 0f
+        const val NEUTRAL_HIGHLIGHTS = 0f
         const val NEUTRAL_SATURATION = 1f
 
         // Each range is centred on its neutral value, so the slider's middle
@@ -297,6 +315,7 @@ data class VideoShaderCustomization(
         val SHARPNESS_RANGE = 0f..1f
         val CONTRAST_RANGE = 0.5f..1.5f
         val BRIGHTNESS_RANGE = -0.4f..0.4f
+        val HIGHLIGHTS_RANGE = -1f..1f
         val SATURATION_RANGE = 0f..2f
 
         val DEFAULT_CUSTOM_SHADER: String = """

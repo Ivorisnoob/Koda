@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Constraints
 import com.ivor.ivormusic.data.LrcContentSpan
@@ -417,6 +419,15 @@ private fun LyricsContent(
         ) {
             itemsIndexed(lines, key = { index, line -> "${index}_${line.timeMs}" }) { index, line ->
                 val gap = interlude?.takeIf { it.afterIndex == index }
+                // Each line is set in its own reading direction, so an Arabic or
+                // Hebrew line starts from the right and its words run right to
+                // left, whatever language the app is in; an English line in the
+                // same song stays as it was.
+                val appDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+                val lineDirection = remember(line.text) { lyricLineDirection(line.text) } ?: appDirection
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides lineDirection
+                ) {
                 LyricLine(
                     modifier = Modifier.graphicsLayer {
                         translationY = cascade.offsetFor(index, cascade.frameNanos)
@@ -450,6 +461,7 @@ private fun LyricsContent(
                     side = lineSide(line, duet, centered),
                     duetInset = duetInset
                 )
+                }
             }
         }
         interlude?.takeIf { it.afterIndex == -1 }?.let { intro ->
@@ -499,7 +511,8 @@ private fun lyricInterlude(lines: List<LrcLine>, current: Int, positionMs: Long)
         else {
             val lastSpan = line.contentSpans.maxByOrNull { it.timeMs } ?: return null
             if (lastSpan.durationMs <= 0L) return null
-            line.contentSpans.maxOf { it.timeMs + it.durationMs.coerceAtLeast(0L) }
+            // Background vocals can outlast the line's own words.
+            (line.contentSpans + line.background).maxOf { it.timeMs + it.durationMs.coerceAtLeast(0L) }
         }
     }
     val duration = next - end
@@ -536,6 +549,9 @@ private fun InterludeDots(
 
 /** How long a word-timed line takes to settle from its sung colours into a resting line. */
 private const val WORD_LINE_DISSOLVE_MS = 320
+
+/** The size of a line's background vocals against the line itself. */
+private const val BACKGROUND_VOCALS_SCALE = 0.72f
 
 /** The share of the width each side of a duet leaves to the other. */
 private const val DUET_INSET_FRACTION = 0.12f
@@ -691,6 +707,26 @@ private fun LyricLine(
     val displayText = remember(line.text, look.uppercase) {
         if (look.uppercase) line.text.uppercase() else line.text
     }
+    val displayBackground = remember(line.backgroundText, look.uppercase) {
+        if (look.uppercase) line.backgroundText.uppercase() else line.backgroundText
+    }
+    // Background vocals are a smaller line under the main one, as Apple Music
+    // sets them, lit with their own timing rather than tacked onto its end.
+    val backgroundStyle = remember(textStyle) {
+        textStyle.copy(
+            fontSize = if (textStyle.fontSize.isSpecified) {
+                textStyle.fontSize * BACKGROUND_VOCALS_SCALE
+            } else {
+                textStyle.fontSize
+            },
+            lineHeight = if (textStyle.lineHeight.isSpecified) {
+                textStyle.lineHeight * BACKGROUND_VOCALS_SCALE
+            } else {
+                textStyle.lineHeight
+            }
+        )
+    }
+    val hasBackground = line.background.isNotEmpty() && displayBackground.isNotBlank()
     val blur = if (look.blur && !emphasized && android.os.Build.VERSION.SDK_INT >= 31) {
         ((distance - 1) * 0.5f).coerceIn(0f, 1.5f).dp
     } else 0.dp
@@ -780,27 +816,55 @@ private fun LyricLine(
                         modifier = Modifier.fillMaxWidth(),
                         label = "WordLineDissolve"
                     ) { singing ->
-                        if (singing) {
-                            KaraokeWordFlow(
-                                spans = line.contentSpans,
-                                lineText = displayText,
-                                currentPositionMs = currentPositionMs,
-                                primaryColor = primaryColor,
-                                unsungColor = onSurfaceColor.copy(alpha = minimumInkAlpha),
-                                motionEnabled = motionEnabled && look.wordMotion,
-                                glowEnabled = glowEnabled,
-                                textStyle = textStyle,
-                                side = side,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else {
-                            Text(
-                                text = displayText,
-                                style = textStyle,
-                                color = onSurfaceColor,
-                                textAlign = side.textAlign,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = side.columnAlignment
+                        ) {
+                            if (singing) {
+                                KaraokeWordFlow(
+                                    spans = line.contentSpans,
+                                    lineText = displayText,
+                                    currentPositionMs = currentPositionMs,
+                                    primaryColor = primaryColor,
+                                    unsungColor = onSurfaceColor.copy(alpha = minimumInkAlpha),
+                                    motionEnabled = motionEnabled && look.wordMotion,
+                                    glowEnabled = glowEnabled,
+                                    textStyle = textStyle,
+                                    side = side,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (hasBackground) {
+                                    KaraokeWordFlow(
+                                        spans = line.background,
+                                        lineText = displayBackground,
+                                        currentPositionMs = currentPositionMs,
+                                        primaryColor = primaryColor,
+                                        unsungColor = onSurfaceColor.copy(alpha = minimumInkAlpha),
+                                        motionEnabled = motionEnabled && look.wordMotion,
+                                        glowEnabled = glowEnabled,
+                                        textStyle = backgroundStyle,
+                                        side = side,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = displayText,
+                                    style = textStyle,
+                                    color = onSurfaceColor,
+                                    textAlign = side.textAlign,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (hasBackground) {
+                                    Text(
+                                        text = displayBackground,
+                                        style = backgroundStyle,
+                                        color = onSurfaceColor,
+                                        textAlign = side.textAlign,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
@@ -895,7 +959,14 @@ private data class MeasuredLyricGrapheme(
 private data class MeasuredLyricWord(
     val widthPx: Int,
     val heightPx: Int,
-    val graphemes: List<MeasuredLyricGrapheme>
+    val graphemes: List<MeasuredLyricGrapheme>,
+    /**
+     * The word set as one piece, for a script whose letters change shape with
+     * their neighbours (see [needsWholeWordShaping]); null for letter-by-letter.
+     */
+    val whole: TextLayoutResult? = null,
+    /** Whether [whole] reads right to left, so its colour fills from the right. */
+    val wholeRtl: Boolean = false
 )
 
 @Composable
@@ -1058,6 +1129,58 @@ private fun KaraokeWord(
             null
         }
 
+        val whole = measuredWord.whole
+        if (whole != null) {
+            // One layout for the word, so its letters stay joined. The sung
+            // colour fills it in reading direction, as far as its letters'
+            // timings have reached; the word rises as one.
+            val sung = token.graphemes.sumOf { grapheme ->
+                ((currentPositionMs - grapheme.startMs).toDouble() / grapheme.durationMs)
+                    .coerceIn(0.0, 1.0)
+            }.toFloat() / token.graphemes.size.coerceAtLeast(1)
+            val riseProgress = (
+                (currentPositionMs - token.startMs).toFloat() / LETTER_RISE_MS
+            ).coerceIn(0f, 1f)
+            val lift = if (motionEnabled) LetterRiseEasing.transform(riseProgress) else 0f
+            val topLeft = Offset(sideInsetPx, topInsetPx - liftPx * lift)
+            val textWidth = whole.size.width.toFloat()
+            val filled = textWidth * sung
+            val edgeX = if (measuredWord.wholeRtl) {
+                sideInsetPx + textWidth - filled
+            } else {
+                sideInsetPx + filled
+            }
+            // Sung and unsung halves are clipped apart rather than layered: the
+            // unsung colour is translucent and would show under the sung one.
+            val sungLeft = if (measuredWord.wholeRtl) edgeX else 0f
+            val sungRight = if (measuredWord.wholeRtl) size.width else edgeX
+            val unsungLeft = if (measuredWord.wholeRtl) 0f else edgeX
+            val unsungRight = if (measuredWord.wholeRtl) edgeX else size.width
+            withTransform({ scale(wordScale, wordScale, pivot = wordPivot) }) {
+                if (sung < 1f) {
+                    clipRect(left = unsungLeft, top = 0f, right = unsungRight, bottom = size.height) {
+                        drawText(
+                            textLayoutResult = whole,
+                            color = unsungColor,
+                            topLeft = topLeft,
+                            shadow = if (sung <= 0f) glowShadow else null
+                        )
+                    }
+                }
+                if (sung > 0f) {
+                    clipRect(left = sungLeft, top = 0f, right = sungRight, bottom = size.height) {
+                        drawText(
+                            textLayoutResult = whole,
+                            color = primaryColor,
+                            topLeft = topLeft,
+                            shadow = glowShadow
+                        )
+                    }
+                }
+            }
+            return@Canvas
+        }
+
         withTransform({ scale(wordScale, wordScale, pivot = wordPivot) }) {
             measuredWord.graphemes.forEach { glyph ->
                 val grapheme = glyph.timing
@@ -1117,6 +1240,19 @@ private fun measureLyricWord(
             maxWidth = (maxWidthPx - horizontalInsets).coerceAtLeast(1)
         )
     )
+    // [scar] Measured one letter at a time, an Arabic word came apart: each
+    // letter took its standalone shape and width, so the joins broke and the
+    // letters overlapped. Indic conjuncts split the same way. Such a word is
+    // drawn whole.
+    if (needsWholeWordShaping(wordText)) {
+        return MeasuredLyricWord(
+            widthPx = (wordLayout.size.width + horizontalInsets).coerceIn(1, maxWidthPx),
+            heightPx = ((wordLayout.size.height + topInsetPx * 2f).toInt() + 1).coerceAtLeast(1),
+            graphemes = emptyList(),
+            whole = wordLayout,
+            wholeRtl = lyricLineDirection(wordText) == androidx.compose.ui.unit.LayoutDirection.Rtl
+        )
+    }
     var textOffset = 0
     val measuredGraphemes = token.graphemes.map { grapheme ->
         val graphemeLayout = textMeasurer.measure(
@@ -1333,6 +1469,65 @@ internal fun lyricTimingIndex(
     return (displayIndex.toLong() * (timingCount - 1) / (displayCount - 1))
         .toInt()
         .coerceIn(0, timingCount - 1)
+}
+
+/**
+ * Scripts whose letters join or combine into shapes a lone letter does not
+ * have: cursive (Arabic, Syriac, N'Ko, Mongolian, Mandaic) and the
+ * Brahmic scripts with conjuncts and reordered vowel signs. Their words are
+ * drawn whole rather than one letter at a time.
+ */
+private val WHOLE_WORD_SCRIPTS = setOf(
+    Character.UnicodeScript.ARABIC,
+    Character.UnicodeScript.SYRIAC,
+    Character.UnicodeScript.NKO,
+    Character.UnicodeScript.MONGOLIAN,
+    Character.UnicodeScript.MANDAIC,
+    Character.UnicodeScript.DEVANAGARI,
+    Character.UnicodeScript.BENGALI,
+    Character.UnicodeScript.GURMUKHI,
+    Character.UnicodeScript.GUJARATI,
+    Character.UnicodeScript.ORIYA,
+    Character.UnicodeScript.TAMIL,
+    Character.UnicodeScript.TELUGU,
+    Character.UnicodeScript.KANNADA,
+    Character.UnicodeScript.MALAYALAM,
+    Character.UnicodeScript.SINHALA,
+    Character.UnicodeScript.TIBETAN,
+    Character.UnicodeScript.MYANMAR,
+    Character.UnicodeScript.KHMER
+)
+
+internal fun needsWholeWordShaping(text: String): Boolean {
+    var index = 0
+    while (index < text.length) {
+        val codePoint = text.codePointAt(index)
+        val script = runCatching { Character.UnicodeScript.of(codePoint) }.getOrNull()
+        if (script in WHOLE_WORD_SCRIPTS) return true
+        index += Character.charCount(codePoint)
+    }
+    return false
+}
+
+/**
+ * The direction of the first letter that has one: right to left for Arabic,
+ * Hebrew and their kin, left to right otherwise; null for a line of digits and
+ * punctuation alone, which takes the app's direction.
+ */
+internal fun lyricLineDirection(text: String): androidx.compose.ui.unit.LayoutDirection? {
+    var index = 0
+    while (index < text.length) {
+        val codePoint = text.codePointAt(index)
+        when (Character.getDirectionality(codePoint)) {
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT ->
+                return androidx.compose.ui.unit.LayoutDirection.Ltr
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC ->
+                return androidx.compose.ui.unit.LayoutDirection.Rtl
+        }
+        index += Character.charCount(codePoint)
+    }
+    return null
 }
 
 private fun isCjkGrapheme(text: String): Boolean {

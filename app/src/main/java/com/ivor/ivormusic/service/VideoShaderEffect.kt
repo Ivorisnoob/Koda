@@ -157,6 +157,7 @@ internal class VideoShaderProgram(
                         sharpness = if (index == sharpened) settings.sharpness else 0f,
                         contrast = if (last) settings.contrast else VideoShaderCustomization.NEUTRAL_CONTRAST,
                         brightness = if (last) settings.brightness else VideoShaderCustomization.NEUTRAL_BRIGHTNESS,
+                        highlights = if (last) settings.highlights else VideoShaderCustomization.NEUTRAL_HIGHLIGHTS,
                         saturation = if (last) settings.saturation else VideoShaderCustomization.NEUTRAL_SATURATION,
                         strength = layer.strength
                     )
@@ -243,6 +244,7 @@ internal class VideoShaderProgram(
         val sharpness: Float,
         val contrast: Float,
         val brightness: Float,
+        val highlights: Float,
         val saturation: Float,
         val strength: Float
     ) {
@@ -251,6 +253,7 @@ internal class VideoShaderProgram(
                 sharpness = VideoShaderCustomization.SHARPNESS_OFF,
                 contrast = VideoShaderCustomization.NEUTRAL_CONTRAST,
                 brightness = VideoShaderCustomization.NEUTRAL_BRIGHTNESS,
+                highlights = VideoShaderCustomization.NEUTRAL_HIGHLIGHTS,
                 saturation = VideoShaderCustomization.NEUTRAL_SATURATION,
                 strength = ShaderLayer.FULL_STRENGTH
             )
@@ -260,6 +263,7 @@ internal class VideoShaderProgram(
                 sharpness = settings.sharpness,
                 contrast = settings.contrast,
                 brightness = settings.brightness,
+                highlights = settings.highlights,
                 saturation = settings.saturation,
                 strength = ShaderLayer.FULL_STRENGTH
             )
@@ -286,6 +290,7 @@ internal class VideoShaderProgram(
         private val hasContrast = has("uContrast")
         private val hasBrightness = has("uBrightness")
         private val hasSaturation = has("uSaturation")
+        private val hasHighlights = has("uHighlights")
         private val hasStrength = has("uStrength")
 
         private fun has(uniform: String): Boolean = program.getUniformLocation(uniform) >= 0
@@ -306,6 +311,7 @@ internal class VideoShaderProgram(
             if (hasContrast) program.setFloatUniform("uContrast", uniforms.contrast)
             if (hasBrightness) program.setFloatUniform("uBrightness", uniforms.brightness)
             if (hasSaturation) program.setFloatUniform("uSaturation", uniforms.saturation)
+            if (hasHighlights) program.setFloatUniform("uHighlights", uniforms.highlights)
             if (hasStrength) program.setFloatUniform("uStrength", uniforms.strength)
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -455,6 +461,7 @@ uniform float uSharpness;
 uniform float uContrast;
 uniform float uBrightness;
 uniform float uSaturation;
+uniform float uHighlights;
 uniform float uStrength;
 varying vec2 vTexCoord;
 
@@ -547,6 +554,13 @@ float bayer4(vec2 p) {
  * The look blended with the picture it was drawn over by its strength, then
  * the picture sliders, after the look, so they tune all of them alike.
  *
+ * Highlights comes first, so it picks the bright part of what the look drew
+ * rather than of a picture Brightness has already moved. It only reaches
+ * pixels brighter than mid grey, by the square of how far above it they sit,
+ * so the knee is smooth and nothing below it shifts. Pulled down it stops at
+ * a fifth (white to 0.8): any further and the brightest tones would fall
+ * below slightly darker ones, and the picture would solarise.
+ *
  * A look that moves the picture (VHS, CRT, Pixel, Vintage) defines
  * LOOK_OWNS_STRENGTH and scales its own movement instead: cross-faded with the
  * unmoved frame, half strength would be two pictures, one over the other.
@@ -558,6 +572,8 @@ void main() {
 #else
   vec3 rgb = mix(texture2D(uTex, vTexCoord).rgb, look(vTexCoord), uStrength);
 #endif
+  float bright = clamp(lumaOf(rgb) * 2.0 - 1.0, 0.0, 1.0);
+  rgb += 0.2 * uHighlights * bright * bright;
   rgb += uBrightness;
   rgb = (rgb - 0.5) * uContrast + 0.5;
   rgb = mix(vec3(lumaOf(rgb)), rgb, uSaturation);

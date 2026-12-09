@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -203,7 +204,7 @@ internal fun buildSettingsSearchIndex(
 
     entry(
         "lyrics_providers", stringResource(R.string.lyrics_settings_title), "Lyrics", Icons.Rounded.MusicNote,
-        listOf("lyrics", "providers", "priority", "order", "karaoke", "synced", "plain text", "offline", "YouLyPlus", "BetterLyrics", "NetEase", "SimpMusic", "LRCLIB", "KuGou", "Unison")
+        listOf("lyrics", "providers", "priority", "order", "karaoke", "synced", "plain text", "offline", "YouLyPlus", "BetterLyrics", "LRCLIB", "KuGou", "Unison")
     ) { onOpenPage(SettingsPage.LYRICS) }
     entry(
         "lyrics_appearance", stringResource(R.string.lyrics_look_title), stringResource(R.string.settings_customization), Icons.Rounded.MusicNote,
@@ -238,6 +239,10 @@ internal fun buildSettingsSearchIndex(
     entry(
         "watch_history", stringResource(R.string.sp_save_watch_history), "Account", Icons.Rounded.CheckCircle,
         listOf("history", "watched", "incognito", "private", "tracking")
+    ) { onOpenPage(SettingsPage.ACCOUNT) }
+    entry(
+        "sync_threshold", stringResource(R.string.sp_sync_threshold), "Account", Icons.Rounded.Timer,
+        listOf("sync", "threshold", "history", "seconds", "count", "play", "report", "youtube")
     ) { onOpenPage(SettingsPage.ACCOUNT) }
     entry(
         "cookies", stringResource(R.string.sp_replace_session_cookies), "Account", Icons.Rounded.Cookie,
@@ -323,7 +328,7 @@ internal fun buildSettingsSearchIndex(
         "video_shaders_picture", stringResource(R.string.sp_video_shaders_picture), stringResource(R.string.sp_video_shaders), Icons.Rounded.Contrast,
         listOf(
             "sharpen", "sharpness", "upscale", "upscaling", "cas", "enhance", "detail",
-            "brightness", "contrast", "saturation", "colour", "color", "picture"
+            "brightness", "highlights", "highlight", "contrast", "saturation", "colour", "color", "picture"
         )
     ) { onOpenPage(SettingsPage.VIDEO_SHADERS) }
     entry(

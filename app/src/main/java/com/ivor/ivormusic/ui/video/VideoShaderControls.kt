@@ -72,7 +72,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Sharpen, brightness, contrast and saturation: the sliders that tune every
+ * Sharpen, brightness, highlights, contrast and saturation: the sliders that tune every
  * built-in look, shared by the playback panel and the Video shaders page.
  *
  * A value follows the thumb through [onPreview] and is stored once, through
@@ -129,6 +129,16 @@ internal fun ShaderPictureSliders(
             neutral = VideoShaderCustomization.NEUTRAL_BRIGHTNESS,
             enabled = !custom,
             onValue = { preview(shown.copy(brightness = it)) },
+            onFinished = finish
+        )
+        PictureSlider(
+            label = stringResource(R.string.vs_highlights),
+            valueText = if (custom) unused else signedPercent(shown.highlights),
+            value = shown.highlights,
+            range = VideoShaderCustomization.HIGHLIGHTS_RANGE,
+            neutral = VideoShaderCustomization.NEUTRAL_HIGHLIGHTS,
+            enabled = !custom,
+            onValue = { preview(shown.copy(highlights = it)) },
             onFinished = finish
         )
         PictureSlider(

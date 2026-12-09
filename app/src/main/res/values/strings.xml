@@ -332,6 +332,9 @@
     <!-- Settings detail pages -->
     <string name="settings_section_youtube_music">YouTube Music</string>
     <string name="sp_save_watch_history">Save Watch History</string>
+    <string name="sp_sync_threshold">Sync threshold</string>
+    <string name="sp_sync_threshold_sub">Songs reach your YouTube history after %1$d seconds of listening, videos after %2$d</string>
+    <string name="sp_sync_threshold_choice">%1$d s</string>
     <string name="sp_replace_session_cookies">Replace Session Cookies</string>
     <string name="sp_replace_session_cookies_sub">Paste a fresh cookie header if your session goes stale</string>
     <string name="sp_sign_out_sub">Disconnect your YouTube account</string>
@@ -2581,6 +2584,7 @@
     <!-- The picture sliders, in Settings and in the player's settings panel -->
     <string name="vs_sharpen">Sharpen</string>
     <string name="vs_brightness">Brightness</string>
+    <string name="vs_highlights">Highlights</string>
     <string name="vs_contrast">Contrast</string>
     <string name="vs_saturation">Saturation</string>
     <string name="vs_off">Off</string>
@@ -3317,4 +3321,22 @@
     <string name="keyboard_captions">Captions on or off</string>
     <string name="keyboard_mute">Mute</string>
     <string name="keyboard_jump">Jump through the video (0 to 9)</string>
+    <!-- Share a song as a link on the service a friend uses -->
+    <string name="song_share_title">Share song</string>
+    <string name="song_share_subtitle">Pick the app your friend uses</string>
+    <string name="song_share_looking">Looking…</string>
+    <string name="song_share_search_hint">Opens a search on %1$s</string>
+    <string name="song_share_not_found">Not found on %1$s</string>
+    <string name="song_share_all">Share all links</string>
+    <string name="song_share_copy">Copy link</string>
+    <string name="song_share_copied">Link copied</string>
+    <string name="song_share_privacy">Found from your phone: the song\'s title and artist are looked up on Apple Music, Deezer and MusicBrainz.</string>
+    <string name="song_share_options_subtitle">As a link to Spotify, Apple Music and more</string>
+    <string name="service_youtube_music">YouTube Music</string>
+    <string name="service_youtube">YouTube</string>
+    <string name="service_spotify">Spotify</string>
+    <string name="service_apple_music">Apple Music</string>
+    <string name="service_deezer">Deezer</string>
+    <string name="service_tidal">Tidal</string>
+    <string name="service_amazon_music">Amazon Music</string>
 </resources>

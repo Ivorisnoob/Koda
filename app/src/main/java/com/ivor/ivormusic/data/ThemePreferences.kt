@@ -169,6 +169,9 @@ class ThemePreferences(context: Context) {
     private val _saveMusicHistory = MutableStateFlow(getSaveMusicHistoryPreference())
     val saveMusicHistory: StateFlow<Boolean> = _saveMusicHistory.asStateFlow()
 
+    private val _youTubeSyncThresholdSeconds = MutableStateFlow(getYouTubeSyncThresholdSeconds())
+    val youTubeSyncThresholdSeconds: StateFlow<Int> = _youTubeSyncThresholdSeconds.asStateFlow()
+
     private val _liveDownloadUpdates = MutableStateFlow(getLiveDownloadUpdatesPreference())
     val liveDownloadUpdates: StateFlow<Boolean> = _liveDownloadUpdates.asStateFlow()
 
@@ -513,7 +516,8 @@ class ThemePreferences(context: Context) {
                 _videoGestures.value = readVideoGestures()
             KEY_VIDEO_SHADERS_ENABLED, KEY_VIDEO_SHADER_PRESET, KEY_VIDEO_SHADERS_SHARPNESS,
             KEY_VIDEO_SHADERS_CONTRAST, KEY_VIDEO_SHADERS_BRIGHTNESS,
-            KEY_VIDEO_SHADERS_SATURATION, KEY_VIDEO_SHADERS_CUSTOM_CODE,
+            KEY_VIDEO_SHADERS_SATURATION, KEY_VIDEO_SHADERS_HIGHLIGHTS,
+            KEY_VIDEO_SHADERS_CUSTOM_CODE,
             KEY_VIDEO_SHADER_LAYERS, KEY_VIDEO_SHADER_SAVED_LOOKS ->
                 _videoShaders.value = readVideoShaders()
             KEY_VIDEO_FEED_POSTS, KEY_VIDEO_FEED_LIVE, KEY_VIDEO_FEED_HIDE_WATCHED_HOME,
@@ -532,6 +536,7 @@ class ThemePreferences(context: Context) {
             KEY_PLAYER_STYLE -> _playerStyle.value = getPlayerStylePreference()
             KEY_SAVE_VIDEO_HISTORY -> _saveVideoHistory.value = getSaveVideoHistoryPreference()
             KEY_SAVE_MUSIC_HISTORY -> _saveMusicHistory.value = getSaveMusicHistoryPreference()
+            KEY_YOUTUBE_SYNC_THRESHOLD -> _youTubeSyncThresholdSeconds.value = getYouTubeSyncThresholdSeconds()
             KEY_LIVE_DOWNLOAD_UPDATES -> _liveDownloadUpdates.value = getLiveDownloadUpdatesPreference()
             KEY_LIVE_PLAYBACK_UPDATES -> _livePlaybackUpdates.value = getLivePlaybackUpdatesPreference()
             KEY_TIMED_COMMENTS_ENABLED -> _timedCommentsEnabled.value = getTimedCommentsEnabledPreference()
@@ -767,6 +772,11 @@ class ThemePreferences(context: Context) {
         private const val KEY_PLAYER_STYLE = "player_style"
         private const val KEY_SAVE_VIDEO_HISTORY = "save_video_history"
         private const val KEY_SAVE_MUSIC_HISTORY = "save_music_history"
+        private const val KEY_YOUTUBE_SYNC_THRESHOLD = "youtube_sync_threshold_seconds"
+
+        /** The sync thresholds offered, in seconds; the last is the default Koda always used. */
+        val YOUTUBE_SYNC_THRESHOLDS = listOf(3, 5, 10, 15)
+        const val DEFAULT_YOUTUBE_SYNC_THRESHOLD_SECONDS = 15
         private const val KEY_LIVE_DOWNLOAD_UPDATES = "live_download_updates"
 
         /**
@@ -882,6 +892,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_VIDEO_SHADERS_CONTRAST = "video_shaders_contrast"
         private const val KEY_VIDEO_SHADERS_BRIGHTNESS = "video_shaders_brightness"
         private const val KEY_VIDEO_SHADERS_SATURATION = "video_shaders_saturation"
+        private const val KEY_VIDEO_SHADERS_HIGHLIGHTS = "video_shaders_highlights"
         private const val KEY_VIDEO_SHADERS_CUSTOM_CODE = "video_shaders_custom_code"
         private const val KEY_FRAME_INTERPOLATION = "video_frame_interpolation"
         private const val KEY_FRAME_INTERPOLATION_MAX_FPS = "video_frame_interpolation_max_fps"
@@ -1726,6 +1737,8 @@ class ThemePreferences(context: Context) {
             .coerceIn(VideoShaderCustomization.CONTRAST_RANGE),
         brightness = prefs.getFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, VideoShaderCustomization.NEUTRAL_BRIGHTNESS)
             .coerceIn(VideoShaderCustomization.BRIGHTNESS_RANGE),
+        highlights = prefs.getFloat(KEY_VIDEO_SHADERS_HIGHLIGHTS, VideoShaderCustomization.NEUTRAL_HIGHLIGHTS)
+            .coerceIn(VideoShaderCustomization.HIGHLIGHTS_RANGE),
         saturation = prefs.getFloat(KEY_VIDEO_SHADERS_SATURATION, VideoShaderCustomization.NEUTRAL_SATURATION)
             .coerceIn(VideoShaderCustomization.SATURATION_RANGE),
         customShaderSource = prefs.getString(KEY_VIDEO_SHADERS_CUSTOM_CODE, null)
@@ -1744,6 +1757,7 @@ class ThemePreferences(context: Context) {
             .putFloat(KEY_VIDEO_SHADERS_CONTRAST, customization.contrast)
             .putFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, customization.brightness)
             .putFloat(KEY_VIDEO_SHADERS_SATURATION, customization.saturation)
+            .putFloat(KEY_VIDEO_SHADERS_HIGHLIGHTS, customization.highlights)
             .putString(KEY_VIDEO_SHADERS_CUSTOM_CODE, customization.customShaderSource)
             .apply()
         _videoShaders.value = customization
@@ -1995,6 +2009,26 @@ class ThemePreferences(context: Context) {
     fun setSaveMusicHistory(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SAVE_MUSIC_HISTORY, enabled).apply()
         _saveMusicHistory.value = enabled
+    }
+
+    /**
+     * The sync threshold: how long a song has to be heard, or a video played,
+     * before it goes to the signed-in account's YouTube history (issue #382).
+     * The default of 15 seconds is what songs always waited; videos and Shorts
+     * keep their own shorter waits (10 and 5 seconds) unless this is shorter
+     * still. A fresh read, for the service and the video player at decision
+     * time; an unknown stored value falls back to the default.
+     */
+    fun getYouTubeSyncThresholdSeconds(): Int =
+        prefs.getInt(KEY_YOUTUBE_SYNC_THRESHOLD, DEFAULT_YOUTUBE_SYNC_THRESHOLD_SECONDS)
+            .takeIf { it in YOUTUBE_SYNC_THRESHOLDS } ?: DEFAULT_YOUTUBE_SYNC_THRESHOLD_SECONDS
+
+    fun getYouTubeSyncThresholdMs(): Long = getYouTubeSyncThresholdSeconds() * 1_000L
+
+    fun setYouTubeSyncThresholdSeconds(seconds: Int) {
+        val value = seconds.takeIf { it in YOUTUBE_SYNC_THRESHOLDS } ?: DEFAULT_YOUTUBE_SYNC_THRESHOLD_SECONDS
+        prefs.edit().putInt(KEY_YOUTUBE_SYNC_THRESHOLD, value).apply()
+        _youTubeSyncThresholdSeconds.value = value
     }
 
     /**

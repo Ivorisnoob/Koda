@@ -11,8 +11,14 @@ class LyricsConfigurationTest {
     @Test fun normalizesUnknownAndDuplicateProvidersWithoutLosingNewSources() {
         val config = LyricsConfiguration(listOf("LRCLIB", "unknown", "LRCLIB"), setOf("unknown", "KuGou")).normalized()
         assertEquals("LRCLIB", config.providerOrder.first())
-        assertEquals(7, config.providerOrder.size)
+        assertEquals(5, config.providerOrder.size)
         assertEquals(setOf("KuGou"), config.disabledProviders)
+    }
+
+    @Test fun savedSettingsForRetiredSourcesAreDropped() {
+        val config = LyricsConfiguration(listOf("SimpMusic", "Unison", "NetEase"), setOf("NetEase")).normalized()
+        assertEquals(listOf("Unison", "YouLyPlus", "BetterLyrics", "LRCLIB", "KuGou"), config.providerOrder)
+        assertEquals(emptySet<String>(), config.disabledProviders)
     }
 
     @Test fun priorityBeatsCompletionSpeedAndCacheTracksPreferenceChanges() = runBlocking {

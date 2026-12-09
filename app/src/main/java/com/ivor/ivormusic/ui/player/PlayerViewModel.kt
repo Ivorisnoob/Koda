@@ -711,7 +711,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
                         // Cancel previous job if any
                         playRecordingJob?.cancel()
                         
-                        // Sync history with YouTube and Local Stats
+                        // Remember it as heard lately, so Shuffle opens on something else.
                         // CRITICAL: Only record play if it's a new song or a deliberate repeat/auto-next.
                         // We filter out transitions caused by Media Item Replacement (Resolution) 
                         // by checking if the ID actually changed.
@@ -728,11 +728,12 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
                                 if (isActive && (_isPlaying.value || controller?.playWhenReady == true)) {
                                     lastRecordedSongId = currentSongId
                                     recentSongIds += currentSongId
-                                    youTubeRepository.reportPlayback(currentSongId)
-                                    // The local listening history is written by
-                                    // the service (ListeningRecorder), which
-                                    // also records while this screen is gone and
-                                    // measures how long the song was heard.
+                                    // The local listening history and the
+                                    // account's YouTube history are both written
+                                    // by the service (ListeningRecorder,
+                                    // AccountPlayReporter), which also record
+                                    // while this screen is gone and count only
+                                    // time the song was heard.
                                 }
                             }
                         }
