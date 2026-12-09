@@ -277,3 +277,39 @@ What Koda's earlier engines took from it (both removed September 2026):
 - bilateral (symmetric) motion estimation at the midpoint, the basis of the portable GLES 2 engine;
 - accepting a finer vector only when it clearly beats the coarser one (a lesson learned while testing a thin-object pass that was later dropped);
 - weighting overlapping motion by how well each candidate fits.
+
+## Song links (sharing a song on other services)
+
+`app/src/main/java/com/ivor/ivormusic/data/songlink/` finds a shared song on Spotify, Apple Music, Deezer, Tidal and Amazon Music from the device.
+
+### idonthavespotify
+
+<https://github.com/sjdonado/idonthavespotify>, studied at commit `e65bca2` (October 2026). Koda follows its approach: clean both titles of punctuation and decoration, compare titles and artists by character-bigram (Dice) similarity, look up a recording's ISRC on MusicBrainz for links to services that can't be searched, and fall back to a service's own search page. The Kotlin is Koda's own, written for this; no source was copied.
+
+What Koda does differently: version tags (live, remix and remixer, sped up, slowed, acoustic, instrumental and others) must agree on both sides, lengths must agree, an unknown artist needs an exact title at the same length, non-Latin scripts keep their marks, and anything short of a confident match is left out. Spotify comes only from MusicBrainz or Spotify's own search pages; idonthavespotify's way of reading Spotify's private API is not used.
+
+Licensed under the MIT License:
+
+```
+MIT License
+
+Copyright (c) 2024 Juan Rodriguez Donado
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

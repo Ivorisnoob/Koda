@@ -3291,4 +3291,22 @@
     <string name="keyboard_captions">Captions on or off</string>
     <string name="keyboard_mute">Mute</string>
     <string name="keyboard_jump">Jump through the video (0 to 9)</string>
+    <!-- Share a song as a link on the service a friend uses -->
+    <string name="song_share_title">Share song</string>
+    <string name="song_share_subtitle">Pick the app your friend uses</string>
+    <string name="song_share_looking">Looking…</string>
+    <string name="song_share_search_hint">Opens a search on %1$s</string>
+    <string name="song_share_not_found">Not found on %1$s</string>
+    <string name="song_share_all">Share all links</string>
+    <string name="song_share_copy">Copy link</string>
+    <string name="song_share_copied">Link copied</string>
+    <string name="song_share_privacy">Found from your phone: the song\'s title and artist are looked up on Apple Music, Deezer and MusicBrainz.</string>
+    <string name="song_share_options_subtitle">As a link to Spotify, Apple Music and more</string>
+    <string name="service_youtube_music">YouTube Music</string>
+    <string name="service_youtube">YouTube</string>
+    <string name="service_spotify">Spotify</string>
+    <string name="service_apple_music">Apple Music</string>
+    <string name="service_deezer">Deezer</string>
+    <string name="service_tidal">Tidal</string>
+    <string name="service_amazon_music">Amazon Music</string>
 </resources>
