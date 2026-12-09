@@ -8,7 +8,18 @@ data class LrcLine(
     val text: String,
     val contentSpans: List<LrcContentSpan> = emptyList(),
     /** Who sings it, where the provider says; see [LyricVoice]. */
-    val voice: LyricVoice = LyricVoice.LEAD
+    val voice: LyricVoice = LyricVoice.LEAD,
+    /**
+     * Background vocals sung over this line, drawn as a smaller line under it
+     * with their own timing, as Apple Music does. Apple's TTML marks them
+     * `ttm:role="x-bg"` and YouLyPlus's JSON `isBackground`. They often start
+     * before the line's first word or overlap its last ones, so folded into
+     * [contentSpans] they were tacked onto the line's end and lit up out of
+     * order (#369).
+     */
+    val background: List<LrcContentSpan> = emptyList(),
+    /** [background] as text, empty where there is none. */
+    val backgroundText: String = ""
 )
 
 /**

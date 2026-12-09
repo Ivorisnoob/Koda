@@ -200,35 +200,61 @@ internal object LyricsParser {
                 if (attributeEndingWith(agent, "type").equals("group", ignoreCase = true)) groupAgents += id
             }
 
+            // Each line's timed words, read first for the whole document so
+            // the spacing rule below can be chosen once for all of it.
+            val paragraphs = mutableListOf<Pair<Element, List<TtmlWord>>>()
             for (index in 0 until elements.length) {
                 val paragraph = elements.item(index) as? Element ?: continue
                 if (!paragraph.tagName.endsWith("p", ignoreCase = true)) continue
+                val words = mutableListOf<TtmlWord>()
+                collectTtmlWords(paragraph, inBackground = false, words)
+                paragraphs += paragraph to words
+            }
+            // [scar December 2026, #369] Apple's TTML puts a space between two
+            // words and none between the syllables of one ("es|press|o"), and
+            // that space is the only sign of where a word ends. Spacing was
+            // guessed instead, between any two letters, which split every
+            // syllable-timed word apart and lost the space after a comma. The
+            // guess is kept only for a document with no space between any two
+            // spans, where it is all there is.
+            val marksWordBreaks = paragraphs.any { (_, words) -> words.any { it.spaceAfter } }
+
+            for ((paragraph, words) in paragraphs) {
                 val begin = attributeEndingWith(paragraph, "begin") ?: continue
                 val lineStart = parseTtmlTime(begin, tickRate, frameRate) ?: continue
                 val lineEnd = resolveElementEnd(paragraph, lineStart, tickRate, frameRate)
                     .takeIf { it > lineStart }
                     ?: lineStart + 5_000L
-                val timedElements = mutableListOf<Element>()
-                collectTimedLeafSpans(paragraph, timedElements)
-                val rawSpans = timedElements.mapNotNull { span ->
-                    val text = normalizeSpanText(span.textContent)
-                    if (text.isBlank()) return@mapNotNull null
-                    val rawSpanStart = attributeEndingWith(span, "begin")
-                        ?.let { parseTtmlTime(it, tickRate, frameRate) }
-                        ?: lineStart
-                    val spanStart = normalizeChildTime(rawSpanStart, lineStart, lineEnd, lineStart)
-                    val rawSpanEnd = resolveElementEnd(span, rawSpanStart, tickRate, frameRate)
-                    val spanEnd = normalizeChildTime(rawSpanEnd, lineStart, lineEnd, lineEnd)
-                        .coerceAtLeast(spanStart)
-                    LrcContentSpan(
-                        timeMs = spanStart,
-                        text = text,
-                        durationMs = (spanEnd - spanStart).coerceAtLeast(0L)
-                    )
+
+                fun spansOf(background: Boolean): List<LrcContentSpan> {
+                    val voiceWords = words.filter { it.background == background && it.text.isNotBlank() }
+                    val spans = voiceWords.mapIndexed { wordIndex, word ->
+                        val rawSpanStart = attributeEndingWith(word.element, "begin")
+                            ?.let { parseTtmlTime(it, tickRate, frameRate) }
+                            ?: lineStart
+                        val spanStart = normalizeChildTime(rawSpanStart, lineStart, lineEnd, lineStart)
+                        val rawSpanEnd = resolveElementEnd(word.element, rawSpanStart, tickRate, frameRate)
+                        val spanEnd = normalizeChildTime(rawSpanEnd, lineStart, lineEnd, lineEnd)
+                            .coerceAtLeast(spanStart)
+                        val spaced = marksWordBreaks && word.spaceAfter && wordIndex < voiceWords.lastIndex
+                        LrcContentSpan(
+                            timeMs = spanStart,
+                            text = if (spaced) "${word.text} " else word.text,
+                            durationMs = (spanEnd - spanStart).coerceAtLeast(0L)
+                        )
+                    }
+                    return if (marksWordBreaks) spans else repairWordSpacing(spans)
                 }
-                val wordSpans = repairWordSpacing(rawSpans)
+
+                var wordSpans = spansOf(background = false)
+                var backgroundSpans = spansOf(background = true)
+                // A line sung only in the background is the line.
+                if (wordSpans.isEmpty()) {
+                    wordSpans = backgroundSpans
+                    backgroundSpans = emptyList()
+                }
                 val text = if (wordSpans.isNotEmpty()) {
-                    wordSpans.joinToString(separator = "") { it.text }.replace(whitespace, " ").trim()
+                    joinSpanText(wordSpans)
                 } else {
                     paragraph.textContent.replace(whitespace, " ").trim()
                 }
@@ -236,7 +262,9 @@ internal object LyricsParser {
                 parsed += LrcLine(
                     timeMs = lineStart,
                     text = text,
-                    contentSpans = wordSpans
+                    contentSpans = wordSpans,
+                    background = backgroundSpans,
+                    backgroundText = joinSpanText(backgroundSpans)
                 )
                 lineAgents += attributeEndingWith(paragraph, "agent")
             }
@@ -253,20 +281,65 @@ internal object LyricsParser {
         }.getOrNull()
     }
 
-    private fun collectTimedLeafSpans(parent: Element, result: MutableList<Element>) {
+    /**
+     * A timed leaf span of a TTML line: its text with the edges trimmed,
+     * whether it is a background vocal, and whether the document puts
+     * whitespace between it and the next word of the same voice.
+     */
+    private class TtmlWord(val element: Element, val text: String, val background: Boolean) {
+        var spaceAfter = false
+    }
+
+    /**
+     * The timed words under [parent] in document order. Whitespace only counts
+     * between two words of the same voice: indentation before a line's first
+     * word or after its last says nothing, and the space around a background
+     * group belongs to the main words either side of it.
+     */
+    private fun collectTtmlWords(
+        parent: Element,
+        inBackground: Boolean,
+        words: MutableList<TtmlWord>,
+        pendingSpace: MutableMap<Boolean, Boolean> = mutableMapOf()
+    ) {
+        fun add(word: TtmlWord, leadingSpace: Boolean) {
+            val previous = words.lastOrNull { it.background == word.background }
+            if (previous != null && (pendingSpace[word.background] == true || leadingSpace)) previous.spaceAfter = true
+            pendingSpace[word.background] = false
+            words += word
+        }
+
         val children = parent.childNodes
         for (index in 0 until children.length) {
-            val child = children.item(index) as? Element ?: continue
-            val isSpan = child.tagName.endsWith("span", ignoreCase = true)
-            val hasTiming = attributeEndingWith(child, "begin") != null
-            val hasTimedSpanChild = hasTimedSpanDescendant(child)
-            if (isSpan && hasTiming && !hasTimedSpanChild) {
-                result += child
-            } else {
-                collectTimedLeafSpans(child, result)
+            when (val child = children.item(index)) {
+                is Element -> {
+                    val background = inBackground ||
+                        attributeEndingWith(child, "role").equals("x-bg", ignoreCase = true)
+                    val isSpan = child.tagName.endsWith("span", ignoreCase = true)
+                    val hasTiming = attributeEndingWith(child, "begin") != null
+                    if (isSpan && hasTiming && !hasTimedSpanDescendant(child)) {
+                        val raw = child.textContent.orEmpty()
+                        val text = raw.replace(whitespace, " ").trim()
+                        if (text.isEmpty()) {
+                            if (raw.isNotEmpty()) pendingSpace[background] = true
+                            continue
+                        }
+                        add(TtmlWord(child, text, background), leadingSpace = raw.first().isWhitespace())
+                        if (raw.last().isWhitespace()) pendingSpace[background] = true
+                    } else {
+                        collectTtmlWords(child, background, words, pendingSpace)
+                    }
+                }
+                is org.w3c.dom.Text -> {
+                    val raw = child.data.orEmpty()
+                    if (raw.isNotEmpty() && raw.isBlank()) pendingSpace[inBackground] = true
+                }
             }
         }
     }
+
+    private fun joinSpanText(spans: List<LrcContentSpan>): String =
+        spans.joinToString(separator = "") { it.text }.replace(whitespace, " ").trim()
 
     private fun hasTimedSpanDescendant(element: Element): Boolean {
         val children = element.childNodes
@@ -342,19 +415,6 @@ internal object LyricsParser {
         }
     }
 
-    private fun normalizeSpanText(text: String): String {
-        if (text.isEmpty()) return text
-        val leading = text.first().isWhitespace()
-        val trailing = text.last().isWhitespace()
-        val core = text.replace(whitespace, " ").trim()
-        if (core.isEmpty()) return ""
-        return buildString {
-            if (leading) append(' ')
-            append(core)
-            if (trailing) append(' ')
-        }
-    }
-
     private fun repairWordSpacing(spans: List<LrcContentSpan>): List<LrcContentSpan> {
         if (spans.size < 2) return spans
         return spans.mapIndexed { index, span ->
@@ -407,14 +467,20 @@ internal object LyricsParser {
         return sorted.mapIndexed { lineIndex, line ->
             if (line.contentSpans.isEmpty()) return@mapIndexed line
             val nextLineTime = sorted.getOrNull(lineIndex + 1)?.timeMs?.takeIf { it > line.timeMs } ?: line.timeMs + 5_000L
-            val sortedSpans = line.contentSpans.sortedBy { it.timeMs }
-            val spans = sortedSpans.mapIndexed { spanIndex, span ->
-                val fallbackEnd = sortedSpans.getOrNull(spanIndex + 1)?.timeMs ?: nextLineTime
-                if (span.durationMs > 0L) span else span.copy(
-                    durationMs = (fallbackEnd - span.timeMs).coerceIn(80L, 10_000L)
-                )
-            }
-            line.copy(contentSpans = spans)
+            line.copy(
+                contentSpans = completeSpanDurations(line.contentSpans, nextLineTime),
+                background = completeSpanDurations(line.background, nextLineTime)
+            )
+        }
+    }
+
+    private fun completeSpanDurations(spans: List<LrcContentSpan>, nextLineTime: Long): List<LrcContentSpan> {
+        val sortedSpans = spans.sortedBy { it.timeMs }
+        return sortedSpans.mapIndexed { spanIndex, span ->
+            val fallbackEnd = sortedSpans.getOrNull(spanIndex + 1)?.timeMs ?: nextLineTime
+            if (span.durationMs > 0L) span else span.copy(
+                durationMs = (fallbackEnd - span.timeMs).coerceIn(80L, 10_000L)
+            )
         }
     }
 

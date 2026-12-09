@@ -82,14 +82,15 @@ internal data class HttpPayload(val code: Int, val body: String) {
 internal fun defaultWordLyricsProviders(http: LyricsHttpClient): List<RemoteLyricsProvider> = listOf(
     YouLyPlusProvider(http, priority = 0),
     BetterLyricsProvider(http, priority = 1),
-    NeteaseLyricsProvider(http, priority = 2)
+    LrcLibLyricsProvider(http, priority = 2)
 )
 
+// NetEase (through lyrics.paxsenix.org) and SimpMusic were taken out in
+// December 2026: both answered every request with 403, paxsenix having closed
+// its NetEase endpoint to apps and SimpMusic keeping its API to its own app.
 internal fun defaultFallbackLyricsProviders(http: LyricsHttpClient): List<RemoteLyricsProvider> = listOf(
-    SimpMusicLyricsProvider(http, priority = 3),
-    LrcLibLyricsProvider(http, priority = 4),
-    KuGouLyricsProvider(http, priority = 5),
-    UnisonLyricsProvider(http, priority = 6)
+    KuGouLyricsProvider(http, priority = 3),
+    UnisonLyricsProvider(http, priority = 4)
 )
 
 private class BetterLyricsProvider(
@@ -123,10 +124,9 @@ private class YouLyPlusProvider(
 
     private val mirrors = listOf(
         "https://lyricsplus.binimum.org/",
-        "https://lyricsplus.prjktla.my.id/",
-        "https://lyricsplus.prjktla.workers.dev/",
-        "https://lyricsplus.atomix.one/",
-        "https://lyricsplus-seven.vercel.app/"
+        "https://lyricsplus.prjktla.my.id/"
+        // Gone in December 2026: prjktla.workers.dev (no Worker behind it),
+        // atomix.one (no upstream) and lyricsplus-seven.vercel.app (paused).
     )
 
     override suspend fun fetch(request: LyricsRequest): ParsedLyrics? {
@@ -194,18 +194,28 @@ private class YouLyPlusProvider(
             val text = item.optNullableString("text").orEmpty()
             val syllables = item.optJSONArray("syllabus")
             val spans = mutableListOf<LrcContentSpan>()
+            // Background vocals (#369): a line of their own under this one.
+            val background = mutableListOf<LrcContentSpan>()
             if (syllables != null) {
                 for (wordIndex in 0 until syllables.length()) {
                     val word = syllables.optJSONObject(wordIndex) ?: continue
-                    val wordText = word.optNullableString("text").orEmpty()
+                    // The raw text: a syllable carries its own trailing space
+                    // where a word ends, and none inside a word.
+                    val wordText = if (word.isNull("text")) "" else word.optString("text", "")
                     val wordTime = word.optLongOrNull("time") ?: continue
-                    if (wordText.isEmpty()) continue
-                    spans += LrcContentSpan(
+                    if (wordText.isBlank()) continue
+                    val span = LrcContentSpan(
                         timeMs = wordTime,
                         text = wordText,
                         durationMs = word.optLongOrNull("duration") ?: 0L
                     )
+                    if (word.optBoolean("isBackground", false)) background += span else spans += span
                 }
+            }
+            // A line sung only in the background is the line.
+            if (spans.isEmpty()) {
+                spans += background
+                background.clear()
             }
             if (time != null && lineDuration > 0L && spans.isNotEmpty()) {
                 val lastIndex = spans.lastIndex
@@ -216,11 +226,20 @@ private class YouLyPlusProvider(
                     )
                 }
             }
-            val lineText = text.ifBlank { spans.joinToString(separator = "") { it.text }.trim() }
+            val wordText = joinedSpanText(spans)
+            // The line's own text is drawn as the line, so it may not hold the
+            // background words once they are taken out of it.
+            val lineText = if (background.isNotEmpty()) wordText else text.ifBlank { wordText }
             if (lineText.isBlank()) continue
             if (time != null) {
                 hasWords = hasWords || spans.isNotEmpty()
-                lines += LrcLine(time, lineText, spans)
+                lines += LrcLine(
+                    timeMs = time,
+                    text = lineText,
+                    contentSpans = spans,
+                    background = background,
+                    backgroundText = joinedSpanText(background)
+                )
             } else {
                 lines += LrcLine(-1L, lineText)
             }
@@ -236,55 +255,6 @@ private class YouLyPlusProvider(
             else -> LyricsSyncType.PLAIN
         }
         return ParsedLyrics(fillMissingSpanDurations(lines), syncType)
-    }
-}
-
-private class NeteaseLyricsProvider(
-    private val http: LyricsHttpClient,
-    override val priority: Int
-) : RemoteLyricsProvider {
-    override val name = "NetEase"
-    private val baseUrl = "https://lyrics.paxsenix.org/"
-
-    override suspend fun fetch(request: LyricsRequest): ParsedLyrics? {
-        if (request.artist.isBlank()) return null
-        val search = http.get(baseUrl + "netease/search", mapOf("q" to "${request.title} ${request.artist}"))
-        if (!search.isSuccessful) return null
-        val songs = runCatching {
-            JSONObject(search.body).optJSONObject("result")?.optJSONArray("songs")
-        }.getOrNull() ?: return null
-        val best = closestJsonItem(songs, request.durationMs, "duration", 10_000L) ?: return null
-        val id = best.optLongOrNull("id") ?: return null
-        val lyrics = http.get(baseUrl + "netease/lyrics", mapOf("id" to id, "word" to true))
-        if (!lyrics.isSuccessful) return null
-        val root = runCatching { JSONObject(lyrics.body) }.getOrNull() ?: return null
-        val content = root.optJSONObject("klyric")?.optNullableString("lyric")
-            ?: root.optJSONObject("lrc")?.optNullableString("lyric")
-            ?: return null
-        return LyricsParser.parse(content)
-    }
-}
-
-private class SimpMusicLyricsProvider(
-    private val http: LyricsHttpClient,
-    override val priority: Int
-) : RemoteLyricsProvider {
-    override val name = "SimpMusic"
-
-    override suspend fun fetch(request: LyricsRequest): ParsedLyrics? {
-        if (request.songId.isBlank()) return null
-        val response = http.get("https://api-lyrics.simpmusic.org/v1/${Uri.encode(request.songId)}")
-        if (!response.isSuccessful) return null
-        val root = runCatching { JSONObject(response.body) }.getOrNull() ?: return null
-        if (!root.optString("type").equals("success", ignoreCase = true)) return null
-        val data = root.optJSONArray("data") ?: return null
-        val best = closestJsonItem(data, request.durationMs, "durationSeconds", 12_000L, valueIsSeconds = true)
-            ?: data.optJSONObject(0)
-            ?: return null
-        return sequenceOf("richSyncLyrics", "syncedLyrics", "plainLyric")
-            .mapNotNull { best.optNullableString(it) }
-            .mapNotNull { LyricsParser.parse(it) }
-            .firstOrNull()
     }
 }
 
@@ -347,7 +317,9 @@ private class LrcLibLyricsProvider(
     private fun parseLrcLibItem(item: JSONObject?): ParsedLyrics? {
         item ?: return null
         if (item.optBoolean("instrumental", false)) return null
-        return item.optNullableString("syncedLyrics")?.let(LyricsParser::parse)
+        // Word timing where LRCLIB has it (`hasWordSync`), else its lines.
+        return item.optNullableString("lyricsfile")?.let(LrcLibLyricsfile::parse)
+            ?: item.optNullableString("syncedLyrics")?.let(LyricsParser::parse)
             ?: item.optNullableString("plainLyrics")?.let(LyricsParser::parse)
     }
 
@@ -367,6 +339,7 @@ private class LrcLibLyricsProvider(
             if (difference <= 2_000L) score += 20 else if (difference <= 10_000L) score += 8
         }
         if (item.optNullableString("syncedLyrics") != null) score += 5
+        if (item.optBoolean("hasWordSync", false)) score += 3
         return score
     }
 }
@@ -399,13 +372,9 @@ private class KuGouLyricsProvider(
                 }
             }
         }
-
-        return findCandidate(
-            mapOf(
-                "duration" to request.durationSeconds.takeIf { it > 0 }?.times(1_000),
-                "keyword" to keyword
-            )
-        )?.let { download(it) }
+        // lyrics.kugou.com's own keyword search found nothing for any song
+        // tried in December 2026, so only songs the song search finds are asked.
+        return null
     }
 
     private suspend fun findCandidate(searchParameters: Map<String, Any?>): JSONObject? {
@@ -509,27 +478,6 @@ private fun decodeWrappedLyrics(body: String): String? {
         .firstOrNull(String::isNotBlank)
 }
 
-private fun closestJsonItem(
-    array: JSONArray,
-    targetDurationMs: Long,
-    durationKey: String,
-    toleranceMs: Long,
-    valueIsSeconds: Boolean = false
-): JSONObject? {
-    val items = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-    if (items.isEmpty()) return null
-    if (targetDurationMs <= 0L) return items.first()
-    return items.minByOrNull { item ->
-        val raw = item.optDouble(durationKey, 0.0)
-        val duration = if (valueIsSeconds) (raw * 1_000.0).toLong() else raw.toLong()
-        abs(duration - targetDurationMs)
-    }?.takeIf { item ->
-        val raw = item.optDouble(durationKey, 0.0)
-        val duration = if (valueIsSeconds) (raw * 1_000.0).toLong() else raw.toLong()
-        duration <= 0L || abs(duration - targetDurationMs) <= toleranceMs
-    }
-}
-
 private fun JSONObject.optNullableString(key: String): String? {
     if (!has(key) || isNull(key)) return null
     return optString(key).trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
@@ -549,14 +497,24 @@ private fun fillMissingSpanDurations(lines: List<LrcLine>): List<LrcLine> {
     return sorted.mapIndexed { lineIndex, line ->
         if (line.contentSpans.isEmpty()) return@mapIndexed line
         val lineEnd = sorted.getOrNull(lineIndex + 1)?.timeMs?.takeIf { it > line.timeMs } ?: line.timeMs + 5_000L
-        val sortedSpans = line.contentSpans.sortedBy { it.timeMs }
         line.copy(
-            contentSpans = sortedSpans.mapIndexed { spanIndex, span ->
-                if (span.durationMs > 0L) span else {
-                    val end = sortedSpans.getOrNull(spanIndex + 1)?.timeMs ?: lineEnd
-                    span.copy(durationMs = (end - span.timeMs).coerceIn(80L, 10_000L))
-                }
-            }
+            contentSpans = fillMissingDurations(line.contentSpans, lineEnd),
+            background = fillMissingDurations(line.background, lineEnd)
         )
+    }
+}
+
+private val spanWhitespace = Regex("""\s+""")
+
+private fun joinedSpanText(spans: List<LrcContentSpan>): String =
+    spans.joinToString(separator = "") { it.text }.replace(spanWhitespace, " ").trim()
+
+private fun fillMissingDurations(spans: List<LrcContentSpan>, lineEnd: Long): List<LrcContentSpan> {
+    val sortedSpans = spans.sortedBy { it.timeMs }
+    return sortedSpans.mapIndexed { spanIndex, span ->
+        if (span.durationMs > 0L) span else {
+            val end = sortedSpans.getOrNull(spanIndex + 1)?.timeMs ?: lineEnd
+            span.copy(durationMs = (end - span.timeMs).coerceIn(80L, 10_000L))
+        }
     }
 }

@@ -64,6 +64,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Constraints
 import com.ivor.ivormusic.data.LrcContentSpan
@@ -510,7 +511,8 @@ private fun lyricInterlude(lines: List<LrcLine>, current: Int, positionMs: Long)
         else {
             val lastSpan = line.contentSpans.maxByOrNull { it.timeMs } ?: return null
             if (lastSpan.durationMs <= 0L) return null
-            line.contentSpans.maxOf { it.timeMs + it.durationMs.coerceAtLeast(0L) }
+            // Background vocals can outlast the line's own words.
+            (line.contentSpans + line.background).maxOf { it.timeMs + it.durationMs.coerceAtLeast(0L) }
         }
     }
     val duration = next - end
@@ -547,6 +549,9 @@ private fun InterludeDots(
 
 /** How long a word-timed line takes to settle from its sung colours into a resting line. */
 private const val WORD_LINE_DISSOLVE_MS = 320
+
+/** The size of a line's background vocals against the line itself. */
+private const val BACKGROUND_VOCALS_SCALE = 0.72f
 
 /** The share of the width each side of a duet leaves to the other. */
 private const val DUET_INSET_FRACTION = 0.12f
@@ -702,6 +707,26 @@ private fun LyricLine(
     val displayText = remember(line.text, look.uppercase) {
         if (look.uppercase) line.text.uppercase() else line.text
     }
+    val displayBackground = remember(line.backgroundText, look.uppercase) {
+        if (look.uppercase) line.backgroundText.uppercase() else line.backgroundText
+    }
+    // Background vocals are a smaller line under the main one, as Apple Music
+    // sets them, lit with their own timing rather than tacked onto its end.
+    val backgroundStyle = remember(textStyle) {
+        textStyle.copy(
+            fontSize = if (textStyle.fontSize.isSpecified) {
+                textStyle.fontSize * BACKGROUND_VOCALS_SCALE
+            } else {
+                textStyle.fontSize
+            },
+            lineHeight = if (textStyle.lineHeight.isSpecified) {
+                textStyle.lineHeight * BACKGROUND_VOCALS_SCALE
+            } else {
+                textStyle.lineHeight
+            }
+        )
+    }
+    val hasBackground = line.background.isNotEmpty() && displayBackground.isNotBlank()
     val blur = if (look.blur && !emphasized && android.os.Build.VERSION.SDK_INT >= 31) {
         ((distance - 1) * 0.5f).coerceIn(0f, 1.5f).dp
     } else 0.dp
@@ -791,27 +816,55 @@ private fun LyricLine(
                         modifier = Modifier.fillMaxWidth(),
                         label = "WordLineDissolve"
                     ) { singing ->
-                        if (singing) {
-                            KaraokeWordFlow(
-                                spans = line.contentSpans,
-                                lineText = displayText,
-                                currentPositionMs = currentPositionMs,
-                                primaryColor = primaryColor,
-                                unsungColor = onSurfaceColor.copy(alpha = minimumInkAlpha),
-                                motionEnabled = motionEnabled && look.wordMotion,
-                                glowEnabled = glowEnabled,
-                                textStyle = textStyle,
-                                side = side,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else {
-                            Text(
-                                text = displayText,
-                                style = textStyle,
-                                color = onSurfaceColor,
-                                textAlign = side.textAlign,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = side.columnAlignment
+                        ) {
+                            if (singing) {
+                                KaraokeWordFlow(
+                                    spans = line.contentSpans,
+                                    lineText = displayText,
+                                    currentPositionMs = currentPositionMs,
+                                    primaryColor = primaryColor,
+                                    unsungColor = onSurfaceColor.copy(alpha = minimumInkAlpha),
+                                    motionEnabled = motionEnabled && look.wordMotion,
+                                    glowEnabled = glowEnabled,
+                                    textStyle = textStyle,
+                                    side = side,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (hasBackground) {
+                                    KaraokeWordFlow(
+                                        spans = line.background,
+                                        lineText = displayBackground,
+                                        currentPositionMs = currentPositionMs,
+                                        primaryColor = primaryColor,
+                                        unsungColor = onSurfaceColor.copy(alpha = minimumInkAlpha),
+                                        motionEnabled = motionEnabled && look.wordMotion,
+                                        glowEnabled = glowEnabled,
+                                        textStyle = backgroundStyle,
+                                        side = side,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = displayText,
+                                    style = textStyle,
+                                    color = onSurfaceColor,
+                                    textAlign = side.textAlign,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (hasBackground) {
+                                    Text(
+                                        text = displayBackground,
+                                        style = backgroundStyle,
+                                        color = onSurfaceColor,
+                                        textAlign = side.textAlign,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
