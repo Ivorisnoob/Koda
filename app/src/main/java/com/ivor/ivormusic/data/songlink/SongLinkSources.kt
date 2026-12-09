@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
+import kotlin.math.abs
 
 /** The services a shared song can be linked on, in the order the share sheet lists them. */
 enum class MusicService {
@@ -75,23 +76,39 @@ object SongLinkQueries {
 
     fun youtube(videoId: String) = "https://www.youtube.com/watch?v=${encode(videoId)}"
 
-    /** Spotify's search for one ISRC lands on that exact recording; no key needed. */
+    /** A Spotify search scoped to a recording code, not a direct track link. */
     fun spotifyIsrcSearch(isrc: String): String? =
         isrc.uppercase(Locale.ROOT).takeIf { ISRC.matches(it) }?.let { "https://open.spotify.com/search/isrc%3A$it" }
 
     fun spotifySearch(title: String, artist: String?): String =
         "https://open.spotify.com/search/" + encode(plainQuery(title, artist))
 
+    internal fun deezerTrack(url: String): String? =
+        runCatching { URI(url).path.substringAfterLast('/') }.getOrNull()
+            ?.takeIf { DEEZER_ID.matches(it) }?.let { "https://api.deezer.com/track/$it" }
+
+    internal fun musicBrainzISRC(isrc: String): String? =
+        isrc.takeIf { ISRC.matches(it) }?.let { "https://musicbrainz.org/ws/2/isrc/$it?inc=url-rels&fmt=json" }
+
+    internal fun musicBrainzSearch(query: SongQuery): String? {
+        val artist = query.artists.firstOrNull { it.isNotBlank() } ?: return null
+        if (query.title.isBlank() || query.durationMs <= 0) return null
+        val title = plainQuery(searchTitle(query.title, query.artists), versionWords(query.title))
+        fun phrase(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        val terms = "recording:${phrase(title)} AND artist:${phrase(truncate(artist))}"
+        return "https://musicbrainz.org/ws/2/recording?query=${encode(terms)}&limit=10&fmt=json"
+    }
+
+    internal fun musicBrainzRecording(id: String): String? =
+        id.lowercase(Locale.ROOT).takeIf { RECORDING_ID.matches(it) }
+            ?.let { "https://musicbrainz.org/ws/2/recording/$it?inc=url-rels&fmt=json" }
+
+    private val RECORDING_ID = Regex("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
+    private val DEEZER_ID = Regex("^[0-9]+$")
     private val QUOTES = Regex("[\"“”„«»]")
     private val SPACES = Regex("\\s+")
     internal val ISRC = Regex("^[A-Z]{2}[A-Z0-9]{3}\\d{7}$")
 }
-
-/** Links MusicBrainz knows for a recording, each checked to point where it claims. */
-data class MusicBrainzLinks(
-    val titles: List<String>,
-    val links: Map<MusicService, String>,
-)
 
 /** Reads each service's answer. Anything unexpected reads as nothing found, never as an error. */
 object SongLinkParsers {
@@ -129,18 +146,66 @@ object SongLinkParsers {
         }
     }.getOrDefault(emptyList())
 
-    fun musicBrainz(body: String): MusicBrainzLinks = runCatching {
-        val root = JSONObject(body)
-        val recordings = root.optJSONArray("recordings")?.objects().orEmpty()
-        val titles = recordings.mapNotNull { it.optString("title").takeIf(String::isNotBlank) }
-        val urls = (recordings.flatMap { it.relationUrls() } + root.relationUrls())
-        val links = LinkedHashMap<MusicService, String>()
-        for (url in urls) {
+    internal fun deezerISRC(body: String): String? = runCatching {
+        JSONObject(body).optString("isrc").uppercase(Locale.ROOT).takeIf { SongLinkQueries.ISRC.matches(it) }
+    }.getOrNull()
+
+    /** An ISRC is strong evidence, but only use relations on a matching recording row. */
+    internal fun musicBrainzISRC(body: String, query: SongQuery): Map<MusicService, String> = runCatching {
+        val wanted = TitleParser.parse(query.title, query.artists)
+        val links = linkedMapOf<MusicService, String>()
+        for (row in JSONObject(body).optJSONArray("recordings")?.objects().orEmpty()) {
+            val title = row.recordingTitle() ?: continue
+            val found = TitleParser.parse(title)
+            if (SongText.key(wanted.core) != SongText.key(found.core) ||
+                !SongMatcher.versionsAgree(wanted.versions, found.versions)) continue
+            for ((service, url) in row.recordingLinks()) links.putIfAbsent(service, url)
+        }
+        links
+    }.getOrDefault(emptyMap())
+
+    /** A text search needs matching title, artist, version and known duration. */
+    internal fun musicBrainzMatch(body: String, query: SongQuery): MatchCandidate? = runCatching {
+        if (query.durationMs <= 0 || query.artists.none { it.isNotBlank() }) return null
+        val candidates = JSONObject(body).optJSONArray("recordings")?.objects().orEmpty().mapNotNull { row ->
+            val title = row.recordingTitle() ?: return@mapNotNull null
+            val url = SongLinkQueries.musicBrainzRecording(row.optString("id")) ?: return@mapNotNull null
+            val length = row.optLong("length")
+            if (length <= 0 || abs(length - query.durationMs) > 8_000L) return@mapNotNull null
+            val artists = row.optJSONArray("artist-credit")?.objects().orEmpty().mapNotNull { credit ->
+                credit.optString("name").takeIf(String::isNotBlank)
+                    ?: credit.optJSONObject("artist")?.optString("name")?.takeIf(String::isNotBlank)
+            }.joinToString(", ")
+            if (artists.isBlank()) return@mapNotNull null
+            MatchCandidate(title, artists, length, url)
+        }
+        SongMatcher.best(query, candidates)
+    }.getOrNull()
+
+    internal fun musicBrainzRecording(body: String, requestedUrl: String): Map<MusicService, String> = runCatching {
+        val row = JSONObject(body)
+        if (SongLinkQueries.musicBrainzRecording(row.optString("id")) != requestedUrl) return emptyMap()
+        row.recordingLinks()
+    }.getOrDefault(emptyMap())
+
+    private fun JSONObject.recordingTitle(): String? {
+        val title = optString("title").takeIf(String::isNotBlank) ?: return null
+        val note = optString("disambiguation")
+        val version = TitleParser.tag(SongText.normalize(note))
+        // MusicBrainz sometimes puts "live" or "acoustic" here instead of in the title.
+        return if (version != null && TitleParser.parse(title).versions.none { it.kind == version.kind }) {
+            "$title ($note)"
+        } else title
+    }
+
+    private fun JSONObject.recordingLinks(): Map<MusicService, String> {
+        val links = linkedMapOf<MusicService, String>()
+        for (url in relationUrls()) {
             val service = serviceOf(url) ?: continue
             links.putIfAbsent(service, url)
         }
-        MusicBrainzLinks(titles, links)
-    }.getOrDefault(MusicBrainzLinks(emptyList(), emptyMap()))
+        return links
+    }
 
     /**
      * Which service a MusicBrainz link is a track page on, or null. Only https

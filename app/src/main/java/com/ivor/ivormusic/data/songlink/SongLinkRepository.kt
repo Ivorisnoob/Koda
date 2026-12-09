@@ -6,6 +6,7 @@ import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.data.isUnknownArtist
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
@@ -41,12 +42,13 @@ data class SongLinks(val links: Map<MusicService, ServiceLink>) {
  * Finds the song being shared on other services, entirely from the device:
  * Apple's iTunes Search and Deezer's search are asked directly, and the
  * recording code (ISRC) Deezer reports is looked up on MusicBrainz for the
- * Spotify, Tidal and Amazon Music pages it knows. Nothing goes through a
+ * Spotify, Tidal and Amazon Music pages it knows. If Spotify wasn't found,
+ * MusicBrainz is also searched by title and artist. Nothing goes through a
  * server of Koda's, and nothing is sent until the user asks to share.
  *
  * Spotify has no search open to apps without a key, so it comes from
- * MusicBrainz, else Spotify's own search for the ISRC (which lands on that
- * recording), else a search for the title and artist, labelled as a search.
+ * MusicBrainz, else Spotify's own search for the ISRC or title and artist,
+ * labelled as a search.
  *
  * Every service answers on its own: one failing or timing out marks only its
  * row as not found.
@@ -100,22 +102,20 @@ class SongLinkRepository {
                 update {
                     it[MusicService.DEEZER] = deezer?.let { d -> ServiceLink.Found(d.url, d.album) } ?: ServiceLink.Missing
                 }
-                val isrc = deezer?.isrc
-                val brainz = isrc?.let { code ->
-                    withTimeoutOrNull(SERVICE_TIMEOUT_MS) { musicBrainz(code) }
-                }?.takeIf { found -> found.titles.any { sameTitle(it, song.title) } }
+                val isrc = deezer?.isrc ?: deezer?.url?.let(SongLinkQueries::deezerTrack)?.let { url ->
+                    withTimeoutOrNull(SERVICE_TIMEOUT_MS) { get(url, USER_AGENT)?.let(SongLinkParsers::deezerISRC) }
+                }
+                val brainz = MusicBrainzLookup(::getMusicBrainz).links(query, isrc)
                 update {
-                    val spotify = brainz?.links?.get(MusicService.SPOTIFY)?.let { url -> ServiceLink.Found(url, deezer?.album) }
-                        ?: isrc?.let(SongLinkQueries::spotifyIsrcSearch)?.let { url -> ServiceLink.Found(url, deezer?.album) }
-                        ?: ServiceLink.Found(SongLinkQueries.spotifySearch(title, artist), isSearch = true)
+                    val spotify = spotifyServiceLink(brainz[MusicService.SPOTIFY], isrc, title, artist, deezer?.album)
                     it[MusicService.SPOTIFY] = spotify
                     if (it[MusicService.APPLE_MUSIC] !is ServiceLink.Found) {
-                        brainz?.links?.get(MusicService.APPLE_MUSIC)?.let { url ->
+                        brainz[MusicService.APPLE_MUSIC]?.let { url ->
                             it[MusicService.APPLE_MUSIC] = ServiceLink.Found(url, deezer?.album)
                         }
                     }
-                    brainz?.links?.get(MusicService.TIDAL)?.let { url -> it[MusicService.TIDAL] = ServiceLink.Found(url) }
-                    brainz?.links?.get(MusicService.AMAZON_MUSIC)?.let { url ->
+                    brainz[MusicService.TIDAL]?.let { url -> it[MusicService.TIDAL] = ServiceLink.Found(url) }
+                    brainz[MusicService.AMAZON_MUSIC]?.let { url ->
                         it[MusicService.AMAZON_MUSIC] = ServiceLink.Found(url)
                     }
                 }
@@ -154,18 +154,14 @@ class SongLinkRepository {
         return null
     }
 
-    private suspend fun musicBrainz(isrc: String): MusicBrainzLinks? {
-        val code = isrc.takeIf { SongLinkQueries.ISRC.matches(it) } ?: return null
-        val body = get("https://musicbrainz.org/ws/2/isrc/$code?inc=url-rels&fmt=json", MUSICBRAINZ_AGENT) ?: return null
-        return SongLinkParsers.musicBrainz(body)
-    }
-
-    /** MusicBrainz files links per recording; check the recording is this song before trusting them. */
-    private fun sameTitle(recording: String, title: String): Boolean {
-        val a = TitleParser.parse(recording)
-        val b = TitleParser.parse(title)
-        return SongMatcher.versionsAgree(a.versions, b.versions) &&
-            maxOf(SongText.similarity(a.core, b.core), SongText.similarity(a.bare, b.bare)) >= SongMatcher.MIN_TITLE
+    private suspend fun getMusicBrainz(url: String): String? = withTimeoutOrNull(SERVICE_TIMEOUT_MS) {
+        // MusicBrainz asks apps not to start requests more than once a second.
+        musicBrainzGate.withLock {
+            val waitMs = TimeUnit.NANOSECONDS.toMillis(nextMusicBrainzRequest - System.nanoTime())
+            if (waitMs >= 0) delay(waitMs + 1)
+            nextMusicBrainzRequest = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1_100)
+        }
+        get(url, MUSICBRAINZ_AGENT)
     }
 
     private suspend fun get(url: String, agent: String): String? = withContext(Dispatchers.IO) {
@@ -191,6 +187,8 @@ class SongLinkRepository {
         private const val USER_AGENT = "Koda Android (https://github.com/Ivorisnoob/Koda)"
         // MusicBrainz asks every app to name itself, its version and a contact.
         private val MUSICBRAINZ_AGENT = "Koda/${BuildConfig.VERSION_NAME} ( https://github.com/Ivorisnoob/Koda )"
+        private val musicBrainzGate = Mutex()
+        private var nextMusicBrainzRequest = System.nanoTime()
         private val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
@@ -201,3 +199,11 @@ class SongLinkRepository {
         }
     }
 }
+
+internal fun spotifyServiceLink(direct: String?, isrc: String?, title: String, artist: String?, album: String?): ServiceLink.Found =
+    if (direct != null) {
+        ServiceLink.Found(direct, album)
+    } else {
+        val search = isrc?.let(SongLinkQueries::spotifyIsrcSearch) ?: SongLinkQueries.spotifySearch(title, artist)
+        ServiceLink.Found(search, isSearch = true)
+    }
