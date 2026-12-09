@@ -693,6 +693,7 @@ internal fun CanvasTitle(
                 }
                 .padding(vertical = 2.dp)
         )
+        PlayerAudioQualityBadge(modifier = Modifier.padding(top = 6.dp))
     }
 }
 

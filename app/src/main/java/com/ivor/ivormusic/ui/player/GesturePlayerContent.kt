@@ -1726,6 +1726,7 @@ internal fun GestureTitle(
                 .clickable(enabled = artistEnabled && artistName != "Unknown Artist") { onArtistClick(artistName) },
             textAlign = TextAlign.Center
         )
+        PlayerAudioQualityBadge(modifier = Modifier.padding(top = 8.dp))
     }
 }
 

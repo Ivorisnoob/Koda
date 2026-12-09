@@ -710,6 +710,11 @@ internal fun DialTitle(
                 }
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         )
+        // Short form: the dial leaves little height to spare.
+        PlayerAudioQualityBadge(
+            showDetail = false,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
     }
 }
 

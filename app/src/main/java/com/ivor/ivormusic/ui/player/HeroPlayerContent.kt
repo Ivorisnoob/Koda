@@ -730,6 +730,7 @@ internal fun HeroTitle(
                     artistName?.let(onArtistClick)
                 }
         )
+        PlayerAudioQualityBadge(modifier = Modifier.padding(top = 6.dp))
     }
 }
 
