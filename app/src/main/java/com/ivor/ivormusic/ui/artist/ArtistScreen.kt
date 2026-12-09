@@ -57,6 +57,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
@@ -578,6 +579,22 @@ fun ArtistScreen(
     )
     val isFollowing = tasteProfile.artists.any { it.sameArtistAs(followArtist) }
 
+    // Koda Cloud's Send to device, once the artist's channel id is known.
+    val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    var sendingArtist by remember { mutableStateOf<String?>(null) }
+    sendingArtist?.let { id ->
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
+            com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                kind = "artist",
+                youtubeId = id,
+                title = displayName,
+                artist = "",
+                artworkUrl = followArtist.thumbnailUrl,
+            ),
+            onDismiss = { sendingArtist = null },
+        )
+    }
+
     val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
@@ -683,6 +700,27 @@ fun ArtistScreen(
                                         )
                                     }
                                     Spacer(Modifier.weight(1f))
+                                    // Koda Cloud: this artist, to play or open on
+                                    // another of the profile's devices.
+                                    if (canSendToDevice && channelId != null) {
+                                        FilledIconButton(
+                                            onClick = { sendingArtist = channelId },
+                                            modifier = Modifier.size(48.dp),
+                                            shape = CircleShape,
+                                            colors = IconButtonDefaults.filledIconButtonColors(
+                                                containerColor = MaterialTheme.colorScheme
+                                                    .surfaceContainerHighest,
+                                                contentColor = MaterialTheme.colorScheme
+                                                    .onSurfaceVariant
+                                            )
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Devices,
+                                                contentDescription = stringResource(R.string.cloud_send_row),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
                                     // Only offered once a real channel id has
                                     // resolved. A local-library artist is a tag
                                     // on a file and has no channel to open.

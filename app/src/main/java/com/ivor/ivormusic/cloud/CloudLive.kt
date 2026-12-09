@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,6 +58,19 @@ interface LivePlayback {
 
     /** The queue's occurrence ids in their order before shuffle; null while unshuffled. */
     fun unshuffledOrder(): List<String>?
+
+    /**
+     * Play here: another device takes the current play (live.md, "The play
+     * carries on"). Its start, heard time and whether it was scrobbled; from now
+     * it is neither counted nor scrobbled here. Null when nothing is counted.
+     */
+    fun handOverPlay(): CloudLive.HandedPlay?
+
+    /** The hand-over didn't happen and this device plays on: count and scrobble the play again. */
+    fun keepPlay()
+
+    /** A play another device handed over: recorded under its start, counted on from its heard time. */
+    fun carryOnPlay(play: CloudLive.CarriedPlay)
 }
 
 /**
@@ -69,6 +83,9 @@ interface LiveQueueHost {
     fun liveMoveQueueItem(occurrenceId: String, upcomingIndex: Int)
     fun liveRemoveQueueItem(occurrenceId: String)
     fun livePlaySong(song: Song)
+
+    /** Plays an album, playlist or artist another device sent, from its first song. */
+    fun livePlayQueue(songs: List<Song>)
 
     /** Plays a queue another device handed over; false when the player can't take it yet. */
     fun liveTake(handed: CloudLive.HandedQueue): Boolean
@@ -136,6 +153,8 @@ object CloudLive {
         val handoffFailure: Failure? = null,
         /** Whether this device's own player means to play. */
         val isPlayingHere: Boolean = false,
+        /** A command given to each device, by id, until its presence says it was carried out. */
+        val pending: Map<String, PendingCommand> = emptyMap(),
     ) {
         /**
          * The device this one shows and controls: one that is playing while
@@ -145,6 +164,16 @@ object CloudLive {
             get() = if (isPlayingHere) null
             else peers.filter { it.isPlaying }.maxByOrNull { it.presence?.heardMs ?: 0L }
     }
+
+    /** A command sent, or held to send, to another device: shown as pending, never as done. */
+    data class PendingCommand(
+        val id: Long,
+        val action: String,
+        val positionMs: Long,
+        val volumePercent: Int,
+        /** On its way; the device's next presence settles it. */
+        val sent: Boolean = false,
+    )
 
     /** Why a Play here failed; the screens word it. */
     sealed interface Failure {
@@ -166,11 +195,102 @@ object CloudLive {
         val repeatMode: Int,
     )
 
+    /**
+     * Something one device sends another (live.md, "Items"): a song or video,
+     * or an album, playlist or artist, which travel only to be played or opened.
+     */
+    data class SendItem(
+        /** `song`, `video`, `album`, `playlist` or `artist`. */
+        val kind: String,
+        /** The video id, the album's browse id, the playlist's id without `VL`, or the artist's channel id. */
+        val youtubeId: String,
+        val title: String,
+        val artist: String,
+        val artworkUrl: String?,
+        val durationMs: Long = 0,
+    ) {
+        val isSong: Boolean get() = kind == "song" || kind == "video"
+
+        /** The item as the client writes it, for a command and for the inbox alike. */
+        fun toJson(): JSONObject = JSONObject()
+            .put("kind", kind)
+            .put("youtube_id", youtubeId)
+            .put("title", title.take(300))
+            .put("artist", artist.take(300))
+            .put("artwork_url", artworkUrl.orEmpty())
+            .put("duration_ms", durationMs.coerceAtLeast(0))
+
+        /** A song or video as the player takes it; null for the other kinds. */
+        fun toSong(): Song? = if (!isSong) null else Song(
+            id = youtubeId,
+            title = title,
+            artist = artist,
+            album = "",
+            duration = durationMs,
+            thumbnailUrl = artworkUrl,
+            source = SongSource.YOUTUBE,
+            isUpload = kind == "video",
+        )
+
+        companion object {
+            val KINDS = setOf("song", "video", "album", "playlist", "artist")
+
+            /** A song from this device's player or lists; null for a file, which no other device can play. */
+            fun of(song: Song): SendItem? = if (!CloudLibrary.travels(song)) null else SendItem(
+                kind = if (song.isUpload) "video" else "song",
+                youtubeId = song.id,
+                title = song.title,
+                artist = song.artist,
+                artworkUrl = song.highResThumbnailUrl ?: song.thumbnailUrl,
+                durationMs = song.duration,
+            )
+
+            /** An item another device sent; null for a kind this version doesn't know. */
+            fun from(json: JSONObject?): SendItem? {
+                val kind = json?.optString("kind")?.takeIf { it in KINDS } ?: return null
+                val id = json.optString("youtube_id").takeIf { it.isNotEmpty() } ?: return null
+                return SendItem(
+                    kind = kind,
+                    youtubeId = id,
+                    title = json.optString("title"),
+                    artist = json.optString("artist"),
+                    artworkUrl = json.optString("artwork_url").takeIf { it.isNotEmpty() },
+                    durationMs = json.optLong("duration_ms").coerceAtLeast(0),
+                )
+            }
+        }
+    }
+
+    /** The play this device hands over with its queue (`handoff_play`). */
+    data class HandedPlay(val startedMs: Long, val heardMs: Long, val scrobbled: Boolean)
+
+    /** A play another device handed over, for the queue occurrence that carries it on here. */
+    data class CarriedPlay(val occurrence: String, val startedMs: Long, val heardMs: Long, val scrobbled: Boolean)
+
+    /** How a send went: straight to the device, into the inbox for later, or nowhere. */
+    enum class SendOutcome { SENT, WAITING, UNREACHABLE }
+
+    /** An item another device asked this one to open, with who sent it when known. */
+    data class Opened(val item: SendItem, val from: String?, val token: Long)
+
     private const val TAG = "CloudLive"
+
+    /** How long a command waits for the connection, and then for the device to say it was done. */
+    private const val COMMAND_HOLD_MS = 10_000L
+    private var commandIds = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+
+    /** An album, playlist or artist to open, until the app's screens take it ([consumeOpened]). */
+    private val _opened = MutableStateFlow<Opened?>(null)
+    val opened: StateFlow<Opened?> = _opened.asStateFlow()
+
+    /** A song or video sent to open: the app offers to play it. */
+    private val _sentSongs = kotlinx.coroutines.flow.MutableSharedFlow<Opened>(extraBufferCapacity = 4)
+    val sentSongs: kotlinx.coroutines.flow.SharedFlow<Opened> = _sentSongs
+    private var openedTokens = 0L
 
     private lateinit var app: Context
     private var started = false
@@ -196,6 +316,13 @@ object CloudLive {
     /** A queue this device handed over, until the other device says it plays. */
     private data class Handing(val nonce: String, val to: String, val untilMs: Long)
     private var handing: Handing? = null
+    private var handingTimeout: Job? = null
+
+    /** The `handoff_play` that came with the Play here this device asked for: its nonce and the play. */
+    private var handedPlay: Pair<String, HandedPlay>? = null
+
+    /** A carried play waiting for the player to attach. */
+    private var carryPending: CarriedPlay? = null
 
     /** The server's clock minus this device's, for views that tick a position. */
     @Volatile private var offsetMs = 0L
@@ -271,6 +398,10 @@ object CloudLive {
     /** MusicService started: presence follows its player from now. */
     fun attach(playback: LivePlayback) {
         this.playback = playback
+        carryPending?.let {
+            playback.carryOnPlay(it)
+            carryPending = null
+        }
         if (started) playerChanged()
     }
 
@@ -677,15 +808,33 @@ object CloudLive {
                     volumePercent = message.optInt("volume_percent"),
                     heardMs = nowMs,
                 )
-                _state.update { state -> state.copy(peers = state.peers.map { if (it.id == from) it.copy(presence = presence) else it }) }
+                _state.update { state ->
+                    state.copy(
+                        peers = state.peers.map { if (it.id == from) it.copy(presence = presence) else it },
+                        // A command sent to it is done now: its presence says what it did.
+                        pending = if (state.pending[from]?.sent == true) state.pending - from else state.pending,
+                    )
+                }
                 forgetSilentLater()
             }
             "handoff_request" -> handOver(message.optString("nonce"), from)
+            "handoff_play" -> {
+                // Kept for the Play here this device asked for; its state comes next.
+                val asked = asked
+                if (asked != null && asked.first == message.optString("nonce") && asked.second == from) {
+                    handedPlay = asked.first to HandedPlay(
+                        startedMs = message.optLong("started_ms"),
+                        heardMs = message.optLong("heard_ms").coerceAtLeast(0),
+                        scrobbled = message.optBoolean("scrobbled"),
+                    )
+                }
+            }
             "handoff_state" -> takeOver(message, from)
             "handoff_done" -> {
                 val handing = handing
                 if (handing != null && handing.nonce == message.optString("nonce") && handing.to == from) {
                     this.handing = null
+                    handingTimeout?.cancel()
                     if (handing.untilMs > nowMs) playback?.player?.pause()
                 }
             }
@@ -693,7 +842,7 @@ object CloudLive {
                 // The counter it came with is written before it is carried out,
                 // so a restart can't carry it out twice.
                 KodaCloud.saveLiveState(now = true)
-                carryOut(message)
+                carryOut(message, _state.value.peers.firstOrNull { it.id == from }?.name)
                 publishSoon(300)
             }
         }
@@ -717,7 +866,7 @@ object CloudLive {
         }
     }
 
-    private fun carryOut(command: JSONObject) {
+    private fun carryOut(command: JSONObject, from: String?) {
         val song = song(command.optJSONObject("item"))
         val player = playback?.player
         val host = host
@@ -758,13 +907,141 @@ object CloudLive {
                 if (host != null) host.liveRemoveQueueItem(id)
                 else if (player != null && player.mediaItemCount > 1) indexOf(player, id)?.let(player::removeMediaItem)
             }
-            "play_item" -> if (song != null) {
-                if (host != null) host.livePlaySong(song) else if (player != null) play(player, song)
+            "play_item", "open_item" -> SendItem.from(command.optJSONObject("item"))?.let { sent ->
+                carryOutSent(command.optString("action"), sent, from)
             }
-            // open_item needs a page to open on; it waits for Send to device.
             else -> {}
         }
     }
+
+    // MARK: Send to device
+
+    /**
+     * Carries out a `play_item` or `open_item` that came as a command or from
+     * the inbox (live.md, "Send to device"). [from] names the sender, when known.
+     */
+    internal fun carryOutSent(action: String, item: SendItem, from: String?) {
+        scope.launch {
+            if (action == "play_item" && playSent(item)) return@launch
+            open(item, from)
+        }
+    }
+
+    /** Plays [item] here; false when there is no player to play it on, so it opens instead. */
+    private suspend fun playSent(item: SendItem): Boolean {
+        val host = host
+        val player = playback?.player
+        if (host == null && player == null) return false
+        val single = item.toSong()
+        if (single != null) {
+            if (host != null) host.livePlaySong(single) else if (player != null) play(player, single)
+            return true
+        }
+        val songs = songsOf(item)
+        if (songs.isEmpty()) return false
+        val now = this.host
+        val nowPlayer = playback?.player
+        when {
+            now != null -> now.livePlayQueue(songs)
+            nowPlayer != null -> {
+                nowPlayer.setMediaItems(songs.map { MusicQueueItem(song = it).toPlaybackMediaItem() }, 0, 0L)
+                nowPlayer.prepare()
+                nowPlayer.play()
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** The songs an album, playlist or artist plays, from YouTube Music; empty when they can't be had. */
+    private suspend fun songsOf(item: SendItem): List<Song> = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val youtube = YouTubeRepository(app)
+        try {
+            when (item.kind) {
+                "album" -> youtube.getAlbumSongs(item.youtubeId)
+                "playlist" -> youtube.getPlaylist(item.youtubeId)
+                "artist" -> youtube.getArtistDetails(item.youtubeId).first
+                else -> emptyList()
+            }.filter(::travels)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.i(TAG, "A sent item's songs weren't found: ${e.message}")
+            emptyList()
+        }
+    }
+
+    /**
+     * Opens [item] without playing it: its page for an album, playlist or
+     * artist, an offer to play for a song. With Koda off the screen it waits in
+     * a notification instead, since an app in the background can't open a page.
+     */
+    private fun open(item: SendItem, from: String?) {
+        val opened = Opened(item, from, ++openedTokens)
+        if (!foreground) {
+            if (CloudSentNotice.show(app, opened)) return
+            // No notifications allowed: a page waits for the app to come back.
+        }
+        if (item.isSong) {
+            // The app offers to play it while it is on screen to say so.
+            if (_sentSongs.subscriptionCount.value == 0 || !_sentSongs.tryEmit(opened)) CloudSentNotice.show(app, opened)
+        } else {
+            _opened.value = opened
+        }
+    }
+
+    /** The app's screens opened [opened]. */
+    fun consumeOpened(opened: Opened) {
+        _opened.compareAndSet(opened, null)
+    }
+
+    /** A notification of a sent item was tapped: open it now, or play a song. */
+    fun openFromNotice(item: SendItem, from: String?) {
+        if (!started) return
+        scope.launch {
+            if (item.isSong) {
+                if (!playSent(item)) _sentSongs.tryEmit(Opened(item, from, ++openedTokens))
+            } else {
+                _opened.value = Opened(item, from, ++openedTokens)
+            }
+        }
+    }
+
+    /** Whether [deviceId] is connected now, so a send reaches it at once. */
+    fun isOnline(deviceId: String): Boolean =
+        _state.value.status == Status.CONNECTED && _state.value.peers.any { it.id == deviceId }
+
+    /**
+     * Sends [item] to another of the account's devices to play or open
+     * ([action] `play_item` or `open_item`): as a command when it is connected,
+     * otherwise into the inbox, which it takes when it next syncs, as long as
+     * the server keeps an inbox (collections.md, "`inbox`").
+     */
+    suspend fun sendItem(deviceId: String, action: String, item: SendItem): SendOutcome {
+        if (isOnline(deviceId) && socket != null) {
+            try {
+                send(command(action, deviceId).put("item", item.toJson()), listOf(deviceId))
+                return SendOutcome.SENT
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KLog.i(TAG, "A sent item went to the inbox instead: ${e.message}")
+            }
+        }
+        return if (KodaCloud.sendToInbox(deviceId, action, item.toJson())) SendOutcome.WAITING else SendOutcome.UNREACHABLE
+    }
+
+    /** A command's fields, every one present as the client reads them. */
+    private fun command(action: String, target: String): JSONObject = JSONObject()
+        .put("kind", "command")
+        .put("target_device_id", target)
+        .put("action", action)
+        .put("position_ms", 0)
+        .put("volume_percent", 0)
+        .put("item", JSONObject.NULL)
+        .put("occurrence_id", JSONObject.NULL)
+        .put("to_index", 0)
+        .put("play_next", false)
 
     private fun play(player: Player, song: Song) {
         player.setMediaItems(listOf(MusicQueueItem(song = song).toPlaybackMediaItem()), 0, 0L)
@@ -779,48 +1056,64 @@ object CloudLive {
 
     // MARK: Controlling another device
 
+    private fun markSent(peer: String, id: Long, sent: Boolean) {
+        _state.update { state ->
+            val pending = state.pending[peer]
+            if (pending?.id == id) state.copy(pending = state.pending + (peer to pending.copy(sent = sent))) else state
+        }
+    }
+
     /**
-     * Sends [action] to [peer], and shows its result here at once rather than
-     * when the device's next presence arrives.
+     * Sends [action] to [peer]. While the connection is down or coming back
+     * it is held for up to [COMMAND_HOLD_MS] and sent once it is back. It is
+     * shown as pending ([State.pending]) and never as done until the device's
+     * own presence says so; one that can't be sent, or that no presence
+     * follows in time, rolls back and says the device couldn't be reached.
      */
     fun command(action: String, peer: Peer, positionMs: Long = 0, volumePercent: Int = 0) {
         scope.launch {
-            // Between connections a command can't go: showing it done would
-            // leave the screen saying something the other device never heard.
-            if (_state.value.status != Status.CONNECTED || socket == null) {
-                KLog.i(TAG, "A command waited on no connection and was dropped")
-                return@launch
-            }
-            val command = JSONObject()
-                .put("kind", "command")
-                .put("target_device_id", peer.id)
-                .put("action", action)
+            val id = ++commandIds
+            _state.update { it.copy(pending = it.pending + (peer.id to PendingCommand(id, action, positionMs, volumePercent))) }
+            val message = command(action, peer.id)
                 .put("position_ms", positionMs)
                 .put("volume_percent", volumePercent)
-                .put("item", JSONObject.NULL)
-                .put("occurrence_id", JSONObject.NULL)
-                .put("to_index", 0)
-                .put("play_next", false)
-            val now = serverNow()
-            _state.update { state ->
-                state.copy(peers = state.peers.map { p ->
-                    val presence = p.presence
-                    if (p.id != peer.id || presence == null) return@map p
-                    val shown = when (action) {
-                        "play", "pause" -> presence.copy(positionMs = presence.positionAt(now), atServerMs = now, isPlaying = action == "play")
-                        "seek" -> presence.copy(positionMs = positionMs, atServerMs = now)
-                        "set_volume" -> presence.copy(volumePercent = volumePercent)
-                        else -> presence
+            val sent = kotlinx.coroutines.withTimeoutOrNull(COMMAND_HOLD_MS) {
+                var done = false
+                while (!done) {
+                    _state.first { state -> state.status == Status.CONNECTED && state.peers.any { it.id == peer.id } }
+                    if (socket != null) {
+                        // Marked on its way first, so a presence that answers
+                        // it at once still settles it.
+                        markSent(peer.id, id, true)
+                        try {
+                            send(message, listOf(peer.id))
+                            done = true
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            markSent(peer.id, id, false)
+                            KLog.i(TAG, "A command wasn't sent yet: ${e.message}")
+                        }
                     }
-                    p.copy(presence = shown.copy(heardMs = nowMs))
-                })
+                    if (!done) delay(500)
+                }
+                true
+            } == true
+            if (sent) {
+                // Done once the device's next presence arrives (it publishes one after a command).
+                val heard = kotlinx.coroutines.withTimeoutOrNull(COMMAND_HOLD_MS) {
+                    _state.first { it.pending[peer.id]?.id != id }
+                } != null
+                if (heard) return@launch
+            } else {
+                KLog.i(TAG, "A command waited for the connection and wasn't sent")
             }
-            try {
-                send(command, listOf(peer.id))
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                KLog.i(TAG, "A command wasn't sent: ${e.message}")
+            val stillPending = _state.value.pending[peer.id]?.id == id
+            if (stillPending) {
+                _state.update { it.copy(pending = it.pending - peer.id) }
+                android.widget.Toast.makeText(
+                    app, app.getString(R.string.cloud_live_failed_unreachable, peer.name), android.widget.Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
@@ -832,6 +1125,7 @@ object CloudLive {
         scope.launch {
             val nonce = hex(randomBytes(16))
             asked = nonce to peer.id
+            handedPlay = null
             _state.update { it.copy(takingFrom = peer.id, handoffFailure = null) }
             askedTimeout?.cancel()
             askedTimeout = scope.launch {
@@ -868,16 +1162,45 @@ object CloudLive {
     private suspend fun handOver(nonce: String, to: String) {
         val player = playback?.player ?: return
         if (nonce.isEmpty() || player.currentMediaItem?.toQueueSong()?.let(::travels) != true) return
+        // The play goes first, as its own message, so a target from before it
+        // refuses only that and still takes the queue. From here this device
+        // neither counts nor scrobbles it, unless the hand-over doesn't happen.
+        val play = playback?.handOverPlay()
+        if (play != null) {
+            try {
+                send(
+                    JSONObject()
+                        .put("kind", "handoff_play")
+                        .put("nonce", nonce)
+                        .put("target_device_id", to)
+                        .put("started_ms", play.startedMs)
+                        .put("heard_ms", play.heardMs)
+                        .put("scrobbled", play.scrobbled),
+                    listOf(to),
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KLog.i(TAG, "The play wasn't handed over: ${e.message}")
+            }
+        }
         var window = 600
         while (window >= 25) {
             try {
                 send(handoffState(player, nonce, to, window), listOf(to))
                 handing = Handing(nonce, to, nowMs + 10_000)
+                handingTimeout?.cancel()
+                handingTimeout = scope.launch {
+                    delay(10_000)
+                    // No word that it plays there: this device plays on, and the play is its own again.
+                    if (handing?.nonce == nonce) playback?.keepPlay()
+                }
                 return
             } catch (e: CloudCore.Failure) {
                 // Long titles made it too big for one message: a smaller window around the song.
                 if (e.kind != "limit_reached") {
                     KLog.i(TAG, "The queue wasn't handed over: ${e.kind}")
+                    playback?.keepPlay()
                     return
                 }
                 window /= 2
@@ -885,9 +1208,11 @@ object CloudLive {
                 throw e
             } catch (e: Exception) {
                 KLog.i(TAG, "The queue wasn't handed over: ${e.message}")
+                playback?.keepPlay()
                 return
             }
         }
+        playback?.keepPlay()
     }
 
     private fun handoffState(player: Player, nonce: String, to: String, window: Int): JSONObject {
@@ -1000,6 +1325,12 @@ object CloudLive {
                 _state.update { it.copy(handoffFailure = Failure.NotReady) }
                 return
             }
+            // The play carries on here under its history key (live.md, "The play carries on").
+            handedPlay?.takeIf { it.first == asked.first }?.second?.let { play ->
+                val carried = CarriedPlay(items[startIndex].id, play.startedMs, play.heardMs, play.scrobbled)
+                val attached = playback
+                if (attached != null) attached.carryOnPlay(carried) else carryPending = carried
+            }
             try {
                 send(
                     JSONObject().put("kind", "handoff_done").put("nonce", asked.first).put("source_device_id", from),
@@ -1011,6 +1342,7 @@ object CloudLive {
                 KLog.i(TAG, "Play here wasn't confirmed: ${e.message}")
             }
         } finally {
+            handedPlay = null
             _state.update { it.copy(takingFrom = null) }
         }
     }

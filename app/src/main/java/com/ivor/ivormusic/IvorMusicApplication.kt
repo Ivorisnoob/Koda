@@ -25,6 +25,10 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
         // and every failure stays contained so a missing Discord install
         // cannot reach startup.
         com.ivor.ivormusic.presence.DiscordPresenceManager.start(this)
+        // Keep offline: albums and playlists whose songs this device keeps
+        // downloaded, songs added later included, marked here or (with Koda
+        // Cloud) on another device. Before Koda Cloud, which hands it marks.
+        com.ivor.ivormusic.data.OfflineKeeper.start(this)
         // Koda Cloud: nothing happens until the active profile has an account,
         // and a build without the native client says so in Settings instead.
         com.ivor.ivormusic.cloud.KodaCloud.start(this)

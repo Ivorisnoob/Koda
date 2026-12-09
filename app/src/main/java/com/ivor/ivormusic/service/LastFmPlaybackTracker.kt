@@ -19,6 +19,24 @@ internal class LastFmPlaybackTracker(
 
     fun reset() { clock.reset(); announced = null }
 
+    /** A play another device handed over (Play here), until its occurrence plays here. */
+    private var carried: com.ivor.ivormusic.cloud.CloudLive.CarriedPlay? = null
+
+    /** The occurrence this device handed to another: not counted or scrobbled here. */
+    private var handed: String? = null
+
+    /** Counts [play]'s occurrence on from its heard time, scrobbling it only if it wasn't. */
+    fun carryOn(play: com.ivor.ivormusic.cloud.CloudLive.CarriedPlay) { carried = play }
+
+    /** Play here took the current play: whether it was scrobbled here. Not counted or scrobbled from now. */
+    fun handOver(): Boolean {
+        handed = clock.current
+        return clock.hasSubmitted
+    }
+
+    /** The hand-over didn't happen and this device plays on: count it again. */
+    fun keep() { handed = null }
+
     fun sample(player: Player) {
         val session = repository.state.value
         if (generation != repository.recordingGeneration) {
@@ -36,6 +54,12 @@ internal class LastFmPlaybackTracker(
             repository.nowPlaying(artist, title, item.mediaMetadata.albumTitle?.toString().orEmpty(), player.duration)
             announced = id
         }
+        carried?.takeIf { it.occurrence == id && clock.current != id }?.let { play ->
+            clock.carryOn(id, elapsed, play.heardMs, play.startedMs / 1000, play.scrobbled)
+            carried = null
+        }
+        if (handed != null && handed != id) handed = null
+        if (handed == id) return
         if (clock.sample(id, player.isPlaying, elapsed, unixSeconds(), player.duration)) {
             repository.enqueue(artist, title, item.mediaMetadata.albumTitle?.toString().orEmpty(), player.duration, clock.startedAt)
         }

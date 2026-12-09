@@ -1,7 +1,10 @@
 package com.ivor.ivormusic.cloud
 
 import com.ivor.ivormusic.data.ArtistCredit
+import com.ivor.ivormusic.data.MusicReleaseType
+import com.ivor.ivormusic.data.OfflineKeeper
 import com.ivor.ivormusic.data.PlayHistoryEntry
+import com.ivor.ivormusic.data.SavedPlaylist
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.data.UserPlaylist
@@ -13,8 +16,11 @@ import org.json.JSONObject
  * written exactly as Koda for iPhone and Mac writes it, so the two read each
  * other's changes:
  *
- * - `likes`: liked songs, keyed `song:<video id>`; a last-writer-wins register
- *   per key.
+ * - `likes`: liked songs, keyed `song:<video id>`, and saved albums and YouTube
+ *   playlists, keyed `album:<browse id>` and `playlist:<playlist id>`; a
+ *   last-writer-wins register per key. Followed artists (`artist:`) are kept
+ *   and passed on, never shown here.
+ * - `keep_offline`: the saved albums and playlists kept offline everywhere.
  * - `playlists`: the listener's own playlists, keyed by their UUID in upper
  *   case; a whole-playlist register. Covers stay on each device.
  * - `history`: every play, keyed `play:<video id>:<start ms>`, and clears;
@@ -103,18 +109,110 @@ internal object CloudLibrary {
 
     fun travels(song: Song): Boolean = song.source == SongSource.YOUTUBE && song.id.isNotBlank()
 
+    // MARK: Saved albums and playlists
+
+    /** Whether [key] is a saved album's or YouTube playlist's in `likes`. */
+    fun isSavedKey(key: String): Boolean = key.startsWith("album:") || key.startsWith("playlist:")
+
+    /**
+     * A saved album or YouTube playlist as Koda for iPhone and Mac writes it
+     * (collections.md, `likes`), keys in order. What this device doesn't keep
+     * (an album's artists, the artwork's size) is taken from [synced], the item
+     * as last synced, so it isn't lost on the way through.
+     */
+    fun savedJson(p: SavedPlaylist, key: String, synced: String?): JSONObject {
+        val was = synced?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val url = p.thumbnailUrl?.takeIf { it.isNotBlank() }
+        val artwork = url?.let { u ->
+            was?.optJSONObject("artwork")?.takeIf { it.optString("url") == u }
+                ?: JSONObject().put("height", 0).put("url", u).put("width", 0)
+        }
+        val o = JSONObject()
+        if (key.startsWith("album:")) {
+            o.put("artistLine", p.uploaderName)
+            o.put("artists", was?.optJSONArray("artists") ?: JSONArray())
+            artwork?.let { o.put("artwork", it) }
+            o.put("id", key.removePrefix("album:"))
+            (p.releaseType?.wireLabel ?: was?.optString("kind")?.takeIf { k -> MusicReleaseType.entries.any { it.wireLabel == k } })
+                ?.let { o.put("kind", it) }
+            o.put("title", p.name)
+            (p.releaseYear ?: was?.takeIf { it.has("year") && !it.isNull("year") }?.optInt("year"))?.let { o.put("year", it) }
+        } else {
+            artwork?.let { o.put("artwork", it) }
+            o.put("id", key.removePrefix("playlist:"))
+            p.uploaderName.takeIf { it.isNotBlank() }?.let { o.put("subtitle", it) }
+            o.put("title", p.name)
+        }
+        return o
+    }
+
+    /** A saved album or playlist another device wrote under [key]; null when it isn't one. */
+    fun savedFrom(key: String, value: String?): SavedPlaylist? {
+        val o = value?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        val id = o.optString("id").takeIf { o.has("id") && !o.isNull("id") && it.isNotBlank() } ?: return null
+        val title = o.optString("title").takeIf { o.has("title") && !o.isNull("title") } ?: return null
+        val artwork = o.optJSONObject("artwork")?.optString("url")?.takeIf { it.isNotBlank() }
+        return when (key) {
+            "album:$id" -> {
+                if (OfflineKeeper.keyFor(id, isAlbum = true) != key) return null
+                SavedPlaylist(
+                    id = id, url = "https://music.youtube.com/browse/$id", name = title,
+                    uploaderName = o.optString("artistLine"), thumbnailUrl = artwork, isAlbum = true,
+                    releaseType = MusicReleaseType.entries.firstOrNull { it.wireLabel == o.optString("kind") },
+                    releaseYear = if (o.has("year") && !o.isNull("year")) o.optInt("year").takeIf { it in 1900..2099 } else null,
+                )
+            }
+            "playlist:$id" -> {
+                if (OfflineKeeper.keyFor(id, isAlbum = false) != key) return null
+                SavedPlaylist(
+                    id = id, url = "https://www.youtube.com/playlist?list=$id", name = title,
+                    uploaderName = o.optString("subtitle").takeIf { o.has("subtitle") && !o.isNull("subtitle") }.orEmpty(),
+                    thumbnailUrl = artwork,
+                )
+            }
+            else -> null
+        }
+    }
+
+    /** The one item `keep_offline` holds: kept offline everywhere. */
+    const val KEEP_ITEM = "{\"offline\":true}"
+
+    /** Whether [value] is a `keep_offline` item this version reads. */
+    fun keepReadable(key: String, value: String?): Boolean {
+        if (!isSavedKey(key)) return false
+        val o = value?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
+        return o.opt("offline") == true
+    }
+
     // MARK: Registers
 
-    /** Every item that syncs as a register, per collection, as key to its JSON. */
-    fun state(liked: List<Song>, playlists: List<UserPlaylist>): Map<String, Map<String, String>> {
+    /**
+     * Every item that syncs as a register, per collection, as key to its JSON.
+     * [synced] is a key's item as last synced in `likes`, for what this device
+     * doesn't keep of a saved album or playlist.
+     */
+    fun state(
+        liked: List<Song>,
+        playlists: List<UserPlaylist>,
+        saved: List<SavedPlaylist>,
+        kept: Set<String>,
+        synced: (String) -> String?,
+    ): Map<String, Map<String, String>> {
         val likes = LinkedHashMap<String, String>()
+        val keep = LinkedHashMap<String, String>()
         for (song in liked) if (travels(song)) likes["song:${song.id}"] = songJson(song).toString()
+        for (p in saved) {
+            val key = OfflineKeeper.savedKey(p) ?: continue
+            if (key in likes) continue
+            likes[key] = savedJson(p, key, synced(key)).toString()
+            if (key in kept) keep[key] = KEEP_ITEM
+        }
         val own = LinkedHashMap<String, String>()
         for (p in playlists) {
             val uuid = canonicalUuid(p.id) ?: continue
             own[uuid] = playlistJson(p).toString()
         }
-        return mapOf("likes" to likes, "playlists" to own)
+        return mapOf("likes" to likes, "playlists" to own, "keep_offline" to keep)
     }
 
     /** A playlist as it travels: name, summary, songs, created (seconds since 2001, as Foundation counts). */

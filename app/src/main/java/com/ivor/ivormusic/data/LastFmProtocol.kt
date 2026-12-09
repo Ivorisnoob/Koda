@@ -77,6 +77,26 @@ internal class LastFmListeningClock {
 
     fun reset() { occurrence = null; wasPlaying = false; listened = 0; submitted = false; startedAt = 0 }
 
+    /** The occurrence being counted. */
+    val current: String? get() = occurrence
+
+    /** Whether the occurrence being counted has been scrobbled. */
+    val hasSubmitted: Boolean get() = submitted
+
+    /**
+     * Counts on a play another device started (Koda Cloud's Play here): heard
+     * [listenedMs] so far, started at [startedAtSeconds], and already scrobbled
+     * there when [alreadySubmitted].
+     */
+    fun carryOn(id: String, nowMs: Long, listenedMs: Long, startedAtSeconds: Long, alreadySubmitted: Boolean) {
+        reset()
+        occurrence = id
+        lastTick = nowMs
+        listened = listenedMs.coerceAtLeast(0)
+        startedAt = startedAtSeconds
+        submitted = alreadySubmitted
+    }
+
     fun sample(id: String, playing: Boolean, nowMs: Long, unixSeconds: Long, durationMs: Long): Boolean {
         if (id != occurrence) {
             reset(); occurrence = id; lastTick = nowMs

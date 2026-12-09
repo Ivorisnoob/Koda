@@ -103,6 +103,9 @@ import kotlinx.coroutines.delay
 // Playing on another device of the profile (cloud/CloudLive.kt): the pieces
 // that show what it plays, control it there, and bring its music here.
 
+/** Commands the play button stands for while they are on their way. */
+private val TRANSPORT_ACTIONS = setOf("play", "pause", "next", "previous")
+
 /** The kind of device, as an icon. */
 fun livePlatformIcon(platform: String?): ImageVector = when (platform) {
     "ios" -> Icons.Rounded.PhoneIphone
@@ -154,6 +157,9 @@ private fun RemotePlayPause(peer: CloudLive.Peer, size: Dp, iconSize: Dp, promin
         label = "remotePlayShape",
     )
     val label = stringResource(if (peer.isPlaying) R.string.cloud_live_cd_pause_on else R.string.cloud_live_cd_play_on, peer.name)
+    // A transport command on its way shows as pending until the device says what it did.
+    val live by CloudLive.state.collectAsStateWithLifecycle()
+    val waiting = live.pending[peer.id]?.action in TRANSPORT_ACTIONS
     FilledIconButton(
         onClick = {
             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -168,11 +174,14 @@ private fun RemotePlayPause(peer: CloudLive.Peer, size: Dp, iconSize: Dp, promin
         ),
     ) {
         AnimatedContent(
-            targetState = peer.isPlaying,
+            targetState = if (waiting) null else peer.isPlaying,
             transitionSpec = { (scaleIn(initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut()) },
             label = "remotePlayIcon",
         ) { playing ->
-            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(iconSize))
+            when (playing) {
+                null -> LoadingIndicator(Modifier.size(iconSize), color = androidx.compose.material3.LocalContentColor.current)
+                else -> Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(iconSize))
+            }
         }
     }
 }
@@ -421,7 +430,14 @@ private fun RemoteProgress(peer: CloudLive.Peer, duration: Long) {
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
     val length = duration.coerceAtLeast(1L)
-    val fraction = if (dragging) dragFraction else (position.toFloat() / length).coerceIn(0f, 1f)
+    // A seek on its way stays where it was let go until the device says where it is.
+    val live by CloudLive.state.collectAsStateWithLifecycle()
+    val seeking = live.pending[peer.id]?.takeIf { it.action == "seek" }
+    val fraction = when {
+        dragging -> dragFraction
+        seeking != null -> (seeking.positionMs.toFloat() / length).coerceIn(0f, 1f)
+        else -> (position.toFloat() / length).coerceIn(0f, 1f)
+    }
     val label = stringResource(R.string.cloud_live_cd_position_on, peer.name)
     Column(Modifier.fillMaxWidth()) {
         Slider(
@@ -446,7 +462,10 @@ private fun RemoteProgress(peer: CloudLive.Peer, duration: Long) {
 @Composable
 private fun RemoteVolume(peer: CloudLive.Peer) {
     var editing by remember { mutableStateOf<Float?>(null) }
-    val value = editing ?: ((peer.presence?.volumePercent ?: 100) / 100f)
+    // A volume on its way stays where it was let go until the device says what it is.
+    val live by CloudLive.state.collectAsStateWithLifecycle()
+    val setting = live.pending[peer.id]?.takeIf { it.action == "set_volume" }
+    val value = editing ?: setting?.let { it.volumePercent / 100f } ?: ((peer.presence?.volumePercent ?: 100) / 100f)
     val label = stringResource(R.string.cloud_live_cd_volume_on, peer.name)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Rounded.VolumeDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

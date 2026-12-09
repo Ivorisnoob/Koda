@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -110,9 +111,17 @@ fun SongOptionsSheet(
 ) {
     var showPlaylists by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
+    var sendToDevice by remember { mutableStateOf(false) }
+    // Only a YouTube song travels: a file on this device has nothing another can play.
+    val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    val sendItem = if (canSendToDevice) com.ivor.ivormusic.cloud.CloudLive.SendItem.of(song) else null
 
     if (showPlaylists) {
         SongPlaylistPicker(song = song, viewModel = viewModel, onDismiss = onDismiss)
+        return
+    }
+    if (sendToDevice && sendItem != null) {
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(sendItem, onDismiss = onDismiss)
         return
     }
 
@@ -182,6 +191,19 @@ fun SongOptionsSheet(
                         onDismiss()
                     }
                 )
+            }
+
+            // Koda Cloud: to another of the profile's devices, to play or open there.
+            if (sendItem != null) {
+                OptionGroup {
+                    OptionRow(
+                        icon = Icons.Rounded.Devices,
+                        title = stringResource(R.string.cloud_send_row),
+                        subtitle = stringResource(R.string.cloud_send_row_sub),
+                        trailing = OptionRowTrailing.CHEVRON,
+                        onClick = { sendToDevice = true }
+                    )
+                }
             }
 
             // The way into acting on several songs at once: this one ticked,

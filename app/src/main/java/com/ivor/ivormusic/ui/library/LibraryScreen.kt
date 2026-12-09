@@ -4022,6 +4022,39 @@ fun PlaylistDetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var songPendingRemoval by remember { mutableStateOf<Song?>(null) }
     var showOverflow by remember { mutableStateOf(false) }
+    // Koda Cloud's Send to device, for an album or a YouTube playlist.
+    var sendToDevice by remember { mutableStateOf(false) }
+    val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    if (sendToDevice) {
+        val album = isAlbum && resolvedPlaylist.id.startsWith("MPRE")
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
+            com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                kind = if (album) "album" else "playlist",
+                youtubeId = if (album) resolvedPlaylist.id else resolvedPlaylist.id.removePrefix("VL"),
+                title = resolvedPlaylist.name,
+                artist = resolvedPlaylist.uploaderName,
+                artworkUrl = resolvedPlaylist.thumbnailUrl,
+            ),
+            onDismiss = { sendToDevice = false },
+        )
+    }
+    // Keep offline: this device keeps the songs downloaded, songs added later
+    // too, and with Koda Cloud so does every other device. A Koda playlist, or
+    // an album or YouTube playlist that can be saved (keeping one saves it).
+    val keepKey = remember(resolvedPlaylist.id, isLocalPlaylist, isAlbum, canSavePlaylist) {
+        when {
+            isLocalPlaylist -> com.ivor.ivormusic.data.OfflineKeeper.ownKey(resolvedPlaylist.id)
+            canSavePlaylist -> com.ivor.ivormusic.data.OfflineKeeper.keyFor(resolvedPlaylist.id, isAlbum)
+            else -> null
+        }
+    }
+    val keptMarks by com.ivor.ivormusic.data.OfflineKeeper.marks.collectAsState()
+    val keepWaiting by com.ivor.ivormusic.data.OfflineKeeper.waiting.collectAsState()
+    val cloudState by com.ivor.ivormusic.cloud.KodaCloud.state.collectAsState()
+    // "Everywhere" only where the marks travel: an account, on a server that
+    // keeps the collection that carries them.
+    val keepsEverywhere = cloudState.hasAccount && !cloudState.isRemoved &&
+        cloudState.collections?.contains(if (isLocalPlaylist) "own_playlists" else "keep_offline") == true
     var showSortMenu by remember { mutableStateOf(false) }
     var isReorderMode by remember { mutableStateOf(false) }
     var descriptionExpanded by remember { mutableStateOf(false) }
@@ -4576,6 +4609,51 @@ fun PlaylistDetailScreen(
                                                 },
                                             )
                                         }
+                                        if (keepKey != null) {
+                                            val kept = keepKey in keptMarks
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Column {
+                                                        Text(
+                                                            stringResource(
+                                                                if (keepsEverywhere) R.string.keep_offline_everywhere
+                                                                else R.string.keep_offline
+                                                            )
+                                                        )
+                                                        Text(
+                                                            text = stringResource(
+                                                                when {
+                                                                    kept && keepWaiting > 0 -> R.string.keep_offline_waiting
+                                                                    keepsEverywhere -> R.string.keep_offline_everywhere_detail
+                                                                    else -> R.string.keep_offline_detail
+                                                                }
+                                                            ),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                },
+                                                leadingIcon = { Icon(Icons.Rounded.OfflinePin, null) },
+                                                // The row is the control; the switch only shows its state.
+                                                trailingIcon = { Switch(checked = kept, onCheckedChange = null) },
+                                                onClick = {
+                                                    showOverflow = false
+                                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                    val on = !kept
+                                                    if (on && !isLocalPlaylist && !isSavedPlaylist) {
+                                                        viewModel.toggleSavedPlaylist(resolvedPlaylist, isAlbum = isAlbum)
+                                                    }
+                                                    com.ivor.ivormusic.data.OfflineKeeper.setKept(keepKey, on)
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            shareContext.getString(
+                                                                if (on) R.string.keep_offline_on else R.string.keep_offline_off
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                            )
+                                        }
                                         if (hasRename) {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.lib_edit_details)) },
@@ -4750,6 +4828,16 @@ fun PlaylistDetailScreen(
                                                     shareContext.startActivity(
                                                         android.content.Intent.createChooser(send, shareContext.getString(R.string.share_playlist_chooser))
                                                     )
+                                                }
+                                            )
+                                        }
+                                        if (hasShare && canSendToDevice) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.cloud_send_row)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Devices, null) },
+                                                onClick = {
+                                                    showOverflow = false
+                                                    sendToDevice = true
                                                 }
                                             )
                                         }
