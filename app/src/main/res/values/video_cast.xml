@@ -1,11 +1,14 @@
 <resources>
     <string name="video_cast_title">Koda video</string>
     <string name="video_cast_unavailable">Cast unavailable</string>
-    <string name="video_cast_online">Koda cannot send YouTube streams directly to a TV. For online videos, open YouTube and use its Cast button. Koda can cast compatible videos from On this device and Downloads.</string>
+    <string name="video_cast_online">This video has no compatible direct stream available for Cast. You can keep watching here or try casting from the YouTube app.</string>
+    <string name="video_cast_direct_permission">Try playing “%1$s” on this TV? Koda will share a temporary video link with the receiver. Quality may be lower. Playback stays on your phone until the TV loads the video.</string>
+    <string name="video_cast_online_failed">The direct stream could not be loaded. You can keep watching here or try the YouTube app.</string>
+    <string name="video_cast_returning">Stopping playback on %1$s…</string>
     <string name="video_cast_youtube">Open YouTube</string>
     <string name="video_cast_no_youtube">The YouTube app is unavailable.</string>
     <string name="video_cast_format">Cast needs a readable MP4 in device storage with one H.264 video track (up to 1080p at 30 fps) and one mono or stereo AAC-LC track. You can keep watching on this device.</string>
-    <string name="video_cast_checking">Checking this file and Google Cast availability…</string>
+    <string name="video_cast_checking">Checking this video and Google Cast availability…</string>
     <string name="video_cast_services">Google Cast requires Google Play services.</string>
     <string name="video_cast_network">Choose a video receiver on the same Wi-Fi network and try again when the video is ready.</string>
     <string name="video_cast_failed">Could not play this video on the receiver. Check the video format and that both devices can reach each other on Wi-Fi.</string>

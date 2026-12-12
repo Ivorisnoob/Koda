@@ -48,7 +48,7 @@ class VideoCastTest {
     @Test fun loadingWaitsForOurOwnReceiverItemAndTracksActualPlayState() {
         val loading = CastPhase.LOADING
         assertFalse(VideoCastState(CastPhase.CONFIRM).remote)
-        assertTrue(VideoCastState(loading).remote)
+        assertFalse(VideoCastState(loading).remote)
         assertEquals(ReceiverUpdate.WAIT, receiverUpdate(loading, false, MediaStatus.PLAYER_STATE_PLAYING, null))
         assertEquals(ReceiverUpdate.BUFFERING, receiverUpdate(loading, true, MediaStatus.PLAYER_STATE_BUFFERING, null))
         assertEquals(ReceiverUpdate.PAUSED, receiverUpdate(loading, true, MediaStatus.PLAYER_STATE_PAUSED, null))

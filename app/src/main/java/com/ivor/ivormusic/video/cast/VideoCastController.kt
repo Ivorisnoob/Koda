@@ -17,6 +17,10 @@ import com.google.android.gms.cast.framework.SessionManager
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.data.ThemePreferences
+import com.ivor.ivormusic.data.VideoItem
+import com.ivor.ivormusic.data.VideoQuality
+import com.ivor.ivormusic.data.VideoStreamResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class CastPhase { PHONE, CONFIRM, LOADING, REMOTE, RECONNECTING }
+internal enum class CastPhase { PHONE, CONFIRM, LOADING, STARTING, REMOTE, RECONNECTING, RETURNING }
 
 internal enum class ReceiverUpdate { WAIT, BUFFERING, PLAYING, PAUSED, FINISHED, FAILED, DETACH }
 
@@ -68,8 +72,12 @@ internal data class VideoCastState(
     val unavailable: Int? = R.string.video_cast_online,
     val playing: Boolean = false,
     val buffering: Boolean = false,
+    val online: Boolean = false,
 ) {
-    val remote get() = phase != CastPhase.PHONE && phase != CastPhase.CONFIRM
+    val remote get() = when (phase) {
+        CastPhase.PHONE, CastPhase.CONFIRM, CastPhase.LOADING -> false
+        else -> true
+    }
 }
 
 /** Main-thread, single-item sender. The ViewModel keeps its ExoPlayer throughout. */
@@ -84,33 +92,47 @@ internal class VideoCastController(
     private var manager: SessionManager? = null
     private var session: CastSession? = null
     private var client: RemoteMediaClient? = null
+    private var callback: RemoteMediaClient.Callback? = null
     private var source: Uri? = null
+    private var online: VideoQuality? = null
+    private var videoId: String? = null
     private var server: CastFileServer? = null
     private var prepareJob: Job? = null
     private var timeout: Job? = null
     private var generation = 0
-    private var resume = false
-    private var accepted = false
-    var position = 0L
-        private set
+    private var attempt: CastHandoff? = null
+    private var receiverId: String? = null
 
-    fun select(uri: Uri?) {
+    fun selectOnline(item: VideoItem, streams: VideoStreamResult) {
+        if (state.value.remote) return
         reset()
-        if (uri == null) return
-        mutable.value = VideoCastState(unavailable = R.string.video_cast_format)
-        if (!castCandidate(true, uri.scheme, uri.authority)) return
+        online = directCastCandidate(item, streams, System.currentTimeMillis() / 1000) ?: return
+        videoId = item.videoId
+        initialize()
+    }
+
+    fun select(uri: Uri) {
+        reset()
+        if (!castCandidate(true, uri.scheme, uri.authority)) {
+            mutable.value = VideoCastState(unavailable = R.string.video_cast_format)
+            return
+        }
+        source = uri
+        initialize()
+    }
+
+    private fun initialize() {
         val token = generation
+        val uri = source
         mutable.value = VideoCastState(unavailable = R.string.video_cast_checking)
         prepareJob = scope.launch {
-            val compatible = withContext(Dispatchers.IO) {
-                runCatching { openCastFile(context, uri).close() }.isSuccess
-            }
-            if (!compatible) {
+            if (uri != null && !withContext(Dispatchers.IO) {
+                    runCatching { openCastFile(context, uri).close() }.isSuccess
+                }
+            ) {
                 mutable.value = VideoCastState(unavailable = R.string.video_cast_format)
                 return@launch
             }
-            // Don't initialize Play services for online videos or music. A missing
-            // Cast module (including on a de-Googled device) must never block play.
             runCatching {
                 CastContext.getSharedInstance(context, Dispatchers.IO.asExecutor())
                     .addOnCompleteListener { task ->
@@ -119,9 +141,7 @@ internal class VideoCastController(
                             manager = task.result.sessionManager.also {
                                 it.addSessionManagerListener(this@VideoCastController, CastSession::class.java)
                             }
-                            source = uri
                             mutable.value = VideoCastState(unavailable = null)
-                            // Never replay a file on a restored route without consent.
                             manager?.currentCastSession?.takeIf { it.isConnected }?.let(::confirm)
                         }.onFailure { unavailable() }
                     }
@@ -134,7 +154,7 @@ internal class VideoCastController(
     }
 
     private fun confirm(route: CastSession) {
-        if (source == null || session != null) return
+        if (manager?.currentCastSession !== route || session != null || !route.isConnected) return
         session = route
         val device = route.castDevice
         if (device?.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT) != true) {
@@ -142,114 +162,158 @@ internal class VideoCastController(
             end()
             return
         }
-        mutable.value = VideoCastState(CastPhase.CONFIRM, device.friendlyName, null)
+        receiverId = device.deviceId
+        mutable.value = VideoCastState(CastPhase.CONFIRM, device.friendlyName, null, online = online != null)
+    }
+
+    private fun readyPlayer(): Player? = player()?.takeIf {
+        val item = it.currentMediaItem
+        it.playbackState == Player.STATE_READY && it.duration > 0 && item != null &&
+            if (online != null) item.mediaId == videoId else item.localConfiguration?.uri == source
     }
 
     fun start() {
         if (state.value.phase != CastPhase.CONFIRM) return
         val route = session ?: return
-        val uri = source ?: return
         val peer = route.castDevice?.inetAddress
         val remote = route.remoteMediaClient
-        val local = player()
-        if (peer == null || remote == null || local == null || !route.isConnected ||
-            local.playbackState != Player.STATE_READY || local.duration <= 0L ||
-            local.currentMediaItem?.localConfiguration?.uri != uri
+        val direct = online
+        val uri = source
+        if (remote == null || !route.isConnected || readyPlayer() == null ||
+            (direct == null && (peer == null || uri == null))
         ) {
             message(R.string.video_cast_network)
             end()
             return
         }
-        position = local.currentPosition.coerceAtLeast(0)
-        resume = local.playWhenReady
-        local.pause()
+        val load = CastHandoff()
+        attempt = load
         mutable.value = state.value.copy(phase = CastPhase.LOADING)
-        onTransfer(true)
-        armTimeout()
+        armTimeout(load)
         prepareJob = scope.launch {
             var pending: CastFileServer? = null
             try {
-                withContext(Dispatchers.IO) {
-                    val address = localAddress(context, peer)
-                    val file = openCastFile(context, uri)
-                    try {
-                        pending = CastFileServer(file, address, peer)
-                    } catch (error: Exception) {
-                        file.close()
-                        throw error
+                val url = withContext(Dispatchers.IO) {
+                    if (direct != null) {
+                        check(!ThemePreferences.isLocalOnly(context) && probeDirectCast(direct.url))
+                        direct.url
+                    } else {
+                        val address = localAddress(context, requireNotNull(peer))
+                        val file = openCastFile(context, requireNotNull(uri))
+                        try {
+                            CastFileServer(file, address, peer).also { pending = it }.url
+                        } catch (error: Exception) {
+                            file.close()
+                            throw error
+                        }
                     }
                 }
-                val stream = checkNotNull(pending)
-                server = stream
+                if (attempt !== load) return@launch
+                val local = checkNotNull(readyPlayer())
+                check(route.isConnected && route === session && route.remoteMediaClient === remote)
+                server = pending
                 pending = null
                 attach(remote)
-                val media = MediaInfo.Builder(stream.url)
+                val media = MediaInfo.Builder(load.id)
+                    .setContentUrl(url)
                     .setContentType("video/mp4")
                     .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
                     .setStreamDuration(local.duration)
                     .setMetadata(MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-                        // File names, folders and provider URIs can contain private data.
                         putString(MediaMetadata.KEY_TITLE, context.getString(R.string.video_cast_title))
                     }).build()
-                val request = MediaLoadRequestData.Builder()
-                    .setMediaInfo(media).setAutoplay(resume).setCurrentTime(position).build()
+                // A cancelled or superseded LOAD can arrive late. It must never start audio.
+                val request = MediaLoadRequestData.Builder().setMediaInfo(media)
+                    .setAutoplay(false).setCurrentTime(local.currentPosition.coerceAtLeast(0)).build()
                 remote.load(request).setResultCallback { result ->
-                    if (server !== stream || client !== remote || accepted) return@setResultCallback
-                    if (!result.status.isSuccess) fail() else update()
+                    if (attempt !== load || client !== remote) return@setResultCallback
+                    if (!result.status.isSuccess) return@setResultCallback fail()
+                    load.acknowledge()
+                    update()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                fail()
+                if (attempt === load) fail()
             } finally {
                 pending?.close()
             }
         }
     }
 
-    private val callback = object : RemoteMediaClient.Callback() {
-        override fun onStatusUpdated() = update()
-        override fun onMediaError(error: MediaError) {
-            if (client != null) fail()
-        }
-    }
-
     private fun attach(remote: RemoteMediaClient?) {
-        client?.unregisterCallback(callback)
+        callback?.let { client?.unregisterCallback(it) }
         client = remote
-        remote?.registerCallback(callback)
+        callback = null
+        if (remote == null) return
+        val listener = object : RemoteMediaClient.Callback() {
+            override fun onStatusUpdated() {
+                if (callback === this) update()
+            }
+            override fun onMediaError(error: MediaError) {
+                if (callback === this && ownsMedia()) fail()
+            }
+        }
+        callback = listener
+        remote.registerCallback(listener)
     }
 
-    private fun ownsMedia() = server != null && client?.mediaInfo?.contentId == server?.url
+    private fun ownsMedia() = attempt?.owns(client?.mediaInfo?.contentId) == true
 
     private fun update() {
         val remote = client ?: return
+        val load = attempt ?: return
+        val phase = state.value.phase
+        if (phase == CastPhase.RETURNING) return
         val status = remote.mediaStatus
-        val event = receiverUpdate(state.value.phase, ownsMedia(), status?.playerState, status?.idleReason)
+        val event = receiverUpdate(phase, ownsMedia(), status?.playerState, status?.idleReason)
+        load.observe(remote.mediaInfo?.contentId, event)
         when (event) {
             ReceiverUpdate.WAIT -> Unit
             ReceiverUpdate.DETACH -> end(stop = false)
             ReceiverUpdate.FAILED -> fail()
-            ReceiverUpdate.FINISHED -> {
-                position = 0
-                end()
-            }
+            ReceiverUpdate.FINISHED -> end(stop = false, completed = true)
             ReceiverUpdate.BUFFERING -> mutable.value = state.value.copy(buffering = true)
             ReceiverUpdate.PLAYING, ReceiverUpdate.PAUSED -> {
+                if (!load.committed) {
+                    // Even a PLAYING event is unexpected before our paused load completes.
+                    if (event == ReceiverUpdate.PLAYING) return fail()
+                    val local = readyPlayer() ?: return end()
+                    if (!load.commit(PlaybackPoint(local.currentPosition.coerceAtLeast(0), local.playWhenReady))) return
+                    local.pause()
+                    onTransfer(true)
+                    mutable.value = state.value.copy(phase = CastPhase.STARTING, buffering = true)
+                    val seek = MediaSeekOptions.Builder().setPosition(load.point.positionMs)
+                        .setResumeState(if (load.point.play) MediaSeekOptions.RESUME_STATE_PLAY else MediaSeekOptions.RESUME_STATE_PAUSE)
+                        .build()
+                    runCatching {
+                        remote.seek(seek).setResultCallback { result ->
+                            if (attempt !== load || client !== remote || state.value.phase != CastPhase.STARTING) {
+                                return@setResultCallback
+                            }
+                            if (!result.status.isSuccess || !ownsMedia()) return@setResultCallback fail()
+                            mutable.value = state.value.copy(phase = CastPhase.REMOTE)
+                            update()
+                        }
+                    }.onFailure { fail() }
+                    return
+                }
+                if (phase == CastPhase.STARTING) return
                 timeout?.cancel()
-                accepted = true
-                resume = event == ReceiverUpdate.PLAYING
-                mutable.value = state.value.copy(phase = CastPhase.REMOTE, playing = resume, buffering = false)
-                sample()
+                val playing = event == ReceiverUpdate.PLAYING
+                load.sample(remote.mediaInfo?.contentId, remote.approximateStreamPosition, playing)
+                mutable.value = state.value.copy(phase = CastPhase.REMOTE, playing = playing, buffering = false)
             }
         }
     }
 
     fun sample(): Long {
-        if (accepted && ownsMedia() && state.value.phase == CastPhase.REMOTE) {
-            client?.approximateStreamPosition?.takeIf { it >= 0 }?.let { position = it }
+        val load = attempt ?: return 0L
+        val remote = client
+        if (remote != null && state.value.phase == CastPhase.REMOTE) {
+            load.sample(remote.mediaInfo?.contentId, remote.approximateStreamPosition)
         }
-        return position
+        return load.point.positionMs
     }
 
     fun setPlaying(play: Boolean) {
@@ -270,48 +334,59 @@ internal class VideoCastController(
 
     private fun message(id: Int) = Toast.makeText(context, id, Toast.LENGTH_LONG).show()
 
-    private fun armTimeout() {
+    private fun armTimeout(load: CastHandoff, millis: Long = 30_000) {
         timeout?.cancel()
         timeout = scope.launch {
-            delay(30_000)
-            fail()
+            delay(millis)
+            if (attempt === load) fail()
         }
     }
 
     private fun fail() {
-        message(R.string.video_cast_failed)
-        end(playHere = !accepted && resume)
+        val direct = online != null
+        message(if (direct) R.string.video_cast_online_failed else R.string.video_cast_failed)
+        end()
+        if (direct) mutable.value = VideoCastState()
     }
 
-    /** Explicit handback continues only if the receiver was playing. Disconnect stays paused. */
+    /** Resume locally only after STOP succeeds for this exact transfer. */
     fun playHere() {
+        val remote = client ?: return
+        val load = attempt ?: return
+        if (state.value.phase != CastPhase.REMOTE) return
         sample()
-        end(playHere = resume)
+        if (!load.beginReturn(remote.mediaInfo?.contentId)) return
+        mutable.value = state.value.copy(phase = CastPhase.RETURNING, playing = false)
+        armTimeout(load, 8_000)
+        runCatching {
+            remote.stop().setResultCallback { result ->
+                if (attempt !== load || client !== remote) return@setResultCallback
+                end(stop = false, stopped = result.status.isSuccess)
+            }
+        }.onFailure { end(stop = false) }
     }
 
-    fun end(playHere: Boolean = false, stop: Boolean = true, restore: Boolean = true) {
+    fun end(stop: Boolean = true, restore: Boolean = true, stopped: Boolean = false, completed: Boolean = false) {
         val route = session ?: return
-        val wasRemote = state.value.remote
         session = null
         timeout?.cancel()
         prepareJob?.cancel()
         val owned = ownsMedia()
         val remote = client
+        val point = attempt?.finish(stopped, completed)
+        attempt = null
         attach(null)
         if (stop && owned) runCatching { remote?.stop() }
         server?.close()
         server = null
-        accepted = false
         mutable.value = VideoCastState(unavailable = null)
-        // A receiver takeover also leaves this sender free to cast again.
-        // Disconnect without stopping another sender's content.
-        if (manager?.currentCastSession === route && route.isConnected) {
+        if (manager?.currentCastSession === route && (route.isConnected || route.isSuspended)) {
             manager?.endCurrentSession(false)
         }
-        if (wasRemote && restore) {
-            player()?.seekTo(position)
+        if (point != null && restore) {
+            player()?.seekTo(point.positionMs)
             onTransfer(false)
-            if (playHere) player()?.play()
+            if (point.play) player()?.play()
         }
     }
 
@@ -322,6 +397,9 @@ internal class VideoCastController(
         manager?.removeSessionManagerListener(this, CastSession::class.java)
         manager = null
         source = null
+        online = null
+        videoId = null
+        receiverId = null
         mutable.value = VideoCastState()
     }
 
@@ -339,25 +417,27 @@ internal class VideoCastController(
 
     override fun onSessionSuspended(session: CastSession, reason: Int) {
         if (session !== this.session) return
-        if (!accepted) {
+        val load = attempt
+        if (load == null || state.value.phase != CastPhase.REMOTE) {
             if (state.value.phase == CastPhase.LOADING) fail() else end(stop = false)
             return
         }
         sample()
         attach(null)
         mutable.value = state.value.copy(phase = CastPhase.RECONNECTING, playing = false)
-        armTimeout()
+        armTimeout(load)
     }
 
     override fun onSessionResuming(session: CastSession, id: String) = Unit
     override fun onSessionResumeFailed(session: CastSession, error: Int) {
-        if (state.value.phase == CastPhase.RECONNECTING) fail()
+        if (state.value.phase == CastPhase.RECONNECTING && session.castDevice?.deviceId == receiverId) fail()
     }
 
     override fun onSessionResumed(session: CastSession, suspended: Boolean) {
+        if (manager?.currentCastSession !== session) return
         if (this.session == null) return confirm(session)
-        if (!accepted || state.value.phase != CastPhase.RECONNECTING) return
-        if (session.castDevice?.deviceId != this.session?.castDevice?.deviceId) return end(stop = false)
+        if (state.value.phase != CastPhase.RECONNECTING) return
+        if (session.castDevice?.deviceId != receiverId) return end(stop = false)
         this.session = session
         attach(session.remoteMediaClient)
         client?.requestStatus()

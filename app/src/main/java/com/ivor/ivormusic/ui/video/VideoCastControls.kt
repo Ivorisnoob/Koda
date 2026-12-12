@@ -87,11 +87,26 @@ internal fun VideoCastButton(viewModel: VideoPlayerViewModel) {
 }
 
 @Composable
-internal fun ConfirmVideoCast(viewModel: VideoPlayerViewModel, device: String, title: String) {
+internal fun PendingVideoCast(viewModel: VideoPlayerViewModel, device: String) {
     AlertDialog(
         onDismissRequest = { viewModel.cast.end() },
-        title = { Text(stringResource(R.string.video_cast_confirm, device)) },
-        text = { Text(stringResource(R.string.video_cast_permission, title)) },
+        title = { Text(stringResource(R.string.video_cast_loading, device)) },
+        text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+        confirmButton = {
+            TextButton(onClick = { viewModel.cast.end() }) { Text(stringResource(android.R.string.cancel)) }
+        }
+    )
+}
+
+@Composable
+internal fun ConfirmVideoCast(viewModel: VideoPlayerViewModel, state: VideoCastState, title: String) {
+    AlertDialog(
+        onDismissRequest = { viewModel.cast.end() },
+        title = { Text(stringResource(R.string.video_cast_confirm, state.device)) },
+        text = {
+            val prompt = if (state.online) R.string.video_cast_direct_permission else R.string.video_cast_permission
+            Text(stringResource(prompt, title))
+        },
         confirmButton = {
             Button(onClick = viewModel.cast::start) { Text(stringResource(R.string.video_cast_start)) }
         },
@@ -112,7 +127,8 @@ internal fun VideoCastControls(
     val ready = state.phase == CastPhase.REMOTE
     val status = stringResource(when (state.phase) {
         CastPhase.RECONNECTING -> R.string.video_cast_reconnecting
-        CastPhase.LOADING -> R.string.video_cast_loading
+        CastPhase.STARTING -> R.string.video_cast_loading
+        CastPhase.RETURNING -> R.string.video_cast_returning
         else -> if (state.buffering) R.string.video_cast_buffering else R.string.video_cast_device
     }, state.device)
     val toggle: @Composable () -> Unit = {
@@ -174,7 +190,7 @@ internal fun VideoCastControls(
             )
             Text("${formatChapterTime((fraction * total).toLong())} / ${formatChapterTime(total)}")
             toggle()
-            Button(onClick = viewModel.cast::playHere) { Text(stringResource(R.string.video_cast_here)) }
+            Button(enabled = ready, onClick = viewModel.cast::playHere) { Text(stringResource(R.string.video_cast_here)) }
             TextButton(onClick = { viewModel.cast.end() }) { Text(stringResource(R.string.video_cast_stop)) }
         }
     }

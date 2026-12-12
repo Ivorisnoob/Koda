@@ -1000,7 +1000,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             themePreferences.preferHdr.drop(1).distinctUntilChanged().collect { enabled ->
                 val current = _currentQuality.value ?: return@collect
                 val video = _currentVideo.value ?: return@collect
-                if (_isLocalPlayback.value || _isLive.value) return@collect
+                if (cast.state.value.remote || _isLocalPlayback.value || _isLive.value) return@collect
                 if (!enabled && current.isHdr) {
                     val fallback = bestSdrFallback(localVideoQualityOptions(_availableQualities.value), current)
                     if (fallback != null) reloadPreservingPosition(fallback)
@@ -1209,6 +1209,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                     recovery.onReady()
                 }
                 if (playbackState == Player.STATE_ENDED) {
+                    if (cast.state.value.remote) return
                     if (watchProfileId == com.ivor.ivormusic.data.ProfileManager.activeProfileId(context) &&
                         themePreferences.isSaveVideoHistoryEnabled() &&
                         !com.ivor.ivormusic.data.IncognitoMode.isEnabled(context)) {
@@ -1223,6 +1224,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (cast.state.value.remote) return
                 recovery.onPlayerError(error)
             }
         })
@@ -1371,7 +1373,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         // progress poll from briefly persisting a broadcast as a resumable
         // VOD. startVideo() clears the prior snapshot once per broadcast.
         if (_isLive.value || video.isLive) return
-        val position = deferredRestorePositionMs
+        val position = if (cast.state.value.remote) cast.sample() else deferredRestorePositionMs
             ?: _exoPlayer?.currentPosition?.coerceAtLeast(0L)
             ?: return
         val activeQueue = _queue.value
@@ -1498,6 +1500,12 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                     _durationMs.value = _exoPlayer?.duration?.coerceAtLeast(0) ?: 0
                     _progress.value = (_positionMs.value.toFloat() / _durationMs.value.coerceAtLeast(1)).coerceIn(0f, 1f)
                     notePlayhead(_positionMs.value)
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastSessionSaveAt >= SESSION_SAVE_INTERVAL_MS) {
+                        lastSessionSaveAt = now
+                        saveVideoPlaybackSession()
+                        saveCurrentVideoResumePosition()
+                    }
                     delay(PROGRESS_POLL_MS)
                     continue
                 }
@@ -1734,6 +1742,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         }
         if (qualities.isEmpty()) return false
 
+        cast.selectOnline(video, streamResult)
         _availableQualities.value = qualities
         // The re-signed URLs replace the old ones; a chosen dub is kept by id,
         // so a recovery from an expired URL does not drop the viewer back to
@@ -2957,6 +2966,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         }
         loadQuality(pickDefaultQuality(qualities))
         seekAndResumeAfterLoad(resume.positionMs, resume.paused)
+        cast.selectOnline(video, result)
     }
 
     /** The one `/next` for this video arrived. */
@@ -3475,7 +3485,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     fun setExpanded(expanded: Boolean) {
         if (_isExpanded.value == expanded) return
         _isExpanded.value = expanded
-        if (_isLocalPlayback.value || _isLive.value) return
+        if (cast.state.value.remote || _isLocalPlayback.value || _isLive.value) return
 
         val current = _currentQuality.value ?: return
         if (!expanded && current.isHdr) {

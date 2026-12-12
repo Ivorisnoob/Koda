@@ -13,7 +13,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.nio.ByteBuffer
 
-/** Never forward a resolver URL (even a muxed one needs Koda's HTTP client). */
+/** Only device media is eligible for local file serving. Online candidates never enter this path. */
 internal fun castCandidate(local: Boolean, scheme: String?, authority: String?) =
     local && scheme == "content" && authority == MediaStore.AUTHORITY
 

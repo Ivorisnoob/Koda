@@ -266,7 +266,9 @@ fun VideoPlayerOverlay(
 
     val cast by viewModel.cast.state.collectAsState()
     if (cast.phase == com.ivor.ivormusic.video.cast.CastPhase.CONFIRM) {
-        ConfirmVideoCast(viewModel, cast.device, currentVideo!!.title)
+        ConfirmVideoCast(viewModel, cast, currentVideo!!.title)
+    } else if (cast.phase == com.ivor.ivormusic.video.cast.CastPhase.LOADING) {
+        PendingVideoCast(viewModel, cast.device)
     }
     if (cast.remote) {
         if (isExpanded || !miniBarHidden) {

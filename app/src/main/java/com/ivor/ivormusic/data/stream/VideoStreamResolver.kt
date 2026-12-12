@@ -108,7 +108,7 @@ internal class VideoStreamResolver(
                 // the stream.
                 val seekPreview =
                     runCatching { parseStoryboardSeekPreview(answer.root) }.getOrNull()
-                return@withContext VideoStreamResult(qualities, seekPreview, audioTracks)
+                return@withContext VideoStreamResult(qualities, seekPreview, audioTracks, anonymousPlayer = true)
             }
             KLog.w(STREAM_TAG, "visionOS answered with no usable formats for $videoId")
         }
@@ -149,7 +149,8 @@ internal class VideoStreamResolver(
                     videoId,
                     includeHdr,
                     newPipeBotChecked || direct.botChecked,
-                )
+                ),
+                anonymousPlayer = true,
             )
         } catch (e: CancellationException) {
             throw e
