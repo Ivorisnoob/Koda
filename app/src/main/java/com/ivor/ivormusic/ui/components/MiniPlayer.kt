@@ -233,7 +233,11 @@ fun MiniPlayerContent(
                 next = nextSong,
                 neighbour = { song -> MiniSongIdentity(song, secondLineOf(song, false), contentColor, detailAlpha) },
             ) {
-                MiniSongIdentity(currentSong, secondLineOf(currentSong, true), contentColor, detailAlpha) {
+                val mix by com.ivor.ivormusic.service.liveAutoMix.collectAsState()
+                val subtitle = mix?.takeIf { it.fromId == currentSong.id }?.let {
+                    stringResource(R.string.automix_destination, it.target.title)
+                } ?: secondLineOf(currentSong, true)
+                MiniSongIdentity(currentSong, subtitle, contentColor, detailAlpha) {
                     // Album Art with Circular Progress Ring - doubles as the
                     // play/pause target, so the most-hit part of the pill
                     // toggles playback instead of only expanding the player.

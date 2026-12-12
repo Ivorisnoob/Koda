@@ -224,7 +224,10 @@ object AudioProfiler {
                 songId = songId,
                 durationMs = measuredDurationMs,
                 leadInSilenceMs = leadInSilence(head.envelope),
-                tailFadeMs = tailFadeLength(tail.envelope),
+                tailFadeMs = maxOf(
+                    tailFadeLength(tail.envelope),
+                    sustainedFadeMs(tail.envelope, WINDOW_MS, SILENCE_RMS)
+                ),
                 endsAbruptly = endsAbruptly(tail.envelope),
                 outroLeadMs = rawOutroLead,
                 bpm = rhythm.bpm,

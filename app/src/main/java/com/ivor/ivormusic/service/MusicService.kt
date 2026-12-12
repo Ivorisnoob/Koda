@@ -814,8 +814,9 @@ class MusicService : MediaLibraryService() {
             onActiveChanged = { newActive -> onEngineSwapped(newActive) },
             gainFor = { p -> gainForPlayer(p) },
             setFilterSweep = { p, amount -> transitionFilters[p]?.setSweep(amount) },
+            setLowPass = { p, amount -> transitionFilters[p]?.setLowPass(amount) },
             setEcho = { p, amount, delayMs -> transitionFilters[p]?.setEcho(amount, delayMs) },
-        )
+        ).also { it.mixing = liveAutoMix }
 
         audioFocus = AudioFocusController(
             context = this,

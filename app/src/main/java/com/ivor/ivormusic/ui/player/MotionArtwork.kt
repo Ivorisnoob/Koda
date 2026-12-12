@@ -72,6 +72,7 @@ internal fun PlayerArtwork(
                 MotionArtworkSurface(session, motionPlaying, contentScale, Modifier.matchParentSize())
             }
         }
+        if (motionEligible) MixingCover(song.id, contentScale)
     }
 }
 

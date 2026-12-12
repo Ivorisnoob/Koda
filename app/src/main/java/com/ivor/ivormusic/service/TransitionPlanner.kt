@@ -11,6 +11,12 @@ enum class TransitionStyle {
     /** An equal-power fade, with the outgoing track's bass eased out when the keys call for it. */
     BLEND,
 
+    /** Leave the recorded decay alone until its last stretch. */
+    FADE_RIDE,
+
+    /** Soften the high end of a short ringing tail as the next song enters. */
+    FILTER_BLEND,
+
     /**
      * A long beat-matched blend in which the low end changes hands at the
      * midpoint, so there are never two basslines at once.
@@ -44,11 +50,29 @@ data class TransitionPlan(
     val style: TransitionStyle = TransitionStyle.BLEND,
     /** The echo's repeat time, for [TransitionStyle.ECHO_OUT]. */
     val echoDelayMs: Int = 0,
+    val beat: Beat? = null,
 ) {
+    /** On the incoming source clock, so a tempo change also moves the pulse. */
+    data class Beat(val offsetMs: Long, val periodMs: Float) {
+        fun phase(positionMs: Long): Float {
+            if (positionMs < offsetMs) return 1f
+            return ((positionMs - offsetMs) % periodMs) / periodMs
+        }
+    }
+
     val shouldOverlap: Boolean get() = overlapMs > 0L
 
     val effectivePrepareLeadMs: Long
         get() = if (prepareLeadMs > overlapMs) prepareLeadMs else overlapMs
+
+    // A seek or late profile can land past the musical cue. Never start a
+    // stretched or filtered transition off its grid. Re-arm at the very end.
+    internal fun atRemaining(remainingMs: Long): TransitionPlan {
+        if (!shouldOverlap || reason == Reason.SILENCE_SKIP ||
+            remainingMs >= effectivePrepareLeadMs
+        ) return this
+        return TransitionPlan(minOf(3_000L, overlapMs), 0L, Reason.FALLBACK)
+    }
 
     enum class Reason {
         FALLBACK,
@@ -138,7 +162,8 @@ object TransitionPlanner {
             // Beat snapping must never undo a reason-specific safety cap. A
             // natural fade stays at one second and a key clash stays at three.
             val ruleMaximum = minOf(maximum, harmonicallySafe)
-            val canProcess = tempo.compatible && harmonicallySafe > NATURAL_FADE_OVERLAP_MS
+            val canProcess = reason != TransitionPlan.Reason.FALLBACK &&
+                tempo.compatible && harmonicallySafe > NATURAL_FADE_OVERLAP_MS
             // Leaving early is for a real mix only: both songs on one beat and
             // in keys that sit together. Anything less keeps the whole ending.
             val earlyExitCap = if (outgoingDurationMs > 0L) {
@@ -172,6 +197,12 @@ object TransitionPlanner {
                 harmonicMatch = harmonic,
                 incomingDownbeatDelayMs = if (canProcess) cue.downbeatDelayMs else 0L,
                 prepareLeadMs = if (leavesEarly) alignedLead else 0L,
+                beat = if (canProcess && incoming != null &&
+                    incoming.tempoConfidence in MIN_GRID_CONFIDENCE..1f &&
+                    incoming.beatOffsetMs in 0L..MAX_LEAD_IN_SKIP_MS
+                ) incoming.bpm?.takeIf { it in 30f..300f }?.let {
+                    TransitionPlan.Beat(incoming.beatOffsetMs, 60_000f / it)
+                } else null,
                 style = if (canProcess && overlapMs >= BASS_SWAP_MIN_OVERLAP_MS) {
                     TransitionStyle.BASS_SWAP
                 } else TransitionStyle.BLEND,
@@ -195,13 +226,6 @@ object TransitionPlanner {
             )
         }
 
-        // Do not lay a long synthetic fade over a track already fading itself.
-        // A short overlap keeps the queue moving without making the tail limp.
-        if (outgoing.tailFadeMs >= NATURAL_FADE_THRESHOLD_MS) {
-            val overlap = minOf(fallback, NATURAL_FADE_OVERLAP_MS)
-            return result(overlap, TransitionPlan.Reason.NATURAL_FADE)
-        }
-
         // Dead air. The music has stopped and what follows is measured
         // silence, so the transition belongs at the point the music actually
         // ended - up to a minute before the track's nominal end - with the
@@ -222,6 +246,22 @@ object TransitionPlanner {
                     minOf(lead, outgoingDurationMs * 2L / 3L)
                 } else lead,
             )
+        }
+
+        // Enter a quarter of the way into a measured long fade, keeping
+        // the recorded decay. A hard cut to silence can also look like a
+        // long fade in older profiles. Exclude the silent portion first.
+        val decayMs = (outgoing.tailFadeMs - outgoing.trailingSilenceMs).coerceAtLeast(0L)
+        if (decayMs >= 8_000L && maximum >= 6_000L && tempo.compatible &&
+            harmonic != TransitionPlan.HarmonicMatch.CLASH && outgoing.trailingSilenceMs < 500L
+        ) {
+            val ride = result(minOf(decayMs * 3 / 4, 12_000L), TransitionPlan.Reason.NATURAL_FADE)
+            if (ride.overlapMs >= 6_000L) {
+                return ride.copy(style = TransitionStyle.FADE_RIDE, filterSweepStrength = 0f)
+            }
+        }
+        if (outgoing.tailFadeMs >= NATURAL_FADE_THRESHOLD_MS) {
+            return result(minOf(fallback, NATURAL_FADE_OVERLAP_MS), TransitionPlan.Reason.NATURAL_FADE)
         }
 
         // Two tempos that are known and cannot be brought together. Blending
@@ -263,10 +303,15 @@ object TransitionPlanner {
         // overlap is capped and simply starts inside it.
         val outro = outgoing.outroLeadMs
         if (outro in MIN_OUTRO_BOUNDARY_MS..MAX_EARLY_EXIT_MS) {
-            return result(
+            val blend = result(
                 minOf(maximum, outro).coerceAtLeast(MIN_OVERLAP_MS),
                 TransitionPlan.Reason.OUTRO_BOUNDARY,
             )
+            // For a brief ring-out with a reliable pulse there is too
+            // little room to trade basslines. Clear space above instead.
+            return if (blend.overlapMs in 3_500L until BASS_SWAP_MIN_OVERLAP_MS &&
+                harmonic != TransitionPlan.HarmonicMatch.CLASH && outgoing.trailingSilenceMs < 500L
+            ) blend.copy(style = TransitionStyle.FILTER_BLEND, filterSweepStrength = 0f) else blend
         }
 
         return result(fallback, TransitionPlan.Reason.FALLBACK)

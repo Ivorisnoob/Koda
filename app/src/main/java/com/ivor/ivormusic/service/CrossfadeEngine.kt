@@ -18,8 +18,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Two ExoPlayers alternating whole tracks, so a transition is a real overlap.
@@ -81,6 +79,7 @@ class CrossfadeEngine(
     private val gainFor: (player: ExoPlayer) -> Float,
     /** Per-player transition filter. Zero must be a true bypass. */
     private val setFilterSweep: (player: ExoPlayer, amount: Float) -> Unit = { _, _ -> },
+    private val setLowPass: (ExoPlayer, Float) -> Unit = { _, _ -> },
     /** Per-player echo, for an echo-out. Zero must be a true bypass. */
     private val setEcho: (player: ExoPlayer, amount: Float, delayMs: Int) -> Unit = { _, _, _ -> },
 ) {
@@ -129,6 +128,14 @@ class CrossfadeEngine(
      * [settleForPause] reads it to decide which track a pause belongs to.
      */
     private var mixProgress: Float? = null
+        set(value) {
+            field = value
+            if (value == null) mixing.value = null
+        }
+
+    // The service supplies the in-process UI feed. Tests and stand-alone
+    // engines own an isolated feed.
+    internal var mixing = kotlinx.coroutines.flow.MutableStateFlow<LiveMix?>(null)
 
     /** A transport command can arrive before the fade's next validation tick. */
     val pendingTargetIndex: Int?
@@ -287,6 +294,8 @@ class CrossfadeEngine(
         style: TransitionStyle = TransitionStyle.BLEND,
         /** The echo's repeat time for [TransitionStyle.ECHO_OUT]. */
         echoDelayMs: Int = 0,
+        autoMix: Boolean = false,
+        beat: TransitionPlan.Beat? = null,
     ): Boolean {
         if (isFading) return false
         val outgoing = active
@@ -339,6 +348,8 @@ class CrossfadeEngine(
                     startAtRemainingMs,
                     style,
                     echoDelayMs,
+                    if (autoMix) nextItem else null,
+                    beat,
                 )
             }.also { job ->
                 job.invokeOnCompletion {
@@ -367,6 +378,8 @@ class CrossfadeEngine(
         startAtRemainingMs: Long?,
         style: TransitionStyle,
         echoDelayMs: Int,
+        mixTarget: MediaItem?,
+        beat: TransitionPlan.Beat?,
     ) {
         fun queueStillMatches(): Boolean =
             active === outgoing &&
@@ -415,6 +428,17 @@ class CrossfadeEngine(
                 return
             }
 
+            // A slow decoder can miss a beat cue even after an on-time
+            // plan. Don't start a beat-locked handoff a beat late.
+            if (mixTarget != null && startAtRemainingMs != null &&
+                (style == TransitionStyle.BASS_SWAP || style == TransitionStyle.FADE_RIDE ||
+                    style == TransitionStyle.FILTER_BLEND) &&
+                startAtRemainingMs - (outgoing.duration - outgoing.currentPosition) > 100L
+            ) {
+                abortInto(outgoing, incoming)
+                return
+            }
+
             val outGain = gainFor(outgoing)
             val inGain = gainFor(incoming)
             val incomingBeforeStart = incoming.currentPosition
@@ -451,6 +475,7 @@ class CrossfadeEngine(
                 return
             }
 
+            val live = mixTarget?.toQueueSong()?.let { LiveMix(outgoingItem.mediaId, it, style) }
             val outgoingStartPosition = outgoing.currentPosition
             val incomingStartPosition = incoming.currentPosition
             val outgoingSpeed = outgoing.playbackParameters.speed.coerceAtLeast(0.01f)
@@ -554,15 +579,23 @@ class CrossfadeEngine(
                 // The quieter player determines safe progress. In particular,
                 // the outgoing side never disappears ahead of incoming audio.
                 val elapsedMs = minOf(outgoingElapsedMs, incomingElapsedMs)
-                val t = (elapsedMs.toFloat() / fadeMs).coerceIn(0f, 1f)
+                // AutoMix plans are in source milliseconds, the drift
+                // estimates above are in wall time. Keep the curve on
+                // the outgoing song even at a user-selected rate.
+                val elapsed = if (mixTarget != null) elapsedMs * outgoingSpeed else elapsedMs.toFloat()
+                val t = (elapsed / fadeMs).coerceIn(0f, 1f)
                 mixProgress = t
+                if (live != null && t > 0f) {
+                    if (beat != null) live.beatPhase.value = beat.phase(incoming.currentPosition)
+                    live.progress.value = t
+                    mixing.value = live
+                }
 
-                // Equal power: cos^2 + sin^2 == 1, so the summed energy is flat
-                // across the transition instead of dipping in the middle.
-                val angle = t * (Math.PI.toFloat() / 2f)
-                outgoing.volume = outGain * cos(angle) * duckGain
-                incoming.volume = inGain * sin(angle) * duckGain
+                outgoing.volume = outGain * style.outgoingGain(t) * duckGain
+                incoming.volume = inGain * style.incomingGain(t) * duckGain
                 when (style) {
+                    TransitionStyle.FADE_RIDE -> Unit
+                    TransitionStyle.FILTER_BLEND -> setLowPass(outgoing, smoothStep(0f, 1f, t))
                     TransitionStyle.BLEND -> setFilterSweep(outgoing, filterSweepStrength * t)
                     // The low end changes hands in the middle. Two basslines
                     // at once is the mud in a long blend, so the incoming
@@ -759,6 +792,7 @@ class CrossfadeEngine(
     /** Take every transition effect off [player]: filter and echo both. */
     private fun clearEffects(player: ExoPlayer) {
         setFilterSweep(player, 0f)
+        setLowPass(player, 0f)
         setEcho(player, 0f, 0)
     }
 
@@ -866,6 +900,7 @@ class CrossfadeEngine(
     }
 
     fun release() {
+        mixProgress = null
         fadeJob?.cancel()
         tempoReleaseJob?.cancel()
         clearEffects(playerA)

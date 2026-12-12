@@ -110,7 +110,8 @@ internal class AutomaticCrossfades(
             return
         }
 
-        val plan = plan(current, outgoingItem, nextItem, duration, settings)
+        val candidate = plan(current, outgoingItem, nextItem, duration, settings)
+        val plan = if (settings.autoMix) candidate.atRemaining(remaining) else candidate
         // The prepare lead is how far out the transition may be held
         // ready; normally it equals the overlap, and only the silence
         // skip stretches it - the engine waits out the dead air and
@@ -128,6 +129,8 @@ internal class AutomaticCrossfades(
             startAtRemainingMs = prepareLeadMs,
             style = plan.style,
             echoDelayMs = plan.echoDelayMs,
+            autoMix = settings.autoMix && plan.reason != TransitionPlan.Reason.FALLBACK,
+            beat = plan.beat,
         )
         if (!started) return
         attempt = outgoingItem to nextItem
@@ -175,14 +178,17 @@ internal class AutomaticCrossfades(
         val sameAlbum = outgoingItem.mediaMetadata.albumTitle
             ?.toString()?.takeIf { it.isNotBlank() }
             ?.let { album -> album == nextItem.mediaMetadata.albumTitle?.toString()?.takeIf { it.isNotBlank() } } == true
+        val incomingProfile = profiles().peek(nextItem.mediaId)
+        val neighbours = nextItem.isAlbumSuccessorOf(outgoingItem)
         return TransitionPlanner.plan(
             fallbackOverlapMs = AUTO_MIX_FALLBACK_OVERLAP_MS,
             maximumOverlapMs = AUTO_MIX_MAX_OVERLAP_MS,
             outgoing = profiles().peek(outgoingItem.mediaId),
-            incoming = profiles().peek(nextItem.mediaId),
+            incoming = incomingProfile,
             outgoingDurationMs = duration,
-            incomingDurationMs = nextItem.mediaMetadata.durationMs ?: 0L,
-            preserveAlbumSequence = !current.shuffleModeEnabled && nextItem.isAlbumSuccessorOf(outgoingItem),
+            incomingDurationMs = nextItem.mediaMetadata.durationMs?.takeIf { it > 0L }
+                ?: incomingProfile?.durationMs ?: 0L,
+            preserveAlbumSequence = !current.shuffleModeEnabled && neighbours,
             preserveAbruptEnding = !current.shuffleModeEnabled && sameAlbum,
             baseSpeed = settings.playbackSpeed,
         )

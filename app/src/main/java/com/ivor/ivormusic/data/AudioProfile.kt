@@ -119,6 +119,7 @@ data class AudioProfile(
         // Version 8 looks for the start of the ending up to fifty seconds
         // out, where it was twenty, so outroLeadMs and phraseOutroLeadMs can
         // be that large.
-        const val CURRENT_VERSION = 8
+        // Version 9 also detects gradual fades across percussive hits.
+        const val CURRENT_VERSION = 9
     }
 }

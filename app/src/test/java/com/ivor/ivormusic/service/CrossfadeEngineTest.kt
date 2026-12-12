@@ -1,6 +1,9 @@
 package com.ivor.ivormusic.service
 
+import android.net.Uri
 import android.os.Bundle
+import com.ivor.ivormusic.data.AudioProfile
+import com.ivor.ivormusic.data.AudioProfileStore
 import androidx.media3.common.MediaMetadata
 import org.mockito.Mockito.*
 import androidx.media3.common.MediaItem
@@ -22,6 +25,18 @@ class CrossfadeEngineTest {
         }
         return MediaItem.Builder().setMediaId(id)
             .setMediaMetadata(MediaMetadata.Builder().setExtras(extras).build()).build()
+    }
+
+    @Test fun `album ids preserve unnumbered neighbours without confusing different releases`() {
+        fun track(id: String, album: String): MediaItem {
+            val extras = mock(Bundle::class.java)
+            `when`(extras.getString(EXTRA_MUSIC_ALBUM_ID)).thenReturn(album)
+            return MediaItem.Builder().setMediaId(id)
+                .setMediaMetadata(MediaMetadata.Builder().setExtras(extras).build()).build()
+        }
+        val first = track("a", "release")
+        assertTrue(track("b", "release").isAlbumSuccessorOf(first))
+        assertFalse(track("c", "other").isAlbumSuccessorOf(first))
     }
 
     private suspend fun awaitCondition(condition: () -> Boolean) {
@@ -430,6 +445,68 @@ class CrossfadeEngineTest {
         } finally { pair.engine.release() }
     }
 
+    @Test fun `only audible AutoMix publishes a destination and cancellation clears it`() = runBlocking {
+        val pair = Pairing(this)
+        pair.outgoing.items += listOf(item("a"), item("b"))
+        try {
+            val next = pair.outgoing.items[1]
+            assertTrue(pair.engine.startTransition(next, 900L, autoMix = true, startAtRemainingMs = 1_200L))
+            assertNull(pair.engine.mixing.value)
+            awaitCondition { pair.engine.mixing.value != null }
+            val live = requireNotNull(pair.engine.mixing.value)
+            assertEquals("a", live.fromId)
+            assertEquals("b", live.target.id)
+            assertTrue(live.progress.value > 0f)
+            pair.engine.cancelTransition()
+            assertNull(pair.engine.mixing.value)
+            assertTrue(pair.engine.startTransition(next, 400L))
+            awaitCondition { pair.incoming.volume > 0f }
+            assertNull(pair.engine.mixing.value)
+        } finally { pair.engine.release() }
+    }
+
+    @Test fun `a completed mix retires the old cover`() = runBlocking {
+        val pair = Pairing(this)
+        pair.outgoing.items += listOf(item("a"), item("b"))
+        try {
+            assertTrue(pair.engine.startTransition(pair.outgoing.items[1], 600L, autoMix = true))
+            awaitCondition { pair.engine.mixing.value != null }
+            awaitCondition { !pair.engine.isFading }
+            assertNull(pair.engine.mixing.value)
+            assertSame(pair.incoming.player, pair.engine.active)
+        } finally { pair.engine.release() }
+    }
+
+    @Test fun `automatic watcher honours sleep timer then hands a real plan to the engine`() = runBlocking {
+        val pair = Pairing(this)
+        val profiles = mock(AudioProfileStore::class.java)
+        `when`(profiles.peek("a")).thenReturn(AudioProfile("a", endsAbruptly = true))
+        `when`(profiles.peek("b")).thenReturn(AudioProfile("b"))
+        val uri = mock(Uri::class.java)
+        `when`(uri.toString()).thenReturn("content://music/b")
+        pair.outgoing.items += listOf(item("a"), item("b").buildUpon().setUri(uri).build())
+        var stop = true
+        val watcher = AutomaticCrossfades(
+            this, { pair.engine }, { profiles },
+            { AutomaticCrossfades.Settings(true, true, 3_000, 1f, stop) },
+            { fail("resolved item must not prefetch") }
+        )
+        try {
+            watcher.start()
+            delay(300L)
+            assertFalse(pair.engine.isFading)
+            stop = false
+            awaitCondition { pair.engine.mixing.value != null }
+            assertEquals("b", pair.engine.mixing.value?.target?.id)
+            awaitCondition { !pair.engine.isFading }
+            assertSame(pair.incoming.player, pair.engine.active)
+            assertNull(pair.engine.mixing.value)
+        } finally {
+            watcher.stop()
+            pair.engine.release()
+        }
+    }
+
     /** A queue and advancing playback clock, with no decoder or Android looper. */
     private class ClockPlayer {
         val items = mutableListOf<MediaItem>()
@@ -462,6 +539,9 @@ class CrossfadeEngineTest {
             ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java),
         ) { _, method, args ->
             when (method.name) {
+                "hasNextMediaItem" -> index + 1 < items.size
+                "getRepeatMode" -> Player.REPEAT_MODE_OFF
+                "getShuffleModeEnabled" -> false
                 "getMediaItemCount" -> items.size
                 "getCurrentMediaItemIndex" -> index
                 "getCurrentMediaItem" -> items.getOrNull(index)
