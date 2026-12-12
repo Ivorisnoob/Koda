@@ -368,8 +368,6 @@ class MusicService : MediaLibraryService() {
          */
         private const val SKIP_FADE_MS = 300L
 
-        private const val PREVIOUS_RESTART_MS = 3_000L
-
         /**
          * Broadcast to controllers when a song could not be played, so the
          * app can say so instead of the queue silently jumping. Carries
@@ -812,10 +810,15 @@ class MusicService : MediaLibraryService() {
             scope = serviceScope,
             playerFactory = buildPlayer,
             onActiveChanged = { newActive -> onEngineSwapped(newActive) },
+            onRepeatCommitted = {
+                restartRepeatListening()
+                player.currentMediaItem?.let(playbackRecovery::resetAllowance)
+            },
             gainFor = { p -> gainForPlayer(p) },
             setFilterSweep = { p, amount -> transitionFilters[p]?.setSweep(amount) },
+            setLowPass = { p, amount -> transitionFilters[p]?.setLowPass(amount) },
             setEcho = { p, amount, delayMs -> transitionFilters[p]?.setEcho(amount, delayMs) },
-        )
+        ).also { it.mixing = liveAutoMix }
 
         audioFocus = AudioFocusController(
             context = this,
@@ -1103,6 +1106,15 @@ class MusicService : MediaLibraryService() {
 
     // --- Core Logic: The Player Event Listener ---
 
+    // Native repeat and a successful two-deck repeat each start one play.
+    // Preparation, cancellation and rollback must not create listens.
+    private fun restartRepeatListening() {
+        lastFmTracker?.reset()
+        listenBrainzTracker?.reset()
+        listeningRecorder.restart()
+        accountPlayReporter.restart()
+    }
+
     private inner class PlayerEventListener : Player.Listener {
 
         override fun onPositionDiscontinuity(
@@ -1158,12 +1170,7 @@ class MusicService : MediaLibraryService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             super.onMediaItemTransition(mediaItem, reason)
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
-                lastFmTracker?.reset()
-                listenBrainzTracker?.reset()
-                // Repeat-one comes back round as the same occurrence; each pass
-                // is a play of its own.
-                listeningRecorder.restart()
-                accountPlayReporter.restart()
+                restartRepeatListening()
             }
             automaticCrossfades.forgetAttempt()
             refreshMediaButtons()
@@ -1980,20 +1987,7 @@ class MusicService : MediaLibraryService() {
         forward: Boolean,
         restartCurrentOnPrevious: Boolean = true,
     ) {
-        val current = player
-        if (current.mediaItemCount == 0) return
-        val currentIndex = current.currentMediaItemIndex.coerceIn(0, current.mediaItemCount - 1)
-        val targetIndex = when {
-            !forward && restartCurrentOnPrevious && current.currentPosition > PREVIOUS_RESTART_MS ->
-                currentIndex
-            current.repeatMode == Player.REPEAT_MODE_ONE ->
-                if (forward) currentIndex + 1 else currentIndex - 1
-            forward -> current.getNextMediaItemIndex()
-            else -> current.getPreviousMediaItemIndex()
-        }
-        // An intercepted command has no Media3 fallback. At either boundary
-        // restart the current occurrence instead of silently discarding intent.
-        requestManualTransition(targetIndex.takeIf { it in 0 until current.mediaItemCount } ?: currentIndex)
+        player.manualSkipTarget(forward, restartCurrentOnPrevious)?.let(::requestManualTransition)
     }
 
     /**
@@ -2061,4 +2055,18 @@ class MusicService : MediaLibraryService() {
         runCatching { DiscordPresenceManager.onSnapshot(snapshot) }
     }
 
+}
+
+/** Manual buttons always step through the queue, never into the loop deck. */
+internal fun Player.manualSkipTarget(forward: Boolean, restartCurrentOnPrevious: Boolean): Int? {
+    if (mediaItemCount == 0) return null
+    val index = currentMediaItemIndex.coerceIn(0, mediaItemCount - 1)
+    val target = when {
+        !forward && restartCurrentOnPrevious && currentPosition > 3_000L -> index
+        repeatMode == Player.REPEAT_MODE_ONE -> if (forward) index + 1 else index - 1
+        forward -> nextMediaItemIndex
+        else -> previousMediaItemIndex
+    }
+    // Intercepted commands have no Media3 fallback. Restart at either edge.
+    return target.takeIf { it in 0 until mediaItemCount } ?: index
 }

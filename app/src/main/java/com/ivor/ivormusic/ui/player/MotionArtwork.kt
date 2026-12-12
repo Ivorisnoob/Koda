@@ -62,6 +62,7 @@ internal fun PlayerArtwork(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     motionEligible: Boolean = true,
+    landscape: Boolean = false,
 ) {
     val session = LocalMotionArtwork.current?.takeIf { it.songId == song.id && motionEligible }
     val motionPlaying = LocalMotionArtworkPlaying.current
@@ -72,6 +73,7 @@ internal fun PlayerArtwork(
                 MotionArtworkSurface(session, motionPlaying, contentScale, Modifier.matchParentSize())
             }
         }
+        if (motionEligible) MixingCover(song.id, contentScale, landscape)
     }
 }
 

@@ -55,7 +55,7 @@ class TransitionPlannerTest {
     @Test fun `a long matched blend swaps the bass and a short one does not`() {
         assertEquals(TransitionStyle.BASS_SWAP, plan(rhythmic(), rhythmic("in", 118f)).style)
         val short = plan(rhythmic().copy(outroLeadMs = 4_000L), rhythmic("in", 118f))
-        assertEquals(TransitionStyle.BLEND, short.style)
+        assertEquals(TransitionStyle.FILTER_BLEND, short.style)
     }
 
     @Test fun `a song is left at a confident phrase boundary well before its end`() {

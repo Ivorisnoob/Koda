@@ -81,6 +81,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -564,6 +566,7 @@ internal fun LandscapeNowPlaying(
     val sleepTimer = rememberSleepTimerControl(viewModel)
     var showOptions by rememberNowPlayingOptionsOpen()
     var pane by rememberSaveable { mutableStateOf(LandscapePane.ART) }
+    val mix by com.ivor.ivormusic.service.liveAutoMix.collectAsState()
 
     val onPrevious = { playerHaptics.skip(); viewModel.skipToPrevious() }
     val onNext = { playerHaptics.skip(); viewModel.skipToNext() }
@@ -629,6 +632,7 @@ internal fun LandscapeNowPlaying(
                             LandscapePane.ART -> currentSong?.let { song ->
                                 PlayerArtwork(
                                     song = song,
+                                    landscape = true,
                                     contentDescription = song.title,
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -706,6 +710,12 @@ internal fun LandscapeNowPlaying(
                     Spacer(Modifier.weight(1f))
 
                     // ---- Title block: one swipe target with the artwork ----
+                    // The left square can be a queue or lyrics instead of
+                    // art. Keep the handoff in the existing two-line title
+                    // slot in those panes, without moving the transport.
+                    val destination = mix?.takeIf {
+                        shownPane != LandscapePane.ART && it.fromId == currentSong?.id
+                    }
                     val title = currentSong?.title?.takeIf { !isUnknownTitle(it) } ?: "Untitled"
                     val artist = currentSong?.artist?.takeIf { !isUnknownArtist(it) }
                     Column(
@@ -715,7 +725,15 @@ internal fun LandscapeNowPlaying(
                             .swipeToSkipFollow(swipeToSkip)
                     ) {
                         Text(
-                            text = title,
+                            text = if (destination == null) title
+                                else stringResource(
+                                    if (destination.repeating) R.string.automix_loop_destination
+                                    else R.string.automix_destination,
+                                    destination.target.title
+                                ),
+                            modifier = if (destination == null) Modifier else Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                            },
                             style = if (roomy) MaterialTheme.typography.headlineMedium
                             else MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
