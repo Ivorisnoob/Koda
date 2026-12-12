@@ -264,6 +264,17 @@ fun VideoPlayerOverlay(
 
     if (currentVideo == null) return
 
+    val cast by viewModel.cast.state.collectAsState()
+    if (cast.phase == com.ivor.ivormusic.video.cast.CastPhase.CONFIRM) {
+        ConfirmVideoCast(viewModel, cast.device, currentVideo!!.title)
+    }
+    if (cast.remote) {
+        if (isExpanded || !miniBarHidden) {
+            VideoCastControls(viewModel, cast, currentVideo!!.title, isExpanded, hostBottomChrome)
+        }
+        return
+    }
+
     // The player overlays the NavHost instead of navigating away from it, so a
     // search field underneath can otherwise keep input focus. Clear it when a
     // video expands; without this, the IME can return over the player when the
