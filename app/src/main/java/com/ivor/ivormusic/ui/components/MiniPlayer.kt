@@ -235,7 +235,10 @@ fun MiniPlayerContent(
             ) {
                 val mix by com.ivor.ivormusic.service.liveAutoMix.collectAsState()
                 val subtitle = mix?.takeIf { it.fromId == currentSong.id }?.let {
-                    stringResource(R.string.automix_destination, it.target.title)
+                    stringResource(
+                        if (it.repeating) R.string.automix_loop_destination else R.string.automix_destination,
+                        it.target.title
+                    )
                 } ?: secondLineOf(currentSong, true)
                 MiniSongIdentity(currentSong, subtitle, contentColor, detailAlpha) {
                     // Album Art with Circular Progress Ring - doubles as the

@@ -30,6 +30,16 @@ enum class TransitionStyle {
     ECHO_OUT,
 }
 
+/**
+ * Leave a real body between successive loops, even after skipping a silent
+ * lead-in, accelerating the incoming deck and preparing the next overlap.
+ * Like iKoda, exclude short recordings from self-mixing.
+ */
+internal fun safeLoop(duration: Long, lead: Long, overlap: Long, intro: Long): Boolean =
+    duration > 20_000L && overlap in 1L..duration / 4 &&
+        lead in overlap..duration && intro in 0L..duration / 4 &&
+        duration - lead - intro > overlap * 1.1 + 3_000L
+
 /** A conservative, explainable decision for one automatic track change. */
 data class TransitionPlan(
     val overlapMs: Long,

@@ -78,19 +78,20 @@ internal class AutomaticCrossfades(
         if (!settings.crossfade || engine.isFading) return
         val current = engine.active
         if (!current.isPlaying) return
-        // Repeat-one means the "next" track is this one, and an overlap
-        // of a track with itself is comb filtering, not a crossfade.
-        if (current.repeatMode == Player.REPEAT_MODE_ONE) return
+        // Media3's next index is for a manual Next, which ignores Repeat
+        // One. Only an automatic mix can deliberately target this occurrence.
+        val loop = current.repeatMode == Player.REPEAT_MODE_ONE
+        if (loop && !settings.autoMix) return
         // Starting the next song would be the app arguing with the sleep timer.
         if (settings.stopAtEndOfSong) return
-        if (!current.hasNextMediaItem()) return
+        if (!loop && !current.hasNextMediaItem()) return
 
         val duration = current.duration
         if (duration <= 0) return
         val remaining = duration - current.currentPosition
         if (remaining <= 0) return
 
-        val nextIndex = current.nextMediaItemIndex
+        val nextIndex = if (loop) current.currentMediaItemIndex else current.nextMediaItemIndex
         if (nextIndex !in 0 until current.mediaItemCount) return
         val nextItem = current.getMediaItemAt(nextIndex)
         val outgoingItem = current.currentMediaItem ?: return
@@ -106,11 +107,14 @@ internal class AutomaticCrossfades(
         // before the transition window.
         val nextUri = nextItem.localConfiguration?.uri
         if (nextUri == null || nextUri.toString().startsWith(MusicStreamResolver.PLACEHOLDER_PREFIX)) {
-            prefetch()
+            if (!loop) prefetch()
             return
         }
 
-        val candidate = plan(current, outgoingItem, nextItem, duration, settings)
+        val candidate = plan(current, outgoingItem, nextItem, duration, settings, loop)
+        // A missed self-cue should loop natively instead of bringing the
+        // intro up at an arbitrary point. A plain repeat rearms the watcher.
+        if (loop && remaining < candidate.effectivePrepareLeadMs) return
         val plan = if (settings.autoMix) candidate.atRemaining(remaining) else candidate
         // The prepare lead is how far out the transition may be held
         // ready; normally it equals the overlap, and only the silence
@@ -129,7 +133,8 @@ internal class AutomaticCrossfades(
             startAtRemainingMs = prepareLeadMs,
             style = plan.style,
             echoDelayMs = plan.echoDelayMs,
-            autoMix = settings.autoMix && plan.reason != TransitionPlan.Reason.FALLBACK,
+            autoMix = settings.autoMix && (loop || plan.reason != TransitionPlan.Reason.FALLBACK),
+            repeatOne = loop,
             beat = plan.beat,
         )
         if (!started) return
@@ -167,12 +172,27 @@ internal class AutomaticCrossfades(
         nextItem: MediaItem,
         duration: Long,
         settings: Settings,
+        loop: Boolean,
     ): TransitionPlan {
         if (!settings.autoMix) {
             return TransitionPlan(
                 overlapMs = settings.crossfadeDurationMs,
                 incomingStartMs = 0L,
                 reason = TransitionPlan.Reason.FALLBACK,
+            )
+        }
+        if (loop) {
+            val profile = profiles().peek(outgoingItem.mediaId)
+            // Same audio, different sections. Let the outro grid meet the
+            // intro grid, never apply the album-neighbour rule to itself.
+            return TransitionPlanner.plan(
+                fallbackOverlapMs = AUTO_MIX_FALLBACK_OVERLAP_MS,
+                maximumOverlapMs = AUTO_MIX_MAX_OVERLAP_MS,
+                outgoing = profile,
+                incoming = profile,
+                outgoingDurationMs = duration,
+                incomingDurationMs = duration,
+                baseSpeed = settings.playbackSpeed,
             )
         }
         val sameAlbum = outgoingItem.mediaMetadata.albumTitle

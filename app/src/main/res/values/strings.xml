@@ -938,6 +938,8 @@
     <string name="automix_echo">Echo out</string>
     <string name="automix_fade">Fade ride</string>
     <string name="automix_blend">Mixing</string>
+    <string name="automix_loop">Loop mix</string>
+    <string name="automix_loop_destination">Looping back to %1$s</string>
     <string name="sp_crossfade_manual">Manual</string>
     <string name="sp_haptics">Haptics</string>
     <string name="haptic_level_off">Off</string>

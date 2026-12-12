@@ -715,7 +715,7 @@ internal fun LandscapeNowPlaying(
                     // slot in those panes, without moving the transport.
                     val destination = mix?.takeIf {
                         shownPane != LandscapePane.ART && it.fromId == currentSong?.id
-                    }?.target?.title
+                    }
                     val title = currentSong?.title?.takeIf { !isUnknownTitle(it) } ?: "Untitled"
                     val artist = currentSong?.artist?.takeIf { !isUnknownArtist(it) }
                     Column(
@@ -726,7 +726,11 @@ internal fun LandscapeNowPlaying(
                     ) {
                         Text(
                             text = if (destination == null) title
-                                else stringResource(R.string.automix_destination, destination),
+                                else stringResource(
+                                    if (destination.repeating) R.string.automix_loop_destination
+                                    else R.string.automix_destination,
+                                    destination.target.title
+                                ),
                             modifier = if (destination == null) Modifier else Modifier.semantics {
                                 liveRegion = LiveRegionMode.Polite
                             },

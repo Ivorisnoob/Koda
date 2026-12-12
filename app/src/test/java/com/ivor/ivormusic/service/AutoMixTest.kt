@@ -6,6 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AutoMixTest {
+    @Test fun `a self mix must leave the intro clear of the next preparation window`() {
+        assertFalse(safeLoop(20_000, 3_000, 3_000, 0))
+        assertFalse(safeLoop(30_000, 20_000, 4_000, 6_000))
+        assertFalse(safeLoop(30_000, 10_000, 10_000, 0))
+        assertTrue(safeLoop(180_000, 16_000, 12_000, 1_500))
+    }
+
     private val outgoing = AudioProfile(
         songId = "a", tailFadeMs = 12_000, outroBpm = 120f, outroTempoConfidence = 0.9f
     )

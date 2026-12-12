@@ -116,14 +116,17 @@ private fun MixMark(
         PlayerStyle.GESTURE -> RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp)
         else -> CircleShape
     }
-    val description = stringResource(R.string.automix_destination, mix.target.title)
+    val description = stringResource(
+        if (mix.repeating) R.string.automix_loop_destination else R.string.automix_destination,
+        mix.target.title
+    )
     val detail = when (mix.style) {
         TransitionStyle.BASS_SWAP -> R.string.automix_beats
         TransitionStyle.ECHO_OUT -> R.string.automix_echo
         TransitionStyle.FADE_RIDE -> R.string.automix_fade
         TransitionStyle.FILTER_BLEND, TransitionStyle.BLEND -> R.string.automix_blend
     }
-    val label = stringResource(detail)
+    val label = stringResource(if (mix.repeating) R.string.automix_loop else detail)
     val progress = mix.progress.collectAsState()
     val emblem = remember(style) { EditorialPolygonShape(playerStyleInfo(style).polygon) }
     val sticker = style == PlayerStyle.STICKER
