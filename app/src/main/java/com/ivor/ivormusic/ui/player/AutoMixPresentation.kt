@@ -37,7 +37,7 @@ import kotlin.math.sin
 internal val LocalMixStyle = compositionLocalOf<PlayerStyle?> { null }
 
 @Composable
-internal fun BoxScope.MixingCover(songId: String, scale: ContentScale) {
+internal fun BoxScope.MixingCover(songId: String, scale: ContentScale, landscape: Boolean) {
     val style = LocalMixStyle.current ?: return
     val current by liveAutoMix.collectAsState()
     val mix = current?.takeIf { it.fromId == songId } ?: return
@@ -68,14 +68,15 @@ internal fun BoxScope.MixingCover(songId: String, scale: ContentScale) {
         }, scale
     )
     // Custom layouts can have multiple covers, tiny covers or none.
-    if (style == PlayerStyle.CUSTOM) return
+    // Landscape always has one dedicated square, even with no art.
+    if (style == PlayerStyle.CUSTOM && !landscape) return
     val alignment = when (style) {
         PlayerStyle.BENTO -> Alignment.BottomStart
         PlayerStyle.POSTER, PlayerStyle.HERO -> Alignment.CenterStart
         PlayerStyle.GESTURE -> Alignment.BottomEnd
         else -> Alignment.Center
     }
-    MixMark(mix, style, Modifier.align(alignment).padding(12.dp), motion)
+    MixMark(mix, style, Modifier.align(alignment).padding(12.dp), motion, landscape)
 }
 
 /** A small, non-interactive fallback outside the artwork's clip. */
@@ -91,7 +92,13 @@ internal fun BoxScope.MixFallback(songId: String) {
 }
 
 @Composable
-private fun MixMark(mix: LiveMix, style: PlayerStyle, modifier: Modifier, motion: Boolean) {
+private fun MixMark(
+    mix: LiveMix,
+    style: PlayerStyle,
+    modifier: Modifier,
+    motion: Boolean,
+    landscape: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val (field, ink) = when (style) {
@@ -158,7 +165,7 @@ private fun MixMark(mix: LiveMix, style: PlayerStyle, modifier: Modifier, motion
                 style = if (style == PlayerStyle.EDITORIAL) typography.titleSmall else typography.labelMedium,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            if (style == PlayerStyle.HERO || style == PlayerStyle.POSTER ||
+            if (landscape || style == PlayerStyle.HERO || style == PlayerStyle.POSTER ||
                 style == PlayerStyle.BENTO || style == PlayerStyle.EDITORIAL
             ) {
                 Text(mix.target.title, color = ink, style = typography.labelSmall,

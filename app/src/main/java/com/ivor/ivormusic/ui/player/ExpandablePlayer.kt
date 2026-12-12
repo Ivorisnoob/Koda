@@ -1003,9 +1003,9 @@ fun ExpandablePlayer(
                         }
 
                         if (!queueOpen.value && !lyricsOpen.value && !styleWheel.isOpen &&
+                            playerFrame.kind != PlayerFrameKind.LANDSCAPE &&
                             (playerStyle == PlayerStyle.CUSTOM ||
-                                (currentSong.thumbnailUrl == null && currentSong.albumArtUri == null &&
-                                    playerFrame.kind != PlayerFrameKind.LANDSCAPE))
+                                (currentSong.thumbnailUrl == null && currentSong.albumArtUri == null))
                         ) {
                             MixFallback(currentSong.id)
                         }
