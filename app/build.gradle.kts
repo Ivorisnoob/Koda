@@ -198,6 +198,7 @@ dependencies {
     // The GL pipeline behind ExoPlayer.setVideoEffects, which the opt-in
     // frame interpolation runs in. ExoPlayer finds it reflectively.
     implementation(libs.androidx.media3.effect)
+    implementation(libs.cast.framework)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.material.icons.extended)

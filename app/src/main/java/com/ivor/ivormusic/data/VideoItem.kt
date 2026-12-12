@@ -544,6 +544,8 @@ data class VideoStreamResult(
      * soundtrack stay independent choices.
      */
     val audioTracks: List<YouTubeAudioTrack> = emptyList(),
+    /** True only for PlayerApi's anonymous client. NewPipe may use account cookies. */
+    val anonymousPlayer: Boolean = false,
 )
 
 /** What YouTube says a soundtrack is, from the `acont` entry of its xtags. */

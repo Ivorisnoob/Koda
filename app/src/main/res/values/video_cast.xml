@@ -1,0 +1,27 @@
+<resources>
+    <string name="video_cast_title">Koda video</string>
+    <string name="video_cast_unavailable">Cast unavailable</string>
+    <string name="video_cast_online">This video has no compatible direct stream available for Cast. You can keep watching here or try casting from the YouTube app.</string>
+    <string name="video_cast_direct_permission">Try playing “%1$s” on this TV? Koda will share a temporary video link with the receiver. Quality may be lower. Playback stays on your phone until the TV loads the video.</string>
+    <string name="video_cast_online_failed">The direct stream could not be loaded. You can keep watching here or try the YouTube app.</string>
+    <string name="video_cast_returning">Stopping playback on %1$s…</string>
+    <string name="video_cast_youtube">Open YouTube</string>
+    <string name="video_cast_no_youtube">The YouTube app is unavailable.</string>
+    <string name="video_cast_format">Cast needs a readable MP4 in device storage with one H.264 video track (up to 1080p at 30 fps) and one mono or stereo AAC-LC track. You can keep watching on this device.</string>
+    <string name="video_cast_checking">Checking this video and Google Cast availability…</string>
+    <string name="video_cast_services">Google Cast requires Google Play services.</string>
+    <string name="video_cast_network">Choose a video receiver on the same Wi-Fi network and try again when the video is ready.</string>
+    <string name="video_cast_failed">Could not play this video on the receiver. Check the video format and that both devices can reach each other on Wi-Fi.</string>
+    <string name="video_cast_confirm">Cast to %1$s?</string>
+    <string name="video_cast_permission">Share “%1$s” with this device? The whole file, including embedded metadata, travels unencrypted over your local network. Use a trusted network and keep your phone connected. Only this video will be shared.</string>
+    <string name="video_cast_start">Cast video</string>
+    <string name="video_cast_loading">Loading on %1$s…</string>
+    <string name="video_cast_device">Casting to %1$s</string>
+    <string name="video_cast_buffering">Buffering on %1$s…</string>
+    <string name="video_cast_reconnecting">Reconnecting to %1$s…</string>
+    <string name="video_cast_stop">Stop casting</string>
+    <string name="video_cast_here">Return to phone</string>
+    <string name="video_cast_minimize">Minimize Cast controls</string>
+    <string name="video_cast_play">Play on TV</string>
+    <string name="video_cast_pause">Pause on TV</string>
+</resources>
