@@ -30,6 +30,38 @@ import kotlinx.coroutines.withContext
 
 internal enum class CastPhase { PHONE, CONFIRM, LOADING, REMOTE, RECONNECTING }
 
+internal enum class ReceiverUpdate { WAIT, BUFFERING, PLAYING, PAUSED, FINISHED, FAILED, DETACH }
+
+/**
+ * Before our load completes the SDK can still report the receiver's previous
+ * item. Once the receiver has accepted our URL, a replacement revokes access.
+ * A resumed client can also be empty until requestStatus returns.
+ */
+internal fun receiverUpdate(
+    phase: CastPhase,
+    ownsMedia: Boolean,
+    playerState: Int?,
+    idleReason: Int?,
+): ReceiverUpdate {
+    if (phase == CastPhase.PHONE || phase == CastPhase.CONFIRM) return ReceiverUpdate.WAIT
+    if (playerState == null && phase == CastPhase.RECONNECTING) return ReceiverUpdate.WAIT
+    if (!ownsMedia || playerState == null) {
+        return if (phase == CastPhase.LOADING) ReceiverUpdate.WAIT else ReceiverUpdate.DETACH
+    }
+    return when (playerState) {
+        MediaStatus.PLAYER_STATE_PLAYING -> ReceiverUpdate.PLAYING
+        MediaStatus.PLAYER_STATE_PAUSED -> ReceiverUpdate.PAUSED
+        MediaStatus.PLAYER_STATE_BUFFERING -> ReceiverUpdate.BUFFERING
+        MediaStatus.PLAYER_STATE_IDLE -> when (idleReason) {
+            MediaStatus.IDLE_REASON_ERROR -> ReceiverUpdate.FAILED
+            MediaStatus.IDLE_REASON_FINISHED -> ReceiverUpdate.FINISHED
+            MediaStatus.IDLE_REASON_CANCELED, MediaStatus.IDLE_REASON_INTERRUPTED -> ReceiverUpdate.DETACH
+            else -> if (phase == CastPhase.LOADING) ReceiverUpdate.WAIT else ReceiverUpdate.DETACH
+        }
+        else -> ReceiverUpdate.WAIT
+    }
+}
+
 internal data class VideoCastState(
     val phase: CastPhase = CastPhase.PHONE,
     val device: String = "",
@@ -121,7 +153,8 @@ internal class VideoCastController(
         val remote = route.remoteMediaClient
         val local = player()
         if (peer == null || remote == null || local == null || !route.isConnected ||
-            local.playbackState != Player.STATE_READY || local.duration <= 0L
+            local.playbackState != Player.STATE_READY || local.duration <= 0L ||
+            local.currentMediaItem?.localConfiguration?.uri != uri
         ) {
             message(R.string.video_cast_network)
             end()
@@ -191,28 +224,23 @@ internal class VideoCastController(
 
     private fun update() {
         val remote = client ?: return
-        val status = remote.mediaStatus ?: return
-        if (!ownsMedia()) {
-            // Another sender took over. Never stop or control their media.
-            if (accepted) end(stop = false)
-            return
-        }
-        when (status.playerState) {
-            MediaStatus.PLAYER_STATE_PLAYING, MediaStatus.PLAYER_STATE_PAUSED -> {
+        val status = remote.mediaStatus
+        val event = receiverUpdate(state.value.phase, ownsMedia(), status?.playerState, status?.idleReason)
+        when (event) {
+            ReceiverUpdate.WAIT -> Unit
+            ReceiverUpdate.DETACH -> end(stop = false)
+            ReceiverUpdate.FAILED -> fail()
+            ReceiverUpdate.FINISHED -> {
+                position = 0
+                end()
+            }
+            ReceiverUpdate.BUFFERING -> mutable.value = state.value.copy(buffering = true)
+            ReceiverUpdate.PLAYING, ReceiverUpdate.PAUSED -> {
                 timeout?.cancel()
                 accepted = true
-                resume = remote.isPlaying
+                resume = event == ReceiverUpdate.PLAYING
                 mutable.value = state.value.copy(phase = CastPhase.REMOTE, playing = resume, buffering = false)
                 sample()
-            }
-            MediaStatus.PLAYER_STATE_BUFFERING -> mutable.value = state.value.copy(buffering = true)
-            MediaStatus.PLAYER_STATE_IDLE -> when (status.idleReason) {
-                MediaStatus.IDLE_REASON_ERROR -> fail()
-                MediaStatus.IDLE_REASON_FINISHED -> {
-                    position = 0
-                    end()
-                }
-                else -> if (accepted) end(stop = false)
             }
         }
     }
@@ -275,7 +303,9 @@ internal class VideoCastController(
         server = null
         accepted = false
         mutable.value = VideoCastState(unavailable = null)
-        if (stop && manager?.currentCastSession === route) {
+        // A receiver takeover also leaves this sender free to cast again.
+        // Disconnect without stopping another sender's content.
+        if (manager?.currentCastSession === route && route.isConnected) {
             manager?.endCurrentSession(false)
         }
         if (wasRemote && restore) {
@@ -303,12 +333,16 @@ internal class VideoCastController(
     }
 
     override fun onSessionEnded(session: CastSession, error: Int) {
-        if (session === this.session) end(stop = false)
+        if (session !== this.session) return
+        if (state.value.phase == CastPhase.LOADING && error != 0) fail() else end(stop = false)
     }
 
     override fun onSessionSuspended(session: CastSession, reason: Int) {
         if (session !== this.session) return
-        if (!accepted) return end(stop = false)
+        if (!accepted) {
+            if (state.value.phase == CastPhase.LOADING) fail() else end(stop = false)
+            return
+        }
         sample()
         attach(null)
         mutable.value = state.value.copy(phase = CastPhase.RECONNECTING, playing = false)
@@ -322,7 +356,8 @@ internal class VideoCastController(
 
     override fun onSessionResumed(session: CastSession, suspended: Boolean) {
         if (this.session == null) return confirm(session)
-        if (!accepted || session.castDevice?.deviceId != this.session?.castDevice?.deviceId) return
+        if (!accepted || state.value.phase != CastPhase.RECONNECTING) return
+        if (session.castDevice?.deviceId != this.session?.castDevice?.deviceId) return end(stop = false)
         this.session = session
         attach(session.remoteMediaClient)
         client?.requestStatus()

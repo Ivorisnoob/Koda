@@ -1,5 +1,6 @@
 package com.ivor.ivormusic.video.cast
 
+import com.google.android.gms.cast.MediaStatus
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +43,35 @@ class VideoCastTest {
         assertFalse(reachable("192.168.9.99", 0))
         assertFalse(reachable("8.8.8.8", 24))
         assertFalse(reachable("::1", 24))
+    }
+
+    @Test fun loadingWaitsForOurOwnReceiverItemAndTracksActualPlayState() {
+        val loading = CastPhase.LOADING
+        assertFalse(VideoCastState(CastPhase.CONFIRM).remote)
+        assertTrue(VideoCastState(loading).remote)
+        assertEquals(ReceiverUpdate.WAIT, receiverUpdate(loading, false, MediaStatus.PLAYER_STATE_PLAYING, null))
+        assertEquals(ReceiverUpdate.BUFFERING, receiverUpdate(loading, true, MediaStatus.PLAYER_STATE_BUFFERING, null))
+        assertEquals(ReceiverUpdate.PAUSED, receiverUpdate(loading, true, MediaStatus.PLAYER_STATE_PAUSED, null))
+        assertEquals(ReceiverUpdate.PLAYING, receiverUpdate(loading, true, MediaStatus.PLAYER_STATE_PLAYING, null))
+    }
+
+    @Test fun reconnectWaitsForStatusButNeverClaimsAnotherSendersMedia() {
+        val resuming = CastPhase.RECONNECTING
+        assertEquals(ReceiverUpdate.WAIT, receiverUpdate(resuming, false, null, null))
+        assertEquals(ReceiverUpdate.PAUSED, receiverUpdate(resuming, true, MediaStatus.PLAYER_STATE_PAUSED, null))
+        assertEquals(ReceiverUpdate.DETACH, receiverUpdate(resuming, false, MediaStatus.PLAYER_STATE_PLAYING, null))
+        assertEquals(ReceiverUpdate.DETACH, receiverUpdate(CastPhase.REMOTE, false, null, null))
+        assertEquals(ReceiverUpdate.WAIT, receiverUpdate(CastPhase.PHONE, true, MediaStatus.PLAYER_STATE_PLAYING, null))
+    }
+
+    @Test fun distinguishesLoadFailureFromCompletionAndRemoteStop() {
+        fun idle(reason: Int, phase: CastPhase = CastPhase.REMOTE) =
+            receiverUpdate(phase, true, MediaStatus.PLAYER_STATE_IDLE, reason)
+        assertEquals(ReceiverUpdate.FAILED, idle(MediaStatus.IDLE_REASON_ERROR, CastPhase.LOADING))
+        assertEquals(ReceiverUpdate.FAILED, idle(MediaStatus.IDLE_REASON_ERROR))
+        assertEquals(ReceiverUpdate.FINISHED, idle(MediaStatus.IDLE_REASON_FINISHED))
+        assertEquals(ReceiverUpdate.DETACH, idle(MediaStatus.IDLE_REASON_INTERRUPTED))
+        assertEquals(ReceiverUpdate.DETACH, idle(MediaStatus.IDLE_REASON_CANCELED))
     }
 
     @Test fun handlesLongOffsetsAndRejectsInvalidRanges() {
