@@ -1679,12 +1679,6 @@
     <string name="sm_sort_hint">Move channels with the arrows in manual order.</string>
     <string name="sm_move_up">Move %1$s up</string>
     <string name="sm_move_down">Move %1$s down</string>
-    <string name="sm_pin_title">Set pinned position</string>
-    <string name="sm_pin_body">Choose which slot in the channel rail %1$s is pinned to.</string>
-    <string name="sm_pin_position_label">Position (1–%1$d)</string>
-    <string name="sm_pin_unpin_hint">Unpinning returns it to the selected sort order.</string>
-    <string name="sm_pin_confirm">Pin position</string>
-    <string name="sm_unpin">Unpin</string>
     <string name="sm_sign_in_first">Sign in to YouTube first</string>
     <string name="sm_export">Export to a file</string>
     <string name="sm_nothing_to_export">Nothing to export yet</string>
@@ -2876,6 +2870,13 @@
     <string name="subscription_sort_recent">Latest uploads first</string>
     <string name="subscription_sort_name">Channel name (A–Z)</string>
     <string name="subscription_sort_oldest">Oldest uploads first</string>
+    <string name="subscription_sort_custom">My order</string>
+    <string name="subscription_reorder_title">Arrange channels</string>
+    <string name="subscription_reorder_hint">Drag to set the order of the channel row</string>
+    <string name="subscription_reorder_done">Done</string>
+    <string name="subscription_reorder_drag">Drag to move</string>
+    <string name="subscription_reorder_up">Move %1$s up</string>
+    <string name="subscription_reorder_down">Move %1$s down</string>
     <string name="sel_select">Select</string>
     <string name="sel_select_subtitle">Pick more songs to add, queue or download together</string>
     <string name="sel_close">Stop selecting</string>
