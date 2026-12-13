@@ -2658,4 +2658,11 @@
     <string name="recap_share_saved">Gespeichert</string>
     <string name="recap_share_failed">Das Bild konnte nicht erstellt werden. Versuch es erneut.</string>
     <string name="recap_share_footer">KODA-RÜCKBLICK</string>
+    <string name="subscription_sort_custom">Eigene Reihenfolge</string>
+    <string name="subscription_reorder_title">Kanäle anordnen</string>
+    <string name="subscription_reorder_hint">Ziehen, um die Reihenfolge der Kanalleiste festzulegen</string>
+    <string name="subscription_reorder_done">Fertig</string>
+    <string name="subscription_reorder_drag">Zum Verschieben ziehen</string>
+    <string name="subscription_reorder_up">%1$s nach oben</string>
+    <string name="subscription_reorder_down">%1$s nach unten</string>
 </resources>

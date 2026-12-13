@@ -2713,4 +2713,11 @@
     <string name="recap_share_saved">Salvo</string>
     <string name="recap_share_failed">Não foi possível criar a imagem. Tente novamente.</string>
     <string name="recap_share_footer">KODA RETROSPECTIVA</string>
+    <string name="subscription_sort_custom">Minha ordem</string>
+    <string name="subscription_reorder_title">Organizar canais</string>
+    <string name="subscription_reorder_hint">Arraste para definir a ordem da fileira de canais</string>
+    <string name="subscription_reorder_done">Concluído</string>
+    <string name="subscription_reorder_drag">Arraste para mover</string>
+    <string name="subscription_reorder_up">Mover %1$s para cima</string>
+    <string name="subscription_reorder_down">Mover %1$s para baixo</string>
 </resources>

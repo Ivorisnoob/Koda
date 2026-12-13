@@ -1926,4 +1926,11 @@
     <string name="app_icon_section_presets_sub">Cambia el icono en la pantalla de inicio y en el cajón de apps</string>
     <string name="app_icon_section_studio">Estudio de iconos</string>
     <string name="app_icon_section_studio_sub">Personaliza los colores y previsualiza cómo queda tu icono</string>
+    <string name="subscription_sort_custom">Mi orden</string>
+    <string name="subscription_reorder_title">Ordenar canales</string>
+    <string name="subscription_reorder_hint">Arrastra para definir el orden de la fila de canales</string>
+    <string name="subscription_reorder_done">Listo</string>
+    <string name="subscription_reorder_drag">Arrastra para mover</string>
+    <string name="subscription_reorder_up">Subir %1$s</string>
+    <string name="subscription_reorder_down">Bajar %1$s</string>
 </resources>

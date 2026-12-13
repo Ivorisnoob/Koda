@@ -2659,4 +2659,11 @@
     <string name="recap_share_saved">सहेजा गया</string>
     <string name="recap_share_failed">इमेज नहीं बन सकी। फिर से कोशिश करें।</string>
     <string name="recap_share_footer">KODA RECAP</string>
+    <string name="subscription_sort_custom">मेरा क्रम</string>
+    <string name="subscription_reorder_title">चैनल व्यवस्थित करें</string>
+    <string name="subscription_reorder_hint">चैनल पंक्ति का क्रम तय करने के लिए खींचें</string>
+    <string name="subscription_reorder_done">हो गया</string>
+    <string name="subscription_reorder_drag">हटाने के लिए खींचें</string>
+    <string name="subscription_reorder_up">%1$s को ऊपर ले जाएँ</string>
+    <string name="subscription_reorder_down">%1$s को नीचे ले जाएँ</string>
 </resources>
