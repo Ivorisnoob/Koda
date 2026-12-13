@@ -26,6 +26,14 @@ import kotlin.math.pow
 @UnstableApi
 class TransitionFilterAudioProcessor : BaseAudioProcessor() {
 
+    @Volatile private var requestedLowPass = 0f
+    private var lowPass = FloatArray(0)
+    private var lowPassPole = 0f
+
+    fun setLowPass(amount: Float) {
+        requestedLowPass = amount.coerceIn(0f, 1f)
+    }
+
     @Volatile private var requestedSweep = 0f
     @Volatile private var requestedEcho = 0f
     @Volatile private var requestedEchoDelayMs = 0
@@ -74,9 +82,11 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
         if (!inputBuffer.hasRemaining()) return
         val output = replaceOutputBuffer(inputBuffer.remaining()).order(ByteOrder.nativeOrder())
         inputBuffer.order(ByteOrder.nativeOrder())
+        val closing = requestedLowPass
         val sweep = requestedSweep
         val echo = requestedEcho
-        if ((sweep <= BYPASS_EPSILON && echo <= BYPASS_EPSILON && currentEcho <= BYPASS_EPSILON) ||
+        if ((sweep <= BYPASS_EPSILON && echo <= BYPASS_EPSILON &&
+                currentEcho <= BYPASS_EPSILON && closing <= BYPASS_EPSILON) ||
             inputAudioFormat.channelCount <= 0
         ) {
             if (!bypassed) clearHistory()
@@ -89,6 +99,13 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
 
         val channels = inputAudioFormat.channelCount
         val frames = inputBuffer.remaining() / (2 * channels)
+        // Sweep logarithmically from open to 900 Hz. Interpolate the
+        // coefficient within a buffer, never per-channel or per UI step.
+        val pole = if (closing > BYPASS_EPSILON) {
+            val cutoff = 18_000f * 0.05f.pow(closing)
+            exp(-2.0 * PI * cutoff / inputAudioFormat.sampleRate).toFloat()
+        } else 0f
+        val poleStep = (pole - lowPassPole) / frames.coerceAtLeast(1)
         val filtering = sweep > BYPASS_EPSILON
         val cutoffHz = MIN_CUTOFF_HZ * (MAX_CUTOFF_HZ / MIN_CUTOFF_HZ).pow(sweep)
         val targetAlpha = if (filtering) {
@@ -100,6 +117,7 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
 
         var frame = 0
         while (inputBuffer.remaining() >= 2 * channels) {
+            lowPassPole += poleStep
             currentAlpha += alphaStep
             currentEcho += echoStep
             val dry = 1f - currentEcho
@@ -114,6 +132,10 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
                     x2[channel] = first
                     y2[channel] = second
                     value = second
+                }
+                if (closing > BYPASS_EPSILON) {
+                    value += lowPassPole * (lowPass[channel] - value)
+                    lowPass[channel] = value
                 }
                 if (echoFrames > 0) {
                     val slot = echoIndex * channels + channel
@@ -136,6 +158,9 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
     override fun onFlush() = clearHistory()
 
     override fun onReset() {
+        requestedLowPass = 0f
+        lowPass = FloatArray(0)
+        lowPassPole = 0f
         requestedSweep = 0f
         requestedEcho = 0f
         requestedEchoDelayMs = 0
@@ -150,6 +175,8 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
     }
 
     private fun allocateChannels(channels: Int) {
+        lowPass = FloatArray(channels)
+        lowPassPole = 0f
         x1 = FloatArray(channels); y1 = FloatArray(channels)
         x2 = FloatArray(channels); y2 = FloatArray(channels)
         currentAlpha = 1f
@@ -157,6 +184,8 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
     }
 
     private fun clearHistory() {
+        lowPass.fill(0f)
+        lowPassPole = 0f
         x1.fill(0f); y1.fill(0f); x2.fill(0f); y2.fill(0f)
         currentAlpha = 1f
         // An echo that has been switched off starts from silence next time.

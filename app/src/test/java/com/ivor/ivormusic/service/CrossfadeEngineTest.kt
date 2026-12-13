@@ -1,6 +1,9 @@
 package com.ivor.ivormusic.service
 
+import android.net.Uri
 import android.os.Bundle
+import com.ivor.ivormusic.data.AudioProfile
+import com.ivor.ivormusic.data.AudioProfileStore
 import androidx.media3.common.MediaMetadata
 import org.mockito.Mockito.*
 import androidx.media3.common.MediaItem
@@ -24,17 +27,31 @@ class CrossfadeEngineTest {
             .setMediaMetadata(MediaMetadata.Builder().setExtras(extras).build()).build()
     }
 
+    @Test fun `album ids preserve unnumbered neighbours without confusing different releases`() {
+        fun track(id: String, album: String): MediaItem {
+            val extras = mock(Bundle::class.java)
+            `when`(extras.getString(EXTRA_MUSIC_ALBUM_ID)).thenReturn(album)
+            return MediaItem.Builder().setMediaId(id)
+                .setMediaMetadata(MediaMetadata.Builder().setExtras(extras).build()).build()
+        }
+        val first = track("a", "release")
+        assertTrue(track("b", "release").isAlbumSuccessorOf(first))
+        assertFalse(track("c", "other").isAlbumSuccessorOf(first))
+    }
+
     private suspend fun awaitCondition(condition: () -> Boolean) {
         withTimeout(3_000L) { while (!condition()) delay(10L) }
     }
 
     private class Pairing(scope: CoroutineScope, onSwap: (ExoPlayer) -> Unit = {}) {
+        var repeats = 0
         val outgoing = ClockPlayer()
         val incoming = ClockPlayer()
         private var built = 0
         val engine = CrossfadeEngine(
             scope, playerFactory = { if (built++ == 0) outgoing.player else incoming.player },
             onActiveChanged = onSwap, gainFor = { 1f },
+            onRepeatCommitted = { repeats++ },
         )
     }
 
@@ -430,13 +447,245 @@ class CrossfadeEngineTest {
         } finally { pair.engine.release() }
     }
 
+    @Test fun `only audible AutoMix publishes a destination and cancellation clears it`() = runBlocking {
+        val pair = Pairing(this)
+        pair.outgoing.items += listOf(item("a"), item("b"))
+        try {
+            val next = pair.outgoing.items[1]
+            assertTrue(pair.engine.startTransition(next, 900L, autoMix = true, startAtRemainingMs = 1_200L))
+            assertNull(pair.engine.mixing.value)
+            awaitCondition { pair.engine.mixing.value != null }
+            val live = requireNotNull(pair.engine.mixing.value)
+            assertEquals("a", live.fromId)
+            assertEquals("b", live.target.id)
+            assertTrue(live.progress.value > 0f)
+            pair.engine.cancelTransition()
+            assertNull(pair.engine.mixing.value)
+            assertTrue(pair.engine.startTransition(next, 400L))
+            awaitCondition { pair.incoming.volume > 0f }
+            assertNull(pair.engine.mixing.value)
+        } finally { pair.engine.release() }
+    }
+
+    @Test fun `a completed mix retires the old cover`() = runBlocking {
+        val pair = Pairing(this)
+        pair.outgoing.items += listOf(item("a"), item("b"))
+        try {
+            assertTrue(pair.engine.startTransition(pair.outgoing.items[1], 600L, autoMix = true))
+            awaitCondition { pair.engine.mixing.value != null }
+            awaitCondition { !pair.engine.isFading }
+            assertNull(pair.engine.mixing.value)
+            assertSame(pair.incoming.player, pair.engine.active)
+        } finally { pair.engine.release() }
+    }
+
+    @Test fun `automatic watcher honours sleep timer then hands a real plan to the engine`() = runBlocking {
+        val pair = Pairing(this)
+        val profiles = mock(AudioProfileStore::class.java)
+        `when`(profiles.peek("a")).thenReturn(AudioProfile("a", endsAbruptly = true))
+        `when`(profiles.peek("b")).thenReturn(AudioProfile("b"))
+        val uri = mock(Uri::class.java)
+        `when`(uri.toString()).thenReturn("content://music/b")
+        pair.outgoing.items += listOf(item("a"), item("b").buildUpon().setUri(uri).build())
+        var stop = true
+        val watcher = AutomaticCrossfades(
+            this, { pair.engine }, { profiles },
+            { AutomaticCrossfades.Settings(true, true, 3_000, 1f, stop) },
+            { fail("resolved item must not prefetch") }
+        )
+        try {
+            watcher.start()
+            delay(300L)
+            assertFalse(pair.engine.isFading)
+            stop = false
+            awaitCondition { pair.engine.mixing.value != null }
+            assertEquals("b", pair.engine.mixing.value?.target?.id)
+            awaitCondition { !pair.engine.isFading }
+            assertSame(pair.incoming.player, pair.engine.active)
+            assertNull(pair.engine.mixing.value)
+        } finally {
+            watcher.stop()
+            pair.engine.release()
+        }
+    }
+
+    private fun loopItem(occurrence: String = "selected"): MediaItem {
+        val uri = mock(Uri::class.java)
+        `when`(uri.toString()).thenReturn("content://music/loop")
+        return item("loop", occurrence).buildUpon().setUri(uri).build()
+    }
+
+    @Test fun `repeat one swaps twice in place preserving duplicate rows without a storm`() = runBlocking {
+        var swaps = 0
+        lateinit var watcher: AutomaticCrossfades
+        val pair = Pairing(this) { swaps++; watcher.forgetAttempt() }
+        val rows = listOf(loopItem("other"), loopItem(), item("next"))
+        pair.outgoing.items += rows
+        pair.outgoing.index = 1
+        pair.outgoing.duration = 60_000L
+        pair.incoming.duration = 60_000L
+        val profiles = mock(AudioProfileStore::class.java)
+        `when`(profiles.peek("loop")).thenReturn(AudioProfile("loop", endsAbruptly = true))
+        pair.engine.setRepeatMode(Player.REPEAT_MODE_ONE)
+        watcher = AutomaticCrossfades(
+            this, { pair.engine }, { profiles },
+            { AutomaticCrossfades.Settings(true, true, 3_000, 1f, false) },
+            { fail("repeat must not resolve a neighbour") }
+        )
+        try {
+            watcher.start()
+            for ((i, deck) in listOf(pair.outgoing, pair.incoming).withIndex()) {
+                deck.position = 58_600L
+                awaitCondition { pair.engine.mixing.value != null }
+                assertTrue(pair.engine.mixing.value!!.repeating)
+                assertSame(deck.player, pair.engine.active)
+                assertEquals(2, pair.engine.active.manualSkipTarget(true, true))
+                assertEquals(1, pair.engine.active.manualSkipTarget(false, true))
+                assertEquals(0, pair.engine.active.manualSkipTarget(false, false))
+                awaitCondition { !pair.engine.isFading }
+                val active = pair.engine.active
+                assertNotSame(deck.player, active)
+                assertEquals(i + 1, swaps)
+                assertEquals(i + 1, pair.repeats)
+                assertEquals(0, active.manualSkipTarget(false, true))
+                assertEquals(Player.REPEAT_MODE_ONE, active.repeatMode)
+                assertEquals(1, active.currentMediaItemIndex)
+                assertEquals("selected", active.currentMediaItem!!.queueItemId)
+                assertEquals(rows, List(active.mediaItemCount) { active.getMediaItemAt(it) })
+                assertTrue(active.currentPosition in 200L..2_000L)
+                assertNull(pair.engine.mixing.value)
+                delay(300L)
+                assertFalse(pair.engine.isFading)
+                assertEquals(i + 1, pair.outgoing.prepares + pair.incoming.prepares)
+            }
+        } finally {
+            watcher.stop()
+            pair.engine.release()
+        }
+    }
+
+    @Test fun `a short single row or manual mode stays a native repeat and unready deck never takes over`() = runBlocking {
+        val pair = Pairing(this) { fail("native loop must retain the original deck") }
+        val song = loopItem()
+        pair.outgoing.items += song
+        pair.engine.setRepeatMode(Player.REPEAT_MODE_ONE)
+        val profiles = mock(AudioProfileStore::class.java)
+        var auto = true
+        val watcher = AutomaticCrossfades(
+            this, { pair.engine }, { profiles },
+            { AutomaticCrossfades.Settings(true, auto, 3_000, 1f, false) },
+            { fail("single song must not prefetch") }
+        )
+        try {
+            pair.outgoing.position = 6_000L
+            watcher.start()
+            delay(350L)
+            assertEquals(0, pair.incoming.prepares)
+            auto = false
+            pair.outgoing.duration = 60_000L
+            pair.outgoing.position = 56_000L
+            delay(350L)
+            assertEquals(0, pair.incoming.prepares)
+            pair.incoming.readyOnPrepare = false
+            auto = true
+            awaitCondition { pair.engine.isFading }
+            pair.incoming.state = Player.STATE_ENDED
+            awaitCondition { !pair.engine.isFading }
+            delay(300L)
+            assertEquals(1, pair.incoming.prepares)
+            assertSame(pair.outgoing.player, pair.engine.active)
+            assertEquals(1f, pair.outgoing.volume, 0f)
+            assertNull(pair.engine.mixing.value)
+        } finally {
+            watcher.stop()
+            pair.engine.release()
+        }
+    }
+
+    @Test fun `repeat one cancellation never hands off a changed row or mode`() = runBlocking {
+        val pair = Pairing(this)
+        val song = loopItem()
+        pair.outgoing.duration = 60_000L
+        pair.outgoing.items += song
+        pair.engine.setRepeatMode(Player.REPEAT_MODE_ONE)
+        fun start(): Boolean {
+            pair.outgoing.position = 58_750L
+            return pair.engine.startTransition(
+                song, 1_000L, targetIndex = 0, startAtRemainingMs = 1_000L,
+                autoMix = true, repeatOne = true
+            )
+        }
+        try {
+            assertTrue(start())
+            pair.outgoing.items[0] = loopItem("replacement")
+            awaitCondition { !pair.engine.isFading }
+            pair.outgoing.items[0] = song
+            assertTrue(start())
+            awaitCondition { pair.engine.mixing.value != null }
+            pair.engine.setRepeatMode(Player.REPEAT_MODE_OFF)
+            assertFalse(pair.engine.isFading)
+            assertNull(pair.engine.mixing.value)
+            assertFalse(start())
+            pair.engine.setRepeatMode(Player.REPEAT_MODE_ONE)
+            assertTrue(start())
+            pair.engine.setPauseAtEndOfMediaItems(true)
+            assertFalse(pair.engine.isFading)
+            assertSame(pair.outgoing.player, pair.engine.active)
+            assertTrue(pair.incoming.items.isEmpty())
+        } finally { pair.engine.release() }
+    }
+
+    @Test fun `self mix session rollback starts no new listen`() = runBlocking {
+        val pair = Pairing(this) { error("session unavailable") }
+        val song = loopItem()
+        pair.outgoing.items += song
+        pair.outgoing.duration = 60_000L
+        pair.engine.setRepeatMode(Player.REPEAT_MODE_ONE)
+        try {
+            pair.outgoing.position = 58_750L
+            assertTrue(pair.engine.startTransition(
+                song, 1_000L, 0, startAtRemainingMs = 1_000L, autoMix = true, repeatOne = true
+            ))
+            awaitCondition { pair.engine.mixing.value != null }
+            awaitCondition { !pair.engine.isFading }
+            assertSame(pair.outgoing.player, pair.engine.active)
+            assertEquals(0, pair.repeats)
+            assertNull(pair.engine.mixing.value)
+        } finally { pair.engine.release() }
+    }
+
+    @Test fun `pausing late in a self mix lands paused in the intro of the same row`() = runBlocking {
+        val pair = Pairing(this)
+        val song = loopItem()
+        pair.outgoing.items += song
+        pair.outgoing.duration = 60_000L
+        pair.engine.setRepeatMode(Player.REPEAT_MODE_ONE)
+        try {
+            pair.outgoing.position = 58_300L
+            assertTrue(pair.engine.startTransition(
+                song, 1_500L, 0, startAtRemainingMs = 1_500L, autoMix = true, repeatOne = true
+            ))
+            awaitCondition { pair.incoming.volume > 0.85f }
+            pair.outgoing.playWhenReady = false
+            pair.engine.settleForPause()
+            assertSame(pair.incoming.player, pair.engine.active)
+            assertFalse(pair.incoming.playWhenReady)
+            assertEquals(listOf(song), pair.incoming.items)
+            assertEquals(Player.REPEAT_MODE_ONE, pair.incoming.mode)
+            assertNull(pair.engine.mixing.value)
+        } finally { pair.engine.release() }
+    }
+
     /** A queue and advancing playback clock, with no decoder or Android looper. */
     private class ClockPlayer {
         val items = mutableListOf<MediaItem>()
         var index = 0
+        var duration = 10_000L
+        var mode = Player.REPEAT_MODE_OFF
+        var prepares = 0
         var volume = 1f
         var stalled = false
-        private var state = Player.STATE_READY
+        var state = Player.STATE_READY
         var readyOnPrepare = true
         private var parameters = PlaybackParameters.DEFAULT
         var parameterWrites = 0
@@ -462,12 +711,17 @@ class CrossfadeEngineTest {
             ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java),
         ) { _, method, args ->
             when (method.name) {
+                "hasNextMediaItem" -> index + 1 < items.size
+                "getRepeatMode" -> mode
+                "setRepeatMode" -> { mode = args!![0] as Int; null }
+                "setPauseAtEndOfMediaItems" -> null
+                "getShuffleModeEnabled" -> false
                 "getMediaItemCount" -> items.size
                 "getCurrentMediaItemIndex" -> index
                 "getCurrentMediaItem" -> items.getOrNull(index)
                 "getMediaItemAt" -> items[args!![0] as Int]
                 "getNextMediaItemIndex" -> if (index + 1 < items.size) index + 1 else -1
-                "getDuration" -> 10_000L
+                "getDuration" -> duration
                 "getCurrentPosition" -> position
                 "getPlaybackParameters" -> parameters
                 "setPlaybackParameters" -> { parameterWrites++; position = position; parameters = args!![0] as PlaybackParameters; null }
@@ -494,11 +748,11 @@ class CrossfadeEngineTest {
                     }
                     null
                 }
-                "prepare" -> { state = if (readyOnPrepare) Player.STATE_READY else Player.STATE_BUFFERING; null }
+                "prepare" -> { prepares++; state = if (readyOnPrepare) Player.STATE_READY else Player.STATE_BUFFERING; null }
                 "stop" -> { position = position; state = Player.STATE_IDLE; null }
                 "clearMediaItems" -> { items.clear(); index = 0; position = 0; null }
                 "getShuffleOrder" -> androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder(items.size)
-                "setShuffleOrder", "setShuffleModeEnabled", "setRepeatMode",
+                "setShuffleOrder", "setShuffleModeEnabled",
                 "addListener", "removeListener", "release" -> null
                 else -> error("Unexpected player call: ${method.name}")
             }

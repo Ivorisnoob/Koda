@@ -40,6 +40,11 @@ internal val MediaItem.queueItemId: String?
 internal fun MediaItem.isAlbumSuccessorOf(previous: MediaItem): Boolean {
     val before = previous.mediaMetadata
     val after = mediaMetadata
+    // Streaming albums can omit track numbers and compilations change
+    // artists. Like iKoda, trust a shared release ID in playback order.
+    val fromAlbum = before.extras?.getString(EXTRA_MUSIC_ALBUM_ID)
+    val toAlbum = after.extras?.getString(EXTRA_MUSIC_ALBUM_ID)
+    if (!fromAlbum.isNullOrBlank() && !toAlbum.isNullOrBlank()) return fromAlbum == toAlbum
     val album = before.albumTitle?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return false
     val artist = (before.albumArtist ?: before.artist)?.toString()?.trim()
         ?.takeIf { it.isNotEmpty() } ?: return false

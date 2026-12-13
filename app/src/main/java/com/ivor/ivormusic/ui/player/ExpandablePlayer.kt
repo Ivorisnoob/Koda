@@ -768,6 +768,7 @@ fun ExpandablePlayer(
                         }.coverDoubleTapSeek.collectAsState()
                         val coverSeek = rememberCoverSeek { viewModel.seekBy(it) }
                         CompositionLocalProvider(
+                            LocalMixStyle provides playerStyle,
                             LocalPlayerStyleWheelController provides styleWheel,
                             LocalLyricLongPress provides lyricLongPress,
                             LocalCoverSeek provides coverSeek.takeIf { coverSeekEnabled }
@@ -999,6 +1000,14 @@ fun ExpandablePlayer(
                         }
                         }
                         }
+                        }
+
+                        if (!queueOpen.value && !lyricsOpen.value && !styleWheel.isOpen &&
+                            playerFrame.kind != PlayerFrameKind.LANDSCAPE &&
+                            (playerStyle == PlayerStyle.CUSTOM ||
+                                (currentSong.thumbnailUrl == null && currentSong.albumArtUri == null))
+                        ) {
+                            MixFallback(currentSong.id)
                         }
 
                         androidx.compose.animation.AnimatedVisibility(
