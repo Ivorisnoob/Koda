@@ -1576,12 +1576,6 @@
     <string name="sm_sort_hint">Verschiebe Kanäle in der manuellen Reihenfolge mit den Pfeilen.</string>
     <string name="sm_move_up">%1$s nach oben verschieben</string>
     <string name="sm_move_down">%1$s nach unten verschieben</string>
-    <string name="sm_pin_title">Angeheftete Position festlegen</string>
-    <string name="sm_pin_body">Wähle, an welcher Stelle der Kanalleiste %1$s angeheftet wird.</string>
-    <string name="sm_pin_position_label">Position (1–%1$d)</string>
-    <string name="sm_pin_unpin_hint">Beim Loslösen kehrt er zur gewählten Sortierung zurück.</string>
-    <string name="sm_pin_confirm">Position anheften</string>
-    <string name="sm_unpin">Loslösen</string>
     <string name="sm_sign_in_first">Melde dich zuerst bei YouTube an</string>
     <string name="sm_export">In Datei exportieren</string>
     <string name="sm_nothing_to_export">Noch nichts zu exportieren</string>

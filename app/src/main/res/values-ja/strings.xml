@@ -1510,12 +1510,6 @@
     <string name="sm_sort_hint">手動の並び順では、矢印でチャンネルを移動できます。</string>
     <string name="sm_move_up">%1$s を上に移動</string>
     <string name="sm_move_down">%1$s を下に移動</string>
-    <string name="sm_pin_title">固定位置を設定</string>
-    <string name="sm_pin_body">%1$s をチャンネル列の何番目に固定するか指定できます。</string>
-    <string name="sm_pin_position_label">位置（1〜%1$d）</string>
-    <string name="sm_pin_unpin_hint">固定解除すると、選択中の並び替え順に戻ります。</string>
-    <string name="sm_pin_confirm">位置を固定</string>
-    <string name="sm_unpin">固定解除</string>
     <string name="sm_sign_in_first">先に YouTube にログインしてください</string>
     <string name="sm_export">ファイルにエクスポート</string>
     <string name="sm_nothing_to_export">エクスポートするものはまだありません</string>
@@ -2760,4 +2754,11 @@
     <string name="recap_share_saved">保存しました</string>
     <string name="recap_share_failed">画像を作成できませんでした。もう一度お試しください。</string>
     <string name="recap_share_footer">KODA RECAP</string>
+    <string name="subscription_sort_custom">自分で並べた順</string>
+    <string name="subscription_reorder_title">チャンネルを並び替え</string>
+    <string name="subscription_reorder_hint">ドラッグしてチャンネル列の順番を設定</string>
+    <string name="subscription_reorder_done">完了</string>
+    <string name="subscription_reorder_drag">ドラッグして移動</string>
+    <string name="subscription_reorder_up">%1$s を上へ</string>
+    <string name="subscription_reorder_down">%1$s を下へ</string>
 </resources>
