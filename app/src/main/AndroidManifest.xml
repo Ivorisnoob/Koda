@@ -51,6 +51,10 @@
         android:requestLegacyExternalStorage="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.App.Starting">
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.ivor.ivormusic.video.cast.VideoCastOptions" />
+
         <!--
             singleTask so a link or a video file handed to Koda is delivered to
             the running instance through onNewIntent, instead of stacking a

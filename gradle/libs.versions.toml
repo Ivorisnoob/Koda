@@ -13,6 +13,7 @@ composeBom = "2026.09.00"
 material3 = "1.5.0-alpha29"
 materialComponents = "1.12.0"
 media3 = "1.11.0"
+castFramework = "23.0.0"
 coil = "2.7.0"
 navigationCompose = "2.8.5"
 lifecycleViewModelCompose = "2.8.7"
@@ -35,6 +36,7 @@ aboutLibraries = "15.2.0"
 
 
 [libraries]
+cast-framework = { group = "com.google.android.gms", name = "play-services-cast-framework", version.ref = "castFramework" }
 material-color-utilities = { group = "com.google.android.material", name = "material", version.ref = "materialComponents" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

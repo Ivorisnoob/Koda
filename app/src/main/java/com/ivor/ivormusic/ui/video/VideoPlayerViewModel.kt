@@ -318,6 +318,21 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     private val _isExpanded = MutableStateFlow(false)
     val isExpanded: StateFlow<Boolean> = _isExpanded
 
+    internal val cast = com.ivor.ivormusic.video.cast.VideoCastController(
+        context, viewModelScope, player = { _exoPlayer },
+        onTransfer = { remote ->
+            // Only one system media session should own the video at a time.
+            if (remote) {
+                com.ivor.ivormusic.service.VideoPlaybackService.stop(context)
+            } else {
+                _isPlaying.value = false
+                _exoPlayer?.let {
+                    com.ivor.ivormusic.service.VideoPlaybackService.start(context, it, sessionQueueControls)
+                }
+            }
+        },
+    )
+
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying
 
@@ -673,7 +688,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             val remaining = endsAt - System.currentTimeMillis()
             if (remaining > 0) kotlinx.coroutines.delay(remaining)
             _sleepTimerEndsAt.value = null
-            _exoPlayer?.pause()
+            pause()
         }
     }
 
@@ -985,7 +1000,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             themePreferences.preferHdr.drop(1).distinctUntilChanged().collect { enabled ->
                 val current = _currentQuality.value ?: return@collect
                 val video = _currentVideo.value ?: return@collect
-                if (_isLocalPlayback.value || _isLive.value) return@collect
+                if (cast.state.value.remote || _isLocalPlayback.value || _isLive.value) return@collect
                 if (!enabled && current.isHdr) {
                     val fallback = bestSdrFallback(localVideoQualityOptions(_availableQualities.value), current)
                     if (fallback != null) reloadPreservingPosition(fallback)
@@ -1132,7 +1147,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     private fun attachPlaybackListener(player: Player) {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _isPlaying.value = isPlaying
+                if (!cast.state.value.remote) _isPlaying.value = isPlaying
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -1194,6 +1209,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                     recovery.onReady()
                 }
                 if (playbackState == Player.STATE_ENDED) {
+                    if (cast.state.value.remote) return
                     if (watchProfileId == com.ivor.ivormusic.data.ProfileManager.activeProfileId(context) &&
                         themePreferences.isSaveVideoHistoryEnabled() &&
                         !com.ivor.ivormusic.data.IncognitoMode.isEnabled(context)) {
@@ -1208,6 +1224,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (cast.state.value.remote) return
                 recovery.onPlayerError(error)
             }
         })
@@ -1356,7 +1373,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         // progress poll from briefly persisting a broadcast as a resumable
         // VOD. startVideo() clears the prior snapshot once per broadcast.
         if (_isLive.value || video.isLive) return
-        val position = deferredRestorePositionMs
+        val position = if (cast.state.value.remote) cast.sample() else deferredRestorePositionMs
             ?: _exoPlayer?.currentPosition?.coerceAtLeast(0L)
             ?: return
         val activeQueue = _queue.value
@@ -1391,7 +1408,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         if (!themePreferences.isSaveVideoHistoryEnabled()) return
         val player = _exoPlayer
         val duration = player?.duration?.takeIf { it > 0L } ?: _durationMs.value
-        val position = deferredRestorePositionMs
+        val position = if (cast.state.value.remote) cast.sample() else deferredRestorePositionMs
             ?: player?.currentPosition?.coerceAtLeast(0L)
             ?: _positionMs.value
         videoHistoryRepository.saveResumePosition(video.videoId, position, duration)
@@ -1476,6 +1493,22 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         progressJob?.cancel()
         progressJob = viewModelScope.launch {
             while (isActive) {
+                val remote = cast.state.value
+                if (remote.remote) {
+                    _isPlaying.value = remote.playing
+                    _positionMs.value = cast.sample()
+                    _durationMs.value = _exoPlayer?.duration?.coerceAtLeast(0) ?: 0
+                    _progress.value = (_positionMs.value.toFloat() / _durationMs.value.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    notePlayhead(_positionMs.value)
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastSessionSaveAt >= SESSION_SAVE_INTERVAL_MS) {
+                        lastSessionSaveAt = now
+                        saveVideoPlaybackSession()
+                        saveCurrentVideoResumePosition()
+                    }
+                    delay(PROGRESS_POLL_MS)
+                    continue
+                }
                 _exoPlayer?.let { player ->
                     if (player.isPlaying) recovery.onPlaying()
                     // Fresh reads: turning the setting off or changing its rate
@@ -1709,6 +1742,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         }
         if (qualities.isEmpty()) return false
 
+        cast.selectOnline(video, streamResult)
         _availableQualities.value = qualities
         // The re-signed URLs replace the old ones; a chosen dub is kept by id,
         // so a recovery from an expired URL does not drop the viewer back to
@@ -2677,6 +2711,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         // explicit session restore position wins; ordinary opens use this
         // profile's last meaningful checkpoint for that video.
         saveCurrentVideoResumePosition()
+        cast.reset()
         watchTracker.close()
         watchProfileId = com.ivor.ivormusic.data.ProfileManager.activeProfileId(context)
         val checkpointMs = if (resumePositionMs == null &&
@@ -2888,6 +2923,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             }
         }
         recordLocalWatch(video)
+        cast.select(localSource.uri)
     }
 
     /** Stream URLs arrived for the video being opened: start it. */
@@ -2930,6 +2966,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         }
         loadQuality(pickDefaultQuality(qualities))
         seekAndResumeAfterLoad(resume.positionMs, resume.paused)
+        cast.selectOnline(video, result)
     }
 
     /** The one `/next` for this video arrived. */
@@ -3448,7 +3485,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     fun setExpanded(expanded: Boolean) {
         if (_isExpanded.value == expanded) return
         _isExpanded.value = expanded
-        if (_isLocalPlayback.value || _isLive.value) return
+        if (cast.state.value.remote || _isLocalPlayback.value || _isLive.value) return
 
         val current = _currentQuality.value ?: return
         if (!expanded && current.isHdr) {
@@ -3475,6 +3512,8 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         watchTracker.close()
         cancelSleepTimer()
         saveCurrentVideoResumePosition()
+        cast.reset()
+        _isPlaying.value = false
         _resumedFromMs.value = null
         // Remove quality change listener to prevent leaks if player closed before STATE_READY
         qualityChangeListener?.let { _exoPlayer?.removeListener(it) }
@@ -3518,6 +3557,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     }
 
     fun togglePlayPause() {
+        if (cast.state.value.remote) return cast.setPlaying(!cast.state.value.playing)
         deferredRestorePositionMs?.let { position ->
             val video = _currentVideo.value ?: return
             startVideo(
@@ -3551,6 +3591,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * RemoteActions have no other way to reach the player.
      */
     fun seekBy(deltaMs: Long) {
+        if (cast.state.value.remote) return cast.seek(cast.sample() + deltaMs)
         _resumedFromMs.value = null
         deferredRestorePositionMs?.let { restoredPosition ->
             val duration = _durationMs.value.takeIf { it > 0L } ?: Long.MAX_VALUE
@@ -3633,6 +3674,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
     /** Absolute seek which also works before a restored session has loaded media. */
     fun seekTo(positionMs: Long, precise: Boolean = false) {
+        if (cast.state.value.remote) return cast.seek(positionMs)
         _resumedFromMs.value = null
         deferredRestorePositionMs?.let {
             val duration = _durationMs.value.takeIf { value -> value > 0L } ?: Long.MAX_VALUE
@@ -3688,11 +3730,13 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
     /** Pause without closing the player (music or Shorts playback started). */
     fun pause() {
+        if (cast.state.value.remote) return cast.setPlaying(false)
         _exoPlayer?.pause()
     }
 
     /** External play/pause entry points (the system PiP window's buttons). */
     fun playFromExternal() {
+        if (cast.state.value.remote) return cast.setPlaying(true)
         deferredRestorePositionMs?.let { position ->
             val video = _currentVideo.value ?: return
             startVideo(
@@ -3936,6 +3980,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     }
 
     override fun onCleared() {
+        cast.reset()
         recovery.close()
         watchTracker.close()
         super.onCleared()

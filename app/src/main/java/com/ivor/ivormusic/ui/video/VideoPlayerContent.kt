@@ -833,6 +833,7 @@ fun VideoPlayerContent(
                     }
             ) {
                 FullscreenPlayerContent(
+                castButton = { VideoCastButton(viewModel) },
                 exoPlayer = exoPlayer,
                 videoId = currentVideo.videoId,
                 showControls = showControls,
@@ -1268,6 +1269,7 @@ fun VideoPlayerContent(
                         }
                 ) {
                     PortraitPlayerContent(
+                        castButton = { VideoCastButton(viewModel) },
                         exoPlayer = exoPlayer,
                         // An HDR rendition needs the SurfaceView, and gives up
                         // the animated minimize for it.
