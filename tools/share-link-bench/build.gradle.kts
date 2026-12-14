@@ -34,4 +34,6 @@ application {
 
 tasks.named<JavaExec>("run") {
     workingDir = projectDir
+    // Titles such as 夜に駆ける print as ???? on a console whose default charset isn't UTF-8.
+    jvmArgs("-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8")
 }
