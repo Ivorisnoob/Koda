@@ -63,6 +63,30 @@ class SongLinkSourcesTest {
         assertFalse(links.containsKey(MusicService.YOUTUBE_MUSIC))
     }
 
+    @Test fun tidalAndAmazonFallBackToASearchForTheSong() {
+        val tidal = "https://tidal.com/browse/track/353727434"
+        assertEquals(ServiceLink.Found(tidal), exactOrSearch(tidal, SongLinkQueries.tidalSearch("Espresso", "Sabrina Carpenter")))
+
+        val search = exactOrSearch(null, SongLinkQueries.tidalSearch("Espresso", "Sabrina Carpenter"))
+        assertTrue(search.isSearch)
+        assertEquals("https://listen.tidal.com/search?q=Espresso%20Sabrina%20Carpenter", search.url)
+
+        // Characters that would end the query or the path are encoded, and non-Latin titles survive.
+        val odd = SongLinkQueries.tidalSearch("夜に駆ける & More?", "YOASOBI")
+        assertEquals("夜に駆ける & More? YOASOBI", URLDecoder.decode(URI(odd).rawQuery.removePrefix("q="), "UTF-8"))
+
+        val amazon = SongLinkQueries.amazonMusicSearch("Kesariya", "Arijit Singh", Locale("en", "IN"))
+        assertEquals("https://music.amazon.in/search/Kesariya%20Arijit%20Singh", amazon)
+        assertEquals("music.amazon.co.uk", SongLinkQueries.amazonMusicHost(Locale.UK))
+        assertEquals("music.amazon.com", SongLinkQueries.amazonMusicHost(Locale.US))
+        assertEquals("music.amazon.com", SongLinkQueries.amazonMusicHost(Locale("en")))
+        // A slash in a name stays inside the one path segment.
+        assertEquals(
+            "https://music.amazon.com/search/Back%20In%20Black%20AC%2FDC",
+            SongLinkQueries.amazonMusicSearch("Back In Black", "AC/DC", Locale.US),
+        )
+    }
+
     @Test fun brokenAnswersReadAsNothingFound() {
         for (body in listOf("", "null", "<html>Too many requests</html>", "{\"data\":\"oops\"}", "[1,2,3]", "{")) {
             assertTrue(SongLinkParsers.deezer(body).isEmpty())

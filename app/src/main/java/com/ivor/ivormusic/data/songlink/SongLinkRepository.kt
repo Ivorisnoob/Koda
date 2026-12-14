@@ -48,7 +48,9 @@ data class SongLinks(val links: Map<MusicService, ServiceLink>) {
  *
  * Spotify has no search open to apps without a key, so it comes from
  * MusicBrainz, else Spotify's own search for the ISRC or title and artist,
- * labelled as a search.
+ * labelled as a search. TIDAL and Amazon Music have no open search either,
+ * and MusicBrainz rarely knows their track pages, so where it doesn't they
+ * get a search for the title and artist on the service, labelled the same way.
  *
  * Every service answers on its own: one failing or timing out marks only its
  * row as not found.
@@ -79,6 +81,8 @@ class SongLinkRepository {
         state[MusicService.SPOTIFY] = ServiceLink.Loading
         state[MusicService.APPLE_MUSIC] = ServiceLink.Loading
         state[MusicService.DEEZER] = ServiceLink.Loading
+        state[MusicService.TIDAL] = ServiceLink.Loading
+        state[MusicService.AMAZON_MUSIC] = ServiceLink.Loading
         val lock = Mutex()
         suspend fun update(change: (MutableMap<MusicService, ServiceLink>) -> Unit) = lock.withLock {
             change(state)
@@ -114,10 +118,14 @@ class SongLinkRepository {
                             it[MusicService.APPLE_MUSIC] = ServiceLink.Found(url, deezer?.album)
                         }
                     }
-                    brainz[MusicService.TIDAL]?.let { url -> it[MusicService.TIDAL] = ServiceLink.Found(url) }
-                    brainz[MusicService.AMAZON_MUSIC]?.let { url ->
-                        it[MusicService.AMAZON_MUSIC] = ServiceLink.Found(url)
-                    }
+                    it[MusicService.TIDAL] = exactOrSearch(
+                        brainz[MusicService.TIDAL],
+                        SongLinkQueries.tidalSearch(title, artist),
+                    )
+                    it[MusicService.AMAZON_MUSIC] = exactOrSearch(
+                        brainz[MusicService.AMAZON_MUSIC],
+                        SongLinkQueries.amazonMusicSearch(title, artist, Locale.getDefault()),
+                    )
                 }
             }
         }
@@ -199,6 +207,10 @@ class SongLinkRepository {
         }
     }
 }
+
+/** The service's own track page when one was found, else a search for the song there, said to be one. */
+internal fun exactOrSearch(direct: String?, search: String): ServiceLink.Found =
+    if (direct != null) ServiceLink.Found(direct) else ServiceLink.Found(search, isSearch = true)
 
 internal fun spotifyServiceLink(direct: String?, isrc: String?, title: String, artist: String?, album: String?): ServiceLink.Found =
     if (direct != null) {

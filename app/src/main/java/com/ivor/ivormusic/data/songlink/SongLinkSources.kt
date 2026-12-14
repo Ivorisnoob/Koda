@@ -83,6 +83,33 @@ object SongLinkQueries {
     fun spotifySearch(title: String, artist: String?): String =
         "https://open.spotify.com/search/" + encode(plainQuery(title, artist))
 
+    /** TIDAL's search for the song, for when no track page was found: TIDAL can't be searched without a key. */
+    fun tidalSearch(title: String, artist: String?): String =
+        "https://listen.tidal.com/search?q=" + encode(plainQuery(title, artist))
+
+    /**
+     * Amazon Music's search for the song, for when no track page was found: Amazon has no
+     * public search. Amazon Music is a separate store in each country, so the search opens on
+     * the device's own, as a listener there would find it.
+     */
+    fun amazonMusicSearch(title: String, artist: String?, locale: Locale): String =
+        "https://${amazonMusicHost(locale)}/search/" + encode(plainQuery(title, artist))
+
+    internal fun amazonMusicHost(locale: Locale): String = when (locale.country.uppercase(Locale.ROOT)) {
+        "IN" -> "music.amazon.in"
+        "GB", "IE" -> "music.amazon.co.uk"
+        "DE", "AT" -> "music.amazon.de"
+        "FR" -> "music.amazon.fr"
+        "IT" -> "music.amazon.it"
+        "ES" -> "music.amazon.es"
+        "JP" -> "music.amazon.co.jp"
+        "CA" -> "music.amazon.ca"
+        "AU" -> "music.amazon.com.au"
+        "BR" -> "music.amazon.com.br"
+        "MX" -> "music.amazon.com.mx"
+        else -> "music.amazon.com"
+    }
+
     internal fun deezerTrack(url: String): String? =
         runCatching { URI(url).path.substringAfterLast('/') }.getOrNull()
             ?.takeIf { DEEZER_ID.matches(it) }?.let { "https://api.deezer.com/track/$it" }

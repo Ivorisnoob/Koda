@@ -281,8 +281,8 @@ private fun ServiceTile(
     modifier: Modifier = Modifier,
 ) {
     val found = link as? ServiceLink.Found
-    // Tidal and Amazon Music are only ever reported when found, so once the
-    // search is over a service it never mentioned is as missing as one it ruled out.
+    // Once the search is over, a service it never mentioned (YouTube for a
+    // device file) is as missing as one it ruled out.
     val missing = link is ServiceLink.Missing || (searchDone && found == null)
     val note = when {
         missing -> stringResource(R.string.song_share_not_found)
