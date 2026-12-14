@@ -3658,6 +3658,8 @@
     <string name="proxy_remove_title">Remove %1$s?</string>
     <string name="proxy_remove_body">Its address and sign-in are deleted from this device. If it’s the one in use, Koda goes back to connecting directly.</string>
     <string name="proxy_save">Save</string>
+    <string name="proxy_paste_placeholder" translatable="false">socks5://user:pass@host:1080\nhost:8080</string>
+    <string name="proxy_bypass_placeholder" translatable="false">cloud.example.com\n192.168.1.20</string>
     <string name="proxy_paste_body">Paste one proxy per line. Links like socks5://user:pass@host:1080 and http://host:8080 work, and so do host:port and host:port:user:pass.</string>
     <string name="proxy_paste_plain_kind">Lines without socks5:// or http:// are read as</string>
     <string name="proxy_paste_add">Add</string>

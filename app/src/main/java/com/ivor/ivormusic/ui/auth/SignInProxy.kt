@@ -72,15 +72,25 @@ internal fun SignInProxyGate(content: @Composable () -> Unit) {
         DisposableEffect(Unit) {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             val executor = ContextCompat.getMainExecutor(context)
-            var bridge: ProxyBridge? = null
+            // Set from the IO thread as soon as the bridge listens, so a
+            // dialog closed while it is still starting closes it too.
+            val live = java.util.concurrent.atomic.AtomicReference<ProxyBridge?>(null)
+            val disposed = java.util.concurrent.atomic.AtomicBoolean(false)
             var overridden = false
             scope.launch {
                 val started = withContext(Dispatchers.IO) {
                     try {
-                        ProxyBridge(
+                        val b = ProxyBridge(
                             routing = { KodaProxy.currentRouting() },
                             credentials = KodaProxy::credentialsFor,
                         ).start()
+                        live.set(b)
+                        if (disposed.get()) {
+                            live.getAndSet(null)?.let { runCatching { it.close() } }
+                            null
+                        } else {
+                            b
+                        }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -92,7 +102,6 @@ internal fun SignInProxyGate(content: @Composable () -> Unit) {
                     if (state == GateState.WAITING) state = GateState.FAILED
                     return@launch
                 }
-                bridge = started
                 try {
                     // No bypass rules: the WebView keeps its own implicit
                     // ones for localhost, and every other host goes through
@@ -114,7 +123,8 @@ internal fun SignInProxyGate(content: @Composable () -> Unit) {
                 if (overridden) {
                     runCatching { ProxyController.getInstance().clearProxyOverride(executor) {} }
                 }
-                bridge?.let { b -> Thread { runCatching { b.close() } }.start() }
+                disposed.set(true)
+                live.getAndSet(null)?.let { b -> Thread { runCatching { b.close() } }.start() }
             }
         }
     }

@@ -1110,7 +1110,7 @@ private fun ProxyImportDialog(
     }
     val results = remember(text, kind) { ProxyLinks.parseAll(text, kind) }
     val parsed = results.filterIsInstance<ProxyLinks.Result.Parsed>().map { it.entry }
-    val fresh = buildList {
+    val fresh = buildList<ProxyEntry> {
         for (entry in parsed) {
             if (existing.none { it.sameServer(entry) } && none { it.sameServer(entry) }) add(entry)
         }
@@ -1135,7 +1135,7 @@ private fun ProxyImportDialog(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.take(20_000) },
-                    placeholder = { Text("socks5://user:pass@host:1080\nhost:8080") },
+                    placeholder = { Text(stringResource(R.string.proxy_paste_placeholder)) },
                     minLines = 4,
                     maxLines = 10,
                     keyboardOptions = KeyboardOptions(
@@ -1247,7 +1247,7 @@ private fun BypassDialog(initial: List<String>, onDismiss: () -> Unit, onSave: (
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.take(4_000) },
-                    placeholder = { Text("cloud.example.com\n192.168.1.20") },
+                    placeholder = { Text(stringResource(R.string.proxy_bypass_placeholder)) },
                     minLines = 3,
                     maxLines = 8,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),

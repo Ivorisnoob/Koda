@@ -56,6 +56,21 @@ class ProxyRouting(val config: ProxyConfig) {
         return route.any { sameProxy(it, connectionProxy) }
     }
 
+    /**
+     * Whether this device may look [host] up itself. Only where a connection
+     * to it may go direct, or when it is the HTTP proxy's own name (OkHttp
+     * resolves that to reach the proxy). Everything else is the proxy's to
+     * resolve, and a lookup here would tell the network what Koda is about
+     * to reach.
+     */
+    fun mayResolveLocally(host: String): Boolean {
+        val route = routeFor(host) ?: return true
+        if (route.any { it.type() == Proxy.Type.DIRECT }) return true
+        val entry = active ?: return true
+        return entry.kind == ProxyKind.HTTP &&
+            ProxyAddress.normalizeHost(host) == ProxyAddress.normalizeHost(entry.host)
+    }
+
     override fun toString(): String = "ProxyRouting(${active?.address ?: "direct"})"
 
     companion object {

@@ -117,6 +117,21 @@ class ProxyRoutingTest {
     }
 
     @Test
+    fun localLookupsOnlyWhereTrafficMayGoDirect() {
+        assertTrue(ProxyRouting(config(enabled = false)).mayResolveLocally("www.youtube.com"))
+        val blocked = ProxyRouting(config(bypass = listOf("music.example")))
+        assertFalse(blocked.mayResolveLocally("www.youtube.com"))
+        assertFalse(blocked.mayResolveLocally("my_host.example"))
+        assertFalse(blocked.mayResolveLocally("proxy.example"))
+        assertTrue(blocked.mayResolveLocally("music.example"))
+        assertTrue(blocked.mayResolveLocally("192.168.1.2"))
+        assertTrue(ProxyRouting(config(fallback = ProxyFallback.DIRECT)).mayResolveLocally("www.youtube.com"))
+        val viaHttp = ProxyRouting(config(active = http))
+        assertTrue(viaHttp.mayResolveLocally("WEB.example"))
+        assertFalse(viaHttp.mayResolveLocally("www.youtube.com"))
+    }
+
+    @Test
     fun hostOfReadsUnderscoreNames() {
         assertEquals("my_host.example", KodaProxySelector.hostOf(URI("https://my_host.example:8443/a")))
         assertEquals("2001:db8::1", KodaProxySelector.hostOf(URI("http://[2001:db8::1]:80/")))

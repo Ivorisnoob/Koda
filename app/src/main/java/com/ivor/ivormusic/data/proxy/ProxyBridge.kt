@@ -28,8 +28,11 @@ import java.util.concurrent.Executors
  * destination's name passed on unresolved.
  *
  * It listens on loopback only, on a random port, and only while the sign-in
- * page is open. Another app on the phone could find and use it in that time;
- * it would get a route to the internet it already has, and nothing of Koda's.
+ * page is open. Another app on the phone could find and use it in that time,
+ * and its traffic would go out through the user's proxy, signed in. It would
+ * see none of Koda's own traffic or the proxy's password. A per-session token
+ * would close this, but the WebView's handling of a proxy's 407 can't be
+ * relied on across versions, and a sign-in page that fails is worse.
  *
  * [routing] is read per connection, so a change of proxy while the page is
  * open applies to the next tunnel.
@@ -62,7 +65,14 @@ class ProxyBridge(
                     break
                 }
                 sockets += client
-                pool.execute { serve(client) }
+                try {
+                    pool.execute { serve(client) }
+                } catch (e: java.util.concurrent.RejectedExecutionException) {
+                    // Closed between accept() and here.
+                    runCatching { client.close() }
+                    sockets -= client
+                    break
+                }
             }
         }
         return this
@@ -129,6 +139,10 @@ class ProxyBridge(
             relay(client, upstream)
         } catch (e: IOException) {
             KLog.d(TAG, "Bridge connection ended: ${e.message}")
+        } catch (e: RuntimeException) {
+            // Includes the pool refusing work after close(); an uncaught
+            // throw on this thread would end the app.
+            if (!closed) KLog.w(TAG, "Bridge connection failed", e)
         } finally {
             runCatching { client.close() }
             runCatching { upstream?.close() }

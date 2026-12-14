@@ -52,6 +52,13 @@ class ProxyTileService : TileService() {
             renderTile()
             return
         }
+        // Turning the proxy off from the lock screen would let anyone holding
+        // the phone send Koda's traffic direct, so that needs an unlock.
+        // Turning it on doesn't.
+        if (KodaProxy.config.value.enabled && isLocked) unlockAndRun { toggle() } else toggle()
+    }
+
+    private fun toggle() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {

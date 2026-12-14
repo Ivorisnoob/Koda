@@ -72,10 +72,19 @@ object KodaProxy {
 
     private val secretsRead = CountDownLatch(1)
 
-    /** Credentials offered while a proxy is being tested, by "host:port". */
-    private val trial = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+    /**
+     * The proxy being tested on this thread, with the sign-in typed for it
+     * (null when none was typed). Kept per thread so a test never lends draft
+     * credentials to the app's live connections, and two tests of the same
+     * address can't trade sign-ins. OkHttp's execute() connects on the
+     * calling thread, and Java's SOCKS client asks the authenticator there.
+     */
+    private class Trial(val key: String, val credentials: Pair<String, String>?)
+
+    private val trial = ThreadLocal<Trial?>()
 
     private val pools = WeakHashMap<ConnectionPool, Unit>()
+    private val dispatchers = WeakHashMap<okhttp3.Dispatcher, Unit>()
     private val routeListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "KodaProxy").apply { isDaemon = true } }
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -135,7 +144,8 @@ object KodaProxy {
 
     /**
      * Saves and applies new settings. A change to where traffic goes closes
-     * idle connections, retires busy ones as they finish and tells the
+     * idle connections, ends calls under way when a proxy is now in force,
+     * retires busy connections before their next request and tells the
      * listeners (the stream caches, whose addresses are tied to the IP that
      * asked for them).
      */
@@ -176,7 +186,16 @@ object KodaProxy {
     private fun routeChanged(now: ProxyConfig) {
         _generation.value = _generation.value + 1
         KLog.i(TAG, "Route changed: $now")
+        val proxied = ProxyRouting(now).proxy != null
         worker.execute {
+            // With a proxy now in force, requests already under way end too:
+            // a download or an open stream would otherwise finish on the
+            // route it started on. Callers see a failed request and retry,
+            // which takes the new route. Turning the proxy off ends nothing.
+            if (proxied) {
+                val running = synchronized(pools) { dispatchers.keys.toList() }
+                running.forEach { d -> runCatching { d.cancelAll() } }
+            }
             val snapshot = synchronized(pools) { pools.keys.toList() }
             snapshot.forEach { pool -> runCatching { pool.evictAll() } }
         }
@@ -185,9 +204,15 @@ object KodaProxy {
 
     // ------------------------------------------------------------------ OkHttp
 
-    /** Remembers [pool] so a change of route can close its idle connections. */
-    internal fun track(pool: ConnectionPool) {
-        synchronized(pools) { pools[pool] = Unit }
+    /**
+     * Remembers [client]'s pool and dispatcher, so a change of route can close
+     * its idle connections and end the calls it has under way.
+     */
+    internal fun track(client: OkHttpClient) {
+        synchronized(pools) {
+            pools[client.connectionPool] = Unit
+            dispatchers[client.dispatcher] = Unit
+        }
     }
 
     /**
@@ -226,6 +251,21 @@ object KodaProxy {
         }
     }
 
+    /**
+     * Refuses DNS lookups that would go around the proxy. OkHttp skips the
+     * proxy selector for an address [java.net.URI] can't parse (a host name
+     * with an underscore, for one) and connects directly; with this, such a
+     * request fails instead of looking the name up on the local network.
+     */
+    internal object GuardedDns : okhttp3.Dns {
+        override fun lookup(hostname: String): List<java.net.InetAddress> {
+            if (!routing.mayResolveLocally(hostname)) {
+                throw java.net.UnknownHostException("$hostname is resolved by the proxy, not this device")
+            }
+            return okhttp3.Dns.SYSTEM.lookup(hostname)
+        }
+    }
+
     /** The shared client for media the player fetches while a proxy is on. */
     val mediaClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -245,7 +285,7 @@ object KodaProxy {
      */
     internal fun credentialsFor(host: String?, port: Int): Pair<String, String>? {
         val h = host?.let { ProxyAddress.normalizeHost(it) } ?: return null
-        trial["$h:$port"]?.let { return it }
+        trial.get()?.takeIf { it.key == "$h:$port" }?.let { return it.credentials }
         awaitSecrets()
         val entry = routing.active ?: return null
         if (entry.port != port || ProxyAddress.normalizeHost(entry.host) != h) return null
@@ -253,15 +293,18 @@ object KodaProxy {
         return entry.username to entry.password
     }
 
-    /** Offers [entry]'s credentials to its own address while [block] runs. */
+    /**
+     * Offers [entry]'s credentials, or none if it has none, to its own address
+     * on this thread while [block] runs.
+     */
     internal fun <T> withTrialCredentials(entry: ProxyEntry, block: () -> T): T {
         val key = "${ProxyAddress.normalizeHost(entry.host)}:${entry.port}"
-        val added = entry.hasCredentials
-        if (added) trial[key] = entry.username to entry.password
+        val previous = trial.get()
+        trial.set(Trial(key, if (entry.hasCredentials) entry.username to entry.password else null))
         try {
             return block()
         } finally {
-            if (added) trial.remove(key)
+            trial.set(previous)
         }
     }
 
@@ -316,13 +359,13 @@ object KodaProxy {
 
     private fun secrets(context: Context): android.content.SharedPreferences =
         secretsHandle ?: synchronized(this) {
-            secretsHandle ?: openSecrets(context.applicationContext).also { secretsHandle = it }
+            secretsHandle ?: openSecrets(context.applicationContext ?: context).also { secretsHandle = it }
         }
 
     private fun readSecrets(context: Context, config: ProxyConfig): Map<String, Pair<String, String>> {
         // No proxy with a sign-in: no keystore round trip and no empty encrypted file.
         if (config.entries.none { it.hasCredentials } && secretsHandle == null &&
-            !java.io.File(context.applicationContext.dataDir, "shared_prefs/$SECRETS.xml").exists()
+            !java.io.File((context.applicationContext ?: context).dataDir, "shared_prefs/$SECRETS.xml").exists()
         ) {
             return emptyMap()
         }
@@ -396,6 +439,7 @@ object KodaProxy {
 fun OkHttpClient.Builder.buildThroughProxy(): OkHttpClient {
     proxySelector(KodaProxy.selector)
     proxyAuthenticator(KodaProxy.httpProxyAuthenticator)
+    dns(KodaProxy.GuardedDns)
     if (networkInterceptors().none { it === KodaProxy.RouteGuard }) addNetworkInterceptor(KodaProxy.RouteGuard)
-    return build().also { KodaProxy.track(it.connectionPool) }
+    return build().also { KodaProxy.track(it) }
 }
