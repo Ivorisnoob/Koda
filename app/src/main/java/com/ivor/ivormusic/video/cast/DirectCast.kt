@@ -8,6 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /**
  * A watch id isn't a media resource. Only consider original, anonymous responses,
@@ -65,7 +66,7 @@ internal fun publicMediaUrl(raw: String, nowSeconds: Long): Boolean {
 // impersonated client, redirects, retries or request logs. Only after consent.
 private val probeClient by lazy {
     OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false).callTimeout(5, TimeUnit.SECONDS).build()
+        .retryOnConnectionFailure(false).callTimeout(5, TimeUnit.SECONDS).buildThroughProxy()
 }
 
 /** A phone-side rejection is conclusive. A pass only permits a paused receiver LOAD. */

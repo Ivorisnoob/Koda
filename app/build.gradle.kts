@@ -198,6 +198,9 @@ dependencies {
     // The GL pipeline behind ExoPlayer.setVideoEffects, which the opt-in
     // frame interpolation runs in. ExoPlayer finds it reflectively.
     implementation(libs.androidx.media3.effect)
+    // Media through the proxy: OkHttp names the destination to a SOCKS proxy
+    // instead of resolving it on the phone.
+    implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.cast.framework)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -225,6 +228,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.security.crypto)
+    // Points the sign-in WebView at the proxy bridge.
+    implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.guava)
     // Local files may carry lyrics in ID3, Vorbis/FLAC, MP4 and other tag
     // formats. Keep that container-specific parsing out of the player.

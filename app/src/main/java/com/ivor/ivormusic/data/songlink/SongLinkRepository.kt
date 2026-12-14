@@ -19,6 +19,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /** Where one service stands for the song being shared. */
 sealed interface ServiceLink {
@@ -193,7 +194,7 @@ class SongLinkRepository {
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(7, TimeUnit.SECONDS)
-            .build()
+            .buildThroughProxy()
         private val cache = object : LinkedHashMap<String, SongLinks>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SongLinks>) = size > 50
         }

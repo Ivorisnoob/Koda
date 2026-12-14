@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /** Read-only dislike counts from Return YouTube Dislike. Opt-in; failures return null. */
 class ReturnDislikeRepository {
@@ -40,7 +41,7 @@ class ReturnDislikeRepository {
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(8, TimeUnit.SECONDS)
-            .build()
+            .buildThroughProxy()
         private val cache = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>) = size > 200
         }
