@@ -1,0 +1,27 @@
+# The songs the benchmark shares. One per line, tab-separated:
+# kind <TAB> title as Koda shows it <TAB> artists, split by ";" <TAB> length m:ss <TAB> "upload" for a plain YouTube video
+#
+# Lengths were written from memory. If a row misses on every service, first check its length
+# against what Koda shows for the song: the matcher refuses anything more than 10 s off.
+popular	Shape of You	Ed Sheeran	3:53
+popular	Blinding Lights	The Weeknd	3:20
+popular	Levitating (feat. DaBaby)	Dua Lipa; DaBaby	3:23
+popular	Paint The Town Red	Doja Cat	3:51
+popular	Never Gonna Give You Up	Rick Astley	3:33
+popular	Smells Like Teen Spirit	Nirvana	5:01
+popular	Lose Yourself	Eminem	5:26
+indian	Kesariya (From "Brahmastra")	Pritam; Arijit Singh; Amitabh Bhattacharya	4:28
+indian	Tum Hi Ho	Arijit Singh	4:22
+indian	Pasoori	Ali Sethi; Shae Gill	3:44
+indian	Naatu Naatu	Rahul Sipligunj; Kaala Bhairava	3:35
+indian	Excuses	AP Dhillon; Gurinder Gill	2:56
+non-english	Despacito	Luis Fonsi; Daddy Yankee	3:48
+non-english	夜に駆ける	YOASOBI	4:21
+non-english	Dynamite	BTS	3:19
+non-english	강남스타일 (Gangnam Style)	PSY	3:39
+remix-live	Wake Me Up	Avicii	4:07
+remix-live	Faded (Alan Walker Relift)	Alan Walker	3:32
+remix-live	Hotel California (Live on MTV, 1994)	Eagles	7:12
+album-track	Breathe (In the Air)	Pink Floyd	2:49
+album-track	Nikes	Frank Ocean	5:14
+upload	Ed Sheeran - Perfect (Official Music Video)	Ed Sheeran	4:39	upload
