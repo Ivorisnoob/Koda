@@ -446,12 +446,7 @@ fun SubscriptionsContent(
             "OFFICIAL" -> channels
             // Hand-arranged: the saved order first, then anything followed
             // since, newest uploads first, so a new channel is never lost.
-            "CUSTOM" -> {
-                val byId = channels.associateBy { it.channelId }
-                val arranged = customChannelOrder.mapNotNull { byId[it] }.distinctBy { it.channelId }
-                val arrangedIds = arranged.mapTo(HashSet()) { it.channelId }
-                arranged + channels.filter { it.channelId !in arrangedIds }.sortedWith(byRecent)
-            }
+            "CUSTOM" -> arrangeChannels(customChannelOrder.toList(), channels, byRecent)
             "RECENT" -> channels.sortedWith(byRecent)
             else -> channels.sortedWith(byRecent)
         }
@@ -484,7 +479,12 @@ fun SubscriptionsContent(
     // written out once the finger lifts.
     var reorderDraft by remember { mutableStateOf<List<SubscribedChannel>>(emptyList()) }
     fun saveCustomOrder(order: List<SubscribedChannel>) {
-        val ids = order.map { it.channelId }
+        // Only channels still followed are kept, so the saved order does not
+        // keep growing with channels unfollowed since it was last written.
+        val ids = channelOrderToSave(
+            order = order.map { it.channelId },
+            followed = channels.mapTo(HashSet()) { it.channelId }
+        )
         customChannelOrder.clear()
         customChannelOrder.addAll(ids)
         channelSort = "CUSTOM"
@@ -497,15 +497,22 @@ fun SubscriptionsContent(
             .remove("pinned_positions")
             .apply()
     }
-    fun startReorder() {
+    // Set when Arrange was opened by long-pressing a channel in the rail, so
+    // leaving it goes back to the rail rather than to the full channel list.
+    var reorderOpenedFromRail by rememberSaveable { mutableStateOf(false) }
+    fun startReorder(fromRail: Boolean = false) {
         reorderDraft = recentlyUploadingChannels
+        reorderOpenedFromRail = fromRail
         isReorderingChannels = true
     }
-    // Survives rotation through the saveable flag; the draft is rebuilt from
-    // the rail, which by then already carries the saved order.
+    // Keeps the draft in step with the subscriptions while Arrange is open:
+    // a pull to refresh, a follow or an unfollow changes the list even when
+    // its size stays the same, and a stale draft would be saved over the new
+    // follows. Also rebuilds the draft after rotation, where the saveable flag
+    // survives and the draft does not.
     LaunchedEffect(isReorderingChannels, recentlyUploadingChannels) {
-        if (isReorderingChannels && reorderDraft.size != recentlyUploadingChannels.size) {
-            reorderDraft = recentlyUploadingChannels
+        if (isReorderingChannels) {
+            reorderDraft = refreshReorderDraft(reorderDraft, recentlyUploadingChannels)
         }
     }
 
@@ -531,6 +538,15 @@ fun SubscriptionsContent(
     // list you were reading is a step the user did not ask for.
     var showChannelList by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(false)
+    }
+
+    // Back and Done both leave Arrange to wherever it was opened from.
+    fun finishReorder() {
+        isReorderingChannels = false
+        if (reorderOpenedFromRail) {
+            reorderOpenedFromRail = false
+            showChannelList = false
+        }
     }
 
     /**
@@ -580,7 +596,7 @@ fun SubscriptionsContent(
     // simply widens again.
     val subscriptionsBack = {
         when {
-            isReorderingChannels -> isReorderingChannels = false
+            isReorderingChannels -> finishReorder()
             channelQuery.isNotBlank() -> channelQuery = ""
             else -> showChannelList = false
         }
@@ -917,7 +933,7 @@ fun SubscriptionsContent(
                                                 onLongClick = {
                                                     haptics.subtle()
                                                     channelQuery = ""
-                                                    startReorder()
+                                                    startReorder(fromRail = true)
                                                     showChannelList = true
                                                 }
                                             )
@@ -1227,7 +1243,7 @@ fun SubscriptionsContent(
                         ) {
                             IconButton(onClick = {
                                 if (isReorderingChannels) {
-                                    isReorderingChannels = false
+                                    finishReorder()
                                 } else {
                                     showChannelList = false
                                     channelQuery = ""
@@ -1270,7 +1286,7 @@ fun SubscriptionsContent(
                             }
                             if (channels.size > 1) {
                                 if (isReorderingChannels) {
-                                    FilledTonalButton(onClick = { isReorderingChannels = false }) {
+                                    FilledTonalButton(onClick = { finishReorder() }) {
                                         Text(stringResource(R.string.subscription_reorder_done))
                                     }
                                 } else {
