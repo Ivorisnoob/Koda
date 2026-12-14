@@ -2,7 +2,6 @@ package com.ivor.ivormusic.ui.video
 
 import android.content.Intent
 import android.net.Uri
-import android.view.ContextThemeWrapper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -26,8 +25,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.mediarouter.app.MediaRouteButton
-import com.google.android.gms.cast.framework.CastButtonFactory
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.ui.theme.onMediaScrim
 import com.ivor.ivormusic.video.cast.CastPhase
@@ -36,23 +33,22 @@ import com.ivor.ivormusic.video.cast.VideoCastState
 @Composable
 internal fun VideoCastButton(viewModel: VideoPlayerViewModel) {
     val state by viewModel.cast.state.collectAsState()
-    val reason = state.unavailable
+    val context = LocalContext.current
+    // The SDK owns discovery, route availability, connection animation, volume
+    // and disconnect. Only this Android view needs an AppCompat theme; see
+    // CastRouteButton.kt for why its device picker needs one too.
+    val castButton = remember(context, state.unavailable) {
+        if (state.unavailable == null) createCastRouteButton(context) else null
+    }
+    val reason = state.unavailable ?: if (castButton == null) R.string.video_cast_picker_unavailable else null
     val colors = MaterialTheme.colorScheme
     val background = Modifier.size(48.dp).background(colors.scrim.copy(alpha = .64f), CircleShape)
-    if (reason == null) {
-        // The SDK owns discovery, route availability, connection animation, volume
-        // and disconnect. Only this Android view needs an AppCompat theme.
-        AndroidView(
-            modifier = background,
-            factory = { context ->
-                MediaRouteButton(ContextThemeWrapper(context, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar))
-                    .also { CastButtonFactory.setUpMediaRouteButton(context.applicationContext, it) }
-            }
-        )
+    if (reason == null && castButton != null) {
+        AndroidView(modifier = background, factory = { castButton })
         return
     }
+    if (reason == null) return
 
-    val context = LocalContext.current
     val video by viewModel.currentVideo.collectAsState()
     val id = video?.videoId
     var explain by remember(id, reason) { mutableStateOf(false) }

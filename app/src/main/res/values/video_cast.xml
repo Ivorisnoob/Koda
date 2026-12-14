@@ -1,6 +1,7 @@
 <resources>
     <string name="video_cast_title">Koda video</string>
     <string name="video_cast_unavailable">Cast unavailable</string>
+    <string name="video_cast_picker_unavailable">Cast could not open its device list on this phone.</string>
     <string name="video_cast_online">This video has no compatible direct stream available for Cast. You can keep watching here or try casting from the YouTube app.</string>
     <string name="video_cast_direct_permission">Try playing “%1$s” on this TV? Koda will share a temporary video link with the receiver. Quality may be lower. Playback stays on your phone until the TV loads the video.</string>
     <string name="video_cast_online_failed">The direct stream could not be loaded. You can keep watching here or try the YouTube app.</string>
