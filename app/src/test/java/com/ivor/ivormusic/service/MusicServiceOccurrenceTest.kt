@@ -140,14 +140,14 @@ class MusicServiceOccurrenceTest {
                 .apply { isAccessible = true }.invoke(service) as T
         /** Resolution answers come from [flight]; nothing reaches a repository unless a test sets one. */
         fun useResolutions(flight: DeferredSingleFlight<String, MediaItem>) {
-            set("streamResolver", MusicStreamResolver(
+            set("streamResolver\$delegate", lazyOf(MusicStreamResolver(
                 resolveScope = ownedScope,
                 youtube = { get("youtubeRepository") as YouTubeRepository },
                 downloadedSongs = { emptyList() },
                 cacheEnabled = { false },
                 cachedSong = { null },
                 singleFlight = flight,
-            ))
+            )))
         }
         fun call(name: String, vararg args: Any) {
             MusicService::class.java.declaredMethods.single { it.name == name }.apply { isAccessible = true }.invoke(service, *args)
