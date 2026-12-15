@@ -8,7 +8,7 @@ The policy applies to app-managed direct HTTP. WebView, Cast receivers, Android 
 
 ## Device procedure
 
-1. Check `adb shell getprop ro.product.model`, `adb shell getprop ro.build.version.sdk` and `adb shell getprop ro.product.cpu.abilist`. Install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. The debug package is com.ivor.ivormusic.debug. Preserve existing app data if a signing conflict occurs.
+1. Check `adb shell getprop ro.product.model`, `adb shell getprop ro.build.version.sdk` and `adb shell getprop ro.product.cpu.abilist`. Install with `adb install -r app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk`. The debug package is com.ivor.ivormusic.debug. Preserve existing app data if a signing conflict occurs.
 2. Enable diagnostics and start with Automatic. Test fresh search, thumbnails, lyrics, an uncached song, video, seeking past 10 MiB, a download and a background track. Repeat on Wi-Fi and cellular. Compare DNS, TCP, peer family and HTTP categories with and without the VPN. Do not share raw logs or playback links.
 3. Switch modes during playback. Open another uncached item and check the new peer. On single-family access, verify the opposite mode fails and Automatic restores connectivity. Restart to verify persistence. Switch Wi-Fi to cellular during a track. Repeat after leaving an item paused until its signed link expires.
 4. Replay cached media offline, play a local file, and test lossless file and DASH sources including seeking and downloads. Disable diagnostics. Run `./gradlew :app:connectedDebugAndroidTest` on a test device for the Media3 Range and cache fixture.
