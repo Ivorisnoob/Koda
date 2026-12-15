@@ -1,10 +1,11 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 
@@ -33,7 +34,7 @@ import androidx.media3.datasource.TransferListener
  */
 @UnstableApi
 class ChunkedStreamDataSource private constructor(
-    private val delegate: DefaultHttpDataSource,
+    private val delegate: HttpDataSource,
     private val allowNetwork: () -> Boolean,
 ) : DataSource {
 
@@ -41,13 +42,10 @@ class ChunkedStreamDataSource private constructor(
         private val allowNetwork: () -> Boolean = { true },
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource = ChunkedStreamDataSource(
-            // No factory-level setUserAgent: DefaultHttpDataSource applies the
+            // No factory-level setUserAgent: a factory override applies the
             // userAgent field last and would overwrite the per-request
             // User-Agent set in open().
-            DefaultHttpDataSource.Factory()
-                .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
-                .setReadTimeoutMs(READ_TIMEOUT_MS)
-                .setAllowCrossProtocolRedirects(true)
+            NetworkPolicy.media(CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS)
                 .createDataSource(),
             allowNetwork = allowNetwork,
         )
@@ -221,7 +219,7 @@ class ChunkedStreamDataSource private constructor(
             throw e
         }
 
-        val contentRange = delegate.responseHeaders["Content-Range"]?.firstOrNull()
+        val contentRange = delegate.responseHeaders.entries.firstOrNull { it.key.equals("Content-Range", true) }?.value?.firstOrNull()
         val match = contentRange?.let { CONTENT_RANGE_REGEX.find(it) }
         if (match != null) {
             val (_, rangeEnd, total) = match.destructured

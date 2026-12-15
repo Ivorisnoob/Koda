@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.util.KLog
 
 import android.os.Build
@@ -169,7 +171,7 @@ class UpdateRepository {
             val checkedAtMs: Long,
         )
         @Volatile private var cachedCheck: CachedCheck? = null
-        private val client = OkHttpClient.Builder()
+        private val client = NetworkPolicy.builder("UpdateRepository")
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)

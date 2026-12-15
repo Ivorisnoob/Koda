@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.util.KLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +35,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  */
 class SponsorBlockRepository {
 
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkPolicy.builder("SponsorBlockRepository")
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
         .callTimeout(8, TimeUnit.SECONDS)

@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.cloud
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.content.Context
 import android.media.AudioManager
 import androidx.media3.common.Player
@@ -339,7 +341,7 @@ object CloudLive {
     private var connectedAccount: Long? = null
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        NetworkPolicy.builder("CloudLive")
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS)
             // A connection that died quietly (a network change) is found

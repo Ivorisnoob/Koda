@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data.songlink
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.BuildConfig
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SongSource
@@ -189,7 +191,7 @@ class SongLinkRepository {
         private val MUSICBRAINZ_AGENT = "Koda/${BuildConfig.VERSION_NAME} ( https://github.com/Ivorisnoob/Koda )"
         private val musicBrainzGate = Mutex()
         private var nextMusicBrainzRequest = System.nanoTime()
-        private val client = OkHttpClient.Builder()
+        private val client = NetworkPolicy.builder("SongLinkRepository")
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(7, TimeUnit.SECONDS)

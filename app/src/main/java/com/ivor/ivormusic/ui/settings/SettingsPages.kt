@@ -125,6 +125,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.ivor.ivormusic.data.NetworkPolicy
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -2997,6 +2998,35 @@ internal fun AdvancedSettingsPage(
     }
 
     SettingsDetailScaffold(title = stringResource(R.string.settings_advanced), onBack = onBack) {
+        item {
+            val mode by NetworkPolicy.mode.collectAsState()
+            val debug by NetworkPolicy.diagnostics.collectAsState()
+            val events by NetworkPolicy.events.collectAsState()
+            SettingsSection(title = "Network Protocol") {
+                SettingsCard {
+                    NetworkPolicy.Mode.entries.forEach { choice ->
+                        SettingsRow(
+                            icon = Icons.Rounded.Info,
+                            title = choice.label,
+                            subtitle = if (mode == choice) "Selected" else "Use for new connections",
+                            onClick = { NetworkPolicy.save(context, choice) }
+                        )
+                    }
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Info,
+                        title = "Network diagnostics",
+                        subtitle = "In memory until disabled or app exits. If a family is unavailable, choose Automatic.",
+                        enabled = debug,
+                        onToggle = NetworkPolicy::enable
+                    )
+                    if (debug) SettingsNotice(
+                        icon = Icons.Rounded.Info,
+                        text = events.joinToString("\n").ifEmpty { "Waiting for requests" },
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
         item {
             SettingsSection(title = stringResource(R.string.lossless_section_audio)) {
                 SettingsCard {

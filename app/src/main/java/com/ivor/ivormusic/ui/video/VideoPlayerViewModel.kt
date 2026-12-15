@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.ui.video
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.util.KLog
 
 import android.content.Context
@@ -1224,6 +1226,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                NetworkPolicy.playbackFailure(error.errorCode)
                 if (cast.state.value.remote) return
                 recovery.onPlayerError(error)
             }

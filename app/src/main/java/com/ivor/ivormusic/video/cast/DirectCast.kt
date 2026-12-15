@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.video.cast
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.data.VideoItem
 import com.ivor.ivormusic.data.VideoQuality
 import com.ivor.ivormusic.data.VideoStreamDelivery
@@ -64,7 +66,7 @@ internal fun publicMediaUrl(raw: String, nowSeconds: Long): Boolean {
 // Deliberately independent of YouTubeHttp. No cookies, account interceptors,
 // impersonated client, redirects, retries or request logs. Only after consent.
 private val probeClient by lazy {
-    OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    NetworkPolicy.builder("DirectCast").followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).callTimeout(5, TimeUnit.SECONDS).build()
 }
 

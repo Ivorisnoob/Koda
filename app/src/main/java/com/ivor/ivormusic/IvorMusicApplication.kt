@@ -1,5 +1,7 @@
 package com.ivor.ivormusic
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -11,6 +13,7 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        NetworkPolicy.initialize(this)
         // Installed before anything else can crash, so the bug reporter has a
         // file to offer on the next launch. It wraps - never replaces - the
         // platform handler.
@@ -68,6 +71,7 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
      */
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
+            .okHttpClient(NetworkPolicy.builder("Artwork").build())
             .components {
                 add(LocalVideoThumbnailFetcher.Factory(this@IvorMusicApplication))
                 add(LocalVideoThumbnailFetcher.ThumbnailKeyer())

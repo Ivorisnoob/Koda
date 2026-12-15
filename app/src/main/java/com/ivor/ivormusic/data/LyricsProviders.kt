@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.net.Uri
 import android.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -38,7 +40,7 @@ internal interface RemoteLyricsProvider {
 }
 
 internal class LyricsHttpClient {
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkPolicy.builder("LyricsProviders")
         .connectTimeout(7, TimeUnit.SECONDS)
         .readTimeout(7, TimeUnit.SECONDS)
         .callTimeout(9, TimeUnit.SECONDS)

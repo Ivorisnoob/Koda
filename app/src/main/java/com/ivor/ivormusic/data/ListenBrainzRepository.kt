@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -79,7 +81,7 @@ class ListenBrainzRepository private constructor(private val context: Context) {
     // clients through the X-RateLimit headers; both are honoured in [call].
     private var lastCallAt = 0L
     private var rateLimitedUntil = 0L
-    private val client = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
+    private val client = NetworkPolicy.builder("ListenBrainzRepository").callTimeout(25, TimeUnit.SECONDS).build()
     private val mutable = MutableStateFlow(snapshot())
     val state = mutable.asStateFlow()
     private val privacyPreferences = ThemePreferences(context)

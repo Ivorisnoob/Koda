@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data.lossless
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.content.Context
 import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.util.KLog
@@ -176,7 +178,7 @@ class LosslessClient(
 
         private fun clientFor(context: Context): OkHttpClient =
             client ?: synchronized(this) {
-                client ?: OkHttpClient.Builder()
+                client ?: NetworkPolicy.builder("LosslessClient")
                     .addInterceptor { chain ->
                         if (ThemePreferences.isLocalOnly(context.applicationContext)) {
                             throw IOException("Local only mode is on: network disabled")

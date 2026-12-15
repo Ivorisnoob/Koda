@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.util.KLog
 
 import android.content.Context
@@ -203,7 +205,7 @@ class DownloadRepository private constructor(private val context: Context) {
             }
     }
 
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkPolicy.builder("DownloadRepository")
         .addInterceptor { chain ->
             if (ThemePreferences.isLocalOnly(context)) {
                 throw java.io.IOException("Local only mode is on: network disabled")

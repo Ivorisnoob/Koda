@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,7 +38,7 @@ class ReturnDislikeRepository {
         const val API_HOST = "returnyoutubedislikeapi.com"
         private const val API_BASE = "https://$API_HOST"
         private const val USER_AGENT = "Koda Android (https://github.com/Ivorisnoob/Koda)"
-        private val client = OkHttpClient.Builder()
+        private val client = NetworkPolicy.builder("ReturnDislikeRepository")
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(8, TimeUnit.SECONDS)
