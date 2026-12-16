@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.fragment.app.FragmentActivity
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.slideInHorizontally
@@ -110,7 +110,7 @@ private val MUSIC_PILL_RESERVE = 88.dp
 /** Which player an app-wide keyboard shortcut reaches. */
 private enum class KeyTarget { SHORTS, VIDEO, MUSIC }
 
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
 
     // A YouTube link shared or opened into Koda, picked up by SharedLinkHandler
     // inside the composition. Snapshot state so a link arriving while the app is
@@ -1232,7 +1232,7 @@ fun MusicApp(
                 videoPlayerViewModel.playVideo(selectedShort.toVideoItem())
                 return@openShorts
             }
-            videoPlayerViewModel.pause()
+            videoPlayerViewModel.exoPlayer?.pause()
             shortsPlayerViewModel.open(shorts, index)
         }
 
@@ -1346,11 +1346,10 @@ fun MusicApp(
     // eligibility used by VideoPipController: bounds and playback state are not
     // prerequisites for entering PiP.
     val isShortsOpen by shortsPlayerViewModel.isActive.collectAsState()
-    val videoCast by videoPlayerViewModel.cast.state.collectAsState()
     val currentShort by shortsPlayerViewModel.currentVideo.collectAsState()
     androidx.compose.runtime.SideEffect {
         onPipStateChanged(
-            (overlayVideo != null && isVideoOverlayExpanded && !videoCast.remote) || (isShortsOpen && currentShort != null)
+            (overlayVideo != null && isVideoOverlayExpanded) || (isShortsOpen && currentShort != null)
         )
     }
 

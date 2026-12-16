@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Dark Cast device picker; see values/cast_route_theme.xml. -->
-    <color name="cast_route_primary">#FF212121</color>
-    <color name="cast_route_accent">#FFD0BCFF</color>
-    <bool name="cast_route_light">false</bool>
-</resources>
