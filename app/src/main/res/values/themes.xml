@@ -23,10 +23,6 @@
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <!-- Read only by the Cast device picker (cast_route_theme.xml). -->
-        <item name="colorPrimary">@color/cast_route_primary</item>
-        <item name="colorAccent">@color/cast_route_accent</item>
-        <item name="isLightTheme">@bool/cast_route_light</item>
     </style>
 
     <style name="Platform.App.Starting" parent="Theme.SplashScreen" />

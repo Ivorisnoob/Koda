@@ -53,7 +53,6 @@ fun VideoPipController(
 
     val currentVideo by viewModel.currentVideo.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
-    val cast by viewModel.cast.state.collectAsState()
     val isExpanded by viewModel.isExpanded.collectAsState()
     val videoAspectRatio by viewModel.videoAspectRatio.collectAsState()
     val videoBounds by viewModel.videoSurfaceBounds.collectAsState()
@@ -133,7 +132,6 @@ fun VideoPipController(
     // but must never decide whether PiP is armed.
     LaunchedEffect(
         currentVideo?.videoId,
-        cast.remote,
         isPlaying,
         isExpanded,
         videoAspectRatio,
@@ -145,8 +143,8 @@ fun VideoPipController(
         if (suspended) return@LaunchedEffect
         val builder = PictureInPictureParams.Builder()
         val validBounds = videoBounds?.takeIf { !it.isEmpty }
-        val autoEnterEligible = currentVideo != null && isExpanded && !cast.remote
-        val hasContent = currentVideo != null && !cast.remote
+        val autoEnterEligible = currentVideo != null && isExpanded
+        val hasContent = currentVideo != null
 
         if (!hasContent) {
             // No video: disarm. Auto-enter is sticky, so leaving it armed

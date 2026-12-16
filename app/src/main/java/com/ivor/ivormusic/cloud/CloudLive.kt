@@ -43,6 +43,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /**
  * What the live connection needs of the music player. MusicService answers it
@@ -347,7 +348,7 @@ object CloudLive {
             // A connection that died quietly (a network change) is found
             // within a minute rather than at the next send.
             .pingInterval(30, TimeUnit.SECONDS)
-            .build()
+            .buildThroughProxy()
     }
 
     // MARK: Starting
@@ -559,6 +560,14 @@ object CloudLive {
         } finally {
             events.close()
         }
+    }
+
+    /**
+     * The proxy setting changed: the open connection still runs over the old
+     * route, so it is ended and the usual reconnect opens a new one.
+     */
+    fun routeChanged() {
+        socket?.let { close(it) }
     }
 
     /** Ends [ws] and, when it is the current one, what goes with it. */

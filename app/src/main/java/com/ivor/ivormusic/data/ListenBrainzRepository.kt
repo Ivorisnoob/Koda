@@ -29,7 +29,6 @@ import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -40,6 +39,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 data class ListenBrainzState(
     val enabled: Boolean = false,
@@ -81,7 +81,10 @@ class ListenBrainzRepository private constructor(private val context: Context) {
     // clients through the X-RateLimit headers; both are honoured in [call].
     private var lastCallAt = 0L
     private var rateLimitedUntil = 0L
-    private val client = NetworkPolicy.builder("ListenBrainzRepository").callTimeout(25, TimeUnit.SECONDS).build()
+    private val client = NetworkPolicy.builder("ListenBrainzRepository")
+        .callTimeout(25, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .buildThroughProxy()
     private val mutable = MutableStateFlow(snapshot())
     val state = mutable.asStateFlow()
     private val privacyPreferences = ThemePreferences(context)

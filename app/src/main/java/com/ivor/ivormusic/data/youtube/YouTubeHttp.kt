@@ -18,8 +18,8 @@ import java.util.concurrent.TimeUnit
 import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
-import okhttp3.OkHttpClient
 import okhttp3.Request
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /**
  * What every call to YouTube is made with: the HTTP clients, the visitor
@@ -64,7 +64,7 @@ internal class YouTubeHttp(
         .apply { httpCache(context)?.let { cache(it) } }
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+        .buildThroughProxy()
 
     // Dedicated client for stream resolution. callTimeout is a hard wall-clock
     // cap enforced by OkHttp itself — unlike withTimeoutOrNull, it cannot be

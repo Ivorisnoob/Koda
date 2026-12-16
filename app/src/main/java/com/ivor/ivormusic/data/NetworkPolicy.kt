@@ -1,6 +1,8 @@
 package com.ivor.ivormusic.data
 
 import android.content.Context
+import com.ivor.ivormusic.data.proxy.KodaProxy
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.*
@@ -75,7 +77,11 @@ object NetworkPolicy {
         override fun connectFailed(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?, ioe: IOException) =
             record("$category ${failure(ioe)} ${elapsed()}ms")
         override fun connectionAcquired(call: Call, connection: Connection) {
-            val family = if (connection.socket().inetAddress is Inet4Address) "IPv4" else "IPv6"
+            val family = when {
+                connection.route().proxy.type() == Proxy.Type.SOCKS -> "SOCKS"
+                connection.socket().inetAddress is Inet4Address -> "IPv4"
+                else -> "IPv6"
+            }
             record("$category peer $family")
         }
         override fun responseHeadersEnd(call: Call, response: Response) {
@@ -114,19 +120,25 @@ object NetworkPolicy {
             .dns(object : Dns {
               override fun lookup(hostname: String): List<InetAddress> {
                 val start = System.nanoTime()
-                try { return filter(Dns.SYSTEM.lookup(hostname)) }
+                try { return filter(KodaProxy.guardedDns.lookup(hostname)) }
                 finally { record("$category DNS ${(System.nanoTime() - start) / 1_000_000}ms") }
               }
             })
             .eventListenerFactory { if (diagnostics.value) Monitor(category) else EventListener.NONE }
             .addNetworkInterceptor { chain ->
                 // An HTTP/2 connection can still be active during a mode change.
-                chain.connection()?.socket()?.inetAddress?.let { filter(listOf(it)) }
+                // SOCKS owns both resolution and the socket. Its reported peer
+                // can be the unresolved origin rather than the physical endpoint.
+                chain.connection()?.let { connection ->
+                    if (connection.route().proxy.type() != Proxy.Type.SOCKS) {
+                        connection.socket().inetAddress?.let { filter(listOf(it)) }
+                    }
+                }
                 chain.proceed(chain.request())
             }
     }
 
-    private val playback by lazy { builder("Playback").build() }
+    private val playback by lazy { builder("Playback").buildThroughProxy() }
 
     @androidx.media3.common.util.UnstableApi
     fun media(connect: Int, read: Int) = OkHttpDataSource.Factory(playback.newBuilder()

@@ -1,6 +1,7 @@
 package com.ivor.ivormusic.service
 
 import com.ivor.ivormusic.data.NetworkPolicy
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 import android.content.Context
 import androidx.media3.common.C
@@ -40,7 +41,7 @@ internal class LosslessAwareMediaSourceFactory(
     private val direct = OkHttpDataSource.Factory(LosslessTransport(context.applicationContext,
         NetworkPolicy.builder("Lossless playback")
             .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-            .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS).build()
+            .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS).buildThroughProxy()
     )).setUserAgent(LosslessClient.USER_AGENT)
     private val appContext = context.applicationContext
     private var drmProvider: DrmSessionManagerProvider? = null

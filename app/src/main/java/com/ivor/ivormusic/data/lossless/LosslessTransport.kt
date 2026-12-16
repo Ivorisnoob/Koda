@@ -1,6 +1,7 @@
 package com.ivor.ivormusic.data.lossless
 
 import android.content.Context
+import com.ivor.ivormusic.data.proxy.ProxyAddress
 import okhttp3.Call
 import okhttp3.Dns
 import okhttp3.HttpUrl
@@ -23,6 +24,8 @@ internal class LosslessTransport(
 
     private val configured = client.newBuilder().followRedirects(false).build()
     private val external = configured.newBuilder()
+        // A remote resolver cannot enforce publicAddress. Require an
+        // exclusively direct route before DNS, even with direct fallback.
         .proxy(Proxy.NO_PROXY)
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> =
@@ -31,11 +34,20 @@ internal class LosslessTransport(
                 }
         })
         .addInterceptor { chain ->
-            val url = chain.request().url
+            val request = chain.request()
+            val url = request.url
             if (!url.isHttps || url.port != 443 || url.host.contains(':') ||
-                url.host.all { it.isDigit() || it == '.' } || chain.request().header("X-LW-Sign") != null
+                url.host.all { it.isDigit() || it == '.' } ||
+                ProxyAddress.isLocal(url.host) ||
+                request.headers.names().any { it.startsWith("X-LW-", true) ||
+                    it.equals("Authorization", true) || it.equals("Cookie", true) ||
+                    it.equals("Proxy-Authorization", true) }
             ) throw IOException("Unsafe lossless destination")
-            chain.proceed(chain.request())
+            val routes = client.proxy?.let { listOf(it) } ?: client.proxySelector.select(url.toUri())
+            if (routes != listOf(Proxy.NO_PROXY)) {
+                throw IOException("Cannot validate external lossless media through a proxy")
+            }
+            chain.proceed(request)
         }.build()
 
     override fun newCall(request: Request): Call {

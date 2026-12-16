@@ -133,6 +133,13 @@ class MusicService : MediaLibraryService() {
     /** See [LosslessStreamSource]. */
     private val losslessStreams by lazy { LosslessStreamSource(this) }
 
+    /**
+     * A new proxy is a new address to YouTube, and stream addresses are tied
+     * to the one that asked for them: the known ones are dropped and resolved
+     * again through the new route.
+     */
+    private val proxyRouteListener: () -> Unit = { streamResolver.forgetAllUrls() }
+
     /** See [MusicStreamResolver]. */
     private val streamResolver by lazy {
         MusicStreamResolver(
@@ -466,6 +473,7 @@ class MusicService : MediaLibraryService() {
         youtubeRepository = YouTubeRepository(this)
         downloadRepository = DownloadRepository.getInstance(this)
         audioProfileStore = AudioProfileStore(this)
+        com.ivor.ivormusic.data.proxy.KodaProxy.addRouteListener(proxyRouteListener)
 
         // 2. Setup Notifications & Live Updates
         // Create the shared playback channel before the media provider is
@@ -615,6 +623,7 @@ class MusicService : MediaLibraryService() {
             release()
             mediaLibrarySession = null
         }
+        com.ivor.ivormusic.data.proxy.KodaProxy.removeRouteListener(proxyRouteListener)
         streamResolver.clear()
         playbackRecovery.clear()
         streamWarmer.clear()
@@ -873,6 +882,8 @@ class MusicService : MediaLibraryService() {
         // UI extrapolate the position from speed and the last update anyway.
         mediaLibrarySession = MediaLibrarySession.Builder(this, engine.active, LibrarySessionCallback())
             .setSessionActivity(sessionIntent)
+            // Covers for the notification and Android Auto follow the proxy settings.
+            .setBitmapLoader(com.ivor.ivormusic.data.proxy.ProxyMedia.sessionBitmapLoader(this))
             .setPeriodicPositionUpdateEnabled(false)
             .build()
         refreshMediaButtons()

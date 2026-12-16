@@ -65,7 +65,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -291,7 +290,8 @@ internal enum class SettingsPage {
     VIDEO_FEED,
     VIDEO_SHADERS,
     STANDBY,
-    LOSSLESS;
+    LOSSLESS,
+    PROXY;
 
     /**
      * Where back goes from this page. Most pages are opened from the hub;
@@ -1125,6 +1125,10 @@ fun SettingsScreen(
                 onBack = { page = SettingsPage.LOSSLESS.parent }
             )
 
+            SettingsPage.PROXY -> ProxySettingsPage(
+                onBack = { page = SettingsPage.PROXY.parent }
+            )
+
             SettingsPage.BACKUP -> {
                 // Leaving composition mid-work must not leave the hub locked.
                 DisposableEffect(Unit) { onDispose { backupBusy = false } }
@@ -1922,6 +1926,11 @@ private fun SettingsHub(
                             selected = selectedPage == SettingsPage.LOCAL_LIBRARY,
                             iconShape = MaterialShapes.Pentagon.toShape(),
                             explanation = stringResource(R.string.si_hub_local_library)
+                        )
+                        SettingsDivider()
+                        ProxyHubRow(
+                            onClick = { onOpenPage(SettingsPage.PROXY) },
+                            selected = selectedPage == SettingsPage.PROXY
                         )
                         SettingsDivider()
                         SettingsHubRow(

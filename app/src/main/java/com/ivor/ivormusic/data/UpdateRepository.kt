@@ -9,10 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /**
  * Repository for checking app updates from GitHub Releases.
@@ -175,7 +175,7 @@ class UpdateRepository {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)
-            .build()
+            .buildThroughProxy()
 
         /**
          * Get the device's primary ABI

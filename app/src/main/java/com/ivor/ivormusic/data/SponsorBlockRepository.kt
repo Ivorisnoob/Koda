@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
@@ -18,6 +17,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /**
  * Segment lookups against the SponsorBlock API.
@@ -39,7 +39,7 @@ class SponsorBlockRepository {
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
         .callTimeout(8, TimeUnit.SECONDS)
-        .build()
+        .buildThroughProxy()
 
     /**
      * Segments for [videoId], or an empty list for anything that goes wrong.

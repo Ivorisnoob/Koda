@@ -11,7 +11,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -22,6 +21,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /** Owned by the player host, not process-global. No account, third-party proxy or listening-history store. */
 internal class MotionArtworkRepository(context: Context) {
@@ -29,7 +29,7 @@ internal class MotionArtworkRepository(context: Context) {
     private val lock = Mutex()
     private val client = NetworkPolicy.builder("MotionArtworkRepository").connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
+        .followRedirects(false).followSslRedirects(false).buildThroughProxy()
     private data class CachedArtwork(val urls: List<String>, val until: Long)
     /** Keyed by tier as well as track: changing the picker must not serve the old rendition for six hours. */
     private data class Key(val track: MotionArtworkResolver.Track, val quality: MotionArtworkQuality)
