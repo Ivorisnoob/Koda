@@ -300,6 +300,8 @@ class VideoPlaybackService : MediaSessionService() {
                 // MusicService already owns the default (empty) one.
                 .setId(SESSION_ID)
                 .setSessionActivity(sessionIntent)
+                // Thumbnails for the notification follow the proxy settings.
+                .setBitmapLoader(com.ivor.ivormusic.data.proxy.ProxyMedia.sessionBitmapLoader(this))
                 .setCallback(VideoSessionCallback())
                 .setCustomLayout(seekLayout())
                 .build()

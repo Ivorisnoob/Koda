@@ -5,7 +5,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.MediaSource
@@ -35,7 +34,7 @@ internal class LosslessAwareMediaSourceFactory(
 
     private val direct = DefaultDataSource.Factory(
         context,
-        DefaultHttpDataSource.Factory()
+        com.ivor.ivormusic.data.proxy.ProxyAwareHttpDataSource.Factory()
             .setUserAgent(LosslessClient.USER_AGENT)
             .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
             .setReadTimeoutMs(READ_TIMEOUT_MS)

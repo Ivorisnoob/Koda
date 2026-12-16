@@ -4,9 +4,9 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import com.ivor.ivormusic.data.proxy.ProxyAwareHttpDataSource
 
 /**
  * HTTP data source for googlevideo media that downloads in bounded chunks.
@@ -33,7 +33,7 @@ import androidx.media3.datasource.TransferListener
  */
 @UnstableApi
 class ChunkedStreamDataSource private constructor(
-    private val delegate: DefaultHttpDataSource,
+    private val delegate: HttpDataSource,
     private val allowNetwork: () -> Boolean,
 ) : DataSource {
 
@@ -43,8 +43,9 @@ class ChunkedStreamDataSource private constructor(
         override fun createDataSource(): DataSource = ChunkedStreamDataSource(
             // No factory-level setUserAgent: DefaultHttpDataSource applies the
             // userAgent field last and would overwrite the per-request
-            // User-Agent set in open().
-            DefaultHttpDataSource.Factory()
+            // User-Agent set in open(). Routed by the proxy settings: see
+            // ProxyAwareHttpDataSource.
+            ProxyAwareHttpDataSource.Factory()
                 .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
                 .setReadTimeoutMs(READ_TIMEOUT_MS)
                 .setAllowCrossProtocolRedirects(true)

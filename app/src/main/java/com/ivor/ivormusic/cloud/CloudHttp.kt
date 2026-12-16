@@ -9,6 +9,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /**
  * The server's HTTP API: protobuf bodies the client made, sent as they are
@@ -80,7 +81,7 @@ internal class CloudHttp(val origin: String) {
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(40, TimeUnit.SECONDS)
                 .writeTimeout(40, TimeUnit.SECONDS)
-                .build()
+                .buildThroughProxy()
         }
     }
 }
