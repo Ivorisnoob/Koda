@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /**
  * Reading a Spotify playlist or album so its songs can be found on YouTube
@@ -187,7 +188,7 @@ internal class SpotifyPlaylistSource {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)
-        .build()
+        .buildThroughProxy()
 
     /** Null when the playlist is private, gone, or the page was not readable. */
     suspend fun load(ref: SpotifyRef): SpotifyCollection? = withContext(Dispatchers.IO) {

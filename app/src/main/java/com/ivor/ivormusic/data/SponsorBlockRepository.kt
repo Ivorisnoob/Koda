@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /**
  * Segment lookups against the SponsorBlock API.
@@ -37,7 +38,7 @@ class SponsorBlockRepository {
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
         .callTimeout(8, TimeUnit.SECONDS)
-        .build()
+        .buildThroughProxy()
 
     /**
      * Segments for [videoId], or an empty list for anything that goes wrong.

@@ -51,10 +51,6 @@
         android:requestLegacyExternalStorage="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.App.Starting">
-        <meta-data
-            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
-            android:value="com.ivor.ivormusic.video.cast.VideoCastOptions" />
-
         <!--
             singleTask so a link or a video file handed to Koda is delivered to
             the running instance through onNewIntent, instead of stacking a
@@ -439,6 +435,21 @@
         <service
             android:name=".service.PlaybackTileService"
             android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!--
+            Quick Settings proxy tile: turns Koda's proxy on and off, back to
+            the proxy picked in Settings. Same system requirements as above.
+        -->
+        <service
+            android:name=".service.ProxyTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_proxy_tile"
+            android:label="@string/proxy_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

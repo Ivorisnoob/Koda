@@ -6,8 +6,21 @@ import coil.ImageLoaderFactory
 import com.ivor.ivormusic.data.CrashReporter
 import com.ivor.ivormusic.data.LocalVideoThumbnail
 import com.ivor.ivormusic.data.LocalVideoThumbnailFetcher
+import com.ivor.ivormusic.data.proxy.KodaProxy
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
+import okhttp3.OkHttpClient
 
 class IvorMusicApplication : Application(), ImageLoaderFactory {
+
+    /**
+     * The proxy goes in before anything else runs, content providers
+     * included: every OkHttp client copies the process's proxy selector when
+     * it is built, so this is the one moment that catches them all.
+     */
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        KodaProxy.install(base)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -35,6 +48,13 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
         // Its live connection (other devices on now, remote control, Play
         // here) runs while Koda is on screen or playing.
         com.ivor.ivormusic.cloud.CloudLive.start(this)
+        // A new proxy is a new address to YouTube: stream addresses resolved
+        // under the old one may be refused, and an open live connection keeps
+        // going the old way until it is replaced.
+        KodaProxy.addRouteListener {
+            com.ivor.ivormusic.data.VideoStreamResolutionCache.dropResolved()
+            com.ivor.ivormusic.cloud.CloudLive.routeChanged()
+        }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             /** Activities between onStart and onStop: above zero, Koda is on screen. */
             private var visible = 0
@@ -65,9 +85,11 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
      * The only component added is the device-video frame fetcher, which is
      * keyed on its own [LocalVideoThumbnail] model and so cannot affect any
      * other image: every existing request still resolves exactly as it did.
+     * Its client is Coil's own default, built through the proxy routing.
      */
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
+            .okHttpClient { OkHttpClient.Builder().buildThroughProxy() }
             .components {
                 add(LocalVideoThumbnailFetcher.Factory(this@IvorMusicApplication))
                 add(LocalVideoThumbnailFetcher.ThumbnailKeyer())
