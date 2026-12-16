@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data.lossless
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.content.Context
 import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.util.KLog
@@ -153,7 +155,7 @@ class LosslessClient(
                 response.code == 404 -> throw LosslessUnavailableException("Not found on the server")
                 !response.isSuccessful -> throw IOException("HTTP ${response.code} from the lossless server")
             }
-            response.body?.string().orEmpty()
+            response.boundedText()
         }
     }
 
@@ -161,10 +163,16 @@ class LosslessClient(
         http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build())
             .await().use { response ->
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code} for the manifest")
-                response.body?.string().orEmpty()
+                response.boundedText()
             }
 
-    private val http: OkHttpClient get() = clientFor(context)
+    private fun Response.boundedText(): String {
+        val source = body?.source() ?: return ""
+        if (source.request(2L * 1024 * 1024 + 1)) throw IOException("Lossless response too large")
+        return source.readUtf8()
+    }
+
+    private val http by lazy { LosslessTransport(clientFor(context)) { listOfNotNull(base.toHttpUrlOrNull()) } }
 
     companion object {
         private const val TAG = "LosslessClient"
@@ -177,7 +185,7 @@ class LosslessClient(
 
         private fun clientFor(context: Context): OkHttpClient =
             client ?: synchronized(this) {
-                client ?: OkHttpClient.Builder()
+                client ?: NetworkPolicy.builder("LosslessClient")
                     .addInterceptor { chain ->
                         if (ThemePreferences.isLocalOnly(context.applicationContext)) {
                             throw IOException("Local only mode is on: network disabled")

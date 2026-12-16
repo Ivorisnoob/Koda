@@ -37,7 +37,7 @@ class SpectrumAnalysisTest {
         return FloatArray(n) { re[it] / n }
     }
 
-    private fun measure(sampleRate: Int, windows: Int = 120, amplitude: (Int, Double) -> Double): Pair<QualityEvidence, QualityAssessment> {
+    private fun measure(sampleRate: Int, windows: Int = maxOf(120, kotlin.math.ceil(SpectrumAnalysis.SECONDS_FOR_VERDICT * sampleRate / n).toInt()), amplitude: (Int, Double) -> Double): Pair<QualityEvidence, QualityAssessment> {
         val random = Random(7)
         val acc = SpectrumAccumulator(sampleRate)
         repeat(windows) { w -> acc.add(window(sampleRate, random) { hz -> amplitude(w, hz) }) }

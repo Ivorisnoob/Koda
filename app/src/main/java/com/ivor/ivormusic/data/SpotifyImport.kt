@@ -1,8 +1,9 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.text.Normalizer
@@ -184,7 +185,7 @@ internal object SpotifyMatcher {
 
 /** Fetches the public embed page. One request per import. */
 internal class SpotifyPlaylistSource {
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkPolicy.builder("SpotifyImport")
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)

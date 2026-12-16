@@ -103,6 +103,7 @@ object ProxyTester {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(false)
             .retryOnConnectionFailure(false)
             .build()
         try {

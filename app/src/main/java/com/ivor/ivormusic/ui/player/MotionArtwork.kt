@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.ui.player
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -179,8 +181,7 @@ internal class MotionArtworkSession private constructor(
     private val player = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(CacheDataSource.Factory().setCache(cache)
             .setUpstreamDataSourceFactory(ResolvingDataSource.Factory(
-                com.ivor.ivormusic.data.proxy.ProxyAwareHttpDataSource.Factory()
-                    .setConnectTimeoutMs(8_000).setReadTimeoutMs(8_000)
+                NetworkPolicy.media(8_000, 8_000)
             ) { dataSpec ->
                 if (!MotionArtworkResolver.isMediaUrl(dataSpec.uri.toString())) throw IOException("Untrusted artwork media host")
                 dataSpec

@@ -1,5 +1,7 @@
 package com.ivor.ivormusic
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -8,7 +10,6 @@ import com.ivor.ivormusic.data.LocalVideoThumbnail
 import com.ivor.ivormusic.data.LocalVideoThumbnailFetcher
 import com.ivor.ivormusic.data.proxy.KodaProxy
 import com.ivor.ivormusic.data.proxy.buildThroughProxy
-import okhttp3.OkHttpClient
 
 class IvorMusicApplication : Application(), ImageLoaderFactory {
 
@@ -20,6 +21,7 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)
         KodaProxy.install(base)
+        NetworkPolicy.initialize(base)
     }
 
     override fun onCreate() {
@@ -85,11 +87,11 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
      * The only component added is the device-video frame fetcher, which is
      * keyed on its own [LocalVideoThumbnail] model and so cannot affect any
      * other image: every existing request still resolves exactly as it did.
-     * Its client is Coil's own default, built through the proxy routing.
+     * Artwork shares the app’s proxy and IP policy.
      */
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
-            .okHttpClient { OkHttpClient.Builder().buildThroughProxy() }
+            .okHttpClient { NetworkPolicy.builder("Artwork").buildThroughProxy() }
             .components {
                 add(LocalVideoThumbnailFetcher.Factory(this@IvorMusicApplication))
                 add(LocalVideoThumbnailFetcher.ThumbnailKeyer())

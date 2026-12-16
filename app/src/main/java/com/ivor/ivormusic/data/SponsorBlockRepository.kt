@@ -1,12 +1,13 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.util.KLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
@@ -34,7 +35,7 @@ import com.ivor.ivormusic.data.proxy.buildThroughProxy
  */
 class SponsorBlockRepository {
 
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkPolicy.builder("SponsorBlockRepository")
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
         .callTimeout(8, TimeUnit.SECONDS)

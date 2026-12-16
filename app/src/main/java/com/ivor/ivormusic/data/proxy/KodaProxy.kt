@@ -101,7 +101,7 @@ object KodaProxy {
     private var systemSelector: ProxySelector? = null
 
     /** Whether traffic goes through a proxy right now. */
-    val isActive: Boolean get() = routing.proxy != null
+    val isActive: Boolean get() = routing.config.enabled
 
     /** The routing in force, for code that routes by hand (the sign-in page). */
     fun currentRouting(): ProxyRouting = routing
@@ -117,8 +117,8 @@ object KodaProxy {
         val stored = try {
             readPlain(ctx)
         } catch (e: Exception) {
-            KLog.e(TAG, "Proxy settings unreadable; connecting directly", e)
-            ProxyConfig()
+            KLog.e(TAG, "Proxy settings unreadable; blocking until reconfigured")
+            ProxyConfig(enabled = true)
         }
         _config.value = stored
         routing = ProxyRouting(stored)
@@ -222,6 +222,9 @@ object KodaProxy {
      */
     val httpProxyAuthenticator: okhttp3.Authenticator = object : okhttp3.Authenticator {
         override fun authenticate(route: Route?, response: Response): Request? {
+            // Only CONNECT authenticates an HTTPS tunnel. A 407 inside
+            // that tunnel comes from the origin, never from the proxy.
+            if (response.request.isHttps && response.request.method != "CONNECT") return null
             val proxy = route?.proxy ?: return null
             if (proxy.type() != Proxy.Type.HTTP) return null
             val address = proxy.address() as? InetSocketAddress ?: return null
@@ -236,19 +239,45 @@ object KodaProxy {
      * Retires a pooled connection opened under older settings before it can
      * carry a request: an HTTP/2 connection busy when the route changed stays
      * in the pool, and would otherwise keep going the old way. Closing its
-     * socket makes this request fail as a dead connection does, and OkHttp
-     * retries it on a fresh one, through the route in force now.
+     * socket and failing explicitly keeps headers off the stale route.
      */
     internal object RouteGuard : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val connection = chain.connection() ?: return chain.proceed(chain.request())
-            val host = chain.request().url.host
-            if (!routing.permits(host, connection.route().proxy)) {
-                KLog.d(TAG, "Retiring a connection opened under older proxy settings")
+            val request = chain.request()
+            val proxy = connection.route().proxy
+            if (!routing.permits(request.url.host, proxy)) {
                 runCatching { connection.socket().close() }
+                throw IOException("Proxy route changed")
             }
-            return chain.proceed(chain.request())
+            // OkHttp can retain custom headers across redirects and retries.
+            if (request.header("Proxy-Authorization") != null &&
+                (request.isHttps || proxy.type() != Proxy.Type.HTTP)
+            ) throw IOException("Proxy credentials outside HTTP proxy request")
+            val response = chain.proceed(request)
+            val target = if (response.isRedirect) {
+                response.header("Location")?.let(request.url::resolve)
+            } else null
+            if (target != null && !safeRedirect(request, target, routing)) {
+                response.close()
+                throw IOException("Unsafe redirect")
+            }
+            return response
         }
+    }
+
+    internal fun safeRedirect(request: Request, target: okhttp3.HttpUrl, routes: ProxyRouting): Boolean {
+        val from = request.url
+        if (from.isHttps && !target.isHttps) return false
+        if (target.username.isNotEmpty() || target.password.isNotEmpty()) return false
+        if (from.host == target.host && from.port == target.port && from.scheme == target.scheme) return true
+        if (request.header("Cookie") != null || request.header("Authorization") != null ||
+            request.header("Proxy-Authorization") != null || request.header("X-LW-Sign") != null
+        ) return false
+        if (!ProxyAddress.isLocal(from.host) && ProxyAddress.isLocal(target.host)) return false
+        val viaProxy = routes.routeFor(from.host)?.firstOrNull()?.type()
+        return viaProxy == null || viaProxy == Proxy.Type.DIRECT ||
+            routes.routeFor(target.host)?.firstOrNull()?.type() == viaProxy
     }
 
     /**
@@ -257,23 +286,18 @@ object KodaProxy {
      * with an underscore, for one) and connects directly; with this, such a
      * request fails instead of looking the name up on the local network.
      */
-    internal object GuardedDns : okhttp3.Dns {
-        override fun lookup(hostname: String): List<java.net.InetAddress> {
-            if (!routing.mayResolveLocally(hostname)) {
-                throw java.net.UnknownHostException("$hostname is resolved by the proxy, not this device")
-            }
-            return okhttp3.Dns.SYSTEM.lookup(hostname)
-        }
-    }
+    internal val guardedDns = GuardedDns({ routing }, okhttp3.Dns.SYSTEM)
 
-    /** The shared client for media the player fetches while a proxy is on. */
-    val mediaClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .buildThroughProxy()
+    internal class GuardedDns(
+        private val current: () -> ProxyRouting,
+        private val resolver: okhttp3.Dns,
+    ) : okhttp3.Dns {
+        override fun lookup(hostname: String): List<java.net.InetAddress> {
+            if (!current().mayResolveLocally(hostname)) {
+                throw java.net.UnknownHostException("Destination requires proxy DNS")
+            }
+            return resolver.lookup(hostname)
+        }
     }
 
     // ------------------------------------------------------------ Credentials
@@ -439,7 +463,7 @@ object KodaProxy {
 fun OkHttpClient.Builder.buildThroughProxy(): OkHttpClient {
     proxySelector(KodaProxy.selector)
     proxyAuthenticator(KodaProxy.httpProxyAuthenticator)
-    dns(KodaProxy.GuardedDns)
+    // NetworkPolicy composes GuardedDns with family filtering. Keep that resolver.
     if (networkInterceptors().none { it === KodaProxy.RouteGuard }) addNetworkInterceptor(KodaProxy.RouteGuard)
     return build().also { KodaProxy.track(it) }
 }

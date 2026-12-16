@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.service
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.service.core.QueueShuffle
 import com.ivor.ivormusic.util.KLog
 
@@ -1373,6 +1375,7 @@ class MusicService : MediaLibraryService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+                NetworkPolicy.playbackFailure(error.errorCode)
             KLog.e(TAG, "Player Error: ${error.errorCodeName}", error)
             playbackRecovery.onError(error)
         }

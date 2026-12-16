@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.cloud
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -77,7 +79,7 @@ internal class CloudHttp(val origin: String) {
 
         // Long enough for the pairing mailbox's 20 s wait.
         private val client: OkHttpClient by lazy {
-            OkHttpClient.Builder()
+            NetworkPolicy.builder("CloudHttp")
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(40, TimeUnit.SECONDS)
                 .writeTimeout(40, TimeUnit.SECONDS)

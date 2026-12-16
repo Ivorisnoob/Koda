@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import com.ivor.ivormusic.util.KLog
 
 import android.content.Context
@@ -35,7 +37,7 @@ import com.ivor.ivormusic.data.lossless.LosslessServerChain
 import com.ivor.ivormusic.data.lossless.LosslessSettings
 import com.ivor.ivormusic.data.lossless.LosslessSource
 import com.ivor.ivormusic.data.lossless.LosslessUnavailableException
-import okhttp3.OkHttpClient
+import com.ivor.ivormusic.data.lossless.LosslessTransport
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -204,7 +206,7 @@ class DownloadRepository private constructor(private val context: Context) {
             }
     }
 
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkPolicy.builder("DownloadRepository")
         .addInterceptor { chain ->
             if (ThemePreferences.isLocalOnly(context)) {
                 throw java.io.IOException("Local only mode is on: network disabled")
@@ -1343,6 +1345,8 @@ class DownloadRepository private constructor(private val context: Context) {
      * FLAC out of the MP4 it arrives in. A single file goes through
      * [downloadStream], ranged and resumable like a YouTube download.
      */
+    private val losslessHttp by lazy { LosslessTransport(context, client) }
+
     private suspend fun downloadLossless(
         request: DownloadRequest,
         song: Song,
@@ -1451,7 +1455,7 @@ class DownloadRepository private constructor(private val context: Context) {
                     // A failed try leaves part of the segment behind; start clean.
                     segment.reset()
                     try {
-                        val call = client.newCall(
+                        val call = losslessHttp.newCall(
                             Request.Builder().url(url)
                                 .header("User-Agent", LosslessClient.USER_AGENT)
                                 .build()
@@ -1754,7 +1758,7 @@ class DownloadRepository private constructor(private val context: Context) {
             out.seek(position)
             while (totalBytes <= 0 || position < totalBytes) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                val call = client.newCall(
+                val call = (if (role == "lossless") losslessHttp else client).newCall(
                     Request.Builder().url(url)
                         .header("User-Agent", userAgent)
                         .header("Range", "bytes=$position-${position + DOWNLOAD_CHUNK_BYTES - 1}")

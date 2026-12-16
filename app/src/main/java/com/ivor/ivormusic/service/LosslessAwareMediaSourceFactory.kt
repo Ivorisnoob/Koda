@@ -1,10 +1,15 @@
 package com.ivor.ivormusic.service
 
+import com.ivor.ivormusic.data.NetworkPolicy
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
+
 import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.ivor.ivormusic.data.lossless.LosslessTransport
+import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.MediaSource
@@ -32,14 +37,12 @@ internal class LosslessAwareMediaSourceFactory(
     private val fallback: MediaSource.Factory,
 ) : MediaSource.Factory {
 
-    private val direct = DefaultDataSource.Factory(
-        context,
-        com.ivor.ivormusic.data.proxy.ProxyAwareHttpDataSource.Factory()
-            .setUserAgent(LosslessClient.USER_AGENT)
-            .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
-            .setReadTimeoutMs(READ_TIMEOUT_MS)
-            .setAllowCrossProtocolRedirects(true)
-    )
+    // HTTP only. A manifest must never be able to open file: or content: URIs.
+    private val direct = OkHttpDataSource.Factory(LosslessTransport(context.applicationContext,
+        NetworkPolicy.builder("Lossless playback")
+            .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS).buildThroughProxy()
+    )).setUserAgent(LosslessClient.USER_AGENT)
     private val appContext = context.applicationContext
     private var drmProvider: DrmSessionManagerProvider? = null
     private var errorPolicy: LoadErrorHandlingPolicy? = null

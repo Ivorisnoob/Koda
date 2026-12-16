@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.data.youtube
 
+import com.ivor.ivormusic.data.NetworkPolicy
+
 import android.content.Context
 import com.ivor.ivormusic.data.RequestPolicy
 import com.ivor.ivormusic.data.SessionManager
@@ -16,7 +18,6 @@ import java.util.concurrent.TimeUnit
 import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
@@ -36,9 +37,8 @@ internal class YouTubeHttp(
     // Local-only kill-switch: checked per request so flipping the setting
     // needs no restart. newBuilder() copies interceptors, so this also guards
     // streamResolveClient and the NewPipe downloader (same client instance).
-    val okHttpClient = OkHttpClient.Builder()
+    val okHttpClient = NetworkPolicy.builder("YouTubeHttp", sharedConnectionPool)
         .dispatcher(sharedHttpDispatcher)
-        .connectionPool(sharedConnectionPool)
         .addInterceptor { chain ->
             if (ThemePreferences.isLocalOnly(context)) {
                 throw IOException("Local only mode is on: network disabled")

@@ -35,7 +35,10 @@ class ProxyRouting(val config: ProxyConfig) {
      * system, which may have a proxy of its own.
      */
     fun routeFor(host: String?): List<Proxy>? {
-        if (proxy == null) return null
+        if (proxy == null) {
+            // An enabled but unreadable or unsupported proxy is not an opt-out.
+            return if (config.enabled) emptyList() else null
+        }
         // A host that cannot be read cannot be known to be local.
         if (host.isNullOrEmpty()) return proxied
         if (ProxyAddress.isLocal(host) || ProxyAddress.matchesBypass(host, config.bypass)) return DIRECT
@@ -66,7 +69,7 @@ class ProxyRouting(val config: ProxyConfig) {
     fun mayResolveLocally(host: String): Boolean {
         val route = routeFor(host) ?: return true
         if (route.any { it.type() == Proxy.Type.DIRECT }) return true
-        val entry = active ?: return true
+        val entry = active ?: return false
         return entry.kind == ProxyKind.HTTP &&
             ProxyAddress.normalizeHost(host) == ProxyAddress.normalizeHost(entry.host)
     }
@@ -133,6 +136,7 @@ class KodaProxySelector(
         if (uri == null) throw IllegalArgumentException("uri == null")
         val scheme = uri.scheme?.lowercase()
         val current = routing()
+        if (current.config.enabled && current.proxy == null) throw IOException("Invalid proxy configuration")
         if (scheme == "socket" || current.proxy == null) {
             if (scheme == "socket" && current.proxy != null) return listOf(Proxy.NO_PROXY)
             return systemSelect(uri)
@@ -146,9 +150,11 @@ class KodaProxySelector(
 
     private fun systemSelect(uri: URI): List<Proxy> =
         try {
-            system()?.select(uri)?.takeIf { it.isNotEmpty() } ?: listOf(Proxy.NO_PROXY)
-        } catch (e: Exception) {
-            listOf(Proxy.NO_PROXY)
+            val selector = system()
+            if (selector == null) listOf(Proxy.NO_PROXY)
+            else selector.select(uri).ifEmpty { throw IOException("No system proxy route") }
+        } catch (e: RuntimeException) {
+            throw IOException("System proxy selection failed", e)
         }
 
     companion object {
