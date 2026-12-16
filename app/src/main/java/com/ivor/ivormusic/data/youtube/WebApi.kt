@@ -82,7 +82,16 @@ internal class WebApi(
                         "watch api $endpoint",
                         response.header("Retry-After"),
                     )
-                    KLog.w(YOUTUBE_TAG, "watch api $endpoint HTTP ${response.code}")
+                    // YouTube's own reason (INVALID_ARGUMENT, FAILED_PRECONDITION...)
+                    // is what tells a rejected write's causes apart; the code alone
+                    // reads the same for all of them in a bug report.
+                    val reason = innerTubeErrorSummary(
+                        runCatching { response.body?.string() }.getOrNull()
+                    )
+                    KLog.w(
+                        YOUTUBE_TAG,
+                        "watch api $endpoint HTTP ${response.code}" + (reason?.let { ": $it" } ?: "")
+                    )
                     null
                 }
             }
@@ -177,4 +186,24 @@ internal class WebApi(
                 .put("context", webContext())
                 .put("continuation", token)
         ).orEmpty()
+}
+
+/**
+ * One line out of an InnerTube error body for the log: `STATUS: message` from
+ * Google's `{"error": {"status", "message"}}` envelope, or the start of the
+ * body when it is something else (an HTML error page). Null for an empty body.
+ * Capped so a large page cannot flood the bug report's log tail.
+ */
+internal fun innerTubeErrorSummary(body: String?): String? {
+    val text = body?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val error = runCatching { JSONObject(text).optJSONObject("error") }.getOrNull()
+    val status = error?.optString("status")?.takeIf { it.isNotBlank() }
+    val message = error?.optString("message")?.takeIf { it.isNotBlank() }
+    val summary = when {
+        status != null && message != null -> "$status: $message"
+        status != null -> status
+        message != null -> message
+        else -> text.replace(Regex("\\s+"), " ")
+    }
+    return summary.take(200)
 }
