@@ -3601,7 +3601,7 @@
     <string name="proxy_bypass_none">Only your local network</string>
     <string name="proxy_bypass_body">Hosts and domains listed here skip the proxy, along with their subdomains. One per line or separated by commas. Your local network always connects directly.</string>
     <string name="proxy_bypass_explanation">Useful for a Koda Cloud or lossless server you reach by name at home or over a private network, which a proxy outside your home can’t reach.</string>
-    <string name="proxy_footnote">Through the proxy: YouTube and YouTube Music, playback and downloads, artwork, lyrics, the sign-in page, Last.fm, ListenBrainz, SponsorBlock, Return YouTube Dislike, lossless servers, Koda Cloud and update checks. Not through it: casting (the TV or speaker fetches the media itself), artwork that Android Auto or a watch loads, Discord status, links that open in your browser, and your local network. For the whole phone, use a VPN app.</string>
+    <string name="proxy_footnote">Through the proxy: YouTube and YouTube Music, playback and downloads, artwork, lyrics, the sign-in page, Last.fm, ListenBrainz, SponsorBlock, Return YouTube Dislike, lossless servers, Koda Cloud and update checks. Not through it: artwork that Android Auto or a watch loads, Discord status, links that open in your browser, and your local network. For the whole phone, use a VPN app.</string>
     <string name="proxy_status_off_title">Connecting directly</string>
     <string name="proxy_status_off_body">Koda isn’t using a proxy. Sites see this phone’s own internet address.</string>
     <string name="proxy_status_on_title">Going through %1$s</string>
@@ -3615,7 +3615,7 @@
     <string name="proxy_explain_privacy">Koda never fills in proxies for you. You add your own, or ones you trust. Whoever runs a proxy can see which sites Koda connects to and when, but not what’s inside those encrypted connections.</string>
     <string name="proxy_explain_region">YouTube decides which songs and videos are available by the country your connection comes from. A proxy in another country lets you play what’s available there.</string>
     <string name="proxy_explain_test">A test asks YouTube for an empty answer through the proxy, then asks Cloudflare’s public trace page which country and address the proxy comes out at. Both go through the proxy, so neither sees your own address.</string>
-    <string name="proxy_explain_limits">A proxy covers Koda only. Casting, Android Auto, Discord status and links that open in your browser don’t go through it. For the whole phone, use a VPN app.</string>
+    <string name="proxy_explain_limits">A proxy covers Koda only. Android Auto, Discord status and links that open in your browser don’t go through it. For the whole phone, use a VPN app.</string>
     <string name="proxy_status_bad_address">This address can’t be used. Edit it to fix it.</string>
     <string name="proxy_status_unchecked">Not tested yet</string>
     <string name="proxy_status_in_use_unchecked">In use, not tested yet</string>
