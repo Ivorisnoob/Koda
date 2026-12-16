@@ -361,7 +361,6 @@ internal fun CaptionOverlay(
 @Composable
 fun FullscreenPlayerContent(
     exoPlayer: ExoPlayer,
-    castButton: @Composable () -> Unit,
     videoId: String,
     showControls: Boolean,
     onToggleControls: () -> Unit,
@@ -498,7 +497,6 @@ fun FullscreenPlayerContent(
     // on a line of their own. Only immediate viewing controls live over the
     // moving frame; everything secondary is in Playback settings.
     val topBarActions: @Composable RowScope.() -> Unit = {
-        castButton()
         if (showCaptionsButton) {
             FilledTonalIconButton(
                 onClick = onCaptionsClick,
@@ -1123,7 +1121,6 @@ fun FullscreenPlayerContent(
 @Composable
 fun PortraitPlayerContent(
     exoPlayer: ExoPlayer,
-    castButton: @Composable () -> Unit,
     videoId: String,
     showControls: Boolean,
     onToggleControls: () -> Unit,
@@ -1340,7 +1337,6 @@ fun PortraitPlayerContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        castButton()
                         if (showCaptionsButton) {
                             FilledTonalIconButton(
                                 onClick = onCaptionsClick,

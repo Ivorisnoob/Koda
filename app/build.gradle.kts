@@ -201,7 +201,6 @@ dependencies {
     // Media through the proxy: OkHttp names the destination to a SOCKS proxy
     // instead of resolving it on the phone.
     implementation(libs.androidx.media3.datasource.okhttp)
-    implementation(libs.cast.framework)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.material.icons.extended)
