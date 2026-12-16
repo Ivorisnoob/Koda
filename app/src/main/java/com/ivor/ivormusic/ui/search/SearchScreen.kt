@@ -295,6 +295,8 @@ fun SearchScreen(
         com.ivor.ivormusic.data.ThemePreferences(searchScreenContext)
     }
     val showRecentSearches by searchThemePreferences.showRecentSearches.collectAsState()
+    // Whether the field takes the keyboard with it when this screen opens.
+    val openKeyboardOnSearch by searchThemePreferences.openKeyboardOnSearch.collectAsState()
     var isSearchFocused by remember { mutableStateOf(false) }
 
     // True from the first keystroke until a search is chosen: by the keyboard's
@@ -712,7 +714,7 @@ fun SearchScreen(
                         surfaceColor = surfaceColor,
                         textColor = textColor,
                         secondaryTextColor = secondaryTextColor,
-                        requestInitialFocus = requestInitialFocus && !initialFocusConsumed,
+                        requestInitialFocus = requestInitialFocus && !initialFocusConsumed && openKeyboardOnSearch,
                         onInitialFocusConsumed = { initialFocusConsumed = true },
                         requestKeyboardFocus = requestKeyboardFocus,
                         onKeyboardFocusConsumed = onKeyboardFocusConsumed
