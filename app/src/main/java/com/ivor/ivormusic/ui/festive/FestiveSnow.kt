@@ -352,7 +352,7 @@ fun FestiveSnowOverlay(state: FestiveSnowState, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     val snow = if (dark) scheme.onSurface else scheme.surfaceContainerLowest
-    val shade = scheme.shadow
+    val shade = scheme.scrim
     val path = remember { Path() }
 
     Spacer(
