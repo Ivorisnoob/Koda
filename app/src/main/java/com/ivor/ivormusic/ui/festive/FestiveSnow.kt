@@ -27,7 +27,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -78,13 +78,15 @@ import kotlin.math.sqrt
  * animations removed, and while Koda is not in front: then no surface is
  * tracked, no frame runs and the sensor is off.
  */
-val LocalFestiveSnow = staticCompositionLocalOf<FestiveSnowState?> { null }
+val LocalFestiveSnow = compositionLocalOf<FestiveSnowState?> { null }
 
 @Stable
 class FestiveSnowState internal constructor() {
     internal val field = SnowField()
     internal val handles = ArrayList<SnowLedgeHandle>()
     internal var overlay: LayoutCoordinates? = null
+    /** The covering bars' bounds, refilled each frame the snow is drawn. */
+    internal val occluders = ArrayList<Rect>(4)
 
     /** Bumped every frame the snow moves; the overlay's drawing reads it. */
     internal var frame by mutableLongStateOf(0L)
@@ -126,6 +128,9 @@ class SnowLedgeHandle internal constructor(
     private var sampledWidth = -1
     private var sampledHeight = -1
     private var sampledShape: Shape? = null
+    // Made once: place() runs for every surface on every frame.
+    private var lostTo: SnowField? = null
+    private var lost: (Float, Float, Float) -> Unit = { _, _, _ -> }
     private var topEdge = FloatArray(0)
     private var columnsFor = -1
     private var base = FloatArray(0)
@@ -163,7 +168,7 @@ class SnowLedgeHandle internal constructor(
         val n = max(1, (w / columnPx).toInt())
         val wInt = ceil(w).toInt()
         val hInt = ceil(h).toInt()
-        if (wInt != sampledWidth || hInt != sampledHeight || shape !== sampledShape) {
+        if (wInt != sampledWidth || hInt != sampledHeight || shape != sampledShape) {
             topEdge = sampleTopEdge(shape, wInt, hInt, density, layoutDirection)
             sampledWidth = wInt
             sampledHeight = hInt
@@ -184,8 +189,16 @@ class SnowLedgeHandle internal constructor(
             box.left, box.top, w, h,
             seen.left, seen.top, seen.right, seen.bottom,
             base, w / n,
-            lost = { x, y, area -> field.release(ledge, x, y, area) },
+            lost = lostFor(field),
         )
+    }
+
+    private fun lostFor(field: SnowField): (Float, Float, Float) -> Unit {
+        if (lostTo !== field) {
+            lostTo = field
+            lost = { x, y, area -> field.release(ledge, x, y, area) }
+        }
+        return lost
     }
 }
 
@@ -426,7 +439,8 @@ private fun DrawScope.drawSnow(state: FestiveSnowState, snow: Color, shade: Colo
 
     // Where each surface is at this instant: the frame's layout may have
     // moved it since the physics read it, and snow must not lag its card.
-    val occluders = ArrayList<Rect>(4)
+    val occluders = state.occluders
+    occluders.clear()
     for (handle in state.handles) {
         if (!handle.ledge.occludes) continue
         handle.bounds(overlay, clip = true, outsetPx = handle.outset.toPx())?.let { occluders += it }

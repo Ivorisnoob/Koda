@@ -2099,6 +2099,25 @@ fun HomeScreen(
         // it failed; the sheet hosts its own while it is up.
         if (liveRemoteSheet == null) com.ivor.ivormusic.ui.cloud.LiveHandoffFailureDialog()
 
+        // The snow, over the page and its bars, and under the player: the
+        // mini player's own drift is drawn on its top edge, and the full
+        // player covers the snow as it opens rather than the snow it. Only
+        // while Home is in front, so another tab does not keep its frames
+        // running for drifts nobody sees.
+        festiveSnow?.let { snow ->
+            val homeInFront = selectedTab == 0 && !videoMode && !showPlayerSheet &&
+                !hasExpandedVideoPlayer && !showProfileScreen
+            androidx.compose.runtime.SideEffect { snow.falling = homeInFront }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = homeInFront,
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+                modifier = Modifier.matchParentSize()
+            ) {
+                com.ivor.ivormusic.ui.festive.FestiveSnowOverlay(snow)
+            }
+        }
+
         // Expandable Player (Mini <-> Full Screen). Parked rather than drawn
         // while the video bar has Home to itself, unless it is open: a
         // handover can ask for it expanded, and that always wins. Another
@@ -2180,22 +2199,6 @@ fun HomeScreen(
             )
         }
         
-        // The snow, over the page, its bars and the mini player, and under
-        // everything that covers Home: the open player, the profile, video.
-        festiveSnow?.let { snow ->
-            val homeInFront = selectedTab == 0 && !videoMode && !showPlayerSheet &&
-                !hasExpandedVideoPlayer && !showProfileScreen
-            androidx.compose.runtime.SideEffect { snow.falling = homeInFront }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !videoMode && !showPlayerSheet && !hasExpandedVideoPlayer && !showProfileScreen,
-                enter = androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.fadeOut(),
-                modifier = Modifier.matchParentSize()
-            ) {
-                com.ivor.ivormusic.ui.festive.FestiveSnowOverlay(snow)
-            }
-        }
-
         // Update available indicator. Anchored bottom-start above the floating
         // overlays (shared bottomOverlayInset) rather than the top bar, where it
         // used to sit on top of the settings/profile icons. Home only (#384):

@@ -364,7 +364,8 @@ internal class SnowField(
             if (area == 0f) start = i
             area += loose * ledge.columnWidth
             if (area >= MAX_CLUMP_AREA_DP2 * dp * dp || i - start >= CLUMP_COLUMNS) {
-                val mid = (start + i) / 2
+                // A gap in the outline between the runs has no surface to leave from.
+                val mid = ((start + i) / 2).let { if (ledge.base[it].isNaN()) i else it }
                 emitClump(
                     ledge.left + (mid + 0.5f) * ledge.columnWidth,
                     ledge.surfaceY(mid),
@@ -549,7 +550,11 @@ internal class SnowField(
             x[p] = x1
             y[p] = y1
             if ((k == CLUMP || depth[p] >= CATCH_DEPTH) && land(p, y0, x1, y1)) continue
-            if (y1 > height + margin || y1 < -height || x1 < -margin * 4f || x1 > width + margin * 4f) {
+            // Off a side only counts heading away from the screen: under a lean,
+            // new flakes start well beyond the side the snow blows in from.
+            if (y1 > height + margin || y1 < -height ||
+                (x1 < -margin * 4f && vx[p] <= 0f) || (x1 > width + margin * 4f && vx[p] >= 0f)
+            ) {
                 kind[p] = DEAD
                 ignored[p] = null
             }
