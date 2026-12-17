@@ -3030,6 +3030,13 @@
     <string name="recap_shelf_empty_body">Every song you play is counted on this phone and nowhere else. Come back after a few days of listening.</string>
     <string name="recap_shelf_history_off">Listening history is off in Settings, so new plays are not being kept.</string>
     <string name="recap_shelf_private">Made on this phone from your own listening. Nothing leaves it unless you share it.</string>
+    <string name="recap_splash_title">Your %1$d Recap is here</string>
+    <string name="recap_splash_body">Your year in songs, made on this phone from your own listening.</string>
+    <string name="recap_splash_body_so_far">Your year in songs so far, made on this phone from your own listening.</string>
+    <string name="recap_splash_top_song">Top song</string>
+    <string name="recap_splash_listened">Listened</string>
+    <string name="recap_splash_see">See my Recap</string>
+    <string name="recap_splash_later">Later</string>
     <plurals name="recap_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>

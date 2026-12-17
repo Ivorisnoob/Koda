@@ -12,6 +12,8 @@ import com.ivor.ivormusic.data.recap.RecapEngine
 import com.ivor.ivormusic.data.recap.RecapKind
 import com.ivor.ivormusic.data.recap.RecapPeriod
 import com.ivor.ivormusic.data.recap.RecapPreview
+import com.ivor.ivormusic.data.recap.RecapSplash
+import com.ivor.ivormusic.data.recap.RecapSplashStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +69,21 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
     /** Cover colours by song id, as extracted; filled in progressively. */
     private val _colours = MutableStateFlow<Map<String, Color>>(emptyMap())
     val colours: StateFlow<Map<String, Color>> = _colours.asStateFlow()
+
+    /** The year's recap a splash is announcing, while it is up. */
+    data class Splash(val year: Int, val recap: Recap)
+
+    private val _splash = MutableStateFlow<Splash?>(null)
+    val splash: StateFlow<Splash?> = _splash.asStateFlow()
+
+    /**
+     * False while the splash is still being decided, so the sheets that wait
+     * their turn behind it (What's new, the update prompt) do not open first
+     * and get covered.
+     */
+    private val _splashSettled = MutableStateFlow(false)
+    val splashSettled: StateFlow<Boolean> = _splashSettled.asStateFlow()
+    private var splashChecked = false
 
     private var history: List<PlayHistoryEntry> = emptyList()
     private var kindChosen = false
@@ -152,6 +169,73 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
 
     fun close() {
         _story.value = null
+    }
+
+    /**
+     * Decide, once per launch, whether to announce the year's recap: in its
+     * season, not yet seen or put off, on an install that was updated rather
+     * than new, and with enough listening in the year to tell a story.
+     */
+    fun checkSplash() {
+        if (splashChecked) return
+        splashChecked = true
+        val today = LocalDate.now(zone)
+        val year = RecapSplash.year(today)
+        val store = RecapSplashStore(getApplication())
+        if (year == null || store.isDone(year)) {
+            _splashSettled.value = true
+            return
+        }
+        if (store.isFreshInstall()) {
+            store.markDone(year)
+            _splashSettled.value = true
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val loaded = stats.loadHistory()
+                val recap = withContext(Dispatchers.Default) {
+                    val period = RecapPeriod.containing(
+                        RecapKind.YEAR, LocalDate.of(year, 1, 1), today, weekStart, LocalDate.of(year, 1, 1)
+                    )
+                    RecapEngine.build(period, loaded, zone, today)
+                }
+                // Not enough yet is not a no: a later launch in the season asks again.
+                if (recap != null && RecapSplash.worthShowing(recap)) {
+                    if (history.isEmpty()) history = loaded
+                    _splash.value = Splash(year, recap)
+                    _splashSettled.value = true
+                    if (_colours.value.isEmpty()) _colours.value = colourStore.known()
+                    recap.topSongs.firstOrNull()?.takeIf { it.id !in _colours.value }?.let { top ->
+                        colourStore.fill(listOf(top.id to top.thumbnailUrl)) { id, colour ->
+                            _colours.update { it + (id to colour) }
+                        }
+                    }
+                }
+            } finally {
+                _splashSettled.value = true
+            }
+        }
+    }
+
+    /** "Later", or the splash swiped away: either way it is done for the year. */
+    fun dismissSplash() {
+        val shown = _splash.value ?: return
+        RecapSplashStore(getApplication()).markDone(shown.year)
+        _splash.value = null
+    }
+
+    /**
+     * "See my Recap": the year's story, with its shelf set to years and that
+     * year picked, so closing the story lands on the year it came from.
+     */
+    fun openSplash() {
+        val shown = _splash.value ?: return
+        dismissSplash()
+        kindChosen = true
+        _shelf.update { it.copy(kind = RecapKind.YEAR, selectedId = shown.recap.period.id) }
+        _story.value = shown.recap
+        fillStoryColours(shown.recap)
     }
 
     private fun thumbnails(): Map<String, String?> {
