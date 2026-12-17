@@ -236,6 +236,8 @@ fun HomeScreen(
     onNavigateToStats: () -> Unit = {},
     onNavigateToSubscriptions: () -> Unit = {},
     onNavigateToUpdate: () -> Unit = {},
+    /** The activity's Recap, for the once-a-year "Your Recap is here" splash. */
+    recapViewModel: com.ivor.ivormusic.ui.recap.RecapViewModel? = null,
     onNavigateToVideoPlayer: (VideoItem) -> Unit = {},
     /** Play completed video downloads as a local queue, without URL resolution. */
     onPlayDownloadedVideos: (
@@ -778,7 +780,33 @@ fun HomeScreen(
         }
     }
 
-    whatsNew?.let { (version, highlights) ->
+    // At the turn of the year, the year's recap is announced before anything
+    // else: What's new and the update prompt wait until it is decided and
+    // closed, so the three never stack.
+    LaunchedEffect(recapViewModel) { recapViewModel?.checkSplash() }
+    val recapSplash = recapViewModel?.splash?.collectAsState()?.value
+    val recapSplashSettled = recapViewModel?.splashSettled?.collectAsState()?.value ?: true
+    val openRecapShelf = com.ivor.ivormusic.ui.recap.LocalRecapLauncher.current
+    if (recapViewModel != null && recapSplash != null) {
+        val coverColours by recapViewModel.colours.collectAsState()
+        com.ivor.ivormusic.ui.recap.RecapSplashSheet(
+            splash = recapSplash,
+            coverColour = recapSplash.recap.topSongs.firstOrNull()?.let { coverColours[it.id] },
+            onSee = {
+                // The shelf goes under the story, so closing it lands on the year.
+                openRecapShelf()
+                recapViewModel.openSplash()
+            },
+            onLater = { recapViewModel.dismissSplash() },
+        )
+    }
+    // "See my Recap" closes the splash as it opens the story; the sheets in
+    // line behind it wait for the story too, rather than sliding in over it
+    // while Home is still leaving.
+    val recapStoryOpen = recapViewModel?.story?.collectAsState()?.value != null
+    val recapSplashDone = recapSplashSettled && recapSplash == null && !recapStoryOpen
+
+    whatsNew?.takeIf { recapSplashDone }?.let { (version, highlights) ->
         com.ivor.ivormusic.ui.settings.WhatsNewSheet(
             version = version,
             highlights = highlights,
@@ -788,7 +816,7 @@ fun HomeScreen(
             }
         )
     }
-    (updateResult as? UpdateResult.UpdateAvailable)?.takeIf { showUpdatePrompt && whatsNew == null }?.let { update ->
+    (updateResult as? UpdateResult.UpdateAvailable)?.takeIf { showUpdatePrompt && whatsNew == null && recapSplashDone }?.let { update ->
         val highlights = remember(update.releaseNotes) {
             com.ivor.ivormusic.data.ReleaseHighlights.fromReleaseBody(update.releaseNotes)
         }

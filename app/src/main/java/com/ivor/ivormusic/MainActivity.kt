@@ -1563,6 +1563,7 @@ fun MusicApp(
                     }
                 }
                 HomeScreen(
+                    recapViewModel = recapViewModel,
                     compactVideoHome = compactVideoHome,
                     // Off while a player covers the feed. The feed under the
                     // overlay is never paused and its cards still read as on
