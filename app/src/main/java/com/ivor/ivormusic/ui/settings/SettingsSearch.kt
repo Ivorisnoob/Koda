@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Lan
@@ -315,6 +316,13 @@ internal fun buildSettingsSearchIndex(
             "full screen", "fullscreen", "lyrics", "screensaver", "night", "dim", "always on"
         )
     ) { onOpenPage(SettingsPage.STANDBY) }
+    entry(
+        "festive_snow", stringResource(R.string.festive_snow_title), stringResource(R.string.settings_customization), Icons.Rounded.AcUnit,
+        listOf(
+            "snow", "snowflakes", "festive", "christmas", "xmas", "holiday", "holidays", "winter",
+            "december", "seasonal", "tilt", "decoration"
+        )
+    ) { onOpenPage(SettingsPage.FESTIVE_SNOW) }
     entry(
         "standby_suggest", stringResource(R.string.cz_standby_suggest), stringResource(R.string.standby_title), Icons.Rounded.BatteryChargingFull,
         listOf("charging", "charger", "suggest", "offer", "sideways", "landscape", "set down")
