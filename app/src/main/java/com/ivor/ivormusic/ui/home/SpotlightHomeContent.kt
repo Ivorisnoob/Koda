@@ -79,6 +79,7 @@ import com.ivor.ivormusic.ui.library.songRowClick
 import com.ivor.ivormusic.ui.components.ExpressivePullToRefresh
 import com.ivor.ivormusic.ui.components.MusicVideoToggleState
 import com.ivor.ivormusic.ui.components.rememberMusicVideoToggleState
+import com.ivor.ivormusic.ui.festive.snowLedge
 
 /**
  * Spotlight: an alternative music Home built the way music apps are actually
@@ -992,7 +993,8 @@ private fun SpotlightMixCard(
         modifier = Modifier
             .padding(start = 16.dp, end = 16.dp, top = 20.dp)
             .widthIn(max = SPOTLIGHT_CARD_MAX_WIDTH)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .snowLedge(RoundedCornerShape(32.dp)),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -1111,7 +1113,8 @@ private fun SpotlightWeekCard(week: WeekListening) {
         modifier = Modifier
             .padding(start = 16.dp, end = 16.dp, top = 28.dp)
             .widthIn(max = SPOTLIGHT_CARD_MAX_WIDTH)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .snowLedge(RoundedCornerShape(32.dp)),
     ) {
         Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -1609,6 +1612,7 @@ internal fun SpotlightShelf(items: List<ShelfItem>, onClick: (String) -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(140.dp)
+                        .snowLedge(RoundedCornerShape(20.dp))
                         .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,

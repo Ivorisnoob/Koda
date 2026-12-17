@@ -1066,6 +1066,17 @@
     <string name="cz_standby_how">Open Standby from the menu in the player. Swipe down or go back to leave.</string>
     <string name="cz_standby_summary_suggest">Offered while charging</string>
     <string name="cz_standby_summary_menu">From the player menu</string>
+    <string name="festive_snow_title">Festive snow</string>
+    <string name="festive_snow_info">Snow on Home through the holidays, settling on covers and bars.</string>
+    <string name="festive_snow_section">Snow</string>
+    <string name="festive_snow_toggle">Snow on Home</string>
+    <string name="festive_snow_toggle_sub">Flakes drift down over Home and settle on its covers, the mini player and the navigation bar</string>
+    <string name="festive_snow_tilt">Follow the phone\'s tilt</string>
+    <string name="festive_snow_tilt_sub">Snow drifts the way the phone leans. The motion sensor is used only while snow is falling.</string>
+    <string name="festive_snow_how">Snow falls from December 1 to January 6 and stays away the rest of the year. It rests with Battery Saver on, with animations turned off in the phone\'s settings, and while a video or the full player is open.</string>
+    <string name="festive_snow_summary_on">On</string>
+    <string name="festive_snow_summary_off">Off</string>
+    <string name="festive_snow_summary_later">From December 1</string>
     <string name="lyrics_alignment">Alignment</string>
     <string name="lyrics_alignment_sub">How lyric lines line up, in the player and in Standby</string>
     <string name="lyrics_romanized">Romanized lyrics</string>

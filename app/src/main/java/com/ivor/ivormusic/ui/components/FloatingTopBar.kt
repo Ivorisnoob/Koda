@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ivor.ivormusic.ui.festive.snowOccluder
 
 /**
  * Whether a [FloatingTopBarHost]'s bar is out of the way.
@@ -157,6 +158,8 @@ fun FloatingTopBarHost(
                 .graphicsLayer {
                     translationY = -hideProgress.value * size.height
                 }
+                // Festive snow on the page does not show through the bar.
+                .snowOccluder()
                 .drawBehind {
                     val alpha = backdropAlpha.value
                     if (alpha > 0f) drawRect(backdrop.copy(alpha = alpha))
