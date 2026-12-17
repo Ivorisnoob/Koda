@@ -3,8 +3,9 @@ package com.ivor.ivormusic.data.recap
 import android.content.Context
 
 /**
- * Which years' splashes are done with. Its own file, not backed up: a restore
- * onto a new phone should not bring a splash back, and should not stop one.
+ * Which years' splashes are done with. Its own file, left out of Koda's own
+ * backups: whether a year was announced belongs to this install. A restore
+ * onto a new phone lands on a fresh install, which never gets the splash.
  */
 class RecapSplashStore(context: Context) {
 

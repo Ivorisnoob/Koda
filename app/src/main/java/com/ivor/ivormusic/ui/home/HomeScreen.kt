@@ -800,7 +800,11 @@ fun HomeScreen(
             onLater = { recapViewModel.dismissSplash() },
         )
     }
-    val recapSplashDone = recapSplashSettled && recapSplash == null
+    // "See my Recap" closes the splash as it opens the story; the sheets in
+    // line behind it wait for the story too, rather than sliding in over it
+    // while Home is still leaving.
+    val recapStoryOpen = recapViewModel?.story?.collectAsState()?.value != null
+    val recapSplashDone = recapSplashSettled && recapSplash == null && !recapStoryOpen
 
     whatsNew?.takeIf { recapSplashDone }?.let { (version, highlights) ->
         com.ivor.ivormusic.ui.settings.WhatsNewSheet(

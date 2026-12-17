@@ -179,20 +179,24 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
     fun checkSplash() {
         if (splashChecked) return
         splashChecked = true
-        val today = LocalDate.now(zone)
-        val year = RecapSplash.year(today)
-        val store = RecapSplashStore(getApplication())
-        if (year == null || store.isDone(year)) {
-            _splashSettled.value = true
-            return
-        }
-        if (store.isFreshInstall()) {
-            store.markDone(year)
-            _splashSettled.value = true
-            return
-        }
         viewModelScope.launch {
             try {
+                val today = LocalDate.now(zone)
+                val year = RecapSplash.year(today) ?: return@launch
+                // A preference file's first read and the package manager are
+                // both disk and binder work: off the main thread.
+                val due = withContext(Dispatchers.IO) {
+                    val store = RecapSplashStore(getApplication())
+                    when {
+                        store.isDone(year) -> false
+                        store.isFreshInstall() -> {
+                            store.markDone(year)
+                            false
+                        }
+                        else -> true
+                    }
+                }
+                if (!due) return@launch
                 val loaded = stats.loadHistory()
                 val recap = withContext(Dispatchers.Default) {
                     val period = RecapPeriod.containing(
@@ -221,8 +225,8 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
     /** "Later", or the splash swiped away: either way it is done for the year. */
     fun dismissSplash() {
         val shown = _splash.value ?: return
-        RecapSplashStore(getApplication()).markDone(shown.year)
         _splash.value = null
+        viewModelScope.launch(Dispatchers.IO) { RecapSplashStore(getApplication()).markDone(shown.year) }
     }
 
     /**
