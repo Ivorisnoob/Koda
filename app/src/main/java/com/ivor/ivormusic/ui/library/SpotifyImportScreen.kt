@@ -157,13 +157,21 @@ fun SpotifyImportScreen(
                     }
                 }.awaitAll()
             }
+            // A search that ran into the rate limit found nothing because it
+            // was refused, so its row stays "not searched" rather than "no match".
+            val limited = YouTubeRateLimit.isHeld()
             group.forEachIndexed { order, index ->
                 // The same song listed twice on Spotify is one row here: a
                 // device playlist holds a song once.
                 val song = found[order]?.takeIf { taken.add(it.id) }
+                if (song == null && limited) return@forEachIndexed
                 rows[index] = rows[index].copy(searched = true, match = song, included = song != null)
             }
             matchedThrough = group.last() + 1
+            if (limited) {
+                stoppedByLimit = true
+                break
+            }
             delay(MATCH_PACE_MS)
         }
         if (stoppedByLimit) return@LaunchedEffect

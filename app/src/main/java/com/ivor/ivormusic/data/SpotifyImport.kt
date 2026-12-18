@@ -373,7 +373,10 @@ internal class SpotifyPlaylistSource {
     private suspend fun trackIds(id: String, token: String): List<String>? {
         val request = Request.Builder().url(SpotifyWebList.playlistUrl(id)).build()
         val body = webPlayer(request, "application/json", token) ?: return null
-        return runCatching { SpotifyWebList.trackIds(JSONObject(body.toString(Charsets.UTF_8))) }.getOrNull()
+        // A long playlist's answer runs to megabytes, so it is read off the main thread.
+        return withContext(Dispatchers.Default) {
+            runCatching { SpotifyWebList.trackIds(JSONObject(body.toString(Charsets.UTF_8))) }.getOrNull()
+        }
     }
 
     /**
@@ -402,7 +405,9 @@ internal class SpotifyPlaylistSource {
             .build()
         val body = webPlayer(request, PROTOBUF, token) ?: return null
         // An answer with none of them is one Koda can't read, not a batch of removed songs.
-        return runCatching { SpotifyWebList.details(body) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        return withContext(Dispatchers.Default) {
+            runCatching { SpotifyWebList.details(body) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        }
     }
 
     private suspend fun webPlayer(request: Request, accept: String, token: String): ByteArray? =

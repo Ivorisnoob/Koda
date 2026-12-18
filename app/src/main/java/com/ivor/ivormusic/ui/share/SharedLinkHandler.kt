@@ -142,6 +142,11 @@ fun SharedLinkHandler(
 
         val link = YouTubeLinkParser.parseFromSharedText(pending.text)
         if (link == null) {
+            // A Spotify page Koda can't open (an artist, a podcast) gets Spotify's message, not YouTube's.
+            if (pending.text.contains("open.spotify.com", ignoreCase = true)) {
+                toast(context.getString(R.string.spotify_open_failed))
+                return@LaunchedEffect
+            }
             toast("No YouTube link found in what you shared")
             return@LaunchedEffect
         }
