@@ -452,23 +452,46 @@ class ChannelViewModel(application: Application) : AndroidViewModel(application)
             else -> _accountSubscribed.value
         }
 
+        // The bell shows with the optimistic subscribe, but its params came from
+        // a page read while the account was not subscribed; hold it disabled
+        // until the header has been read again (see refreshBellAfterSubscribe).
+        val refreshesBell = subscribe && writesRemote
+        if (refreshesBell) _bellBusy.value = true
+
         viewModelScope.launch {
-            val ok = subscriptionActions.setSubscribed(
-                channel = LocalSubscription(
-                    channelId = header.channelId,
-                    name = header.name,
-                    avatarUrl = header.avatarUrl,
-                    handle = header.handle
-                ),
-                subscribe = subscribe,
-                remotelySubscribed = wasRemote
-            )
-            if (ok) {
-                _remotelySubscribed.value = subscribe && writesRemote
-            } else {
-                _accountSubscribed.value = wasRemote
+            try {
+                val ok = subscriptionActions.setSubscribed(
+                    channel = LocalSubscription(
+                        channelId = header.channelId,
+                        name = header.name,
+                        avatarUrl = header.avatarUrl,
+                        handle = header.handle
+                    ),
+                    subscribe = subscribe,
+                    remotelySubscribed = wasRemote
+                )
+                if (ok) {
+                    _remotelySubscribed.value = subscribe && writesRemote
+                    if (refreshesBell) refreshBellAfterSubscribe(header.channelId)
+                } else {
+                    _accountSubscribed.value = wasRemote
+                }
+            } finally {
+                if (refreshesBell) _bellBusy.value = false
             }
         }
+    }
+
+    /**
+     * Read the channel again once an account subscribe has landed, and take
+     * its bell. Same reason as the player's: the params in hand were minted
+     * for a page read before the subscribe, and bell writes made with them
+     * right after subscribing came back HTTP 400 in a 5.4 bug report. A failed
+     * read, or one without a bell, keeps the one there was.
+     */
+    private suspend fun refreshBellAfterSubscribe(channelId: String) {
+        val fresh = youtubeRepository.getChannelPage(channelId)?.header?.bell ?: return
+        if (_header.value?.channelId == channelId) _bell.value = fresh
     }
 
     /** True when Subscribe cannot do anything without a sign-in. */

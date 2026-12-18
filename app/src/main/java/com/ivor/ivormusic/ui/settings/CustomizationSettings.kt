@@ -3,6 +3,7 @@ package com.ivor.ivormusic.ui.settings
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Dashboard
@@ -107,6 +108,14 @@ internal fun CustomizationSettingsPage(
                         tint = MaterialTheme.colorScheme.tertiary,
                         iconShape = MaterialShapes.Pentagon.toShape(),
                         explanation = stringResource(R.string.si_display_size)
+                    )
+                    SettingsHubRow(
+                        icon = Icons.Rounded.AcUnit,
+                        title = stringResource(R.string.festive_snow_title),
+                        value = festiveSnowSummary(),
+                        onClick = { onOpenPage(SettingsPage.FESTIVE_SNOW) },
+                        iconShape = MaterialShapes.Flower.toShape(),
+                        explanation = stringResource(R.string.festive_snow_info)
                     )
                 }
             }

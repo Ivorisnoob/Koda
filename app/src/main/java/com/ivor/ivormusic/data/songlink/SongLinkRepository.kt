@@ -1,12 +1,10 @@
 package com.ivor.ivormusic.data.songlink
 
-import com.ivor.ivormusic.BuildConfig
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.data.isUnknownArtist
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
@@ -19,6 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /** Where one service stands for the song being shared. */
 sealed interface ServiceLink {
@@ -155,13 +154,7 @@ class SongLinkRepository {
     }
 
     private suspend fun getMusicBrainz(url: String): String? = withTimeoutOrNull(SERVICE_TIMEOUT_MS) {
-        // MusicBrainz asks apps not to start requests more than once a second.
-        musicBrainzGate.withLock {
-            val waitMs = TimeUnit.NANOSECONDS.toMillis(nextMusicBrainzRequest - System.nanoTime())
-            if (waitMs >= 0) delay(waitMs + 1)
-            nextMusicBrainzRequest = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1_100)
-        }
-        get(url, MUSICBRAINZ_AGENT)
+        MusicBrainzGate.get(url)
     }
 
     private suspend fun get(url: String, agent: String): String? = withContext(Dispatchers.IO) {
@@ -185,15 +178,11 @@ class SongLinkRepository {
     companion object {
         private const val SERVICE_TIMEOUT_MS = 8_000L
         private const val USER_AGENT = "Koda Android (https://github.com/Ivorisnoob/Koda)"
-        // MusicBrainz asks every app to name itself, its version and a contact.
-        private val MUSICBRAINZ_AGENT = "Koda/${BuildConfig.VERSION_NAME} ( https://github.com/Ivorisnoob/Koda )"
-        private val musicBrainzGate = Mutex()
-        private var nextMusicBrainzRequest = System.nanoTime()
         private val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(7, TimeUnit.SECONDS)
-            .build()
+            .buildThroughProxy()
         private val cache = object : LinkedHashMap<String, SongLinks>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SongLinks>) = size > 50
         }

@@ -19,6 +19,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlinx.coroutines.suspendCancellableCoroutine
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 internal data class LyricsRequest(
     val songId: String,
@@ -42,7 +43,7 @@ internal class LyricsHttpClient {
         .connectTimeout(7, TimeUnit.SECONDS)
         .readTimeout(7, TimeUnit.SECONDS)
         .callTimeout(9, TimeUnit.SECONDS)
-        .build()
+        .buildThroughProxy()
 
     suspend fun get(baseUrl: String, parameters: Map<String, Any?> = emptyMap()): HttpPayload {
         val builder = Uri.parse(baseUrl).buildUpon()

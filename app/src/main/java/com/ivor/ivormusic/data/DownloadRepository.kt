@@ -41,6 +41,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 enum class DownloadStatus {
     NOT_DOWNLOADED,
@@ -213,7 +214,7 @@ class DownloadRepository private constructor(private val context: Context) {
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
-        .build()
+        .buildThroughProxy()
 
     private val youtubeRepository = YouTubeRepository(context)
     private val lyricsRepository = LyricsRepository(context)

@@ -18,8 +18,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Two ExoPlayers alternating whole tracks, so a transition is a real overlap.
@@ -47,7 +45,7 @@ import kotlin.math.sin
  * prefetcher, which happens constantly - lands correctly instead of being
  * reverted.
  *
- * **The curve is equal power.** `ExoPlayer.volume` is a linear amplitude
+ * **Except for riding a recorded fade, the curve is equal power.** `ExoPlayer.volume` is a linear amplitude
  * scalar and power goes as amplitude squared, so cosine out against sine in
  * keeps the summed energy flat: no dB conversion and no lookup table. Two
  * linear ramps would instead dip about 6 dB at the midpoint, which is the hole
@@ -81,8 +79,10 @@ class CrossfadeEngine(
     private val gainFor: (player: ExoPlayer) -> Float,
     /** Per-player transition filter. Zero must be a true bypass. */
     private val setFilterSweep: (player: ExoPlayer, amount: Float) -> Unit = { _, _ -> },
+    private val setLowPass: (ExoPlayer, Float) -> Unit = { _, _ -> },
     /** Per-player echo, for an echo-out. Zero must be a true bypass. */
     private val setEcho: (player: ExoPlayer, amount: Float, delayMs: Int) -> Unit = { _, _, _ -> },
+    private val onRepeatCommitted: () -> Unit = {},
 ) {
 
     private val playerA: ExoPlayer = playerFactory()
@@ -119,6 +119,7 @@ class CrossfadeEngine(
         val outgoingItem: MediaItem,
         val incomingItem: MediaItem,
         val targetIndex: Int,
+        val repeatOne: Boolean,
     )
 
     private var pendingTransition: PendingTransition? = null
@@ -129,6 +130,14 @@ class CrossfadeEngine(
      * [settleForPause] reads it to decide which track a pause belongs to.
      */
     private var mixProgress: Float? = null
+        set(value) {
+            field = value
+            if (value == null) mixing.value = null
+        }
+
+    // The service supplies the in-process UI feed. Tests and stand-alone
+    // engines own an isolated feed.
+    internal var mixing = kotlinx.coroutines.flow.MutableStateFlow<LiveMix?>(null)
 
     /** A transport command can arrive before the fade's next validation tick. */
     val pendingTargetIndex: Int?
@@ -225,6 +234,7 @@ class CrossfadeEngine(
     }
 
     fun setPauseAtEndOfMediaItems(enabled: Boolean) {
+        if (enabled && isFading) cancelTransition()
         playerA.pauseAtEndOfMediaItems = enabled
         playerB.pauseAtEndOfMediaItems = enabled
     }
@@ -287,13 +297,22 @@ class CrossfadeEngine(
         style: TransitionStyle = TransitionStyle.BLEND,
         /** The echo's repeat time for [TransitionStyle.ECHO_OUT]. */
         echoDelayMs: Int = 0,
+        autoMix: Boolean = false,
+        repeatOne: Boolean = false,
+        beat: TransitionPlan.Beat? = null,
     ): Boolean {
         if (isFading) return false
         val outgoing = active
         val incoming = standby
 
         if (targetIndex !in 0 until outgoing.mediaItemCount) return false
-        if (targetIndex == outgoing.currentMediaItemIndex ||
+        if (repeatOne) {
+            val current = outgoing.currentMediaItem ?: return false
+            if (!autoMix || startAtRemainingMs == null ||
+                !loopMatches(outgoing, current, nextItem, targetIndex) ||
+                !safeLoop(outgoing.duration, startAtRemainingMs, durationMs, incomingStartMs)
+            ) return false
+        } else if (targetIndex == outgoing.currentMediaItemIndex ||
             nextItem.mediaId == outgoing.currentMediaItem?.mediaId
         ) return false
         if (!outgoing.getMediaItemAt(targetIndex).isSameQueueItemAs(nextItem)) return false
@@ -320,7 +339,7 @@ class CrossfadeEngine(
         return try {
             fadingIntoId = nextItem.mediaId
             mixProgress = null
-            pendingTransition = PendingTransition(outgoing, outgoingItem, nextItem, targetIndex)
+            pendingTransition = PendingTransition(outgoing, outgoingItem, nextItem, targetIndex, repeatOne)
             // One item only. The rest of the queue is spliced around it at swap
             // time, from the live timeline rather than a stale snapshot.
             incoming.setMediaItem(nextItem, incomingStartMs.coerceAtLeast(0L))
@@ -339,6 +358,9 @@ class CrossfadeEngine(
                     startAtRemainingMs,
                     style,
                     echoDelayMs,
+                    if (autoMix) nextItem else null,
+                    repeatOne,
+                    beat,
                 )
             }.also { job ->
                 job.invokeOnCompletion {
@@ -357,6 +379,19 @@ class CrossfadeEngine(
         }
     }
 
+    // A loop keeps both the exact row and its resolved source. A same-ID
+    // neighbour or a refreshed URL must never inherit the old preparation.
+    private fun loopMatches(
+        player: ExoPlayer, original: MediaItem, target: MediaItem, index: Int,
+    ): Boolean {
+        val current = player.currentMediaItem ?: return false
+        val uri = current.localConfiguration?.uri ?: return false
+        return player.repeatMode == Player.REPEAT_MODE_ONE &&
+            player.currentMediaItemIndex == index && current.isSameQueueItemAs(original) &&
+            current.isSameQueueItemAs(target) && current.mediaId == target.mediaId &&
+            original.localConfiguration?.uri == uri && target.localConfiguration?.uri == uri
+    }
+
     private suspend fun runFade(
         outgoing: ExoPlayer,
         incoming: ExoPlayer,
@@ -367,6 +402,9 @@ class CrossfadeEngine(
         startAtRemainingMs: Long?,
         style: TransitionStyle,
         echoDelayMs: Int,
+        mixTarget: MediaItem?,
+        repeatOne: Boolean,
+        beat: TransitionPlan.Beat?,
     ) {
         fun queueStillMatches(): Boolean =
             active === outgoing &&
@@ -375,7 +413,12 @@ class CrossfadeEngine(
                 incoming.currentMediaItem?.let {
                     outgoing.getMediaItemAt(targetIndex).isSameQueueItemAs(it)
                 } == true &&
-                (startAtRemainingMs == null || outgoing.getNextMediaItemIndex() == targetIndex)
+                when {
+                    repeatOne -> mixTarget != null && loopMatches(outgoing, outgoingItem, mixTarget, targetIndex)
+                    startAtRemainingMs == null -> true
+                    else -> outgoing.repeatMode != Player.REPEAT_MODE_ONE &&
+                        outgoing.getNextMediaItemIndex() == targetIndex
+                }
 
         try {
             val ready = withTimeoutOrNull(STANDBY_READY_TIMEOUT_MS) {
@@ -411,6 +454,17 @@ class CrossfadeEngine(
             }
 
             if (!queueStillMatches() || !outgoing.isPlaying) {
+                abortInto(outgoing, incoming)
+                return
+            }
+
+            // A slow decoder can miss a beat cue even after an on-time
+            // plan. Don't start a beat-locked handoff a beat late.
+            if (mixTarget != null && startAtRemainingMs != null &&
+                (repeatOne || style == TransitionStyle.BASS_SWAP || style == TransitionStyle.FADE_RIDE ||
+                    style == TransitionStyle.FILTER_BLEND) &&
+                startAtRemainingMs - (outgoing.duration - outgoing.currentPosition) > 100L
+            ) {
                 abortInto(outgoing, incoming)
                 return
             }
@@ -451,6 +505,7 @@ class CrossfadeEngine(
                 return
             }
 
+            val live = mixTarget?.toQueueSong()?.let { LiveMix(outgoingItem.mediaId, it, style) }
             val outgoingStartPosition = outgoing.currentPosition
             val incomingStartPosition = incoming.currentPosition
             val outgoingSpeed = outgoing.playbackParameters.speed.coerceAtLeast(0.01f)
@@ -554,15 +609,23 @@ class CrossfadeEngine(
                 // The quieter player determines safe progress. In particular,
                 // the outgoing side never disappears ahead of incoming audio.
                 val elapsedMs = minOf(outgoingElapsedMs, incomingElapsedMs)
-                val t = (elapsedMs.toFloat() / fadeMs).coerceIn(0f, 1f)
+                // AutoMix plans are in source milliseconds, the drift
+                // estimates above are in wall time. Keep the curve on
+                // the outgoing song even at a user-selected rate.
+                val elapsed = if (mixTarget != null) elapsedMs * outgoingSpeed else elapsedMs.toFloat()
+                val t = (elapsed / fadeMs).coerceIn(0f, 1f)
                 mixProgress = t
+                if (live != null && t > 0f) {
+                    if (beat != null) live.beatPhase.value = beat.phase(incoming.currentPosition)
+                    live.progress.value = t
+                    mixing.value = live
+                }
 
-                // Equal power: cos^2 + sin^2 == 1, so the summed energy is flat
-                // across the transition instead of dipping in the middle.
-                val angle = t * (Math.PI.toFloat() / 2f)
-                outgoing.volume = outGain * cos(angle) * duckGain
-                incoming.volume = inGain * sin(angle) * duckGain
+                outgoing.volume = outGain * style.outgoingGain(t) * duckGain
+                incoming.volume = inGain * style.incomingGain(t) * duckGain
                 when (style) {
+                    TransitionStyle.FADE_RIDE -> Unit
+                    TransitionStyle.FILTER_BLEND -> setLowPass(outgoing, smoothStep(0f, 1f, t))
                     TransitionStyle.BLEND -> setFilterSweep(outgoing, filterSweepStrength * t)
                     // The low end changes hands in the middle. Two basslines
                     // at once is the mud in a long blend, so the incoming
@@ -652,7 +715,11 @@ class CrossfadeEngine(
             // passes and the session is handed to the standby playing a track
             // nobody asked for. Anchoring on what the fade started from is what
             // makes that case impossible rather than merely unlikely.
-            if (outgoing.currentMediaItem?.isSameQueueItemAs(outgoingItem) != true ||
+            val repeatingOccurrence = pendingTransition?.repeatOne == true
+            if ((repeatingOccurrence && incoming.currentMediaItem?.let {
+                    loopMatches(outgoing, outgoingItem, it, targetIndex)
+                } != true) ||
+                outgoing.currentMediaItem?.isSameQueueItemAs(outgoingItem) != true ||
                 targetIndex !in 0 until outgoing.mediaItemCount ||
                 incoming.currentMediaItem?.let {
                     outgoing.getMediaItemAt(targetIndex).isSameQueueItemAs(it)
@@ -684,6 +751,12 @@ class CrossfadeEngine(
             }
             active = incoming
             onActiveChanged(incoming)
+            // Rollback also invokes onActiveChanged, with the original deck.
+            // Only a committed self handoff begins a new listen.
+            if (repeatingOccurrence) {
+                runCatching(onRepeatCommitted)
+                    .onFailure { KLog.w(TAG, "Could not restart repeat tracking: ${it.message}") }
+            }
 
             // Only after the session has moved: stopping the outgoing player
             // first would publish a stopped state through it on the way out.
@@ -759,6 +832,7 @@ class CrossfadeEngine(
     /** Take every transition effect off [player]: filter and echo both. */
     private fun clearEffects(player: ExoPlayer) {
         setFilterSweep(player, 0f)
+        setLowPass(player, 0f)
         setEcho(player, 0f, 0)
     }
 
@@ -866,6 +940,7 @@ class CrossfadeEngine(
     }
 
     fun release() {
+        mixProgress = null
         fadeJob?.cancel()
         tempoReleaseJob?.cancel()
         clearEffects(playerA)

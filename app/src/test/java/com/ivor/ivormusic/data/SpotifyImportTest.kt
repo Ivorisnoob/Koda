@@ -20,8 +20,22 @@ class SpotifyImportTest {
             SpotifyLinks.parse("https://open.spotify.com/intl-de/playlist/$id")
         )
         assertEquals(SpotifyRef("album", id), SpotifyLinks.parse("spotify:album:$id"))
-        assertNull(SpotifyLinks.parse("https://open.spotify.com/track/$id"))
+        assertEquals(SpotifyRef("track", id), SpotifyLinks.parse("https://open.spotify.com/track/$id?si=x"))
+        assertEquals(SpotifyRef("track", id), SpotifyLinks.parse("https://open.spotify.com/embed/track/$id"))
+        assertNull(SpotifyLinks.parseCollection("https://open.spotify.com/track/$id"))
         assertNull(SpotifyLinks.parse("https://music.youtube.com/playlist?list=PL123"))
+        assertNull(SpotifyLinks.parse("https://open.spotify.com/artist/$id"))
+    }
+
+    @Test
+    fun `short links from the share button are found in a message`() {
+        assertEquals(
+            "https://spotify.link/AbC12_x-9",
+            SpotifyLinks.shortLink("Check this out https://spotify.link/AbC12_x-9 !")
+        )
+        assertEquals("https://spotify.app.link/xyz", SpotifyLinks.shortLink("https://spotify.app.link/xyz"))
+        assertTrue(SpotifyLinks.isSpotify("https://spotify.link/AbC12"))
+        assertFalse(SpotifyLinks.isSpotify("https://youtu.be/dQw4w9WgXcQ"))
     }
 
     @Test

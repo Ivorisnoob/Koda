@@ -434,6 +434,14 @@ class ThemePreferences(context: Context) {
     private val _standbyDim = MutableStateFlow(getStandbyDimPreference())
     val standbyDim: StateFlow<Boolean> = _standbyDim.asStateFlow()
 
+    // Festive snow on Home from December 1 to January 6 (FestiveSeason), and
+    // whether it drifts the way the phone leans. Both on unless turned off.
+    private val _festiveSnow = MutableStateFlow(getFestiveSnowPreference())
+    val festiveSnow: StateFlow<Boolean> = _festiveSnow.asStateFlow()
+
+    private val _festiveSnowTilt = MutableStateFlow(getFestiveSnowTiltPreference())
+    val festiveSnowTilt: StateFlow<Boolean> = _festiveSnowTilt.asStateFlow()
+
     // Lyrics are set from the start edge by default, as most music apps set
     // them; centred is the choice. Stored as "centred" so the default is false.
     private val _lyricsCentered = MutableStateFlow(getLyricsCenteredPreference())
@@ -620,6 +628,8 @@ class ThemePreferences(context: Context) {
             KEY_HIDE_WATCHED_IN_FEED -> _hideWatchedInFeed.value = getHideWatchedInFeedPreference()
             KEY_STANDBY_SUGGEST -> _standbySuggest.value = getStandbySuggestPreference()
             KEY_STANDBY_DIM -> _standbyDim.value = getStandbyDimPreference()
+            KEY_FESTIVE_SNOW -> _festiveSnow.value = getFestiveSnowPreference()
+            KEY_FESTIVE_SNOW_TILT -> _festiveSnowTilt.value = getFestiveSnowTiltPreference()
             KEY_LYRICS_CENTERED -> _lyricsCentered.value = getLyricsCenteredPreference()
             KEY_LYRICS_ROMANIZED -> _lyricsRomanized.value = getLyricsRomanizedPreference()
             in LYRICS_LOOK_KEYS -> _lyricsLook.value = readLyricsLook()
@@ -1274,6 +1284,8 @@ class ThemePreferences(context: Context) {
         private const val KEY_HIDE_WATCHED_IN_FEED = "hide_watched_in_feed"
         private const val KEY_STANDBY_SUGGEST = "standby_suggest_charging"
         private const val KEY_STANDBY_DIM = "standby_dim_idle"
+        private const val KEY_FESTIVE_SNOW = "festive_snow"
+        private const val KEY_FESTIVE_SNOW_TILT = "festive_snow_tilt"
         private const val KEY_STANDBY_FACE = "standby_face"
         private const val KEY_STANDBY_STACK_PREFIX = "standby_stack_"
         private const val KEY_STANDBY_LOOK_PREFIX = "standby_look_"
@@ -3146,6 +3158,22 @@ class ThemePreferences(context: Context) {
     fun setStandbyDim(dim: Boolean) {
         prefs.edit().putBoolean(KEY_STANDBY_DIM, dim).apply()
         _standbyDim.value = dim
+    }
+
+    private fun getFestiveSnowPreference(): Boolean =
+        prefs.getBoolean(KEY_FESTIVE_SNOW, true)
+
+    fun setFestiveSnow(on: Boolean) {
+        prefs.edit().putBoolean(KEY_FESTIVE_SNOW, on).apply()
+        _festiveSnow.value = on
+    }
+
+    private fun getFestiveSnowTiltPreference(): Boolean =
+        prefs.getBoolean(KEY_FESTIVE_SNOW_TILT, true)
+
+    fun setFestiveSnowTilt(on: Boolean) {
+        prefs.edit().putBoolean(KEY_FESTIVE_SNOW_TILT, on).apply()
+        _festiveSnowTilt.value = on
     }
 
     /**

@@ -291,7 +291,9 @@ internal enum class SettingsPage {
     VIDEO_FEED,
     VIDEO_SHADERS,
     STANDBY,
-    LOSSLESS;
+    LOSSLESS,
+    PROXY,
+    FESTIVE_SNOW;
 
     /**
      * Where back goes from this page. Most pages are opened from the hub;
@@ -301,7 +303,8 @@ internal enum class SettingsPage {
     val parent: SettingsPage
         get() = when (this) {
             APPEARANCE, APP_ICON, DISPLAY_SIZE, PLAYER, MINI_PLAYER,
-            HOME_NAVIGATION, GESTURES, VIDEO_PLAYER, VIDEO_FEED, VIDEO_SHADERS, STANDBY, LYRICS_APPEARANCE -> CUSTOMIZATION
+            HOME_NAVIGATION, GESTURES, VIDEO_PLAYER, VIDEO_FEED, VIDEO_SHADERS, STANDBY, LYRICS_APPEARANCE,
+            FESTIVE_SNOW -> CUSTOMIZATION
             VIDEO_HOME -> CONTENT
             LOSSLESS -> ADVANCED
             else -> HUB
@@ -943,6 +946,10 @@ fun SettingsScreen(
             onBack = { page = SettingsPage.STANDBY.parent }
         )
 
+        SettingsPage.FESTIVE_SNOW -> FestiveSnowSettingsPage(
+            onBack = { page = SettingsPage.FESTIVE_SNOW.parent }
+        )
+
         SettingsPage.VIDEO_FEED -> VideoFeedSettingsPage(
             onBack = { page = SettingsPage.VIDEO_FEED.parent }
         )
@@ -1123,6 +1130,10 @@ fun SettingsScreen(
 
             SettingsPage.LOSSLESS -> LosslessSettingsPage(
                 onBack = { page = SettingsPage.LOSSLESS.parent }
+            )
+
+            SettingsPage.PROXY -> ProxySettingsPage(
+                onBack = { page = SettingsPage.PROXY.parent }
             )
 
             SettingsPage.BACKUP -> {
@@ -1922,6 +1933,11 @@ private fun SettingsHub(
                             selected = selectedPage == SettingsPage.LOCAL_LIBRARY,
                             iconShape = MaterialShapes.Pentagon.toShape(),
                             explanation = stringResource(R.string.si_hub_local_library)
+                        )
+                        SettingsDivider()
+                        ProxyHubRow(
+                            onClick = { onOpenPage(SettingsPage.PROXY) },
+                            selected = selectedPage == SettingsPage.PROXY
                         )
                         SettingsDivider()
                         SettingsHubRow(

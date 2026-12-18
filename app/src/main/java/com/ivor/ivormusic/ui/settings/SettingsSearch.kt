@@ -19,7 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ThumbDown
@@ -312,6 +316,13 @@ internal fun buildSettingsSearchIndex(
             "full screen", "fullscreen", "lyrics", "screensaver", "night", "dim", "always on"
         )
     ) { onOpenPage(SettingsPage.STANDBY) }
+    entry(
+        "festive_snow", stringResource(R.string.festive_snow_title), stringResource(R.string.settings_customization), Icons.Rounded.AcUnit,
+        listOf(
+            "snow", "snowflakes", "festive", "christmas", "xmas", "holiday", "holidays", "winter",
+            "december", "seasonal", "tilt", "decoration"
+        )
+    ) { onOpenPage(SettingsPage.FESTIVE_SNOW) }
     entry(
         "standby_suggest", stringResource(R.string.cz_standby_suggest), stringResource(R.string.standby_title), Icons.Rounded.BatteryChargingFull,
         listOf("charging", "charger", "suggest", "offer", "sideways", "landscape", "set down")
@@ -900,6 +911,29 @@ internal fun buildSettingsSearchIndex(
         "cover_double_tap_seek", stringResource(R.string.sp_cover_double_tap_seek), "Gestures", Icons.Rounded.SwapHoriz,
         listOf("seek", "skip ahead", "rewind", "fast forward", "10 seconds", "double tap", "cover", "artwork", "jump")
     ) { onOpenPage(SettingsPage.GESTURES) }
+
+    // System: proxy
+    entry(
+        "proxy", stringResource(R.string.proxy_title), "System", Icons.Rounded.VpnLock,
+        listOf(
+            "proxy", "socks", "socks5", "socks 5", "http proxy", "https proxy", "proxy server",
+            "vpn", "region", "country", "blocked", "not available in your country", "geo",
+            "geoblock", "unblock", "privacy", "hide ip", "ip address", "anonymous", "tor",
+            "shadowsocks", "network", "connection", "add proxy", "test proxy", "proxy list"
+        )
+    ) { onOpenPage(SettingsPage.PROXY) }
+    entry(
+        "proxy_fallback", stringResource(R.string.proxy_fallback), "Proxy", Icons.Rounded.Block,
+        listOf("proxy down", "proxy offline", "kill switch", "killswitch", "leak", "go direct", "block")
+    ) { onOpenPage(SettingsPage.PROXY) }
+    entry(
+        "proxy_bypass", stringResource(R.string.proxy_bypass), "Proxy", Icons.Rounded.Lan,
+        listOf("bypass", "exclude", "direct", "no proxy", "local network", "lan", "home server", "koda cloud")
+    ) { onOpenPage(SettingsPage.PROXY) }
+    entry(
+        "proxy_paste", stringResource(R.string.proxy_paste), "Proxy", Icons.Rounded.ContentPaste,
+        listOf("import proxies", "paste proxy", "proxy link", "socks link", "bulk", "list of proxies")
+    ) { onOpenPage(SettingsPage.PROXY) }
 
     // Advanced
     entry(

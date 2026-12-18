@@ -134,6 +134,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ivor.ivormusic.ui.settings.openExternal
+import com.ivor.ivormusic.ui.festive.snowLedge
+import com.ivor.ivormusic.ui.festive.snowLedgePart
 import coil.compose.AsyncImage
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.ui.library.songRowClick
@@ -236,6 +238,8 @@ fun HomeScreen(
     onNavigateToStats: () -> Unit = {},
     onNavigateToSubscriptions: () -> Unit = {},
     onNavigateToUpdate: () -> Unit = {},
+    /** The activity's Recap, for the once-a-year "Your Recap is here" splash. */
+    recapViewModel: com.ivor.ivormusic.ui.recap.RecapViewModel? = null,
     onNavigateToVideoPlayer: (VideoItem) -> Unit = {},
     /** Play completed video downloads as a local queue, without URL resolution. */
     onPlayDownloadedVideos: (
@@ -778,7 +782,33 @@ fun HomeScreen(
         }
     }
 
-    whatsNew?.let { (version, highlights) ->
+    // At the turn of the year, the year's recap is announced before anything
+    // else: What's new and the update prompt wait until it is decided and
+    // closed, so the three never stack.
+    LaunchedEffect(recapViewModel) { recapViewModel?.checkSplash() }
+    val recapSplash = recapViewModel?.splash?.collectAsState()?.value
+    val recapSplashSettled = recapViewModel?.splashSettled?.collectAsState()?.value ?: true
+    val openRecapShelf = com.ivor.ivormusic.ui.recap.LocalRecapLauncher.current
+    if (recapViewModel != null && recapSplash != null) {
+        val coverColours by recapViewModel.colours.collectAsState()
+        com.ivor.ivormusic.ui.recap.RecapSplashSheet(
+            splash = recapSplash,
+            coverColour = recapSplash.recap.topSongs.firstOrNull()?.let { coverColours[it.id] },
+            onSee = {
+                // The shelf goes under the story, so closing it lands on the year.
+                openRecapShelf()
+                recapViewModel.openSplash()
+            },
+            onLater = { recapViewModel.dismissSplash() },
+        )
+    }
+    // "See my Recap" closes the splash as it opens the story; the sheets in
+    // line behind it wait for the story too, rather than sliding in over it
+    // while Home is still leaving.
+    val recapStoryOpen = recapViewModel?.story?.collectAsState()?.value != null
+    val recapSplashDone = recapSplashSettled && recapSplash == null && !recapStoryOpen
+
+    whatsNew?.takeIf { recapSplashDone }?.let { (version, highlights) ->
         com.ivor.ivormusic.ui.settings.WhatsNewSheet(
             version = version,
             highlights = highlights,
@@ -788,7 +818,7 @@ fun HomeScreen(
             }
         )
     }
-    (updateResult as? UpdateResult.UpdateAvailable)?.takeIf { showUpdatePrompt && whatsNew == null }?.let { update ->
+    (updateResult as? UpdateResult.UpdateAvailable)?.takeIf { showUpdatePrompt && whatsNew == null && recapSplashDone }?.let { update ->
         val highlights = remember(update.releaseNotes) {
             com.ivor.ivormusic.data.ReleaseHighlights.fromReleaseBody(update.releaseNotes)
         }
@@ -1034,11 +1064,16 @@ fun HomeScreen(
         bottom = bottomOverlayInset + navBarInset + 16.dp
     )
 
+    // Festive snow over music Home in the holiday season; null the rest of
+    // the year, with the setting off, or when the phone is saving power.
+    val festiveSnow = com.ivor.ivormusic.ui.festive.rememberFestiveSnow()
+
     // Use Box overlay instead of Scaffold for truly floating navbar
     androidx.compose.runtime.CompositionLocalProvider(
         com.ivor.ivormusic.ui.components.LocalBottomOverlayInset provides bottomOverlayInset,
         com.ivor.ivormusic.ui.components.LocalBottomOverlayMotion provides bottomOverlayMotion,
-        com.ivor.ivormusic.ui.profile.LocalOpenAccountSwitcher provides { showAccountSheet = true }
+        com.ivor.ivormusic.ui.profile.LocalOpenAccountSwitcher provides { showAccountSheet = true },
+        com.ivor.ivormusic.ui.festive.LocalFestiveSnow provides festiveSnow
     ) {
     // Experiment: flick between the main tabs with a swipe, same contract as
     // the channel page - a fast horizontal flick moves to the next/previous
@@ -1872,6 +1907,11 @@ fun HomeScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navBarScrub(navScrub)
+                    .snowLedge(
+                        androidx.compose.ui.graphics.RectangleShape,
+                        com.ivor.ivormusic.ui.festive.SnowLayer.CHROME,
+                        occludes = true
+                    )
             ) {
                 navTabs.forEach { (index, label, icons) ->
                     val selected = (navScrub.hoveredTab ?: selectedTab) == index
@@ -1911,6 +1951,14 @@ fun HomeScreen(
                     androidx.compose.animation.scaleOut(targetScale = 0.9f),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
+            // Snow rests along the toolbar's whole top: its items together,
+            // grown by the toolbar's own padding, are its pill.
+            val toolbarSnow = com.ivor.ivormusic.ui.festive.rememberSnowLedge(
+                shape = CircleShape,
+                layer = com.ivor.ivormusic.ui.festive.SnowLayer.CHROME,
+                occludes = true,
+                outset = 8.dp,
+            )
             HorizontalFloatingToolbar(
                 expanded = true,
                 scrollBehavior = if (barHidesOnScroll) floatingToolbarScrollBehavior else null,
@@ -1952,6 +2000,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .height(48.dp)
                                 .navBarScrubItem(navScrub, index)
+                                .snowLedgePart(toolbarSnow)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -2077,6 +2126,25 @@ fun HomeScreen(
         // Play here from Spotlight's device row has no sheet open to say why
         // it failed; the sheet hosts its own while it is up.
         if (liveRemoteSheet == null) com.ivor.ivormusic.ui.cloud.LiveHandoffFailureDialog()
+
+        // The snow, over the page and its bars, and under the player: the
+        // mini player's own drift is drawn on its top edge, and the full
+        // player covers the snow as it opens rather than the snow it. Only
+        // while Home is in front, so another tab does not keep its frames
+        // running for drifts nobody sees.
+        festiveSnow?.let { snow ->
+            val homeInFront = selectedTab == 0 && !videoMode && !showPlayerSheet &&
+                !hasExpandedVideoPlayer && !showProfileScreen
+            androidx.compose.runtime.SideEffect { snow.falling = homeInFront }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = homeInFront,
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+                modifier = Modifier.matchParentSize()
+            ) {
+                com.ivor.ivormusic.ui.festive.FestiveSnowOverlay(snow)
+            }
+        }
 
         // Expandable Player (Mini <-> Full Screen). Parked rather than drawn
         // while the video bar has Home to itself, unless it is open: a
@@ -2752,6 +2820,8 @@ fun TopBarSection(
             Box(
                 modifier = Modifier
                     .size(44.dp)
+                    // A little snow caps the avatar in the holiday season.
+                    .snowLedge(CircleShape, com.ivor.ivormusic.ui.festive.SnowLayer.CHROME)
                     // No circle clip and no disc behind it: a Koda avatar has
                     // an outline of its own (a flower, a clover, a cookie),
                     // and a round frame cut its points off. The picture is
@@ -2879,7 +2949,9 @@ fun TopBarSection(
                         containerColor = containerColor,
                         contentColor = iconColor
                     ),
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier
+                        .size(44.dp)
+                        .snowLedge(CircleShape, com.ivor.ivormusic.ui.festive.SnowLayer.CHROME)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,

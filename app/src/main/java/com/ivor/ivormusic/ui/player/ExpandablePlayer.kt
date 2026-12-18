@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.layout
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.PlayerStyle
 import com.ivor.ivormusic.data.PlaylistDisplayItem
+import com.ivor.ivormusic.ui.festive.snowLedgePart
 import com.ivor.ivormusic.ui.components.MiniPlayerContent
 import com.ivor.ivormusic.ui.components.miniSkipGesture
 import com.ivor.ivormusic.ui.components.PLAYER_CONTAINER_SPRING
@@ -424,6 +425,15 @@ fun ExpandablePlayer(
         onPrevious = { previousItem?.let { viewModel.skipToQueueItem(it.id) } },
     )
 
+    // Festive snow settles along the pill's top and slides off its round
+    // ends; the pill hides the page's snow behind it.
+    val pillShape = CappedRoundedShape(cornerRadius.coerceAtLeast(0.dp))
+    val pillSnow = com.ivor.ivormusic.ui.festive.rememberSnowLedge(
+        shape = pillShape,
+        layer = com.ivor.ivormusic.ui.festive.SnowLayer.CHROME,
+        occludes = true,
+    )
+
     // Container
     Box(
         modifier = modifier.fillMaxSize(),
@@ -473,6 +483,7 @@ fun ExpandablePlayer(
                         )
                     }
                 }
+                .snowLedgePart(pillSnow)
                 .pointerInput(isExpanded) {
                     if (isExpanded) {
                         // Expanded: Only handle vertical drag for collapse
@@ -599,7 +610,7 @@ fun ExpandablePlayer(
             // Capped to half the surface's own size, whatever that is this
             // frame: the same radius is a pill at full width and a circle
             // as a bubble, and is never larger than the shape allows.
-            shape = CappedRoundedShape(cornerRadius.coerceAtLeast(0.dp)),
+            shape = pillShape,
             // No drop shadow: the pill stands off the page by its container
             // tone alone. A shadow under it read as cheap, and under the
             // bubble as a smudge. [judgement October 2026]
@@ -768,6 +779,7 @@ fun ExpandablePlayer(
                         }.coverDoubleTapSeek.collectAsState()
                         val coverSeek = rememberCoverSeek { viewModel.seekBy(it) }
                         CompositionLocalProvider(
+                            LocalMixStyle provides playerStyle,
                             LocalPlayerStyleWheelController provides styleWheel,
                             LocalLyricLongPress provides lyricLongPress,
                             LocalCoverSeek provides coverSeek.takeIf { coverSeekEnabled }
@@ -999,6 +1011,14 @@ fun ExpandablePlayer(
                         }
                         }
                         }
+                        }
+
+                        if (!queueOpen.value && !lyricsOpen.value && !styleWheel.isOpen &&
+                            playerFrame.kind != PlayerFrameKind.LANDSCAPE &&
+                            (playerStyle == PlayerStyle.CUSTOM ||
+                                (currentSong.thumbnailUrl == null && currentSong.albumArtUri == null))
+                        ) {
+                            MixFallback(currentSong.id)
                         }
 
                         androidx.compose.animation.AnimatedVisibility(

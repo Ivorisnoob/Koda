@@ -18,6 +18,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 /** Where a lossless track's audio is, once the server has said. */
 sealed interface LosslessSource {
@@ -186,7 +187,7 @@ class LosslessClient(
                     .connectTimeout(8, TimeUnit.SECONDS)
                     .readTimeout(12, TimeUnit.SECONDS)
                     .callTimeout(20, TimeUnit.SECONDS)
-                    .build()
+                    .buildThroughProxy()
                     .also { client = it }
             }
 

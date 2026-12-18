@@ -29,7 +29,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -62,6 +61,7 @@ internal fun PlayerArtwork(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     motionEligible: Boolean = true,
+    landscape: Boolean = false,
 ) {
     val session = LocalMotionArtwork.current?.takeIf { it.songId == song.id && motionEligible }
     val motionPlaying = LocalMotionArtworkPlaying.current
@@ -72,6 +72,7 @@ internal fun PlayerArtwork(
                 MotionArtworkSurface(session, motionPlaying, contentScale, Modifier.matchParentSize())
             }
         }
+        if (motionEligible) MixingCover(song.id, contentScale, landscape)
     }
 }
 
@@ -178,7 +179,8 @@ internal class MotionArtworkSession private constructor(
     private val player = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(CacheDataSource.Factory().setCache(cache)
             .setUpstreamDataSourceFactory(ResolvingDataSource.Factory(
-                DefaultHttpDataSource.Factory().setConnectTimeoutMs(8_000).setReadTimeoutMs(8_000)
+                com.ivor.ivormusic.data.proxy.ProxyAwareHttpDataSource.Factory()
+                    .setConnectTimeoutMs(8_000).setReadTimeoutMs(8_000)
             ) { dataSpec ->
                 if (!MotionArtworkResolver.isMediaUrl(dataSpec.uri.toString())) throw IOException("Untrusted artwork media host")
                 dataSpec

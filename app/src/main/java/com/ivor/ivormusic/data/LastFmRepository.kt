@@ -23,6 +23,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.ivor.ivormusic.data.proxy.buildThroughProxy
 
 data class LastFmState(
     val enabled: Boolean = false,
@@ -50,7 +51,7 @@ class LastFmRepository private constructor(private val context: Context) {
     internal val recordingGeneration get() = generation
     private var operation: Job? = null
     private var retryAfter = 0L
-    private val client = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).buildThroughProxy()
     private val mutable = MutableStateFlow(snapshot())
     val state = mutable.asStateFlow()
     private val privacyPreferences = ThemePreferences(context)

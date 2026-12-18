@@ -112,7 +112,7 @@ fun YouTubeAuthDialog(
                                 Text(stringResource(R.string.action_try_again))
                             }
                         }
-                    } else key(webViewGeneration) {
+                    } else SignInProxyGate { key(webViewGeneration) {
                         AndroidView(
                             factory = { ctx ->
                                 WebView(ctx).apply {
@@ -175,6 +175,7 @@ fun YouTubeAuthDialog(
                                             return true
                                         }
                                     }
+                                    withoutWebRtcWhenProxied()
                                     loadUrl("https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com")
                                 }
                             },
@@ -185,7 +186,7 @@ fun YouTubeAuthDialog(
                                 runCatching { webView.destroy() }
                             }
                         )
-                    }
+                    } }
                 }
             }
         }
