@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,7 +54,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.INDEX_OTHER
@@ -284,9 +282,6 @@ fun AlphabetIndexRail(
             label = "indexBubbleTurn"
         )
         val shownSection = sections.getOrNull(touchedSection)
-        // offset {} is not mirrored, so the bubble's step towards the list
-        // goes the other way when the end edge is the left one.
-        val towardsList = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1 else -1
         AnimatedVisibility(
             visible = dragging && shownSection != null,
             enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) +
@@ -299,7 +294,9 @@ fun AlphabetIndexRail(
                     val size = BubbleSize.roundToPx()
                     val maxY = (boxHeight.roundToPx() - size).coerceAtLeast(0)
                     IntOffset(
-                        x = towardsList * (RailTouchWidth + BubbleGap).roundToPx(),
+                        // offset {} mirrors in right-to-left, so a step back from the
+                        // end edge is towards the list either way.
+                        x = -(RailTouchWidth + BubbleGap).roundToPx(),
                         y = (fingerY - size / 2f).roundToInt().coerceIn(0, maxY)
                     )
                 }

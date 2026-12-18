@@ -154,7 +154,7 @@ class SongRepository(private val context: Context) {
     
     /**
      * Song id to genre tag from the pre-API-30 Genres tables. A song in more
-     * than one genre gets them joined with ";", which [genresOf] splits again.
+     * than one genre gets them joined with ";", which [parseGenreTag] splits again.
      * Best effort: some OEM providers have no or broken genre tables, and a
      * library without genres is still a library.
      */
