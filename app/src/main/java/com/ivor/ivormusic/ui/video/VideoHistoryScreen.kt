@@ -56,10 +56,45 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.ivor.ivormusic.data.HistoryQuery
+import com.ivor.ivormusic.data.HistoryWhen
+import com.ivor.ivormusic.data.HistoryWhenGroup
 import com.ivor.ivormusic.data.VideoItem
+import com.ivor.ivormusic.data.foldFieldsForMatch
+import com.ivor.ivormusic.data.groupHistoryByWhen
+import com.ivor.ivormusic.data.localDayOf
+import com.ivor.ivormusic.ui.components.HistoryNoMatches
+import com.ivor.ivormusic.ui.components.HistorySearchSummary
+import com.ivor.ivormusic.ui.components.HistoryWhenHeader
+import com.ivor.ivormusic.ui.components.SEARCH_FIELD_MIN_ITEMS
+import com.ivor.ivormusic.ui.components.SearchField
+import com.ivor.ivormusic.ui.components.VideoThumbnail
+import com.ivor.ivormusic.ui.components.historyResultTime
+import com.ivor.ivormusic.ui.components.historyWhenLabel
+import com.ivor.ivormusic.ui.components.rememberHistoryHighlight
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.WeekFields
+import java.util.Locale
 import com.ivor.ivormusic.ui.home.HomeViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun VideoHistoryContent(
     viewModel: HomeViewModel,
@@ -78,13 +113,54 @@ fun VideoHistoryContent(
     val videoGridColumns = com.ivor.ivormusic.ui.video.rememberVideoGridColumns()
     val pageState by viewModel.historyPageState.collectAsState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LoadVideoPageAtEnd(listState, historyVideos.size, pageState, viewModel::loadMoreYouTubeHistory)
     androidx.compose.runtime.DisposableEffect(viewModel) {
         onDispose { viewModel.stopHistoryPagination() }
     }
     val isHistoryLoading by viewModel.isHistoryLoading.collectAsState()
     val isYouTubeConnected by viewModel.isYouTubeConnected.collectAsState()
     val backgroundColor = MaterialTheme.colorScheme.background
+
+    // Search over the history on hand: everything Koda keeps when signed out,
+    // and the pages fetched so far when signed in, with the way to reach
+    // further back offered rather than fetched behind the person's back.
+    var query by remember { mutableStateOf("") }
+    val searchQuery = remember(query) { HistoryQuery(query) }
+    val isSearching = !searchQuery.isEmpty && historyVideos.isNotEmpty()
+    // Reaching the end of a results list must not page in more history by
+    // itself: a page that adds no matches leaves the end in view, which would
+    // load the next, and the next. "Search further back" asks instead.
+    LoadVideoPageAtEnd(
+        listState,
+        historyVideos.size,
+        if (isSearching) pageState.copy(hasMore = false) else pageState,
+        viewModel::loadMoreYouTubeHistory
+    )
+    val searchIndex by produceState<VideoSearchIndex?>(null, historyVideos) {
+        // Read once here: reading the State again on the worker could see a
+        // shorter list mid-fold.
+        val videos = historyVideos
+        value = withContext(Dispatchers.Default) {
+            VideoSearchIndex(
+                videos = videos,
+                folded = Array(videos.size) { i ->
+                    foldFieldsForMatch(videos[i].title, videos[i].channelName)
+                }
+            )
+        }
+    }
+    val searchResults by produceState<VideoSearchResults?>(null, searchIndex, searchQuery) {
+        val index = searchIndex
+        if (searchQuery.isEmpty || index == null) {
+            value = null
+            return@produceState
+        }
+        delay(VIDEO_SEARCH_SETTLE_MS)
+        value = withContext(Dispatchers.Default) { searchVideoHistory(index, searchQuery) }
+    }
+    LaunchedEffect(searchQuery.terms) {
+        if (!searchQuery.isEmpty) listState.scrollToItem(0)
+    }
+    BackHandler(enabled = query.isNotEmpty()) { query = "" }
 
     // A long press means the same thing here as on every other video card.
     // History is the list people come back to precisely to re-watch or keep
@@ -212,7 +288,11 @@ fun VideoHistoryContent(
             } else {
                 PaddingValues(bottom = contentPadding.calculateBottomPadding())
             },
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            // Results sit in segmented groups like the rest of the app's lists;
+            // the feed keeps the room its cards need.
+            verticalArrangement = Arrangement.spacedBy(
+                if (isSearching) ListItemDefaults.SegmentedGap else 16.dp
+            )
         ) {
             // Header
             if (showHero) {
@@ -229,7 +309,47 @@ fun VideoHistoryContent(
                 }
             }
             
-            if (isHistoryLoading && historyVideos.isEmpty()) {
+            // Shown once there is enough to search, and kept while a query is
+            // in it, so a removal that shrinks the list never yanks the field.
+            if (historyVideos.size >= SEARCH_FIELD_MIN_ITEMS || query.isNotEmpty()) {
+                item(key = "history_search") {
+                    SearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = stringResource(R.string.hs_video_search_placeholder),
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .padding(top = if (showHero) 0.dp else 8.dp, bottom = if (isSearching) 8.dp else 0.dp)
+                    )
+                }
+            }
+
+            if (isSearching) {
+                val results = searchResults
+                // Signed in, only the pages fetched so far are on hand; older
+                // history is one tap away rather than silently left out.
+                val partial = isYouTubeConnected && pageState.hasMore
+                if (results != null) {
+                    videoSearchResults(
+                        results = results,
+                        partial = partial,
+                        onVideoClick = onVideoClick,
+                        onLongClick = { optionsTarget = it },
+                        onClearSearch = { query = "" },
+                        onSearchFurther = viewModel::loadMoreYouTubeHistory
+                    )
+                }
+                if (partial && (results?.groups?.isNotEmpty() == true || pageState.isLoading)) {
+                    item(key = "history_search_further") {
+                        SearchFurtherBack(
+                            isLoading = pageState.isLoading,
+                            failed = pageState.failed,
+                            onClick = viewModel::loadMoreYouTubeHistory,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+            } else if (isHistoryLoading && historyVideos.isEmpty()) {
                 item {
                     SkeletonList(
                         count = 3,
@@ -254,7 +374,7 @@ fun VideoHistoryContent(
                 }
             }
             
-            if (!isHistoryLoading) {
+            if (!isHistoryLoading && !isSearching) {
                 item(key = "history_next_page") {
                     VideoPageFooter(pageState) {
                         if (pageState.hasMore) viewModel.loadMoreYouTubeHistory()
@@ -298,5 +418,217 @@ private fun HistoryHeroSection() {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Search                                                              */
+/* ------------------------------------------------------------------ */
+
+private const val VIDEO_SEARCH_SETTLE_MS = 90L
+
+/** The history folded for matching once per change to it, off the main thread. */
+private class VideoSearchIndex(val videos: List<VideoItem>, val folded: Array<String>)
+
+private class VideoSearchResults(
+    val query: HistoryQuery,
+    val groups: List<HistoryWhenGroup<VideoItem>>
+) {
+    val count: Int = groups.sumOf { it.items.size }
+}
+
+/**
+ * The videos matching [query], filed under when they were watched. Order
+ * inside a step is the history's own, which is YouTube's when signed in.
+ * Videos with no known watch time (account rows under a heading Koda could not
+ * read) go under "Date unknown" at the end rather than a guessed day.
+ */
+private fun searchVideoHistory(index: VideoSearchIndex, query: HistoryQuery): VideoSearchResults {
+    val matched = ArrayList<VideoItem>()
+    index.videos.forEachIndexed { i, video ->
+        if (query.matchesFolded(index.folded[i])) matched += video
+    }
+    val zone = ZoneId.systemDefault()
+    val groups = groupHistoryByWhen(
+        items = matched,
+        today = LocalDate.now(zone),
+        firstDayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek,
+        dayOf = { video -> video.watchedAtMs?.let { localDayOf(it, zone) } }
+    )
+    return VideoSearchResults(query, groups)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun androidx.compose.foundation.lazy.LazyListScope.videoSearchResults(
+    results: VideoSearchResults,
+    partial: Boolean,
+    onVideoClick: (VideoItem) -> Unit,
+    onLongClick: (VideoItem) -> Unit,
+    onClearSearch: () -> Unit,
+    onSearchFurther: () -> Unit
+) {
+    if (results.groups.isEmpty()) {
+        item(key = "history_search_none") {
+            HistoryNoMatches(
+                query = results.query.raw,
+                body = stringResource(
+                    if (partial) R.string.hs_video_no_matches_partial_body
+                    else R.string.hs_video_no_matches_body
+                ),
+                onClear = onClearSearch,
+                extraAction = if (partial) {
+                    {
+                        FilledTonalButton(onClick = onSearchFurther) {
+                            Text(stringResource(R.string.hs_search_further_back))
+                        }
+                    }
+                } else null,
+                modifier = Modifier.animateItem()
+            )
+        }
+        return
+    }
+    item(key = "history_search_summary") {
+        val count = pluralStringResource(R.plurals.hs_video_results, results.count, results.count)
+        HistorySearchSummary(
+            if (partial) "$count · ${stringResource(R.string.hs_video_partial)}" else count,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .animateItem()
+        )
+    }
+    // A single group of undated rows needs no heading saying so; the heading
+    // only earns its place beside dated ones.
+    val onlyUnknown = results.groups.size == 1 && results.groups[0].whenAt == HistoryWhen.Unknown
+    results.groups.forEach { group ->
+        if (!onlyUnknown) {
+            stickyHeader(key = "history_when_${group.whenAt.key}") {
+                HistoryWhenHeader(
+                    label = historyWhenLabel(group.whenAt),
+                    count = group.items.size,
+                    horizontalPadding = 16.dp
+                )
+            }
+        }
+        itemsIndexed(group.items, key = { _, video -> "history_match_${video.videoId}" }) { i, video ->
+            VideoHistoryMatchRow(
+                video = video,
+                whenAt = group.whenAt,
+                query = results.query,
+                index = i,
+                count = group.items.size,
+                onClick = { onVideoClick(video) },
+                onLongClick = { onLongClick(video) },
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .animateItem()
+            )
+        }
+    }
+}
+
+/**
+ * One result: a compact row rather than the feed's full card, so a search
+ * reads as a list of answers and several fit on screen at once.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun VideoHistoryMatchRow(
+    video: VideoItem,
+    whenAt: HistoryWhen,
+    query: HistoryQuery,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shapes = com.ivor.ivormusic.ui.components.animatedSegmentedShapes(index, count)
+    val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
+    val title = rememberHistoryHighlight(video.title, query)
+    val channel = rememberHistoryHighlight(video.channelName, query)
+    val time = historyResultTime(video.watchedAtMs, video.watchedAtDayOnly, whenAt)
+
+    SegmentedListItem(
+        onClick = onClick,
+        onLongClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onLongClick()
+        },
+        shapes = shapes,
+        colors = com.ivor.ivormusic.ui.components.segmentedColorsOver(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxWidth(),
+        leadingContent = {
+            VideoThumbnail(
+                video = video,
+                indicatorSize = 20.dp,
+                modifier = Modifier
+                    .width(112.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+        },
+        supportingContent = {
+            Column {
+                if (video.channelName.isNotBlank()) {
+                    Text(
+                        channel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (time != null) {
+                    Text(
+                        time,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    ) {
+        Text(
+            title,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Reach past the pages fetched so far, while searching. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SearchFurtherBack(
+    isLoading: Boolean,
+    failed: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isLoading) {
+            LoadingIndicator()
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (failed) {
+                    Text(
+                        stringResource(R.string.video_page_load_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                FilledTonalButton(onClick = onClick) {
+                    Text(stringResource(if (failed) R.string.action_retry else R.string.hs_search_further_back))
+                }
+            }
+        }
     }
 }

@@ -94,6 +94,16 @@ data class VideoItem(
      * in the way. Read from the card's own badge or shape, never guessed (#379).
      */
     val access: VideoAccess? = null,
+    /**
+     * When this entry went into watch history, so a history search can say
+     * when each result was watched. Koda's own store sets it on every watch;
+     * an account history page gives only the day it filed the video under
+     * ([watchedAtDayOnly]). Null where neither is known, which is every
+     * surface other than history.
+     */
+    val watchedAtMs: Long? = null,
+    /** True when [watchedAtMs] names a day (midday of it) rather than a moment. */
+    val watchedAtDayOnly: Boolean = false,
 ) {
     /**
      * Destination understood by the channel screen.

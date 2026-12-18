@@ -311,8 +311,19 @@ internal class VideoFeeds(
                 ?.takeIf { it.isNotBlank() } ?: return@withContext null
             val root = JSONObject(raw)
             if (root.has("error")) return@withContext null
-            val videos = parseVideosFromYouTubeJson(raw, limit = Int.MAX_VALUE)
-            KLog.d(YOUTUBE_TAG, "History ${if (continuation == null) "first" else "next"} page: ${videos.size} videos")
+            // Each row takes the day of the section it was filed under, so a
+            // history search can group account results by when they were watched.
+            val days = parseHistorySectionDays(root, java.time.LocalDate.now())
+            val videos = parseVideosFromYouTubeJson(raw, limit = Int.MAX_VALUE, parsedRoot = root).map { video ->
+                days[video.videoId]?.let { day ->
+                    video.copy(
+                        watchedAtMs = day.atTime(12, 0)
+                            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                        watchedAtDayOnly = true
+                    )
+                } ?: video
+            }
+            KLog.d(YOUTUBE_TAG, "History ${if (continuation == null) "first" else "next"} page: ${videos.size} videos, ${days.size} dated")
             VideoFeedPage(videos, videoListContinuationToken(root))
         } catch (e: CancellationException) {
             throw e

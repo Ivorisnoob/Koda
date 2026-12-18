@@ -4500,7 +4500,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 } else if (historyPagination.complete(request, page.continuation)) {
                     // The history screen keys rows by video id, so every page is
                     // deduplicated, including the first.
-                    val visible = videoHistoryRepository.withoutRemoved(page.videos)
+                    val visible = com.ivor.ivormusic.data.withLocalWatchTimes(
+                        videoHistoryRepository.withoutRemoved(page.videos),
+                        videoHistoryRepository.history.value
+                    )
                     _historyVideos.value = if (request.continuation == null) {
                         visible.ifEmpty { videoHistoryRepository.getHistory() }
                             .distinctBy { it.videoId }

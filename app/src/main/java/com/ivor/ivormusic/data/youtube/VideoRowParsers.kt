@@ -394,3 +394,52 @@ internal fun parseMovieRenderer(renderer: JSONObject): VideoItem? {
     val free = offerText.contains("free", ignoreCase = true)
     return if (offers.isEmpty() || free) video else video.copy(access = com.ivor.ivormusic.data.VideoAccess.PAID)
 }
+
+/**
+ * The day each video in a watch-history page was filed under, from the
+ * headings of FEhistory's date-grouped sections, keyed by video id.
+ *
+ * [judgement] The heading's own shape has not been probed (the pinned history
+ * fixtures carry `"header": {}`), so this does not assume one: it reads every
+ * piece of text under the section's `header` and keeps the first that
+ * [com.ivor.ivormusic.data.youTubeHistoryHeadingDay] recognises as a day. A
+ * section whose heading says anything else leaves its videos undated, which a
+ * history search files under "date unknown" rather than under a guess.
+ */
+internal fun parseHistorySectionDays(
+    root: JSONObject,
+    today: java.time.LocalDate
+): Map<String, java.time.LocalDate> {
+    val sections = mutableListOf<JSONObject>()
+    findObjectsByKey(root, "itemSectionRenderer", sections)
+    val days = LinkedHashMap<String, java.time.LocalDate>()
+    for (section in sections) {
+        val header = section.optJSONObject("header") ?: continue
+        val day = headingTexts(header).firstNotNullOfOrNull {
+            com.ivor.ivormusic.data.youTubeHistoryHeadingDay(it, today)
+        } ?: continue
+        val contents = section.optJSONArray("contents") ?: continue
+        for (i in 0 until contents.length()) {
+            val item = contents.optJSONObject(i) ?: continue
+            val videoId = item.optJSONObject("videoRenderer")?.optString("videoId")?.takeIf { it.isNotBlank() }
+                ?: item.optJSONObject("lockupViewModel")?.optString("contentId")?.takeIf { it.isNotBlank() }
+                ?: continue
+            days.putIfAbsent(videoId, day)
+        }
+    }
+    return days
+}
+
+/** Every string under [node] held by a `text`, `simpleText` or `content` key, in document order. */
+private fun headingTexts(node: Any?, out: MutableList<String> = mutableListOf()): List<String> {
+    when (node) {
+        is JSONObject -> node.keys().forEach { key ->
+            val value = node.opt(key)
+            if (value is String && key in HEADING_TEXT_KEYS) out += value else headingTexts(value, out)
+        }
+        is org.json.JSONArray -> for (i in 0 until node.length()) headingTexts(node.opt(i), out)
+    }
+    return out
+}
+
+private val HEADING_TEXT_KEYS = setOf("text", "simpleText", "content")

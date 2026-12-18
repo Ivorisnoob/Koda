@@ -36,8 +36,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -61,7 +59,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -80,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -93,10 +91,32 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.ivor.ivormusic.data.HistoryQuery
+import com.ivor.ivormusic.data.HistoryWhen
+import com.ivor.ivormusic.data.HistoryWhenGroup
 import com.ivor.ivormusic.data.PlayHistoryEntry
+import com.ivor.ivormusic.data.foldFieldsForMatch
+import com.ivor.ivormusic.data.groupHistoryByWhen
+import com.ivor.ivormusic.data.localDayOf
+import com.ivor.ivormusic.ui.components.HistoryNoMatches
+import com.ivor.ivormusic.ui.components.HistorySearchSummary
+import com.ivor.ivormusic.ui.components.HistoryWhenHeader
+import com.ivor.ivormusic.ui.components.SearchField
+import com.ivor.ivormusic.ui.components.historyResultTime
+import com.ivor.ivormusic.ui.components.historyWhenLabel
+import com.ivor.ivormusic.ui.components.rememberHistoryHighlight
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.WeekFields
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.data.ThemePreferences
@@ -137,6 +157,33 @@ private data class HistoryDay(
     val plays: Int,
     val listenedMs: Long
 )
+
+/**
+ * One search result: a song, standing for every play of it inside one
+ * [HistoryWhen] step. [entry] is the latest of those plays, which is the time
+ * the row shows.
+ */
+private data class HistoryMatch(
+    val entry: PlayHistoryEntry,
+    val plays: Int,
+    val song: Song?
+) {
+    val key: String get() = "match_${entry.songId}_${entry.timestamp}"
+}
+
+/** The whole log folded for matching once, so a keystroke only compares strings. */
+private class HistorySearchIndex(
+    val history: List<PlayHistoryEntry>,
+    val folded: Array<String>
+)
+
+private class HistorySearchResults(
+    /** The query these results answer, which is what the rows highlight. */
+    val query: HistoryQuery,
+    val groups: List<HistoryWhenGroup<HistoryMatch>>
+) {
+    val songCount: Int = groups.flatMap { group -> group.items.map { it.entry.songId } }.distinct().size
+}
 
 /**
  * The listening history: every song that has played, newest first.
@@ -203,6 +250,59 @@ fun ListeningHistoryScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
+    val searchFocus = remember { FocusRequester() }
+
+    // Searching is a different question from browsing. Browsing asks what was
+    // on in a range; a search asks when this song was on at all, so it always
+    // reaches across the whole log, whatever range is picked, and files what it
+    // finds by when it was played rather than under one header per day.
+    val searchQuery = remember(query) { HistoryQuery(query) }
+    val isSearching = searchOpen && !searchQuery.isEmpty && history.isNotEmpty()
+
+    // Folding 5,000 entries (accents, case, width) is the expensive part, so it
+    // happens once per change to the log and off the main thread. produceState
+    // keeps the old index until the new one is ready, so removing a play does
+    // not blank the results for a frame.
+    val searchIndex by produceState<HistorySearchIndex?>(null, history) {
+        // Read once here: `history` is a State delegate, and reading it again
+        // on the worker could see a shorter list mid-fold.
+        val log = history
+        value = withContext(Dispatchers.Default) {
+            HistorySearchIndex(
+                history = log,
+                folded = Array(log.size) { i ->
+                    val entry = log[i]
+                    foldFieldsForMatch(entry.title, entry.artist, entry.album)
+                }
+            )
+        }
+    }
+    val searchResults by produceState<HistorySearchResults?>(null, searchIndex, searchQuery, localSongs) {
+        val index = searchIndex
+        val songs = localSongs
+        if (searchQuery.isEmpty || index == null) {
+            value = null
+            return@produceState
+        }
+        // A short pause so a quickly typed word is matched once, not per letter.
+        // The previous results stay up meanwhile, so nothing flickers.
+        delay(SEARCH_SETTLE_MS)
+        value = withContext(Dispatchers.Default) { searchHistory(index, searchQuery, songs) }
+    }
+
+    // A new search starts at its newest result, not wherever the last one was.
+    LaunchedEffect(searchQuery.terms) {
+        if (!searchQuery.isEmpty) listState.scrollToItem(0)
+    }
+
+    fun closeSearch() {
+        searchOpen = false
+        query = ""
+        focusManager.clearFocus()
+    }
+
+    // Back leaves the search before it leaves the screen, as everywhere else.
+    BackHandler(enabled = searchOpen) { closeSearch() }
 
     // Time and day formats follow the device: a 24-hour phone must not be shown
     // "2:14 PM", and a day header reading "12 Aug" is wrong in half the world.
@@ -216,11 +316,10 @@ fun ListeningHistoryScreen(
     // entries is the ceiling StatsRepository trims to.
     val todayLabel = stringResource(R.string.sc_today)
     val yesterdayLabel = stringResource(R.string.lh_yesterday)
-    val days = remember(history, range, query, localSongs, todayLabel, yesterdayLabel) {
+    val days = remember(history, range, localSongs, todayLabel, yesterdayLabel) {
         buildHistoryDays(
             history = history,
             range = range,
-            query = query,
             localSongs = localSongs,
             todayLabel = todayLabel,
             yesterdayLabel = yesterdayLabel,
@@ -239,6 +338,12 @@ fun ListeningHistoryScreen(
     // that is how the log reads would be nobody's idea of Play.
     val queue = remember(days) {
         days.flatMap { day -> day.runs.mapNotNull { it.song } }.distinctBy { it.id }
+    }
+    // The same while searching: the results, in the order they are shown.
+    val searchQueue = remember(searchResults) {
+        searchResults?.groups.orEmpty()
+            .flatMap { group -> group.items.mapNotNull { it.song } }
+            .distinctBy { it.id }
     }
 
     Scaffold(
@@ -259,11 +364,7 @@ fun ListeningHistoryScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            searchOpen = !searchOpen
-                            if (!searchOpen) {
-                                query = ""
-                                focusManager.clearFocus()
-                            }
+                            if (searchOpen) closeSearch() else searchOpen = true
                         }
                     ) {
                         Icon(
@@ -330,11 +431,14 @@ fun ListeningHistoryScreen(
                 ) + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
-                HistorySearchField(
+                // Opened by a deliberate tap, so the keyboard comes up with it.
+                LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                SearchField(
                     query = query,
                     onQueryChange = { query = it },
-                    onClear = { query = "" },
-                    onSubmit = { focusManager.clearFocus() }
+                    placeholder = stringResource(R.string.lh_search_placeholder),
+                    focusRequester = searchFocus,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
                 )
             }
 
@@ -352,7 +456,7 @@ fun ListeningHistoryScreen(
                 // gap below, and each DayHeader pads itself.
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
-                item(key = "hero") {
+                if (!isSearching) item(key = "hero") {
                     HistoryHeroCard(
                         listenedMs = visibleListenedMs,
                         plays = visiblePlays,
@@ -364,7 +468,7 @@ fun ListeningHistoryScreen(
                     )
                 }
 
-                item(key = "ranges") {
+                if (!isSearching) item(key = "ranges") {
                     Box(Modifier.padding(bottom = HISTORY_SECTION_GAP)) {
                         RangeSelector(
                             selected = range,
@@ -376,7 +480,7 @@ fun ListeningHistoryScreen(
                     }
                 }
 
-                item(key = "paused_banner") {
+                if (!isSearching) item(key = "paused_banner") {
                     // Only worth saying while it is off. A banner explaining
                     // that a feature is working is noise.
                     AnimatedVisibility(
@@ -390,7 +494,35 @@ fun ListeningHistoryScreen(
                     }
                 }
 
-                if (isLoading && history.isEmpty()) {
+                if (isSearching) {
+                    val results = searchResults
+                    if (results != null) {
+                        musicSearchResults(
+                            results = results,
+                            onPlay = { song -> onPlayQueue(searchQueue, song) },
+                            onRemoveAll = { match ->
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.removePlayHistoryEntry(
+                                    songId = match.entry.songId,
+                                    timestamp = match.entry.timestamp,
+                                    allPlaysOfSong = true
+                                ) { before ->
+                                    scope.launch {
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = context.getString(R.string.lh_removed_all_plays, match.entry.title),
+                                            actionLabel = "Undo",
+                                            withDismissAction = true
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            viewModel.restorePlayHistory(before)
+                                        }
+                                    }
+                                }
+                            },
+                            onClearSearch = { query = "" }
+                        )
+                    }
+                } else if (isLoading && history.isEmpty()) {
                     // Placeholder rows rather than a spinner, the same as every
                     // other first load in the app.
                     item(key = "skeleton") {
@@ -400,14 +532,9 @@ fun ListeningHistoryScreen(
                     item(key = "empty") {
                         HistoryEmptyState(
                             hasAnyHistory = history.isNotEmpty(),
-                            isSearching = query.isNotBlank(),
                             isPaused = !saveHistory,
                             rangeLabel = historyRangeLabel(range),
-                            onShowAllTime = { range = HistoryRange.All },
-                            onClearSearch = {
-                                query = ""
-                                searchOpen = false
-                            }
+                            onShowAllTime = { range = HistoryRange.All }
                         )
                     }
                 } else {
@@ -486,15 +613,13 @@ fun ListeningHistoryScreen(
 /**
  * Turn the raw log into day groups of collapsed runs.
  *
- * Order of operations matters. Filtering happens first so a search never shows
- * a day header with nothing under it; days are split before runs are collapsed
+ * Order of operations matters. Days are split before runs are collapsed
  * so a song still playing across midnight reads as a play on each day rather
  * than one run filed under whichever day won.
  */
 private fun buildHistoryDays(
     history: List<PlayHistoryEntry>,
     range: HistoryRange,
-    query: String,
     localSongs: List<Song>,
     todayLabel: String,
     yesterdayLabel: String,
@@ -505,7 +630,6 @@ private fun buildHistoryDays(
     if (history.isEmpty()) return emptyList()
 
     val today = localEpochDay(System.currentTimeMillis())
-    val trimmedQuery = query.trim()
 
     val matching = history.asSequence()
         .filter { entry ->
@@ -514,12 +638,6 @@ private fun buildHistoryDays(
                 null -> true
                 else -> day >= today - range.daysBack
             }
-        }
-        .filter { entry ->
-            trimmedQuery.isBlank() ||
-                entry.title.contains(trimmedQuery, ignoreCase = true) ||
-                entry.artist.contains(trimmedQuery, ignoreCase = true) ||
-                entry.album.contains(trimmedQuery, ignoreCase = true)
         }
         .toList()
 
@@ -896,7 +1014,7 @@ private fun HistoryRunRow(
                 shapes = shapes,
                 colors = com.ivor.ivormusic.ui.components.segmentedColorsOver(MaterialTheme.colorScheme.background),
                 modifier = Modifier.fillMaxWidth(),
-                leadingContent = { HistoryArtwork(run = run) },
+                leadingContent = { HistoryArtwork(songId = run.entry.songId, song = run.song, thumbnailUrl = run.entry.thumbnailUrl) },
                 supportingContent = {
                     Text(
                         // A local file that is no longer on the device says
@@ -983,15 +1101,15 @@ private fun HistoryRunRow(
 }
 
 @Composable
-private fun HistoryArtwork(run: HistoryRun) {
+private fun HistoryArtwork(songId: String, song: Song?, thumbnailUrl: String?) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.size(52.dp)
     ) {
-        val model = run.song?.highResThumbnailUrl
-            ?: run.entry.thumbnailUrl
-            ?: run.song?.albumArtUri?.toString()
+        val model = song?.highResThumbnailUrl
+            ?: thumbnailUrl
+            ?: song?.albumArtUri?.toString()
         if (model != null) {
             coil.compose.AsyncImage(
                 model = model,
@@ -1009,45 +1127,10 @@ private fun HistoryArtwork(run: HistoryRun) {
             }
         }
         com.ivor.ivormusic.ui.components.NowPlayingMark(
-            run.entry.songId,
+            songId,
             Modifier.fillMaxSize(),
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HistorySearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
-    onSubmit: () -> Unit
-) {
-    val focusRequester = remember { FocusRequester() }
-    // Opened by a deliberate tap, so the keyboard should already be there.
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp)
-            .focusRequester(focusRequester),
-        placeholder = { Text(stringResource(R.string.lh_search_placeholder)) },
-        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = onClear) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                }
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(20.dp),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onSubmit() })
-    )
 }
 
 @Composable
@@ -1090,22 +1173,16 @@ private fun PausedBanner(onResume: () -> Unit) {
 @Composable
 private fun HistoryEmptyState(
     hasAnyHistory: Boolean,
-    isSearching: Boolean,
     isPaused: Boolean,
     rangeLabel: String,
-    onShowAllTime: () -> Unit,
-    onClearSearch: () -> Unit
+    onShowAllTime: () -> Unit
 ) {
-    // The four empties are genuinely different situations and get different
+    // Search has its own empty (HistoryNoMatches). The three here are genuinely different situations and get different
     // words and different ways out. Collapsing them into "Nothing here" is how
     // a working filter reads as a broken screen.
     val title: String
     val body: String
     when {
-        isSearching -> {
-            title = stringResource(R.string.search_no_results)
-            body = stringResource(R.string.lh_no_matches_body)
-        }
         hasAnyHistory -> {
             title = "Nothing ${rangeLabel.lowercase()}"
             body = stringResource(R.string.lh_range_empty_body)
@@ -1159,10 +1236,8 @@ private fun HistoryEmptyState(
         )
         if (hasAnyHistory) {
             Spacer(Modifier.height(20.dp))
-            FilledTonalButton(
-                onClick = if (isSearching) onClearSearch else onShowAllTime
-            ) {
-                Text(if (isSearching) stringResource(R.string.cd_clear_search) else stringResource(R.string.lh_show_all_time))
+            FilledTonalButton(onClick = onShowAllTime) {
+                Text(stringResource(R.string.lh_show_all_time))
             }
         }
     }
@@ -1218,4 +1293,221 @@ private fun historyRangeLabel(range: HistoryRange): String = when (range) {
     HistoryRange.Today -> stringResource(R.string.sc_today)
     HistoryRange.Week -> stringResource(R.string.sc_this_week)
     HistoryRange.All -> stringResource(R.string.lh_all_time)
+}
+
+/* ------------------------------------------------------------------ */
+/* Search                                                              */
+/* ------------------------------------------------------------------ */
+
+/** How long typing has to pause before the log is searched again. */
+private const val SEARCH_SETTLE_MS = 90L
+
+/**
+ * Every play matching [query], filed under when it was played and folded so
+ * a song appears once per step, carrying how many times it played there.
+ *
+ * Pure and off the main thread: [index] is already folded, so this is string
+ * comparison over at most the 5,000 entries StatsRepository keeps.
+ */
+private fun searchHistory(
+    index: HistorySearchIndex,
+    query: HistoryQuery,
+    localSongs: List<Song>
+): HistorySearchResults {
+    val matched = ArrayList<PlayHistoryEntry>()
+    index.history.forEachIndexed { i, entry ->
+        if (query.matchesFolded(index.folded[i])) matched += entry
+    }
+    val localById = localSongs.associateBy { it.id }
+    val zone = ZoneId.systemDefault()
+    val groups = groupHistoryByWhen(
+        items = matched,
+        today = LocalDate.now(zone),
+        // The week the device's region counts in: Monday in most places,
+        // Sunday in some, and "Earlier this week" has to agree with the
+        // calendar the person looks at.
+        firstDayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek,
+        dayOf = { localDayOf(it.timestamp, zone) }
+    ).map { group ->
+        // The log is newest first, so the first play of a song inside a step
+        // is its latest there, which is the time its row shows.
+        val bySong = LinkedHashMap<String, HistoryMatch>()
+        for (entry in group.items) {
+            val seen = bySong[entry.songId]
+            bySong[entry.songId] = seen?.copy(plays = seen.plays + 1)
+                ?: HistoryMatch(entry = entry, plays = 1, song = resolveSong(entry, localById))
+        }
+        HistoryWhenGroup(group.whenAt, bySong.values.toList())
+    }
+    return HistorySearchResults(query, groups)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun androidx.compose.foundation.lazy.LazyListScope.musicSearchResults(
+    results: HistorySearchResults,
+    onPlay: (Song) -> Unit,
+    onRemoveAll: (HistoryMatch) -> Unit,
+    onClearSearch: () -> Unit
+) {
+    if (results.groups.isEmpty()) {
+        item(key = "search_none") {
+            HistoryNoMatches(
+                query = results.query.raw,
+                body = stringResource(R.string.hs_music_no_matches_body),
+                onClear = onClearSearch,
+                modifier = Modifier.animateItem()
+            )
+        }
+        return
+    }
+    item(key = "search_summary") {
+        HistorySearchSummary(
+            pluralStringResource(R.plurals.hs_music_results, results.songCount, results.songCount),
+            modifier = Modifier.animateItem()
+        )
+    }
+    results.groups.forEach { group ->
+        stickyHeader(key = "when_${group.whenAt.key}") {
+            HistoryWhenHeader(
+                label = historyWhenLabel(group.whenAt),
+                count = group.items.size
+            )
+        }
+        itemsIndexed(group.items, key = { _, match -> match.key }) { i, match ->
+            HistoryMatchRow(
+                match = match,
+                whenAt = group.whenAt,
+                query = results.query,
+                index = i,
+                count = group.items.size,
+                onPlay = { match.song?.let(onPlay) },
+                onRemoveAll = { onRemoveAll(match) },
+                modifier = Modifier.animateItem()
+            )
+        }
+    }
+}
+
+/**
+ * A search result. Built like a history row so the two read as one screen,
+ * with what matched highlighted and the time at the precision its heading
+ * leaves open. No swipe: the row stands for several plays, and which of them
+ * a swipe would remove is not something a gesture can say.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HistoryMatchRow(
+    match: HistoryMatch,
+    whenAt: HistoryWhen,
+    query: HistoryQuery,
+    index: Int,
+    count: Int,
+    onPlay: () -> Unit,
+    onRemoveAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shapes = com.ivor.ivormusic.ui.components.animatedSegmentedShapes(index, count)
+    val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
+    var menuOpen by remember { mutableStateOf(false) }
+    val entry = match.entry
+
+    val title = rememberHistoryHighlight(entry.title, query)
+    val details = if (entry.album.isNotBlank() && entry.album != entry.title) {
+        "${entry.artist} · ${entry.album}"
+    } else {
+        entry.artist
+    }
+    val highlightedDetails = rememberHistoryHighlight(details, query)
+    val time = historyResultTime(entry.timestamp, dayOnly = false, whenAt = whenAt)
+    val playsDescription = pluralStringResource(R.plurals.hs_cd_plays, match.plays, match.plays)
+
+    Box(modifier) {
+        SegmentedListItem(
+            onClick = { if (match.song != null) onPlay() else menuOpen = true },
+            onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                menuOpen = true
+            },
+            shapes = shapes,
+            colors = com.ivor.ivormusic.ui.components.segmentedColorsOver(MaterialTheme.colorScheme.background),
+            modifier = Modifier.fillMaxWidth(),
+            leadingContent = { HistoryArtwork(songId = entry.songId, song = match.song, thumbnailUrl = entry.thumbnailUrl) },
+            supportingContent = {
+                if (match.song == null) {
+                    Text(
+                        stringResource(R.string.lh_not_on_device),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Text(
+                        highlightedDetails,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            trailingContent = {
+                Column(horizontalAlignment = Alignment.End) {
+                    if (time != null) {
+                        Text(
+                            time,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (match.plays > 1) {
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            shape = MaterialShapes.Pill.toShape(),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier.semantics { contentDescription = playsDescription }
+                        ) {
+                            Text(
+                                "×${match.plays}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        ) {
+            Text(
+                title,
+                fontWeight = FontWeight.SemiBold,
+                color = com.ivor.ivormusic.ui.components.nowPlayingTitleColor(
+                    entry.songId,
+                    androidx.compose.material3.LocalContentColor.current,
+                ),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (match.song != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.cd_play)) },
+                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onPlay()
+                    }
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.lh_remove_all_plays)) },
+                leadingIcon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onRemoveAll()
+                }
+            )
+        }
+    }
 }
