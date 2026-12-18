@@ -69,10 +69,14 @@ object LocalArtwork {
     fun readFileArt(uri: Uri): ByteArray? {
         if (!isFileArt(uri)) return null
         val path = uri.path?.takeIf { it.isNotEmpty() } ?: return null
+        if (FileMemory.hasNone(path)) return null
         val file = File(path)
         if (!file.isFile) return null
         return readEmbedded(open = { file.inputStream() }) { retriever ->
             retriever.setDataSource(path)
+        } ?: run {
+            FileMemory.rememberNone(path)
+            null
         }
     }
 
@@ -83,17 +87,24 @@ object LocalArtwork {
      * reread their files each time a row scrolls back into view.
      */
     fun readAlbumArt(context: Context, albumId: Long): ByteArray? {
-        AlbumMemory.coverSong(albumId)?.let { known ->
-            if (known == AlbumMemory.NONE) return null
-            readSongArt(context, known)?.let { return it }
+        // One lookup per album at a time: a list shows several songs of an
+        // album at once, and each would otherwise read the same files.
+        return synchronized(AlbumMemory.lockFor(albumId)) {
+            AlbumMemory.coverSong(albumId)?.let { known ->
+                if (known == AlbumMemory.NONE) return null
+                readSongArt(context, known)?.let { return it }
+            }
+            // Null when the album could not be listed (permission taken away,
+            // say): not remembered, since that says nothing about the files.
+            val songIds = albumSongIds(context, albumId) ?: return null
+            for (songId in songIds) {
+                val picture = readSongArt(context, songId) ?: continue
+                AlbumMemory.remember(albumId, songId)
+                return picture
+            }
+            AlbumMemory.remember(albumId, AlbumMemory.NONE)
+            null
         }
-        for (songId in albumSongIds(context, albumId)) {
-            val picture = readSongArt(context, songId) ?: continue
-            AlbumMemory.remember(albumId, songId)
-            return picture
-        }
-        AlbumMemory.remember(albumId, AlbumMemory.NONE)
-        return null
     }
 
     private fun readSongArt(context: Context, songId: Long): ByteArray? {
@@ -103,7 +114,7 @@ object LocalArtwork {
         ) { retriever -> retriever.setDataSource(context, uri) }
     }
 
-    private fun albumSongIds(context: Context, albumId: Long): List<Long> = try {
+    private fun albumSongIds(context: Context, albumId: Long): List<Long>? = try {
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Audio.Media._ID),
@@ -117,11 +128,11 @@ object LocalArtwork {
             buildList {
                 while (size < MAX_ALBUM_FILES && cursor.moveToNext()) add(cursor.getLong(idColumn))
             }
-        } ?: emptyList()
+        }
     } catch (e: Exception) {
         // Permission taken away, or a provider that refuses the query.
         KLog.d(TAG, "Could not list album $albumId: ${e.message}")
-        emptyList()
+        null
     }
 
     /**
@@ -172,6 +183,30 @@ object LocalArtwork {
 
         fun remember(albumId: Long, songId: Long) {
             synchronized(entries) { entries[albumId] = songId }
+        }
+
+        private val locks = java.util.concurrent.ConcurrentHashMap<Long, Any>()
+
+        fun lockFor(albumId: Long): Any = locks.getOrPut(albumId) { Any() }
+    }
+
+    /**
+     * Files found to hold no picture, for this run: Coil does not remember a
+     * failed load, so without this a coverless song from the folder scan was
+     * read again every time its row came back into view.
+     */
+    private object FileMemory {
+        private const val CAPACITY = 2048
+
+        private val none = object : LinkedHashMap<String, Unit>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>?): Boolean =
+                size > CAPACITY
+        }
+
+        fun hasNone(path: String): Boolean = synchronized(none) { none.containsKey(path) }
+
+        fun rememberNone(path: String) {
+            synchronized(none) { none[path] = Unit }
         }
     }
 }

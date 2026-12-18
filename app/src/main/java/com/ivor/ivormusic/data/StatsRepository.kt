@@ -157,7 +157,7 @@ class StatsRepository(private val context: Context) {
                     album = song.album,
                     timestamp = System.currentTimeMillis(),
                     duration = song.duration,
-                    thumbnailUrl = song.thumbnailUrl ?: song.albumArtUri?.toString(),
+                    thumbnailUrl = song.thumbnailUrl ?: song.historyArtUri(),
                     source = song.source,
                     albumId = song.albumId,
                     listenedMs = listenedMs,
@@ -201,7 +201,7 @@ class StatsRepository(private val context: Context) {
             album = song.album,
             timestamp = at,
             duration = song.duration,
-            thumbnailUrl = song.thumbnailUrl ?: song.albumArtUri?.toString(),
+            thumbnailUrl = song.thumbnailUrl ?: song.historyArtUri(),
             source = song.source,
             albumId = song.albumId,
             listenedMs = listenedMs,
@@ -641,3 +641,11 @@ data class GlobalStats(
     val currentStreakDays: Int = 0,
     val longestStreakDays: Int = 0
 )
+
+/**
+ * The cover link kept with a play. A koda-art: link names the song's file
+ * path, which history should not carry off the device when it syncs; such a
+ * song had no cover link before it existed either.
+ */
+private fun Song.historyArtUri(): String? =
+    albumArtUri?.takeUnless(LocalArtwork::isFileArt)?.toString()

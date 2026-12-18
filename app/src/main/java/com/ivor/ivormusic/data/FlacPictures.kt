@@ -51,6 +51,9 @@ internal object FlacPictures {
     private const val ID3_HEADER_BYTES = 10
     private const val MAX_ID3_TAGS = 4
 
+    /** MIME types are a few dozen bytes; more means a damaged block. */
+    private const val MAX_MIME_BYTES = 256L
+
     private const val VORBIS_PICTURE_KEY = "METADATA_BLOCK_PICTURE"
 
     /** One picture found in the file, with how good a cover it is. */
@@ -74,10 +77,7 @@ internal object FlacPictures {
                 val length = readUInt24(data)
                 if (type == BLOCK_INVALID) break
                 when (type) {
-                    BLOCK_PICTURE -> {
-                        val block = readBlock(data, length) ?: break
-                        best = better(best, parsePicture(block))
-                    }
+                    BLOCK_PICTURE -> best = readPictureBlock(data, length, best)
                     BLOCK_VORBIS_COMMENT -> {
                         val block = readBlock(data, length) ?: break
                         vorbisPictures(block).forEach { best = better(best, it) }
@@ -132,7 +132,47 @@ internal object FlacPictures {
         else -> 1
     }
 
-    /** A PICTURE block's body (also the payload of a Vorbis picture comment). */
+    /**
+     * A PICTURE block read straight from the stream, so a large cover is held
+     * once rather than as the block and then a copy of it, and one that would
+     * not beat [current] is skipped unread. Always consumes exactly [length]
+     * bytes, so the next block header is where it should be.
+     */
+    private fun readPictureBlock(data: DataInputStream, length: Int, current: Candidate?): Candidate? {
+        var remaining = length.toLong()
+        fun u32(): Long? {
+            if (remaining < 4) return null
+            remaining -= 4
+            return data.readInt().toLong() and 0xFFFFFFFFL
+        }
+        fun skipRest(): Candidate? {
+            skipFully(data, remaining)
+            return current
+        }
+
+        val type = u32()?.toInt() ?: return skipRest()
+        val mimeLength = u32() ?: return skipRest()
+        if (mimeLength > remaining || mimeLength > MAX_MIME_BYTES) return skipRest()
+        val mime = ByteArray(mimeLength.toInt()).also(data::readFully)
+        remaining -= mimeLength
+        val descriptionLength = u32() ?: return skipRest()
+        if (descriptionLength > remaining) return skipRest()
+        skipFully(data, descriptionLength)
+        remaining -= descriptionLength
+        repeat(4) { u32() ?: return skipRest() }
+        val dataLength = u32() ?: return skipRest()
+        val rank = rankOf(type)
+        val wanted = dataLength in 1..remaining &&
+            !mime.contentEquals(LINK_MIME) &&
+            (current == null || rank < current.rank)
+        if (!wanted) return skipRest()
+        val picture = ByteArray(dataLength.toInt()).also(data::readFully)
+        remaining -= dataLength
+        skipFully(data, remaining)
+        return Candidate(picture, rank)
+    }
+
+    /** A Vorbis picture comment's decoded payload: a PICTURE block's body. */
     private fun parsePicture(block: ByteArray): Candidate? {
         var offset = 0
         fun u32(): Long? {
@@ -222,6 +262,9 @@ internal object FlacPictures {
             }
         }
     }
+
+    /** "-->": a link to a picture elsewhere rather than the picture. */
+    private val LINK_MIME = byteArrayOf('-'.code.toByte(), '-'.code.toByte(), '>'.code.toByte())
 
     private val FLAC_MARKER = byteArrayOf('f'.code.toByte(), 'L'.code.toByte(), 'a'.code.toByte(), 'C'.code.toByte())
 }

@@ -16,11 +16,11 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.ListeningExecutorService
 import com.google.common.util.concurrent.MoreExecutors
+import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okio.Buffer
 import okio.buffer
 import okio.source
 
@@ -68,8 +68,10 @@ class LocalArtworkFetcher(
         picture.toResult()
     }
 
+    // Read from the array in place rather than copied into a Buffer: covers
+    // can run to megabytes.
     private fun ByteArray.toResult() = SourceResult(
-        source = ImageSource(Buffer().write(this), options.context),
+        source = ImageSource(ByteArrayInputStream(this).source().buffer(), options.context),
         mimeType = null,
         dataSource = DataSource.DISK,
     )

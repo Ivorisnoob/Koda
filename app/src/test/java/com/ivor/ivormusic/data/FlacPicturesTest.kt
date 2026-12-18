@@ -30,6 +30,9 @@ class FlacPicturesTest {
     fun `takes another picture when there is no front cover, and an icon only as a last resort`() {
         assertArrayEquals(back, read(flac(streamInfo(), picture(1, icon), picture(4, back, last = true))))
         assertArrayEquals(icon, read(flac(streamInfo(), picture(1, icon, last = true))))
+        // An icon after a better picture is skipped unread, and the blocks after it still line up.
+        val skipped = flac(streamInfo(), picture(4, back), picture(1, icon), padding(10), picture(3, front, last = true))
+        assertArrayEquals(front, read(skipped))
     }
 
     @Test
