@@ -3851,20 +3851,49 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                 else -> current.isSubscribed
             }
         )
+        // The bell appears with the optimistic subscribe, but its params were
+        // served while the account was not subscribed. Hold it disabled until
+        // the page has been read again (see refreshBellsAfterSubscribe).
+        val refreshesBell = subscribe && writesRemote
+        if (refreshesBell) _bellWrites.value = _bellWrites.value + channelId
         viewModelScope.launch {
-            val ok = subscriptionActions.setSubscribed(
-                channel = LocalSubscription(
-                    channelId = channelId,
-                    name = video?.channelName?.takeIf { it.isNotBlank() } ?: channelId,
-                    avatarUrl = video?.channelIconUrl
-                ),
-                subscribe = subscribe,
-                remotelySubscribed = current.isSubscribed
-            )
-            if (!ok && _engagement.value?.videoId == current.videoId) {
-                _engagement.value = _engagement.value?.copy(isSubscribed = current.isSubscribed)
+            try {
+                val ok = subscriptionActions.setSubscribed(
+                    channel = LocalSubscription(
+                        channelId = channelId,
+                        name = video?.channelName?.takeIf { it.isNotBlank() } ?: channelId,
+                        avatarUrl = video?.channelIconUrl
+                    ),
+                    subscribe = subscribe,
+                    remotelySubscribed = current.isSubscribed
+                )
+                if (!ok && _engagement.value?.videoId == current.videoId) {
+                    _engagement.value = _engagement.value?.copy(isSubscribed = current.isSubscribed)
+                }
+                if (ok && refreshesBell) refreshBellsAfterSubscribe(current.videoId)
+            } finally {
+                if (refreshesBell) _bellWrites.value = _bellWrites.value - channelId
             }
         }
+    }
+
+    /**
+     * Read the watch page again once an account subscribe has landed, and take
+     * its bells.
+     *
+     * The bell params are minted per channel, level and surface, and the ones
+     * in hand came from a page read before the subscribe. Every bell write
+     * made with them right after subscribing came back HTTP 400 in a 5.4 bug
+     * report, while the same write from a page loaded already subscribed is
+     * the verified path. Reading the page again also gives the level YouTube
+     * actually starts a new subscription on, rather than whatever the
+     * unsubscribed page had marked. A failed read keeps the bells there were.
+     */
+    private suspend fun refreshBellsAfterSubscribe(videoId: String) {
+        val fresh = youtubeRepository.getVideoEngagement(videoId) ?: return
+        val now = _engagement.value ?: return
+        if (now.videoId != videoId || fresh.bells.isEmpty()) return
+        _engagement.value = now.copy(bells = now.bells + fresh.bells)
     }
 
     // ---------------- Comments ----------------
