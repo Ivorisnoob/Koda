@@ -264,11 +264,14 @@ fun ListeningHistoryScreen(
     // keeps the old index until the new one is ready, so removing a play does
     // not blank the results for a frame.
     val searchIndex by produceState<HistorySearchIndex?>(null, history) {
+        // Read once here: `history` is a State delegate, and reading it again
+        // on the worker could see a shorter list mid-fold.
+        val log = history
         value = withContext(Dispatchers.Default) {
             HistorySearchIndex(
-                history = history,
-                folded = Array(history.size) { i ->
-                    val entry = history[i]
+                history = log,
+                folded = Array(log.size) { i ->
+                    val entry = log[i]
                     foldFieldsForMatch(entry.title, entry.artist, entry.album)
                 }
             )
@@ -276,6 +279,7 @@ fun ListeningHistoryScreen(
     }
     val searchResults by produceState<HistorySearchResults?>(null, searchIndex, searchQuery, localSongs) {
         val index = searchIndex
+        val songs = localSongs
         if (searchQuery.isEmpty || index == null) {
             value = null
             return@produceState
@@ -283,7 +287,7 @@ fun ListeningHistoryScreen(
         // A short pause so a quickly typed word is matched once, not per letter.
         // The previous results stay up meanwhile, so nothing flickers.
         delay(SEARCH_SETTLE_MS)
-        value = withContext(Dispatchers.Default) { searchHistory(index, searchQuery, localSongs) }
+        value = withContext(Dispatchers.Default) { searchHistory(index, searchQuery, songs) }
     }
 
     // A new search starts at its newest result, not wherever the last one was.

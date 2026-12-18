@@ -95,7 +95,14 @@ private fun foldTextOnly(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFKD)
             .replace(COMBINING_MARKS, "")
             .lowercase(Locale.ROOT)
+            .replace(FINAL_SIGMA, SIGMA)
     }
+
+// Lowercasing a whole string turns a word-final capital sigma into the final
+// form, one letter at a time never does; both folds use the plain form so a
+// title typed in capitals still matches, and still highlights.
+private const val FINAL_SIGMA = '\u03C2'
+private const val SIGMA = '\u03C3'
 
 internal fun foldForSearch(text: String): FoldedText {
     val out = StringBuilder(text.length)
@@ -108,6 +115,7 @@ internal fun foldForSearch(text: String): FoldedText {
         val piece = Normalizer.normalize(text.substring(i, i + width), Normalizer.Form.NFKD)
             .replace(COMBINING_MARKS, "")
             .lowercase(Locale.ROOT)
+            .replace(FINAL_SIGMA, SIGMA)
         for (c in piece) {
             out.append(c)
             starts += i
@@ -255,12 +263,26 @@ fun withLocalWatchTimes(
     if (local.isEmpty()) return account
     val localById = local.associateBy { it.videoId }
     return account.map { video ->
-        val localAt = localById[video.videoId]?.watchedAtMs ?: return@map video
+        val localVideo = localById[video.videoId] ?: return@map video
+        val localAt = localVideo.watchedAtMs ?: return@map video
         val accountAt = video.watchedAtMs
-        val localWins = accountAt == null ||
-            (video.watchedAtDayOnly && !localDayOf(localAt, zone).isBefore(localDayOf(accountAt, zone))) ||
-            (!video.watchedAtDayOnly && localAt > accountAt)
-        if (localWins) video.copy(watchedAtMs = localAt, watchedAtDayOnly = false) else video
+        // A local entry can itself be only a day: an account row put back by
+        // Undo keeps the heading's day, and that must not turn into a clock time.
+        // Against a bare day it wins only on a later day; on the same day the
+        // account's exact time, if it has one, is the better answer.
+        val localWins = when {
+            accountAt == null -> true
+            localVideo.watchedAtDayOnly ->
+                localDayOf(localAt, zone).isAfter(localDayOf(accountAt, zone))
+            video.watchedAtDayOnly ->
+                !localDayOf(localAt, zone).isBefore(localDayOf(accountAt, zone))
+            else -> localAt > accountAt
+        }
+        if (localWins) {
+            video.copy(watchedAtMs = localAt, watchedAtDayOnly = localVideo.watchedAtDayOnly)
+        } else {
+            video
+        }
     }
 }
 

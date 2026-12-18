@@ -237,4 +237,31 @@ class HistorySearchTest {
         assertTrue(merged.getValue("rewatched_elsewhere").watchedAtDayOnly)
         assertEquals(at(today, 20), merged.getValue("exact_newer").watchedAtMs)
     }
+
+    @Test
+    fun `a local entry that is only a day stays a day`() {
+        val account = listOf(
+            video("restored", at(today, 12), dayOnly = true),
+            video("exact_same_day", at(today, 18))
+        )
+        val local = listOf(
+            // Put back by Undo from an account row: a day, not a moment.
+            video("restored", at(today, 12), dayOnly = true),
+            video("exact_same_day", at(today, 12), dayOnly = true)
+        )
+        val merged = withLocalWatchTimes(account, local, ZoneOffset.UTC).associateBy { it.videoId }
+
+        assertTrue(merged.getValue("restored").watchedAtDayOnly)
+        // A bare day never beats an exact time on that same day.
+        assertEquals(at(today, 18), merged.getValue("exact_same_day").watchedAtMs)
+        assertFalse(merged.getValue("exact_same_day").watchedAtDayOnly)
+    }
+
+    @Test
+    fun `greek typed in capitals matches and highlights`() {
+        val query = HistoryQuery("\u03A3\u039F\u03A6\u039F\u03A3")
+        assertTrue(query.matches("\u03A3\u03BF\u03C6\u03BF\u03C2"))
+        assertTrue(query.matchesFolded(foldFieldsForMatch("\u03A3\u03BF\u03C6\u03BF\u03C2")))
+        assertEquals(listOf(0..4), query.highlights("\u03A3\u03BF\u03C6\u03BF\u03C2"))
+    }
 }

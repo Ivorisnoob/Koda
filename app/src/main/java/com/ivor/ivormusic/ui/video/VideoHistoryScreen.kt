@@ -113,7 +113,6 @@ fun VideoHistoryContent(
     val videoGridColumns = com.ivor.ivormusic.ui.video.rememberVideoGridColumns()
     val pageState by viewModel.historyPageState.collectAsState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LoadVideoPageAtEnd(listState, historyVideos.size, pageState, viewModel::loadMoreYouTubeHistory)
     androidx.compose.runtime.DisposableEffect(viewModel) {
         onDispose { viewModel.stopHistoryPagination() }
     }
@@ -127,12 +126,24 @@ fun VideoHistoryContent(
     var query by remember { mutableStateOf("") }
     val searchQuery = remember(query) { HistoryQuery(query) }
     val isSearching = !searchQuery.isEmpty && historyVideos.isNotEmpty()
+    // Reaching the end of a results list must not page in more history by
+    // itself: a page that adds no matches leaves the end in view, which would
+    // load the next, and the next. "Search further back" asks instead.
+    LoadVideoPageAtEnd(
+        listState,
+        historyVideos.size,
+        if (isSearching) pageState.copy(hasMore = false) else pageState,
+        viewModel::loadMoreYouTubeHistory
+    )
     val searchIndex by produceState<VideoSearchIndex?>(null, historyVideos) {
+        // Read once here: reading the State again on the worker could see a
+        // shorter list mid-fold.
+        val videos = historyVideos
         value = withContext(Dispatchers.Default) {
             VideoSearchIndex(
-                videos = historyVideos,
-                folded = Array(historyVideos.size) { i ->
-                    foldFieldsForMatch(historyVideos[i].title, historyVideos[i].channelName)
+                videos = videos,
+                folded = Array(videos.size) { i ->
+                    foldFieldsForMatch(videos[i].title, videos[i].channelName)
                 }
             )
         }
