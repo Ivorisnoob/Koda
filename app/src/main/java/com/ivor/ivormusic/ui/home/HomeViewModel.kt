@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import com.ivor.ivormusic.data.withLibraryCovers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.launch
 
@@ -1029,7 +1030,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshRecentlyPlayed(limit: Int = 15): kotlinx.coroutines.Job =
         viewModelScope.launch {
+            // Songs found by the folder scan keep no cover in history, so it comes from the library.
             val history = statsRepository.loadHistory() // newest first
+                .withLibraryCovers(com.ivor.ivormusic.data.libraryCovers(_songs.value))
             _playCounts.value = history.groupingBy { it.songId }.eachCount()
             _recentAlbums.value = recentAlbumsFrom(history)
             _weekListening.value = weekListeningFrom(history, System.currentTimeMillis())
@@ -5212,6 +5215,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     // Plays per day for the last 7 days, keyed "M/d" (see StatsRepository.getDailyPlays)
     private val _dailyPlays = MutableStateFlow<Map<String, Int>>(emptyMap())
     val dailyPlays: StateFlow<Map<String, Int>> = _dailyPlays.asStateFlow()
+
+    // Recently played albums and artist pictures redraw once the library's covers arrive
+    // or change, since history holds none for songs found by the folder scan.
+    // Here, after statsRepository, so the first change never meets it uninitialised.
+    init {
+        viewModelScope.launch {
+            _songs.map { com.ivor.ivormusic.data.libraryCovers(it) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { refreshRecentlyPlayed() }
+        }
+    }
 
     fun refreshStats() {
         viewModelScope.launch {

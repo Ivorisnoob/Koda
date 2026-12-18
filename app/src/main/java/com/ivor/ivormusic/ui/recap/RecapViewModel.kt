@@ -113,9 +113,16 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
             history = loaded
             if (_colours.value.isEmpty()) _colours.value = colourStore.known()
             // The longest kind the history can fill, until someone picks one.
-            val kind = if (kindChosen) _shelf.value.kind else defaultKind(loaded)
-            val previews = withContext(Dispatchers.Default) {
+            var kind = if (kindChosen) _shelf.value.kind else defaultKind(loaded)
+            var previews = withContext(Dispatchers.Default) {
                 RecapEngine.previews(kind, loaded, zone, LocalDate.now(zone), weekStart)
+            }
+            // A kind picked while this read was loading wins over the one it started with.
+            while (kindChosen && _shelf.value.kind != kind) {
+                kind = _shelf.value.kind
+                previews = withContext(Dispatchers.Default) {
+                    RecapEngine.previews(kind, loaded, zone, LocalDate.now(zone), weekStart)
+                }
             }
             _shelf.update {
                 it.copy(
