@@ -2301,7 +2301,8 @@ fun HomeScreen(
                 onOpenStats = {
                     showProfileScreen = false
                     onNavigateToStats()
-                }
+                },
+                localSongs = localSongs
             )
         }
     }

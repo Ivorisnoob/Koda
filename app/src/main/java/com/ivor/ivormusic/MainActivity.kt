@@ -1010,6 +1010,9 @@ fun MusicApp(
     // both read this one view model. Any screen opens the shelf through
     // LocalRecapLauncher, provided around the NavHost below.
     val recapViewModel: com.ivor.ivormusic.ui.recap.RecapViewModel = viewModel()
+    // Recap takes the covers of songs found by scanning folders from the library.
+    val librarySongs by homeViewModel.songs.collectAsState()
+    LaunchedEffect(librarySongs) { recapViewModel.useLibrary(librarySongs) }
     val openRecap: () -> Unit = remember(navController) {
         { navController.navigate("recap") { launchSingleTop = true } }
     }

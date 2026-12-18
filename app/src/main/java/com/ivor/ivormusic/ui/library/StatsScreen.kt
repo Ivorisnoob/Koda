@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.ivor.ivormusic.data.withLibraryCovers
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.ui.components.SegmentedGroup
@@ -87,9 +88,13 @@ fun StatsScreen(
 ) {
     val searchHistory by viewModel.searchHistory.collectAsState()
     val likedSongs by viewModel.likedSongs.collectAsState()
-    val globalStats by viewModel.globalStats.collectAsState()
+    val storedStats by viewModel.globalStats.collectAsState()
     val dailyPlays by viewModel.dailyPlays.collectAsState()
     val localSongs by viewModel.songs.collectAsState()
+    // Songs found by scanning folders keep no cover in history; the library has it.
+    val globalStats = remember(storedStats, localSongs) {
+        storedStats.withLibraryCovers(com.ivor.ivormusic.data.libraryCovers(localSongs))
+    }
 
     // The top songs as playable songs, in rank order. A device song that is no
     // longer on the device has nothing to play, so it maps to null: its row
