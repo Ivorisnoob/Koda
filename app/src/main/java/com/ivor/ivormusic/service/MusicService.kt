@@ -880,8 +880,14 @@ class MusicService : MediaLibraryService() {
         // UI extrapolate the position from speed and the last update anyway.
         mediaLibrarySession = MediaLibrarySession.Builder(this, engine.active, LibrarySessionCallback())
             .setSessionActivity(sessionIntent)
-            // Covers for the notification and Android Auto follow the proxy settings.
-            .setBitmapLoader(com.ivor.ivormusic.data.proxy.ProxyMedia.sessionBitmapLoader(this))
+            // Covers for the notification and Android Auto follow the proxy
+            // settings, and device songs fall back to the picture in their files.
+            .setBitmapLoader(
+                com.ivor.ivormusic.data.LocalArtworkBitmapLoader(
+                    this,
+                    com.ivor.ivormusic.data.proxy.ProxyMedia.sessionBitmapLoader(this),
+                )
+            )
             .setPeriodicPositionUpdateEnabled(false)
             .build()
         refreshMediaButtons()

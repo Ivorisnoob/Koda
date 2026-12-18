@@ -266,6 +266,8 @@ class SongRepository(private val context: Context) {
         // path, so a hash collision here would silently drop somebody's song.
         return songs
             .distinctBy { song -> song.filePath?.let(::canonicalOrSelf) ?: song.id }
+            // No MediaStore album here to give a cover, so each file's own picture is it.
+            .map { song -> song.filePath?.let { song.copy(albumArtUri = LocalArtwork.uriForFile(it)) } ?: song }
             .sortedBy { it.title.lowercase() }
     }
 
