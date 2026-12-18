@@ -33,13 +33,14 @@ internal class MusicSearch(
     private val musicApi: MusicApi,
     private val newPipeGateway: NewPipeGateway,
 ) {
-    // Cache extractors for pagination
-    private val searchExtractorCache = mutableMapOf<String, SearchExtractor>()
+    // Cache extractors for pagination. Synchronized, as is the page map
+    // below: the Spotify import searches a few names at once.
+    private val searchExtractorCache = Collections.synchronizedMap(mutableMapOf<String, SearchExtractor>())
 
     // The next continuation Page per query. Advanced by every searchNext call
     // so repeated "Load More" presses walk pages 2, 3, 4... instead of
     // refetching page 2 forever. A null value means the query is exhausted.
-    private val searchNextPageCache = mutableMapOf<String, Page?>()
+    private val searchNextPageCache = Collections.synchronizedMap(mutableMapOf<String, Page?>())
 
     // A present null is an exhausted InnerTube search, not a NewPipe search.
     private val musicSearchContinuations = Collections.synchronizedMap(

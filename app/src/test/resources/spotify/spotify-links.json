@@ -1,0 +1,1952 @@
+{
+ "embed": {
+  "track-cruel-summer": {
+   "type": "track",
+   "name": "Cruel Summer",
+   "uri": "spotify:track:1BxfuPKGuaTgP7aM0Bbdwr",
+   "id": "1BxfuPKGuaTgP7aM0Bbdwr",
+   "title": "Cruel Summer",
+   "artists": [
+    {
+     "name": "Taylor Swift",
+     "uri": "spotify:artist:06HL4z0CvFAxyc27GXpf02"
+    }
+   ],
+   "releaseDate": {
+    "isoString": "2019-08-23T00:00:00Z"
+   },
+   "duration": 178426,
+   "isPlayable": true,
+   "visualIdentity": {
+    "image": [
+     {
+      "url": "https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02e787cffec20aa2a396a61647",
+      "maxHeight": 300,
+      "maxWidth": 300
+     },
+     {
+      "url": "https://image-cdn-ak.spotifycdn.com/image/ab67616d00004851e787cffec20aa2a396a61647",
+      "maxHeight": 64,
+      "maxWidth": 64
+     },
+     {
+      "url": "https://image-cdn-ak.spotifycdn.com/image/ab67616d0000b273e787cffec20aa2a396a61647",
+      "maxHeight": 640,
+      "maxWidth": 640
+     }
+    ]
+   }
+  },
+  "track-despacito": {
+   "type": "track",
+   "name": "Despacito",
+   "uri": "spotify:track:6habFhsOp2NvshLv26DqMb",
+   "id": "6habFhsOp2NvshLv26DqMb",
+   "title": "Despacito",
+   "artists": [
+    {
+     "name": "Luis Fonsi",
+     "uri": "spotify:artist:4V8Sr092TqfHkfAA5fXXqG"
+    },
+    {
+     "name": "Daddy Yankee",
+     "uri": "spotify:artist:4VMYDCV2IEDYJArk749S6m"
+    }
+   ],
+   "releaseDate": {
+    "isoString": "2019-02-01T00:00:00Z"
+   },
+   "duration": 229360,
+   "isPlayable": true,
+   "visualIdentity": {
+    "image": [
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02ef0d4234e1a645740f77d59c",
+      "maxHeight": 300,
+      "maxWidth": 300
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00004851ef0d4234e1a645740f77d59c",
+      "maxHeight": 64,
+      "maxWidth": 64
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d0000b273ef0d4234e1a645740f77d59c",
+      "maxHeight": 640,
+      "maxWidth": 640
+     }
+    ]
+   }
+  },
+  "track-yoru": {
+   "type": "track",
+   "name": "夜に駆ける",
+   "uri": "spotify:track:6MCjmGYlw6mQVWRFVgBRvB",
+   "id": "6MCjmGYlw6mQVWRFVgBRvB",
+   "title": "夜に駆ける",
+   "artists": [
+    {
+     "name": "YOASOBI",
+     "uri": "spotify:artist:64tJ2EAv1R6UaZqc4iOCyj"
+    }
+   ],
+   "releaseDate": {
+    "isoString": "2021-01-06T00:00:00Z"
+   },
+   "duration": 258840,
+   "isPlayable": true,
+   "visualIdentity": {
+    "image": [
+     {
+      "url": "https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e0239917845c74c9e64320fbed9",
+      "maxHeight": 300,
+      "maxWidth": 300
+     },
+     {
+      "url": "https://image-cdn-ak.spotifycdn.com/image/ab67616d0000485139917845c74c9e64320fbed9",
+      "maxHeight": 64,
+      "maxWidth": 64
+     },
+     {
+      "url": "https://image-cdn-ak.spotifycdn.com/image/ab67616d0000b27339917845c74c9e64320fbed9",
+      "maxHeight": 640,
+      "maxWidth": 640
+     }
+    ]
+   }
+  },
+  "track-kesariya": {
+   "type": "track",
+   "name": "Kesariya",
+   "uri": "spotify:track:4UMIv5jd9gK98a39BQRD9X",
+   "id": "4UMIv5jd9gK98a39BQRD9X",
+   "title": "Kesariya",
+   "artists": [
+    {
+     "name": "Pritam",
+     "uri": "spotify:artist:1wRPtKGflJrBx9BmLsSwlU"
+    },
+    {
+     "name": "Arijit Singh",
+     "uri": "spotify:artist:4YRxDV8wJFPHPTeXepOstw"
+    },
+    {
+     "name": "Amitabh Bhattacharya",
+     "uri": "spotify:artist:2fMqTqiTxUDlmcOEPaQSsx"
+    }
+   ],
+   "releaseDate": {
+    "isoString": "2022-10-06T00:00:00Z"
+   },
+   "duration": 268164,
+   "isPlayable": true,
+   "visualIdentity": {
+    "image": [
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e026b2599d5038cdc91aecd774e",
+      "maxHeight": 300,
+      "maxWidth": 300
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d000048516b2599d5038cdc91aecd774e",
+      "maxHeight": 64,
+      "maxWidth": 64
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d0000b2736b2599d5038cdc91aecd774e",
+      "maxHeight": 640,
+      "maxWidth": 640
+     }
+    ]
+   }
+  },
+  "track-never-gonna": {
+   "type": "track",
+   "name": "Never Gonna Give You Up",
+   "uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC",
+   "id": "4uLU6hMCjMI75M1A2tKUQC",
+   "title": "Never Gonna Give You Up",
+   "artists": [
+    {
+     "name": "Rick Astley",
+     "uri": "spotify:artist:0gxyHStUsqpMadRV0Di1Qt"
+    }
+   ],
+   "releaseDate": {
+    "isoString": "1987-11-12T00:00:00Z"
+   },
+   "duration": 213560,
+   "isPlayable": true,
+   "visualIdentity": {
+    "image": [
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02255e131abc1410833be95673",
+      "maxHeight": 300,
+      "maxWidth": 300
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00004851255e131abc1410833be95673",
+      "maxHeight": 64,
+      "maxWidth": 64
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d0000b273255e131abc1410833be95673",
+      "maxHeight": 640,
+      "maxWidth": 640
+     }
+    ]
+   }
+  },
+  "album-lover": {
+   "type": "album",
+   "name": "Lover",
+   "uri": "spotify:album:1NAmidJlEaVgA3MpcPFYGq",
+   "id": "1NAmidJlEaVgA3MpcPFYGq",
+   "title": "Lover",
+   "subtitle": "Taylor Swift",
+   "visualIdentity": {
+    "image": [
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02e787cffec20aa2a396a61647",
+      "maxHeight": 300,
+      "maxWidth": 300
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00004851e787cffec20aa2a396a61647",
+      "maxHeight": 64,
+      "maxWidth": 64
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d0000b273e787cffec20aa2a396a61647",
+      "maxHeight": 640,
+      "maxWidth": 640
+     }
+    ]
+   },
+   "trackList": [
+    {
+     "uri": "spotify:track:43rA71bccXFGD4C8GOpIlN",
+     "title": "I Forgot That You Existed",
+     "subtitle": "Taylor Swift",
+     "duration": 170640,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:1BxfuPKGuaTgP7aM0Bbdwr",
+     "title": "Cruel Summer",
+     "subtitle": "Taylor Swift",
+     "duration": 178426,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:1dGr1c8CrMLDpV6mPbImSI",
+     "title": "Lover",
+     "subtitle": "Taylor Swift",
+     "duration": 221306,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:3RauEVgRgj1IuWdJ9fDs70",
+     "title": "The Man",
+     "subtitle": "Taylor Swift",
+     "duration": 190360,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:3pHkh7d0lzM2AldUtz2x37",
+     "title": "The Archer",
+     "subtitle": "Taylor Swift",
+     "duration": 211240,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:2YWtcWi3a83pdEg3Gif4Pd",
+     "title": "I Think He Knows",
+     "subtitle": "Taylor Swift",
+     "duration": 173386,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:214nt20w5wOxJnY462klLw",
+     "title": "Miss Americana & The Heartbreak Prince",
+     "subtitle": "Taylor Swift",
+     "duration": 234146,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:4y5bvROuBDPr5fuwXbIBZR",
+     "title": "Paper Rings",
+     "subtitle": "Taylor Swift",
+     "duration": 222400,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:12M5uqx0ZuwkpLp5rJim1a",
+     "title": "Cornelia Street",
+     "subtitle": "Taylor Swift",
+     "duration": 287266,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:2dgFqt3w9xIQRjhPtwNk3D",
+     "title": "Death By A Thousand Cuts",
+     "subtitle": "Taylor Swift",
+     "duration": 198533,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:1LLXZFeAHK9R4xUramtUKw",
+     "title": "London Boy",
+     "subtitle": "Taylor Swift",
+     "duration": 190240,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:4AYtqFyFbX0Xkc2wtcygTr",
+     "title": "Soon You’ll Get Better (feat. The Chicks)",
+     "subtitle": "Taylor Swift, The Chicks",
+     "duration": 201586,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:5hQSXkFgbxjZo9uCwd11so",
+     "title": "False God",
+     "subtitle": "Taylor Swift",
+     "duration": 200306,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:6RRNNciQGZEXnqk8SQ9yv5",
+     "title": "You Need To Calm Down",
+     "subtitle": "Taylor Swift",
+     "duration": 171360,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:1SymEzIT3H8UZfibCs3TYi",
+     "title": "Afterglow",
+     "subtitle": "Taylor Swift",
+     "duration": 223293,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:2Rk4JlNc2TPmZe2af99d45",
+     "title": "ME! (feat. Brendon Urie of Panic! At The Disco)",
+     "subtitle": "Taylor Swift, Brendon Urie, Panic! At The Disco",
+     "duration": 193000,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:1SmiQ65iSAbPto6gPFlBYm",
+     "title": "It’s Nice To Have A Friend",
+     "subtitle": "Taylor Swift",
+     "duration": 150440,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:1fzAuUVbzlhZ1lJAx9PtY6",
+     "title": "Daylight",
+     "subtitle": "Taylor Swift",
+     "duration": 293453,
+     "isPlayable": true,
+     "entityType": "track"
+    }
+   ]
+  },
+  "playlist-top-hits": {
+   "type": "playlist",
+   "name": "Today’s Top Hits",
+   "uri": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M",
+   "id": "37i9dQZF1DXcBWIGoYBM5M",
+   "title": "Today’s Top Hits",
+   "subtitle": "Spotify",
+   "authors": null,
+   "coverArt": {
+    "sources": [
+     {
+      "height": null,
+      "width": null,
+      "url": "https://i.scdn.co/image/ab67706f0000000221a4937872f1dc81e2f37cd1"
+     }
+    ]
+   },
+   "visualIdentity": {
+    "image": [
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67706f0000000121a4937872f1dc81e2f37cd1",
+      "maxHeight": 64,
+      "maxWidth": 64
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67706f0000000221a4937872f1dc81e2f37cd1",
+      "maxHeight": 300,
+      "maxWidth": 300
+     },
+     {
+      "url": "https://image-cdn-fa.spotifycdn.com/image/ab67706f0000000321a4937872f1dc81e2f37cd1",
+      "maxHeight": 640,
+      "maxWidth": 640
+     }
+    ]
+   },
+   "trackList": [
+    {
+     "uri": "spotify:track:0KZi2EIPlUGzm75Mcp9MGo",
+     "title": "VOGUE (feat. Tame Impala & FKA Twigs)",
+     "subtitle": "Don Toliver, Tame Impala, FKA twigs",
+     "duration": 187906,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:4HCOHRCSQelz2GPX8iTamO",
+     "title": "Flower In A Hurricane (feat. Tame Impala, SZA, King Gizzard & the Lizard Wizard) [From GTAVI: Original Score]",
+     "subtitle": "Justice, Tame Impala, SZA, Grand Theft Auto VI, King Gizzard & The Lizard Wizard",
+     "duration": 224877,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:3h5T5JypYU7huFiVYhv1dr",
+     "title": "BbY WOW",
+     "subtitle": "KAROL G, Judeline, rusowsky",
+     "duration": 225834,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:2sFepQNyl1WjpROruP8bJ0",
+     "title": "Housewife",
+     "subtitle": "Tate McRae",
+     "duration": 208810,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:70cHKK8bHAfJrOGVnfRG9J",
+     "title": "Nicole Kidman",
+     "subtitle": "ADÉLA",
+     "duration": 181270,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:3zOYmiNOuyDL0ClxJcEJ0T",
+     "title": "Stop The Wedding!",
+     "subtitle": "Ashe",
+     "duration": 198840,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:4EoJ151oQ5jY48z4RhSE96",
+     "title": "the cure",
+     "subtitle": "Olivia Rodrigo",
+     "duration": 297090,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:1o9mAOmNm3wT2NdyGV1Ard",
+     "title": "Babydoll",
+     "subtitle": "Jamie Miller",
+     "duration": 178822,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:0eAuGrXyGFYwur9ARUe7LJ",
+     "title": "Earrings",
+     "subtitle": "Malcolm Todd",
+     "duration": 151500,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:7ujApz6iFP3PmKIDGcaGbe",
+     "title": "Great Expectation",
+     "subtitle": "SIENNA SPIRO",
+     "duration": 173975,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:0QPdjsMOUhwouq1NS3HwfQ",
+     "title": "Coming Up Roses",
+     "subtitle": "Harry Styles",
+     "duration": 248866,
+     "isPlayable": true,
+     "entityType": "track"
+    },
+    {
+     "uri": "spotify:track:7bxaFZ1O3cHkgLKMsdC3xR",
+     "title": "Loser",
+     "subtitle": "Tame Impala",
+     "duration": 223069,
+     "isPlayable": true,
+     "entityType": "track"
+    }
+   ]
+  }
+ },
+ "musicbrainz": {
+  "recording-cruel-summer": {
+   "artist-credit": [
+    {
+     "artist": {
+      "type": "Person",
+      "disambiguation": "",
+      "name": "Taylor Swift",
+      "id": "20244d07-534f-4eff-b4d4-930878889970",
+      "sort-name": "Swift, Taylor",
+      "country": "US",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+     },
+     "name": "Taylor Swift",
+     "joinphrase": ""
+    }
+   ],
+   "disambiguation": "",
+   "first-release-date": "2019-08-23",
+   "id": "f7f6fb88-e5b8-49aa-ad11-75f5416bad56",
+   "title": "Cruel Summer",
+   "video": false,
+   "isrcs": [
+    "USUG11901472"
+   ],
+   "relations": [
+    {
+     "attribute-ids": {},
+     "type": "free streaming",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "url": {
+      "id": "2e2411de-56f4-47ba-8f35-ff7b5cc6a1fb",
+      "resource": "https://audiomack.com/taylor-swift/song/cruel-summer"
+     },
+     "begin": null,
+     "ended": false,
+     "direction": "forward",
+     "end": null,
+     "target-type": "url",
+     "attributes": [],
+     "source-credit": "",
+     "attribute-values": {},
+     "target-credit": ""
+    },
+    {
+     "begin": null,
+     "url": {
+      "id": "2b4ccfed-fc45-4c31-b13f-89899985683a",
+      "resource": "https://music.youtube.com/watch?v=D_3nlLlPMxA"
+     },
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "type": "free streaming",
+     "attribute-ids": {},
+     "attribute-values": {},
+     "target-credit": "",
+     "attributes": [],
+     "source-credit": "",
+     "end": null,
+     "target-type": "url",
+     "direction": "forward",
+     "ended": false
+    },
+    {
+     "type": "free streaming",
+     "attribute-ids": {},
+     "begin": null,
+     "url": {
+      "resource": "https://open.spotify.com/track/1BxfuPKGuaTgP7aM0Bbdwr",
+      "id": "b83e8f18-5b83-4a02-8808-f725faa861db"
+     },
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "target-type": "url",
+     "end": null,
+     "direction": "forward",
+     "ended": false,
+     "target-credit": "",
+     "attribute-values": {},
+     "attributes": [],
+     "source-credit": ""
+    },
+    {
+     "ended": false,
+     "direction": "forward",
+     "end": null,
+     "target-type": "url",
+     "source-credit": "",
+     "attributes": [],
+     "target-credit": "",
+     "attribute-values": {},
+     "attribute-ids": {},
+     "type": "free streaming",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "url": {
+      "id": "ce681be4-b077-45b4-9d19-60a7245c5a56",
+      "resource": "https://soundcloud.com/taylorswiftofficial/cruel-summer"
+     },
+     "begin": null
+    },
+    {
+     "attribute-ids": {},
+     "type": "free streaming",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "url": {
+      "id": "c9540a79-f7d6-4882-83ea-d41bc8a23905",
+      "resource": "https://www.deezer.com/track/737967292"
+     },
+     "begin": null,
+     "ended": false,
+     "direction": "forward",
+     "end": null,
+     "target-type": "url",
+     "attributes": [],
+     "source-credit": "",
+     "target-credit": "",
+     "attribute-values": {}
+    },
+    {
+     "begin": null,
+     "url": {
+      "resource": "https://music.apple.com/gb/song/1468058171",
+      "id": "b6ee4251-1dda-450e-a511-8ead9e13982d"
+     },
+     "type-id": "92777657-504c-4acb-bd33-51a201bd57e1",
+     "type": "purchase for download",
+     "attribute-ids": {},
+     "target-credit": "",
+     "attribute-values": {},
+     "source-credit": "",
+     "attributes": [],
+     "target-type": "url",
+     "end": null,
+     "direction": "forward",
+     "ended": false
+    },
+    {
+     "type": "purchase for download",
+     "attribute-ids": {},
+     "type-id": "92777657-504c-4acb-bd33-51a201bd57e1",
+     "begin": null,
+     "url": {
+      "resource": "https://music.apple.com/us/song/1468058171",
+      "id": "bd2fd749-b331-4a5d-809e-f0d6f514ba45"
+     },
+     "ended": false,
+     "target-type": "url",
+     "end": null,
+     "direction": "forward",
+     "attributes": [],
+     "source-credit": "",
+     "attribute-values": {},
+     "target-credit": ""
+    },
+    {
+     "source-credit": "",
+     "attributes": [],
+     "attribute-values": {},
+     "target-credit": "",
+     "ended": false,
+     "target-type": "url",
+     "end": null,
+     "direction": "forward",
+     "type-id": "92777657-504c-4acb-bd33-51a201bd57e1",
+     "begin": null,
+     "url": {
+      "id": "88608b6f-9f07-47c9-947e-2e59a0b26d1e",
+      "resource": "https://open.qobuz.com/track/232883061"
+     },
+     "type": "purchase for download",
+     "attribute-ids": {}
+    },
+    {
+     "end": null,
+     "target-type": "url",
+     "direction": "forward",
+     "ended": false,
+     "target-credit": "",
+     "attribute-values": {},
+     "attributes": [],
+     "source-credit": "",
+     "type": "streaming",
+     "attribute-ids": {},
+     "begin": null,
+     "url": {
+      "id": "a7bff9df-7581-4632-a0e7-48814f4a3f09",
+      "resource": "https://music.amazon.com/tracks/B0CMZCFK5Q"
+     },
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122"
+    },
+    {
+     "source-credit": "",
+     "attributes": [],
+     "attribute-values": {},
+     "target-credit": "",
+     "ended": false,
+     "end": null,
+     "target-type": "url",
+     "direction": "forward",
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "begin": null,
+     "url": {
+      "id": "b6ee4251-1dda-450e-a511-8ead9e13982d",
+      "resource": "https://music.apple.com/gb/song/1468058171"
+     },
+     "type": "streaming",
+     "attribute-ids": {}
+    },
+    {
+     "ended": false,
+     "target-type": "url",
+     "end": null,
+     "direction": "forward",
+     "source-credit": "",
+     "attributes": [],
+     "target-credit": "",
+     "attribute-values": {},
+     "type": "streaming",
+     "attribute-ids": {},
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "begin": null,
+     "url": {
+      "resource": "https://music.apple.com/us/song/1468058171",
+      "id": "bd2fd749-b331-4a5d-809e-f0d6f514ba45"
+     }
+    },
+    {
+     "attribute-ids": {},
+     "type": "streaming",
+     "url": {
+      "resource": "https://tidal.com/track/116125896",
+      "id": "4d10aa71-db26-4f4b-adba-f61f5521e1fb"
+     },
+     "begin": null,
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "direction": "forward",
+     "end": null,
+     "target-type": "url",
+     "ended": false,
+     "target-credit": "",
+     "attribute-values": {},
+     "attributes": [],
+     "source-credit": ""
+    }
+   ],
+   "length": 178000
+  },
+  "recording-despacito": {
+   "first-release-date": "2017-01-13",
+   "relations": [
+    {
+     "attribute-values": {},
+     "url": {
+      "id": "7027e102-6914-4079-b4be-ab4d5342cee8",
+      "resource": "https://audiomack.com/luisfonsi/song/despacito"
+     },
+     "direction": "forward",
+     "ended": false,
+     "target-credit": "",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "begin": null,
+     "source-credit": "",
+     "type": "free streaming",
+     "attributes": [],
+     "target-type": "url",
+     "end": null,
+     "attribute-ids": {}
+    },
+    {
+     "attributes": [],
+     "end": null,
+     "target-type": "url",
+     "attribute-ids": {},
+     "begin": null,
+     "source-credit": "",
+     "type": "free streaming",
+     "target-credit": "",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "attribute-values": {},
+     "url": {
+      "resource": "https://music.youtube.com/watch?v=FWOXAPI5kZg",
+      "id": "51f9b387-5e04-4408-a6b3-b7485ff7c52f"
+     },
+     "direction": "forward",
+     "ended": false
+    },
+    {
+     "target-credit": "",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "attribute-values": {},
+     "url": {
+      "id": "f7ab2c63-18ec-48eb-b908-270224d53b0a",
+      "resource": "https://music.youtube.com/watch?v=FXovf5dsRTw"
+     },
+     "direction": "forward",
+     "ended": false,
+     "attributes": [],
+     "end": null,
+     "target-type": "url",
+     "attribute-ids": {},
+     "begin": null,
+     "source-credit": "",
+     "type": "free streaming"
+    },
+    {
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "target-credit": "",
+     "ended": false,
+     "direction": "forward",
+     "url": {
+      "id": "782e5f46-dd4f-4381-8fd2-1b508662b96c",
+      "resource": "https://open.spotify.com/track/6habFhsOp2NvshLv26DqMb"
+     },
+     "attribute-values": {},
+     "attribute-ids": {},
+     "end": null,
+     "target-type": "url",
+     "attributes": [],
+     "type": "free streaming",
+     "source-credit": "",
+     "begin": null
+    },
+    {
+     "attribute-values": {},
+     "url": {
+      "id": "8e439328-9645-42ad-ae20-72581a697278",
+      "resource": "https://soundcloud.com/luisfonsiofficial/despacito"
+     },
+     "direction": "forward",
+     "ended": false,
+     "target-credit": "",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "begin": null,
+     "source-credit": "",
+     "type": "free streaming",
+     "attributes": [],
+     "end": null,
+     "target-type": "url",
+     "attribute-ids": {}
+    },
+    {
+     "begin": null,
+     "type": "free streaming",
+     "source-credit": "",
+     "attributes": [],
+     "attribute-ids": {},
+     "target-type": "url",
+     "end": null,
+     "url": {
+      "id": "289c3a9e-b360-41ff-a743-ab7aecb81f18",
+      "resource": "https://www.deezer.com/track/623698142"
+     },
+     "attribute-values": {},
+     "ended": false,
+     "direction": "forward",
+     "target-credit": "",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c"
+    },
+    {
+     "url": {
+      "id": "2a5da64f-84b9-49a9-867a-fdb1f5b7aad0",
+      "resource": "https://music.apple.com/us/song/1447401620"
+     },
+     "attribute-values": {},
+     "ended": false,
+     "direction": "forward",
+     "target-credit": "",
+     "type-id": "92777657-504c-4acb-bd33-51a201bd57e1",
+     "begin": null,
+     "type": "purchase for download",
+     "source-credit": "",
+     "attributes": [],
+     "attribute-ids": {},
+     "target-type": "url",
+     "end": null
+    },
+    {
+     "direction": "forward",
+     "ended": false,
+     "attribute-values": {},
+     "url": {
+      "resource": "https://open.qobuz.com/track/57355780",
+      "id": "b97a0a97-e07c-48a7-8568-8a49328b9e09"
+     },
+     "type-id": "92777657-504c-4acb-bd33-51a201bd57e1",
+     "target-credit": "",
+     "source-credit": "",
+     "type": "purchase for download",
+     "begin": null,
+     "target-type": "url",
+     "end": null,
+     "attribute-ids": {},
+     "attributes": []
+    },
+    {
+     "source-credit": "",
+     "type": "streaming",
+     "begin": null,
+     "target-type": "url",
+     "end": null,
+     "attribute-ids": {},
+     "attributes": [],
+     "direction": "forward",
+     "ended": false,
+     "attribute-values": {},
+     "url": {
+      "id": "282402d9-be00-43c5-bd2a-2c626e2814fc",
+      "resource": "https://music.amazon.com/tracks/B07LHB2VKC"
+     },
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "target-credit": ""
+    },
+    {
+     "attributes": [],
+     "end": null,
+     "target-type": "url",
+     "attribute-ids": {},
+     "begin": null,
+     "source-credit": "",
+     "type": "streaming",
+     "target-credit": "",
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "attribute-values": {},
+     "url": {
+      "id": "2a5da64f-84b9-49a9-867a-fdb1f5b7aad0",
+      "resource": "https://music.apple.com/us/song/1447401620"
+     },
+     "direction": "forward",
+     "ended": false
+    },
+    {
+     "type": "streaming",
+     "source-credit": "",
+     "begin": null,
+     "attribute-ids": {},
+     "end": null,
+     "target-type": "url",
+     "attributes": [],
+     "ended": false,
+     "direction": "forward",
+     "url": {
+      "resource": "https://open.qobuz.com/track/57355780",
+      "id": "b97a0a97-e07c-48a7-8568-8a49328b9e09"
+     },
+     "attribute-values": {},
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "target-credit": ""
+    },
+    {
+     "ended": false,
+     "direction": "forward",
+     "url": {
+      "resource": "https://tidal.com/track/103378046",
+      "id": "f357bc08-fa2a-4faf-8ee8-5a2c065c2355"
+     },
+     "attribute-values": {},
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "target-credit": "",
+     "type": "streaming",
+     "source-credit": "",
+     "begin": null,
+     "attribute-ids": {},
+     "end": null,
+     "target-type": "url",
+     "attributes": []
+    }
+   ],
+   "length": 229706,
+   "video": false,
+   "id": "1109d8da-ce4a-4739-9414-242dc3e9b81c",
+   "artist-credit": [
+    {
+     "joinphrase": " ft. ",
+     "artist": {
+      "disambiguation": "",
+      "sort-name": "Fonsi, Luis",
+      "type": "Person",
+      "name": "Luis Fonsi",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+      "country": "PR",
+      "id": "d68fda90-ab8d-4799-be56-317ba4ae700f"
+     },
+     "name": "Luis Fonsi"
+    },
+    {
+     "joinphrase": "",
+     "name": "Daddy Yankee",
+     "artist": {
+      "type": "Person",
+      "sort-name": "Daddy Yankee",
+      "disambiguation": "",
+      "name": "Daddy Yankee",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+      "id": "2f522f5c-111c-4ce8-8bd0-d82e97c227ad",
+      "country": "PR"
+     }
+    }
+   ],
+   "isrcs": [
+    "USUM71607007"
+   ],
+   "disambiguation": "",
+   "title": "Despacito"
+  },
+  "recording-kesariya": {
+   "disambiguation": "from the film \"Brahmastra\"",
+   "artist-credit": [
+    {
+     "artist": {
+      "type": "Person",
+      "disambiguation": "",
+      "name": "Arijit Singh",
+      "id": "ed3f4831-e3e0-4dc0-9381-f5649e9df221",
+      "sort-name": "Singh, Arijit",
+      "country": "IN",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+     },
+     "joinphrase": "",
+     "name": "Arijit Singh"
+    }
+   ],
+   "title": "Kesariya",
+   "id": "393ad701-a13d-4f1c-9e3f-65dfd7cac167",
+   "first-release-date": "2022-07-17",
+   "video": false,
+   "isrcs": [
+    "INS172203702"
+   ],
+   "relations": [
+    {
+     "url": {
+      "resource": "https://open.spotify.com/track/4UMIv5jd9gK98a39BQRD9X",
+      "id": "285150a3-86cb-49a2-98e8-90e2d1618f3d"
+     },
+     "begin": null,
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "attribute-ids": {},
+     "type": "free streaming",
+     "attribute-values": {},
+     "target-credit": "",
+     "source-credit": "",
+     "attributes": [],
+     "direction": "forward",
+     "end": null,
+     "target-type": "url",
+     "ended": false
+    },
+    {
+     "target-credit": "",
+     "attribute-values": {},
+     "attributes": [],
+     "source-credit": "",
+     "direction": "forward",
+     "target-type": "url",
+     "end": null,
+     "ended": false,
+     "url": {
+      "resource": "https://open.spotify.com/track/6VBhH7CyP56BXjp8VsDFPZ",
+      "id": "66a88611-8723-467e-8edd-7f018afa967d"
+     },
+     "begin": null,
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "attribute-ids": {},
+     "type": "free streaming"
+    },
+    {
+     "url": {
+      "id": "5bebc079-1846-4e9f-b1cd-286f5f028da4",
+      "resource": "https://www.deezer.com/track/1951240687"
+     },
+     "begin": null,
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "attribute-ids": {},
+     "type": "free streaming",
+     "attribute-values": {},
+     "target-credit": "",
+     "source-credit": "",
+     "attributes": [],
+     "direction": "forward",
+     "end": null,
+     "target-type": "url",
+     "ended": false
+    },
+    {
+     "type": "free streaming",
+     "attribute-ids": {
+      "video": "112054d5-e706-4dd8-99ea-09aabee36cd6"
+     },
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "begin": null,
+     "url": {
+      "id": "fcaebdca-b25f-4a60-84ce-6c8277bf2c38",
+      "resource": "https://www.youtube.com/watch?v=BddP6PYo2gs"
+     },
+     "ended": false,
+     "end": null,
+     "target-type": "url",
+     "direction": "forward",
+     "attributes": [
+      "video"
+     ],
+     "source-credit": "",
+     "target-credit": "",
+     "attribute-values": {}
+    },
+    {
+     "ended": false,
+     "end": null,
+     "target-type": "url",
+     "direction": "forward",
+     "attributes": [],
+     "source-credit": "",
+     "attribute-values": {},
+     "target-credit": "",
+     "type": "streaming",
+     "attribute-ids": {},
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "begin": null,
+     "url": {
+      "id": "ce266a67-faf9-4965-b3b4-8566120f5a31",
+      "resource": "https://music.apple.com/in/song/1648663570"
+     }
+    },
+    {
+     "attribute-ids": {},
+     "type": "streaming",
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "url": {
+      "resource": "https://tidal.com/track/252606900",
+      "id": "590dd09d-812d-417e-b919-fd6d1c5944e6"
+     },
+     "begin": null,
+     "ended": false,
+     "direction": "forward",
+     "end": null,
+     "target-type": "url",
+     "source-credit": "",
+     "attributes": [],
+     "target-credit": "",
+     "attribute-values": {}
+    }
+   ],
+   "length": 268000
+  },
+  "recording-yoru": {
+   "title": "夜に駆ける",
+   "disambiguation": "",
+   "id": "57a6dff3-daee-4e63-bc82-6bd6f5df2957",
+   "artist-credit": [
+    {
+     "name": "YOASOBI",
+     "joinphrase": "",
+     "artist": {
+      "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+      "id": "df6c619f-4334-43e2-8b6a-4a32af1e4f85",
+      "country": "JP",
+      "disambiguation": "",
+      "sort-name": "YOASOBI",
+      "type": "Group",
+      "name": "YOASOBI"
+     }
+    }
+   ],
+   "isrcs": [
+    "JPP301900716"
+   ],
+   "length": 258839,
+   "relations": [
+    {
+     "attribute-values": {},
+     "end": null,
+     "ended": false,
+     "type": "free streaming",
+     "target-type": "url",
+     "attribute-ids": {},
+     "direction": "forward",
+     "url": {
+      "id": "8e1742dc-9086-4794-9cba-475eb88bf1f6",
+      "resource": "https://open.spotify.com/track/6MCjmGYlw6mQVWRFVgBRvB"
+     },
+     "attributes": [],
+     "begin": null,
+     "target-credit": "",
+     "source-credit": "",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c"
+    },
+    {
+     "begin": null,
+     "attributes": [],
+     "url": {
+      "resource": "https://soundcloud.com/yoasobimusic/into-the-night",
+      "id": "d25949c8-f8da-4f4c-874f-7fc6fa7b719b"
+     },
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "source-credit": "",
+     "target-credit": "",
+     "ended": false,
+     "end": null,
+     "attribute-values": {},
+     "direction": "forward",
+     "attribute-ids": {},
+     "type": "free streaming",
+     "target-type": "url"
+    },
+    {
+     "target-type": "url",
+     "type": "free streaming",
+     "direction": "forward",
+     "attribute-ids": {},
+     "attribute-values": {},
+     "end": null,
+     "ended": false,
+     "target-credit": "",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "source-credit": "",
+     "url": {
+      "resource": "https://www.deezer.com/track/1155879632",
+      "id": "ddba25ca-fc44-490f-9907-c9888fab17b6"
+     },
+     "begin": null,
+     "attributes": []
+    },
+    {
+     "end": null,
+     "attribute-values": {},
+     "ended": false,
+     "type": "purchase for download",
+     "target-type": "url",
+     "direction": "forward",
+     "attribute-ids": {},
+     "url": {
+      "resource": "https://music.apple.com/jp/song/1542182776",
+      "id": "261d3cc9-7969-4bb0-b25e-d384f3e86077"
+     },
+     "attributes": [],
+     "begin": null,
+     "target-credit": "",
+     "source-credit": "",
+     "type-id": "92777657-504c-4acb-bd33-51a201bd57e1"
+    },
+    {
+     "target-credit": "",
+     "type-id": "92777657-504c-4acb-bd33-51a201bd57e1",
+     "source-credit": "",
+     "url": {
+      "resource": "https://open.qobuz.com/track/106749578",
+      "id": "f4cf1718-564f-4463-ae60-a29e968b0924"
+     },
+     "begin": null,
+     "attributes": [],
+     "type": "purchase for download",
+     "target-type": "url",
+     "attribute-ids": {},
+     "direction": "forward",
+     "end": null,
+     "attribute-values": {},
+     "ended": false
+    },
+    {
+     "attributes": [],
+     "begin": null,
+     "url": {
+      "id": "261d3cc9-7969-4bb0-b25e-d384f3e86077",
+      "resource": "https://music.apple.com/jp/song/1542182776"
+     },
+     "source-credit": "",
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "target-credit": "",
+     "ended": false,
+     "end": null,
+     "attribute-values": {},
+     "attribute-ids": {},
+     "direction": "forward",
+     "type": "streaming",
+     "target-type": "url"
+    },
+    {
+     "target-credit": "",
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "source-credit": "",
+     "url": {
+      "resource": "https://open.qobuz.com/track/106749578",
+      "id": "f4cf1718-564f-4463-ae60-a29e968b0924"
+     },
+     "begin": null,
+     "attributes": [],
+     "target-type": "url",
+     "type": "streaming",
+     "direction": "forward",
+     "attribute-ids": {},
+     "end": null,
+     "attribute-values": {},
+     "ended": false
+    },
+    {
+     "begin": null,
+     "attributes": [],
+     "url": {
+      "resource": "https://tidal.com/track/163718326",
+      "id": "d94569fe-76a5-45e6-a3fc-89599d812871"
+     },
+     "type-id": "b5f3058a-666c-406f-aafb-f9249fc7b122",
+     "source-credit": "",
+     "target-credit": "",
+     "ended": false,
+     "end": null,
+     "attribute-values": {},
+     "direction": "forward",
+     "attribute-ids": {},
+     "target-type": "url",
+     "type": "streaming"
+    }
+   ],
+   "video": false,
+   "first-release-date": "2019-12-14"
+  },
+  "release-lover": {
+   "status": "Official",
+   "text-representation": {
+    "script": "Latn",
+    "language": "eng"
+   },
+   "date": "2019-08-23",
+   "packaging": "None",
+   "disambiguation": "",
+   "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+   "barcode": "00602508009211",
+   "quality": "normal",
+   "id": "1390df0b-e470-426d-bec6-8ba50190fdaa",
+   "asin": "B07T49ZFYZ",
+   "cover-art-archive": {
+    "back": false,
+    "front": true,
+    "darkened": false,
+    "count": 1,
+    "artwork": true
+   },
+   "country": "XW",
+   "relations": [
+    {
+     "direction": "forward",
+     "ended": false,
+     "attribute-values": {},
+     "url": {
+      "resource": "https://www.amazon.de/gp/product/B07T49ZFYZ",
+      "id": "e5205520-0954-4f87-89b0-138484ba9431"
+     },
+     "type-id": "4f2e710d-166c-480c-a293-2e2c8d658d87",
+     "target-credit": "",
+     "source-credit": "",
+     "type": "amazon asin",
+     "begin": null,
+     "target-type": "url",
+     "end": null,
+     "attribute-ids": {},
+     "attributes": []
+    },
+    {
+     "url": {
+      "id": "ca23fcd7-22da-4203-95a6-6e3333329885",
+      "resource": "https://open.spotify.com/album/1NAmidJlEaVgA3MpcPFYGq"
+     },
+     "attribute-values": {},
+     "ended": false,
+     "direction": "forward",
+     "target-credit": "",
+     "type-id": "08445ccf-7b99-4438-9f9a-fb9ac18099ee",
+     "begin": null,
+     "type": "free streaming",
+     "source-credit": "",
+     "attributes": [],
+     "attribute-ids": {},
+     "target-type": "url",
+     "end": null
+    }
+   ],
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "release-events": [
+    {
+     "area": {
+      "type-id": null,
+      "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+      "name": "[Worldwide]",
+      "type": null,
+      "disambiguation": "",
+      "sort-name": "[Worldwide]",
+      "iso-3166-1-codes": [
+       "XW"
+      ]
+     },
+     "date": "2019-08-23"
+    }
+   ],
+   "title": "Lover"
+  },
+  "release-vida": {
+   "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+   "title": "VIDA",
+   "disambiguation": "",
+   "text-representation": {
+    "script": "Latn",
+    "language": "spa"
+   },
+   "release-events": [
+    {
+     "area": {
+      "sort-name": "[Worldwide]",
+      "disambiguation": "",
+      "name": "[Worldwide]",
+      "type": null,
+      "type-id": null,
+      "iso-3166-1-codes": [
+       "XW"
+      ],
+      "id": "525d4e18-3d00-31b9-a58b-a146a916de8f"
+     },
+     "date": "2019-02-01"
+    }
+   ],
+   "cover-art-archive": {
+    "back": false,
+    "darkened": false,
+    "front": true,
+    "count": 1,
+    "artwork": true
+   },
+   "id": "de5997fc-0d90-4c45-a3ed-dab7d142ef23",
+   "asin": null,
+   "status": "Official",
+   "packaging": "None",
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "barcode": "00602577335679",
+   "quality": "normal",
+   "date": "2019-02-01",
+   "relations": [
+    {
+     "attributes": [],
+     "begin": null,
+     "url": {
+      "id": "d9921c4b-8b77-4126-a5d1-a9c37b00288d",
+      "resource": "https://www.allmusic.com/album/release/mr0005011623"
+     },
+     "source-credit": "",
+     "type-id": "90ff18ad-3e9d-4472-a3d1-71d4df7e8484",
+     "target-credit": "",
+     "ended": false,
+     "attribute-values": {},
+     "end": null,
+     "direction": "forward",
+     "attribute-ids": {},
+     "type": "allmusic",
+     "target-type": "url"
+    },
+    {
+     "target-credit": "",
+     "type-id": "4a78823c-1c53-4176-a5f3-58026c76f2bc",
+     "source-credit": "",
+     "url": {
+      "id": "f8419613-d116-4ce0-a76a-678827862e56",
+      "resource": "https://www.discogs.com/release/13155818"
+     },
+     "begin": null,
+     "attributes": [],
+     "type": "discogs",
+     "target-type": "url",
+     "direction": "forward",
+     "attribute-ids": {},
+     "end": null,
+     "attribute-values": {},
+     "ended": false
+    },
+    {
+     "ended": false,
+     "attribute-values": {},
+     "end": null,
+     "attribute-ids": {},
+     "direction": "forward",
+     "type": "free streaming",
+     "target-type": "url",
+     "attributes": [],
+     "begin": null,
+     "url": {
+      "id": "178b8cbd-4769-4b31-9be8-f7624607fb79",
+      "resource": "https://music.youtube.com/playlist?list=OLAK5uy_maaVAsTyTB6c-EPSUeUskM-PwCMt5EqKA"
+     },
+     "source-credit": "",
+     "type-id": "08445ccf-7b99-4438-9f9a-fb9ac18099ee",
+     "target-credit": ""
+    },
+    {
+     "direction": "forward",
+     "attribute-ids": {},
+     "type": "free streaming",
+     "target-type": "url",
+     "ended": false,
+     "attribute-values": {},
+     "end": null,
+     "type-id": "08445ccf-7b99-4438-9f9a-fb9ac18099ee",
+     "source-credit": "",
+     "target-credit": "",
+     "begin": null,
+     "attributes": [],
+     "url": {
+      "id": "4a9d3b98-8040-4a53-b2aa-a1162769609a",
+      "resource": "https://open.spotify.com/album/5C0YLr4OoRGFDaqdMQmkeH"
+     }
+    },
+    {
+     "direction": "forward",
+     "attribute-ids": {},
+     "target-type": "url",
+     "type": "free streaming",
+     "ended": false,
+     "end": null,
+     "attribute-values": {},
+     "type-id": "08445ccf-7b99-4438-9f9a-fb9ac18099ee",
+     "source-credit": "",
+     "target-credit": "",
+     "begin": null,
+     "attributes": [],
+     "url": {
+      "resource": "https://www.deezer.com/album/85603632",
+      "id": "9ef3de6f-339e-426a-8b1e-9e275969a305"
+     }
+    },
+    {
+     "type-id": "98e08c20-8402-4163-8970-53504bb6a1e4",
+     "source-credit": "",
+     "target-credit": "",
+     "begin": null,
+     "attributes": [],
+     "url": {
+      "resource": "https://mora.jp/package/43000006/00602577335679/",
+      "id": "0e200884-5491-4432-a8c1-645b57aa8873"
+     },
+     "direction": "forward",
+     "attribute-ids": {},
+     "type": "purchase for download",
+     "target-type": "url",
+     "ended": false,
+     "end": null,
+     "attribute-values": {}
+    },
+    {
+     "direction": "forward",
+     "attribute-ids": {},
+     "type": "purchase for download",
+     "target-type": "url",
+     "ended": false,
+     "attribute-values": {},
+     "end": null,
+     "type-id": "98e08c20-8402-4163-8970-53504bb6a1e4",
+     "source-credit": "",
+     "target-credit": "",
+     "begin": null,
+     "attributes": [],
+     "url": {
+      "resource": "https://mora.jp/package/43000006/00602577335679_L/",
+      "id": "d8ffa910-980f-4d29-ae5c-589882eb77a8"
+     }
+    },
+    {
+     "source-credit": "",
+     "type-id": "98e08c20-8402-4163-8970-53504bb6a1e4",
+     "target-credit": "",
+     "attributes": [],
+     "begin": null,
+     "url": {
+      "id": "8f8afbe7-3437-47fc-b64b-528f6d5ace03",
+      "resource": "https://ototoy.jp/_/default/p/242812"
+     },
+     "direction": "forward",
+     "attribute-ids": {},
+     "target-type": "url",
+     "type": "purchase for download",
+     "ended": false,
+     "attribute-values": {},
+     "end": null
+    },
+    {
+     "ended": false,
+     "attribute-values": {},
+     "end": null,
+     "direction": "forward",
+     "attribute-ids": {},
+     "target-type": "url",
+     "type": "purchase for download",
+     "attributes": [],
+     "begin": null,
+     "url": {
+      "id": "e26c07f6-01ae-47db-896d-4b3159f96dcb",
+      "resource": "https://us.7digital.com/artist/luis-fonsi/release/vida-8993796"
+     },
+     "source-credit": "",
+     "type-id": "98e08c20-8402-4163-8970-53504bb6a1e4",
+     "target-credit": ""
+    },
+    {
+     "direction": "forward",
+     "attribute-ids": {},
+     "target-type": "url",
+     "type": "purchase for download",
+     "ended": false,
+     "end": null,
+     "attribute-values": {},
+     "type-id": "98e08c20-8402-4163-8970-53504bb6a1e4",
+     "source-credit": "",
+     "target-credit": "",
+     "begin": null,
+     "attributes": [],
+     "url": {
+      "resource": "https://www.qobuz.com/us-en/album/vida-luis-fonsi/endi1q999f1ab",
+      "id": "06242dd1-d0ee-4fef-ba02-eae9c58b5ca1"
+     }
+    },
+    {
+     "target-credit": "",
+     "source-credit": "",
+     "type-id": "320adf26-96fa-4183-9045-1f5f32f833cb",
+     "url": {
+      "id": "f068a988-66de-4872-8df2-0e23a9db7d37",
+      "resource": "https://audiomack.com/luisfonsi/album/vida-2878248"
+     },
+     "attributes": [],
+     "begin": null,
+     "type": "streaming",
+     "target-type": "url",
+     "direction": "forward",
+     "attribute-ids": {},
+     "end": null,
+     "attribute-values": {},
+     "ended": false
+    },
+    {
+     "url": {
+      "resource": "https://music.amazon.com/albums/B07LHH6Z7Y",
+      "id": "755f0794-478b-4157-ab4f-0b056656b0b6"
+     },
+     "attributes": [],
+     "begin": null,
+     "target-credit": "",
+     "source-credit": "",
+     "type-id": "320adf26-96fa-4183-9045-1f5f32f833cb",
+     "end": null,
+     "attribute-values": {},
+     "ended": false,
+     "target-type": "url",
+     "type": "streaming",
+     "direction": "forward",
+     "attribute-ids": {}
+    },
+    {
+     "direction": "forward",
+     "attribute-ids": {},
+     "target-type": "url",
+     "type": "streaming",
+     "ended": false,
+     "attribute-values": {},
+     "end": null,
+     "type-id": "320adf26-96fa-4183-9045-1f5f32f833cb",
+     "source-credit": "",
+     "target-credit": "",
+     "begin": null,
+     "attributes": [],
+     "url": {
+      "resource": "https://open.qobuz.com/album/endi1q999f1ab",
+      "id": "faff4335-8308-4faa-82ff-c825b9370517"
+     }
+    },
+    {
+     "target-credit": "",
+     "source-credit": "",
+     "type-id": "320adf26-96fa-4183-9045-1f5f32f833cb",
+     "url": {
+      "id": "911d8e62-d6fa-4206-b5cc-824731256bca",
+      "resource": "https://soundcloud.com/luisfonsiofficial/sets/vida-61"
+     },
+     "attributes": [],
+     "begin": null,
+     "target-type": "url",
+     "type": "streaming",
+     "direction": "forward",
+     "attribute-ids": {},
+     "end": null,
+     "attribute-values": {},
+     "ended": false
+    },
+    {
+     "type": "streaming",
+     "target-type": "url",
+     "attribute-ids": {},
+     "direction": "forward",
+     "attribute-values": {},
+     "end": null,
+     "ended": false,
+     "target-credit": "",
+     "type-id": "320adf26-96fa-4183-9045-1f5f32f833cb",
+     "source-credit": "",
+     "url": {
+      "id": "d6dff05d-39ba-4e90-8729-1d349d30b3d4",
+      "resource": "https://tidal.com/album/103378033"
+     },
+     "begin": null,
+     "attributes": []
+    },
+    {
+     "attribute-values": {},
+     "end": null,
+     "ended": false,
+     "target-type": "url",
+     "type": "streaming",
+     "attribute-ids": {},
+     "direction": "forward",
+     "url": {
+      "resource": "https://www.qobuz.com/us-en/album/vida-luis-fonsi/endi1q999f1ab",
+      "id": "06242dd1-d0ee-4fef-ba02-eae9c58b5ca1"
+     },
+     "attributes": [],
+     "begin": null,
+     "target-credit": "",
+     "source-credit": "",
+     "type-id": "320adf26-96fa-4183-9045-1f5f32f833cb"
+    }
+   ],
+   "country": "XW"
+  },
+  "url-album-lover": {
+   "relations": [
+    {
+     "attribute-ids": {},
+     "attribute-values": {},
+     "end": null,
+     "ended": false,
+     "target-type": "release",
+     "begin": null,
+     "release": {
+      "disambiguation": "",
+      "barcode": "00602508009211",
+      "packaging": null,
+      "title": "Lover",
+      "date": "2019-08-23",
+      "status-id": null,
+      "id": "1390df0b-e470-426d-bec6-8ba50190fdaa",
+      "release-events": [
+       {
+        "date": "2019-08-23",
+        "area": {
+         "sort-name": "[Worldwide]",
+         "disambiguation": "",
+         "iso-3166-1-codes": [
+          "XW"
+         ],
+         "name": "[Worldwide]",
+         "type": null,
+         "type-id": null,
+         "id": "525d4e18-3d00-31b9-a58b-a146a916de8f"
+        }
+       }
+      ],
+      "packaging-id": null,
+      "status": null,
+      "text-representation": {
+       "language": "eng",
+       "script": "Latn"
+      },
+      "quality": "normal",
+      "country": "XW"
+     },
+     "type-id": "08445ccf-7b99-4438-9f9a-fb9ac18099ee",
+     "type": "free streaming",
+     "attributes": [],
+     "target-credit": "",
+     "source-credit": "",
+     "direction": "backward"
+    }
+   ],
+   "resource": "https://open.spotify.com/album/1NAmidJlEaVgA3MpcPFYGq",
+   "id": "ca23fcd7-22da-4203-95a6-6e3333329885"
+  },
+  "url-album-vida": {
+   "relations": [
+    {
+     "source-credit": "",
+     "type-id": "08445ccf-7b99-4438-9f9a-fb9ac18099ee",
+     "target-credit": "",
+     "attributes": [],
+     "begin": null,
+     "attribute-ids": {},
+     "direction": "backward",
+     "release": {
+      "quality": "normal",
+      "date": "2019-02-01",
+      "country": "XW",
+      "id": "de5997fc-0d90-4c45-a3ed-dab7d142ef23",
+      "status": null,
+      "packaging": null,
+      "status-id": null,
+      "barcode": "00602577335679",
+      "text-representation": {
+       "language": "spa",
+       "script": "Latn"
+      },
+      "release-events": [
+       {
+        "area": {
+         "type": null,
+         "name": "[Worldwide]",
+         "disambiguation": "",
+         "sort-name": "[Worldwide]",
+         "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+         "iso-3166-1-codes": [
+          "XW"
+         ],
+         "type-id": null
+        },
+        "date": "2019-02-01"
+       }
+      ],
+      "packaging-id": null,
+      "title": "VIDA",
+      "disambiguation": ""
+     },
+     "target-type": "release",
+     "type": "free streaming",
+     "ended": false,
+     "end": null,
+     "attribute-values": {}
+    }
+   ],
+   "id": "4a9d3b98-8040-4a53-b2aa-a1162769609a",
+   "resource": "https://open.spotify.com/album/5C0YLr4OoRGFDaqdMQmkeH"
+  },
+  "url-cruel-summer": {
+   "resource": "https://open.spotify.com/track/1BxfuPKGuaTgP7aM0Bbdwr",
+   "id": "b83e8f18-5b83-4a02-8808-f725faa861db",
+   "relations": [
+    {
+     "attribute-ids": {},
+     "attributes": [],
+     "begin": null,
+     "direction": "backward",
+     "end": null,
+     "attribute-values": {},
+     "source-credit": "",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "target-type": "recording",
+     "target-credit": "",
+     "type": "free streaming",
+     "ended": false,
+     "recording": {
+      "id": "f7f6fb88-e5b8-49aa-ad11-75f5416bad56",
+      "title": "Cruel Summer",
+      "video": false,
+      "length": 178000,
+      "disambiguation": ""
+     }
+    }
+   ]
+  },
+  "url-despacito": {
+   "relations": [
+    {
+     "end": null,
+     "attribute-values": {},
+     "recording": {
+      "video": false,
+      "disambiguation": "",
+      "length": 229706,
+      "title": "Despacito",
+      "id": "1109d8da-ce4a-4739-9414-242dc3e9b81c"
+     },
+     "begin": null,
+     "attributes": [],
+     "ended": false,
+     "target-credit": "",
+     "target-type": "recording",
+     "type": "free streaming",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "direction": "backward",
+     "attribute-ids": {},
+     "source-credit": ""
+    }
+   ],
+   "resource": "https://open.spotify.com/track/6habFhsOp2NvshLv26DqMb",
+   "id": "782e5f46-dd4f-4381-8fd2-1b508662b96c"
+  },
+  "url-kesariya": {
+   "id": "285150a3-86cb-49a2-98e8-90e2d1618f3d",
+   "resource": "https://open.spotify.com/track/4UMIv5jd9gK98a39BQRD9X",
+   "relations": [
+    {
+     "source-credit": "",
+     "type": "free streaming",
+     "attribute-values": {},
+     "target-credit": "",
+     "ended": false,
+     "direction": "backward",
+     "target-type": "recording",
+     "recording": {
+      "id": "393ad701-a13d-4f1c-9e3f-65dfd7cac167",
+      "disambiguation": "from the film \"Brahmastra\"",
+      "length": 268000,
+      "video": false,
+      "title": "Kesariya"
+     },
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "begin": null,
+     "attributes": [],
+     "attribute-ids": {},
+     "end": null
+    }
+   ]
+  },
+  "url-never-gonna": {
+   "help": "For usage, please see: https://musicbrainz.org/development/mmd",
+   "error": "Not Found"
+  },
+  "url-yoru": {
+   "id": "8e1742dc-9086-4794-9cba-475eb88bf1f6",
+   "resource": "https://open.spotify.com/track/6MCjmGYlw6mQVWRFVgBRvB",
+   "relations": [
+    {
+     "attribute-values": {},
+     "end": null,
+     "begin": null,
+     "recording": {
+      "title": "夜に駆ける",
+      "length": 258839,
+      "video": false,
+      "disambiguation": "",
+      "id": "57a6dff3-daee-4e63-bc82-6bd6f5df2957"
+     },
+     "ended": false,
+     "attributes": [],
+     "target-credit": "",
+     "target-type": "recording",
+     "type": "free streaming",
+     "type-id": "7e41ef12-a124-4324-afdb-fdbae687a89c",
+     "source-credit": "",
+     "attribute-ids": {},
+     "direction": "backward"
+    }
+   ]
+  }
+ }
+}

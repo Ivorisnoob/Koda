@@ -9,7 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.Song
+import com.ivor.ivormusic.data.SpotifyLinks
+import com.ivor.ivormusic.data.SpotifyMatcher
 import com.ivor.ivormusic.data.VideoItem
 import com.ivor.ivormusic.data.VideoQueue
 import com.ivor.ivormusic.data.YouTubeLinkParser
@@ -104,20 +107,46 @@ fun SharedLinkHandler(
         fun toast(message: String) =
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
-        // A Spotify playlist or album: nothing to play, so it goes to the
-        // import screen, which finds the same songs on YouTube Music.
-        if (com.ivor.ivormusic.data.SpotifyLinks.parse(pending.text) != null) {
+        // A Spotify link. Nothing plays from Spotify: a song is found on
+        // YouTube Music and played, an album opens its YouTube Music page,
+        // and a playlist goes to the import screen, which reads it whole.
+        if (SpotifyLinks.isSpotify(pending.text)) {
             if (localOnlyMode) {
-                toast("Local only mode is on. Turn it off in Settings to import from Spotify.")
-            } else {
-                onNavigateHome()
-                homeViewModel.requestSpotifyImport(pending.text)
+                toast(context.getString(R.string.spotify_open_local_only))
+                return@LaunchedEffect
+            }
+            onNavigateHome()
+            val ref = homeViewModel.resolveSpotifyLink(pending.text)
+            if (ref == null) {
+                toast(context.getString(R.string.spotify_open_failed))
+                return@LaunchedEffect
+            }
+            if (!ref.isCollection || ref.kind == "album") {
+                Toast.makeText(context, context.getString(R.string.spotify_open_finding), Toast.LENGTH_SHORT).show()
+            }
+            when (val opening = homeViewModel.openSpotify(ref)) {
+                is HomeViewModel.SpotifyOpening.Play -> playerViewModel.playSong(opening.song)
+                is HomeViewModel.SpotifyOpening.Page -> homeViewModel.requestPlaylistPage(opening.item)
+                is HomeViewModel.SpotifyOpening.Import -> homeViewModel.requestSpotifyImport(opening.link)
+                is HomeViewModel.SpotifyOpening.NotFound -> toast(
+                    context.getString(
+                        R.string.spotify_open_not_found,
+                        opening.track.title,
+                        SpotifyMatcher.leadArtist(opening.track)
+                    )
+                )
+                HomeViewModel.SpotifyOpening.Unreadable -> toast(context.getString(R.string.spotify_open_failed))
             }
             return@LaunchedEffect
         }
 
         val link = YouTubeLinkParser.parseFromSharedText(pending.text)
         if (link == null) {
+            // A Spotify page Koda can't open (an artist, a podcast) gets Spotify's message, not YouTube's.
+            if (pending.text.contains("open.spotify.com", ignoreCase = true)) {
+                toast(context.getString(R.string.spotify_open_failed))
+                return@LaunchedEffect
+            }
             toast("No YouTube link found in what you shared")
             return@LaunchedEffect
         }
