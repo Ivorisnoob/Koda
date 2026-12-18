@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,6 +104,15 @@ import com.ivor.ivormusic.data.groupSongsByArtist
 import com.ivor.ivormusic.data.isUnknownAlbum
 import com.ivor.ivormusic.data.isUnknownArtist
 import com.ivor.ivormusic.data.sortedInAlbumOrder
+import com.ivor.ivormusic.data.genreKey
+import com.ivor.ivormusic.data.groupSongsByGenre
+import com.ivor.ivormusic.data.IndexSection
+import com.ivor.ivormusic.data.indexSections
+import com.ivor.ivormusic.data.librarySortKey
+import com.ivor.ivormusic.data.sectionAt
+import com.ivor.ivormusic.data.sortedByLibraryKey
+import com.ivor.ivormusic.ui.components.AlphabetIndexRail
+import com.ivor.ivormusic.ui.components.AlphabetIndexRailInset
 import com.ivor.ivormusic.ui.artist.ArtistScreen
 import com.ivor.ivormusic.ui.components.ExpressivePullToRefresh
 import com.ivor.ivormusic.ui.components.VideoThumbnail
@@ -147,6 +157,12 @@ const val READY_OFFLINE_ID = "READY_OFFLINE"
  * with that id; "RTM" and "Ready offline" are not.
  */
 private val NON_SHAREABLE_PLAYLIST_IDS = setOf("RTM", READY_OFFLINE_ID)
+
+/**
+ * Id prefix of a genre page: the Library's own songs under one genre tag,
+ * with nothing on YouTube behind it to save, share or send.
+ */
+const val GENRE_PAGE_PREFIX = "GENRE:"
 
 /**
  * The Main Library Navigation Hub.
@@ -262,6 +278,9 @@ fun LibraryContent(
     // page, shown if the full track list cannot be fetched (offline). Keyed by
     // the release id, so it never reaches a playlist opened any other way.
     var selectedPlaylistFallback by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
+    var selectedGenreName by rememberSaveable { mutableStateOf<String?>(null) }
+    // Not saved, as the album's are not: gathered again by genre on the way back.
+    var selectedGenreSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
 
     // The pages under the open one, for a route opened from inside another
     // (an album or a similar artist from an artist page). Back returns to the
@@ -284,7 +303,9 @@ fun LibraryContent(
                 artistId = selectedArtistId,
                 albumName = selectedAlbumName,
                 albumSongs = selectedAlbumSongs,
-                playlistFallback = selectedPlaylistFallback
+                playlistFallback = selectedPlaylistFallback,
+                genreName = selectedGenreName,
+                genreSongs = selectedGenreSongs
             )
         )
         poppingHistory = false
@@ -312,6 +333,16 @@ fun LibraryContent(
         }
     }
 
+    // The same for a restored genre route.
+    LaunchedEffect(currentRoute, selectedGenreName, songs) {
+        val genre = selectedGenreName
+        if (currentRoute == LibraryRoute.Genre && genre != null && selectedGenreSongs.isEmpty()) {
+            val key = genreKey(genre)
+            selectedGenreSongs = songs.groupSongsByGenre()
+                .firstOrNull { genreKey(it.first) == key }?.second.orEmpty()
+        }
+    }
+
     // A route that cannot draw its page never stays open. An open route covers
     // the Library and takes its taps, so one with nothing to show leaves a
     // screen that looks like the Library and answers to nothing.
@@ -319,6 +350,7 @@ fun LibraryContent(
         LibraryRoute.Playlist, LibraryRoute.ImportSongs, LibraryRoute.AddSongs -> selectedPlaylist != null
         LibraryRoute.Album -> selectedAlbumName != null
         LibraryRoute.Artist -> selectedArtistName != null
+        LibraryRoute.Genre -> selectedGenreName != null
         else -> true
     }
     LaunchedEffect(routeHasPage) {
@@ -444,6 +476,8 @@ fun LibraryContent(
             selectedAlbumName = entry.albumName
             selectedAlbumSongs = entry.albumSongs
             selectedPlaylistFallback = entry.playlistFallback
+            selectedGenreName = entry.genreName
+            selectedGenreSongs = entry.genreSongs
             poppingHistory = true
             currentRoute = entry.route
         } else if (returnsToCaller) {
@@ -490,6 +524,12 @@ fun LibraryContent(
                     currentRoute = LibraryRoute.Artist
                 },
                 onNavigateToAlbum = { album, songs -> startFresh(); openAlbum(album, songs) },
+                onNavigateToGenre = { genre, genreSongs ->
+                    startFresh()
+                    selectedGenreName = genre
+                    selectedGenreSongs = genreSongs
+                    currentRoute = LibraryRoute.Genre
+                },
                 onNavigateToStats = {
                     startFresh()
                     currentRoute = LibraryRoute.Stats
@@ -577,6 +617,40 @@ fun LibraryContent(
                         onAddSongsRequest = null,
                         onSearchSongsRequest = null
                     )
+                }
+            }
+            LibraryRoute.Genre -> {
+                selectedGenreName?.let { genre ->
+                    val artistCount = remember(selectedGenreSongs) { genreArtistCount(selectedGenreSongs) }
+                    val genreItem = PlaylistDisplayItem(
+                        name = genre,
+                        url = GENRE_PAGE_PREFIX + genreKey(genre),
+                        uploaderName = if (artistCount > 0) {
+                            pluralStringResource(R.plurals.lib_genre_artist_count, artistCount, artistCount)
+                        } else {
+                            stringResource(R.string.lib_genre_page_owner)
+                        },
+                        itemCount = selectedGenreSongs.size,
+                        thumbnailUrl = genreCovers(selectedGenreSongs, 1).firstOrNull()
+                    )
+                    // The page reads its songs once per id; a genre restored
+                    // before the device scan came back starts again when they do.
+                    key(selectedGenreSongs.isEmpty()) {
+                        PlaylistDetailScreen(
+                            playlist = genreItem,
+                            onBack = { back() },
+                            onPlayQueue = onPlayQueue,
+                            onShuffleQueue = onShuffleQueue,
+                            viewModel = viewModel,
+                            preloadedSongs = selectedGenreSongs,
+                            isAlbum = false,
+                            onSongLongPress = onSongLongPress,
+                            onEnqueueSong = onEnqueueSong,
+                            // Made from tags, not an editable local playlist.
+                            onAddSongsRequest = null,
+                            onSearchSongsRequest = null
+                        )
+                    }
                 }
             }
             LibraryRoute.Artist -> {
@@ -732,6 +806,7 @@ fun LibraryContent(
                     LibraryRoute.Playlist, LibraryRoute.ImportSongs, LibraryRoute.AddSongs ->
                         LibraryOpenItem(playlistId = selectedPlaylist?.id)
                     LibraryRoute.Album -> LibraryOpenItem(albumName = selectedAlbumName)
+                    LibraryRoute.Genre -> LibraryOpenItem(genreName = selectedGenreName)
                     LibraryRoute.Artist -> LibraryOpenItem(artistName = selectedArtistName)
                     else -> null
                 }
@@ -849,7 +924,9 @@ private data class LibraryBackEntry(
     val artistId: String?,
     val albumName: String?,
     val albumSongs: List<Song>,
-    val playlistFallback: Pair<String, List<Song>>?
+    val playlistFallback: Pair<String, List<Song>>?,
+    val genreName: String? = null,
+    val genreSongs: List<Song> = emptyList()
 )
 
 enum class LibraryRoute {
@@ -861,14 +938,18 @@ enum class LibraryRoute {
     /** Recents, likes and a YouTube Music search into the open playlist (PlaylistAddSongsScreen). */
     AddSongs,
     /** A Spotify playlist or album, matched on YouTube Music into a new device playlist (SpotifyImportScreen). */
-    SpotifyImport
+    SpotifyImport,
+    /** The device songs tagged with one genre. */
+    Genre
 }
 
 enum class LibraryTab(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
     All("All", com.ivor.ivormusic.R.string.library_tab_all),
     Playlists("Playlists", com.ivor.ivormusic.R.string.library_tab_playlists),
     Artists("Artists", com.ivor.ivormusic.R.string.library_tab_artists),
-    Albums("Albums", com.ivor.ivormusic.R.string.library_tab_albums)
+    Albums("Albums", com.ivor.ivormusic.R.string.library_tab_albums),
+    /** Device songs by their genre tag; only offered for the device library. */
+    Genres("Genres", com.ivor.ivormusic.R.string.library_tab_genres)
 }
 
 /**
@@ -893,16 +974,24 @@ enum class LibraryGroupSort(val label: Int, val icon: ImageVector) {
     MostSongs(R.string.lib_group_sort_songs, Icons.Rounded.LibraryMusic),
     MostPlayed(R.string.lib_group_sort_played, Icons.Rounded.TrendingUp);
 
-    /** [groups] (a name and its songs) in this order; ties fall back to the name. */
+    /**
+     * [groups] (a name and its songs) in this order; ties fall back to the
+     * name, folded as the A-Z index reads it, so "Émilie" files under E.
+     */
     fun <T> apply(groups: List<Pair<String, List<T>>>, plays: (T) -> Int): List<Pair<String, List<T>>> {
-        val byName = compareBy<Pair<String, List<T>>> { it.first.lowercase() }
-        return when (this) {
-            Name -> groups.sortedWith(byName)
-            MostSongs -> groups.sortedWith(compareByDescending<Pair<String, List<T>>> { it.second.size }.then(byName))
-            MostPlayed -> groups.sortedWith(
-                compareByDescending<Pair<String, List<T>>> { g -> g.second.sumOf(plays) }.then(byName)
-            )
+        // Each name folded and each total counted once, not per comparison:
+        // (group, rank, folded name).
+        val keyed = groups.map { group ->
+            val rank = when (this) {
+                Name -> 0
+                MostSongs -> group.second.size
+                MostPlayed -> group.second.sumOf(plays)
+            }
+            Triple(group, rank, librarySortKey(group.first))
         }
+        return keyed
+            .sortedWith(compareByDescending<Triple<Pair<String, List<T>>, Int, String>> { it.second }.thenBy { it.third })
+            .map { it.first }
     }
 
     companion object {
@@ -1065,6 +1154,7 @@ fun LibraryMainScreen(
     onNavigateToArtist: (String) -> Unit,
     onNavigateToFollowedArtist: (com.ivor.ivormusic.data.TasteArtist) -> Unit = {},
     onNavigateToAlbum: (String, List<Song>) -> Unit,
+    onNavigateToGenre: (String, List<Song>) -> Unit = { _, _ -> },
     onNavigateToStats: () -> Unit,
     onNavigateToHistory: () -> Unit,
     /** Songs cached in full; the entry point hides itself when nothing is. */
@@ -1117,9 +1207,12 @@ fun LibraryMainScreen(
     // Tabs switched off under Home and navigation (#373). Never none: a
     // stored set naming every tab is read as naming none.
     val libraryNavigation by themePreferences.homeNavigation.collectAsState()
-    val visibleTabs = remember(libraryNavigation.hiddenLibraryTabs) {
-        LibraryTab.entries.filter { it.name !in libraryNavigation.hiddenLibraryTabs }
-            .ifEmpty { LibraryTab.entries }
+    val visibleTabs = remember(libraryNavigation.hiddenLibraryTabs, isLocalLibrary) {
+        // Genres come from the tags in device files; the YouTube library's
+        // songs carry none, so there the tab would only ever be empty.
+        val offered = LibraryTab.entries.filter { isLocalLibrary || it != LibraryTab.Genres }
+        offered.filter { it.name !in libraryNavigation.hiddenLibraryTabs }
+            .ifEmpty { offered }
     }
     val selectedTab = remember(storedTabName, visibleTabs) {
         visibleTabs.firstOrNull { it.name == storedTabName } ?: visibleTabs.first()
@@ -1148,9 +1241,11 @@ fun LibraryMainScreen(
 
     val sortedSongs = remember(librarySongs, sortOption, playCounts) {
         when (sortOption) {
-            LibrarySortOption.Title -> librarySongs.sortedBy { it.title.lowercase() }
-            LibrarySortOption.Artist -> librarySongs.sortedBy { it.artist.lowercase() }
-            LibrarySortOption.Album -> librarySongs.sortedBy { it.album.lowercase() }
+            // Folded as the A-Z index reads them, so a name with an accent
+            // sits with its letter and the index never offers one twice.
+            LibrarySortOption.Title -> librarySongs.sortedByLibraryKey { it.title }
+            LibrarySortOption.Artist -> librarySongs.sortedByLibraryKey { it.artist }
+            LibrarySortOption.Album -> librarySongs.sortedByLibraryKey { it.album }
             // Never-played songs land at the bottom in a stable alphabetical
             // order rather than whatever order the library happened to build in
             LibrarySortOption.MostPlayed -> librarySongs.sortedWith(
@@ -1252,11 +1347,18 @@ fun LibraryMainScreen(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
+                        // Five tabs share a phone's width, so a long label
+                        // (or a large font) steps down rather than cutting off.
                         Text(
                             text = stringResource(tab.labelRes),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
+                            maxLines = 1,
+                            autoSize = TextAutoSize.StepBased(
+                                minFontSize = 10.sp,
+                                maxFontSize = MaterialTheme.typography.labelLarge.fontSize,
+                                stepSize = 0.5.sp
+                            )
                         )
                     }
                 }
@@ -1404,6 +1506,17 @@ fun LibraryMainScreen(
                             playCounts = playCounts
                         )
                     }
+                    LibraryTab.Genres -> {
+                        val genreSort by themePreferences.libraryGenreSort.collectAsState()
+                        GenresGrid(
+                            songs = librarySongs,
+                            onGenreClick = onNavigateToGenre,
+                            contentPadding = contentPadding,
+                            sort = LibraryGroupSort.from(genreSort),
+                            onSortChange = { themePreferences.setLibraryGenreSort(it.name) },
+                            playCounts = playCounts
+                        )
+                    }
                 }
             }
         }
@@ -1447,6 +1560,25 @@ fun AllSongsList(
     val downloadedIds = remember(downloadedSongs) { downloadedSongs.map { it.id }.toSet() }
     OfferSongsForSelection(songs)
 
+    // Where the tracks start in the list: the liked hero, the shortcuts card,
+    // the recents rail with its header, then the tracks header.
+    val tracksStart = (if (likedSongs.isNotEmpty()) 1 else 0) + 1 +
+        (if (recentlyPlayed.isNotEmpty()) 2 else 0) + 1
+    // The A-Z index, for the sorts that are alphabetical. The others (most
+    // played, recently added) have no letters to jump between.
+    val letterSections = remember(songs, sortOption, tracksStart) {
+        val name: ((Song) -> String)? = when (sortOption) {
+            LibrarySortOption.Title -> { song -> song.title }
+            LibrarySortOption.Artist -> { song -> song.artist }
+            LibrarySortOption.Album -> { song -> song.album }
+            else -> null
+        }
+        if (name == null) emptyList()
+        else libraryIndexFor(songs.map { librarySortKey(name(it)) }, tracksStart)
+    }
+    val scope = rememberCoroutineScope()
+
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1644,10 +1776,27 @@ fun AllSongsList(
                     showDuration = sortLabel == null,
                     trailingLabel = sortLabel,
                     onLongClick = onSongLongPress?.let { press -> { press(song) } },
-                    onClick = { onPlayQueue(songs, song) }
+                    onClick = { onPlayQueue(songs, song) },
+                    // Rows keep clear of the index rather than sitting under it.
+                    modifier = if (letterSections.isNotEmpty()) {
+                        Modifier.padding(end = AlphabetIndexRailInset)
+                    } else {
+                        Modifier
+                    }
                 )
             }
         }
+    }
+    LibraryIndexRail(
+        sections = letterSections,
+        // Once the tracks have the screen. Over the cards above them it would
+        // only be in the way, and over the tracks header it would sit on the
+        // shuffle and sort buttons.
+        firstVisibleItem = { listState.firstVisibleItemIndex },
+        shownFrom = tracksStart,
+        onJump = { scope.launch { listState.scrollToItem(it) } },
+        contentPadding = contentPadding
+    )
     }
 }
 
@@ -2511,13 +2660,24 @@ fun ArtistsGrid(
         return
     }
 
+    // Followed artists and their header, then the sort header, come first.
+    val artistsStart = (if (followed.isNotEmpty()) 1 + followed.size else 0) + 1
+    val letterSections = remember(artists, sort, artistsStart) {
+        if (sort != LibraryGroupSort.Name) emptyList()
+        else libraryIndexFor(artists.map { librarySortKey(it.first) }, artistsStart)
+    }
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(minSize = 140.dp), // Slightly smaller for artists
         contentPadding = PaddingValues(
             top = 8.dp,
             bottom = contentPadding.calculateBottomPadding() + 16.dp,
             start = 16.dp,
-            end = 16.dp
+            end = 16.dp + if (letterSections.isNotEmpty()) AlphabetIndexRailInset else 0.dp
         ),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -2627,6 +2787,14 @@ fun ArtistsGrid(
              }
         }
     }
+    LibraryIndexRail(
+        sections = letterSections,
+        firstVisibleItem = { gridState.firstVisibleItemIndex },
+        shownFrom = artistsStart,
+        onJump = { scope.launch { gridState.scrollToItem(it) } },
+        contentPadding = contentPadding
+    )
+    }
 }
 
 @Composable
@@ -2655,13 +2823,22 @@ fun AlbumsGrid(
         return
     }
 
+    val letterSections = remember(albums, sort) {
+        if (sort != LibraryGroupSort.Name) emptyList()
+        else libraryIndexFor(albums.map { librarySortKey(it.first) }, firstItemIndex = 1)
+    }
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(minSize = 160.dp),
         contentPadding = PaddingValues(
             top = 8.dp,
             bottom = contentPadding.calculateBottomPadding() + 16.dp,
             start = 16.dp,
-            end = 16.dp
+            end = 16.dp + if (letterSections.isNotEmpty()) AlphabetIndexRailInset else 0.dp
         ),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -2690,6 +2867,271 @@ fun AlbumsGrid(
             )
         }
     }
+    LibraryIndexRail(
+        sections = letterSections,
+        firstVisibleItem = { gridState.firstVisibleItemIndex },
+        shownFrom = 1,
+        onJump = { scope.launch { gridState.scrollToItem(it) } },
+        contentPadding = contentPadding
+    )
+    }
+}
+
+@Composable
+fun GenresGrid(
+    songs: List<Song>,
+    onGenreClick: (String, List<Song>) -> Unit,
+    contentPadding: PaddingValues,
+    sort: LibraryGroupSort = LibraryGroupSort.Name,
+    onSortChange: (LibraryGroupSort) -> Unit = {},
+    playCounts: Map<String, Int> = emptyMap()
+) {
+    val genres = remember(songs, sort, playCounts) {
+        sort.apply(songs.groupSongsByGenre()) { song -> playCounts[song.id] ?: 0 }
+    }
+
+    if (genres.isEmpty()) {
+        EmptyLibraryState(
+            icon = Icons.Rounded.Category,
+            title = stringResource(R.string.no_genres_yet),
+            subtitle = stringResource(R.string.no_genres_yet_subtitle)
+        )
+        return
+    }
+
+    val letterSections = remember(genres, sort) {
+        if (sort != LibraryGroupSort.Name) emptyList()
+        else libraryIndexFor(genres.map { librarySortKey(it.first) }, firstItemIndex = 1)
+    }
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Adaptive(minSize = 160.dp),
+        contentPadding = PaddingValues(
+            top = 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+            start = 16.dp,
+            end = 16.dp + if (letterSections.isNotEmpty()) AlphabetIndexRailInset else 0.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item(key = "genres_sort", span = { GridItemSpan(maxLineSpan) }) {
+            GroupSortHeader(
+                countLabel = pluralStringResource(R.plurals.lib_genre_count, genres.size, genres.size),
+                sort = sort,
+                onSortChange = onSortChange
+            )
+        }
+        items(genres, key = { (name, _) -> "genre_" + genreKey(name) }) { (genre, genreSongs) ->
+            GenreCard(
+                name = genre,
+                songs = genreSongs,
+                selected = LocalLibraryOpenItem.current?.genreName == genre,
+                onClick = { onGenreClick(genre, genreSongs) }
+            )
+        }
+    }
+    LibraryIndexRail(
+        sections = letterSections,
+        firstVisibleItem = { gridState.firstVisibleItemIndex },
+        shownFrom = 1,
+        onJump = { scope.launch { gridState.scrollToItem(it) } },
+        contentPadding = contentPadding
+    )
+    }
+}
+
+/** Different artists in [songs], for a genre's "12 artists". */
+private fun genreArtistCount(songs: List<Song>): Int =
+    songs.asSequence()
+        .filterNot { isUnknownArtist(it.artist) }
+        .map { librarySortKey(it.artist) }
+        .distinct()
+        .count()
+
+/** Up to [limit] different covers from [songs], first albums first. */
+private fun genreCovers(songs: List<Song>, limit: Int): List<String> =
+    songs.asSequence()
+        .mapNotNull { song ->
+            song.albumArtUri?.toString()?.takeIf { it != "null" } ?: song.thumbnailUrl
+        }
+        .distinct()
+        .take(limit)
+        .toList()
+
+/**
+ * A genre in the Genres grid: four of its albums' covers as one tile, the way
+ * Apple Music and Spotify draw a mix, so a genre reads as the music in it
+ * rather than a word on a swatch. Fewer than four covers show the first one
+ * whole; none, a placeholder in the cookie shape the other tiles use.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun GenreCard(
+    name: String,
+    songs: List<Song>,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val covers = remember(songs) { genreCovers(songs, 4) }
+    val artistCount = remember(songs) { genreArtistCount(songs) }
+    val songCount = pluralStringResource(R.plurals.n_songs, songs.size, songs.size)
+    val subtitle = if (artistCount > 0) {
+        stringResource(
+            R.string.lib_genre_detail,
+            songCount,
+            pluralStringResource(R.plurals.lib_genre_artist_count, artistCount, artistCount)
+        )
+    } else {
+        songCount
+    }
+
+    // The same press spring as the album tiles beside it.
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "genreCardScale"
+    )
+    Column(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button
+            ) { onClick() }
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+                .aspectRatio(1f)
+                .fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = libraryOpenBorder(selected)
+        ) {
+            when {
+                covers.size >= 4 -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    covers.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            pair.forEach { cover ->
+                                AsyncImage(
+                                    model = cover,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                )
+                            }
+                        }
+                    }
+                }
+                covers.isNotEmpty() -> AsyncImage(
+                    model = covers.first(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop
+                )
+                else -> Box(contentAlignment = Alignment.Center) {
+                    Surface(
+                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.size(72.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Category,
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+            Text(
+                name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Below this many rows a list is short enough to scroll, and gets no index. */
+private const val INDEX_MIN_ROWS = 24
+
+/** An index of one or two letters is no faster than scrolling. */
+private const val INDEX_MIN_SECTIONS = 3
+
+/** The index for a list sorted by [keys], or none where it would not help. */
+private fun libraryIndexFor(keys: List<String>, firstItemIndex: Int): List<IndexSection> {
+    if (keys.size < INDEX_MIN_ROWS) return emptyList()
+    return indexSections(keys, firstItemIndex).takeIf { it.size >= INDEX_MIN_SECTIONS }.orEmpty()
+}
+
+/**
+ * [AlphabetIndexRail] over one of the Library's lists, drawn once the list is
+ * scrolled to [shownFrom] or past it: the first row under the list's header,
+ * so the index never sits on the header's sort button, and it arrives the
+ * moment someone starts to scroll, the way a fast scroller does. Reads the list's position through
+ * [firstVisibleItem] inside derived state, so scrolling recomposes only when
+ * the lit letter or the rail's visibility changes.
+ */
+@Composable
+private fun LibraryIndexRail(
+    sections: List<IndexSection>,
+    firstVisibleItem: () -> Int,
+    shownFrom: Int,
+    onJump: (Int) -> Unit,
+    contentPadding: PaddingValues
+) {
+    if (sections.isEmpty()) return
+    val latestFirstVisible by rememberUpdatedState(firstVisibleItem)
+    val visible by remember(shownFrom) {
+        derivedStateOf { latestFirstVisible() >= shownFrom }
+    }
+    val current by remember(sections) {
+        derivedStateOf { sectionAt(sections, latestFirstVisible()) }
+    }
+    AlphabetIndexRail(
+        visible = visible,
+        sections = sections,
+        currentSection = current,
+        onSectionSelected = { onJump(it.firstItem) },
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 8.dp)
+    )
 }
 
 // ============ UI COMPONENTS ============
@@ -3981,6 +4423,7 @@ fun PlaylistDetailScreen(
     val canSavePlaylist = remember(playlist.id, userPlaylists, isLocalPlaylist, isSavedPlaylist) {
         !isLocalPlaylist && !isVideoModePlaylist &&
             playlist.id !in NON_SAVABLE_PLAYLIST_IDS &&
+            !playlist.id.startsWith(GENRE_PAGE_PREFIX) &&
             (isSavedPlaylist || userPlaylists.none { it.id == playlist.id })
     }
     // YouTube playlists can be edited through InnerTube. "LM" (Your Likes) only
@@ -4560,7 +5003,8 @@ fun PlaylistDetailScreen(
                             // and Delete is not a peer of Rename on the page.
                             val hasRename = isLocalPlaylist || canRenameDeleteYouTube
                             val hasShare = !isLocalPlaylist && !isVideoModePlaylist &&
-                                resolvedPlaylist.id !in NON_SHAREABLE_PLAYLIST_IDS
+                                resolvedPlaylist.id !in NON_SHAREABLE_PLAYLIST_IDS &&
+                                !resolvedPlaylist.id.startsWith(GENRE_PAGE_PREFIX)
                             // Anything that is not already the user's own local
                             // playlist can be copied into one, once its tracks
                             // are on screen - an album and a generated mix
