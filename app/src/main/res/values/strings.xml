@@ -3735,4 +3735,28 @@
         <item quantity="one">and %1$d more line Koda couldn’t read</item>
         <item quantity="other">and %1$d more lines Koda couldn’t read</item>
     </plurals>
+    <!-- History search, shared by music and video history -->
+    <string name="hs_earlier_this_week">Earlier this week</string>
+    <string name="hs_last_week">Last week</string>
+    <string name="hs_earlier_this_month">Earlier this month</string>
+    <string name="hs_date_unknown">Date unknown</string>
+    <string name="hs_no_matches_title">Nothing matches “%1$s”</string>
+    <string name="hs_music_no_matches_body">Nothing in all of your listening history matches. Try fewer words, or part of a title, artist or album.</string>
+    <string name="hs_video_no_matches_body">Nothing in your watch history matches. Try fewer words, or part of a title or channel.</string>
+    <string name="hs_video_no_matches_partial_body">Nothing in the history loaded so far matches. Older history can be searched too.</string>
+    <string name="hs_video_search_placeholder">Search your watch history</string>
+    <string name="hs_video_partial">Searched the history loaded so far</string>
+    <string name="hs_search_further_back">Search further back</string>
+    <plurals name="hs_music_results">
+        <item quantity="one">%1$d song, from all of your listening history</item>
+        <item quantity="other">%1$d songs, from all of your listening history</item>
+    </plurals>
+    <plurals name="hs_video_results">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="hs_cd_plays">
+        <item quantity="one">Played once</item>
+        <item quantity="other">Played %1$d times</item>
+    </plurals>
 </resources>
