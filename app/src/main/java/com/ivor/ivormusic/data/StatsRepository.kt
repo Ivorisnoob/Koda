@@ -649,3 +649,33 @@ data class GlobalStats(
  */
 private fun Song.historyArtUri(): String? =
     albumArtUri?.takeUnless(LocalArtwork::isFileArt)?.toString()
+
+/**
+ * Each device song's cover by song id, for the screens drawn from history. A
+ * song found by scanning folders keeps no cover link in its plays (see
+ * [historyArtUri]), so Statistics, the profile and Recap take its cover from
+ * the scanned library, as the History page does.
+ */
+fun libraryCovers(songs: List<Song>): Map<String, String> = buildMap {
+    for (song in songs) {
+        if (song.source == SongSource.LOCAL) song.albumArtUri?.let { put(song.id, it.toString()) }
+    }
+}
+
+/** These plays with each device song's missing cover filled from [covers]. For showing only: never written back. */
+fun List<PlayHistoryEntry>.withLibraryCovers(covers: Map<String, String>): List<PlayHistoryEntry> =
+    if (covers.isEmpty()) this else map { entry ->
+        if (entry.thumbnailUrl == null && entry.source == SongSource.LOCAL) {
+            covers[entry.songId]?.let { entry.copy(thumbnailUrl = it) } ?: entry
+        } else entry
+    }
+
+/** These statistics with each device song's missing cover filled from [covers]. */
+fun GlobalStats.withLibraryCovers(covers: Map<String, String>): GlobalStats =
+    if (covers.isEmpty()) this else copy(
+        topSongs = topSongs.map { song ->
+            if (song.thumbnailUrl == null && song.source == SongSource.LOCAL) {
+                covers[song.songId]?.let { song.copy(thumbnailUrl = it) } ?: song
+            } else song
+        }
+    )

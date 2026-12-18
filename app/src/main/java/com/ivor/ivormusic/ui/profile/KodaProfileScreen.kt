@@ -108,9 +108,12 @@ import com.ivor.ivormusic.data.KodaProfileStore
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.Profile
 import com.ivor.ivormusic.data.ProfileManager
+import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.StatsRepository
 import com.ivor.ivormusic.data.TasteProfileStore
 import com.ivor.ivormusic.data.isUnknownArtist
+import com.ivor.ivormusic.data.libraryCovers
+import com.ivor.ivormusic.data.withLibraryCovers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -141,7 +144,10 @@ private data class ProfileListening(
 fun KodaProfileScreen(
     onBack: () -> Unit,
     onSwitchProfile: () -> Unit,
-    onOpenStats: () -> Unit
+    onOpenStats: () -> Unit,
+    // The scanned library, for the covers of songs found by scanning folders,
+    // which history keeps no cover for.
+    localSongs: List<Song> = emptyList()
 ) {
     val context = LocalContext.current
     val profileManager = remember(context) { ProfileManager(context) }
@@ -154,7 +160,7 @@ fun KodaProfileScreen(
     val profile = profiles.firstOrNull { it.id == activeId } ?: return
     val card = cards[profile.id] ?: KodaProfileCard()
 
-    val listening by produceState(ProfileListening(), activeId) {
+    val stored by produceState(ProfileListening(), activeId) {
         value = withContext(Dispatchers.Default) {
             val stats = StatsRepository(context)
             ProfileListening(
@@ -163,6 +169,9 @@ fun KodaProfileScreen(
                 likedCount = LikedSongsRepository(context).getAllLikedSongIds().size
             )
         }
+    }
+    val listening = remember(stored, localSongs) {
+        stored.copy(stats = stored.stats.withLibraryCovers(libraryCovers(localSongs)))
     }
 
     // Pictures for the top artists. A play count carries a name and nothing

@@ -5,8 +5,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ivor.ivormusic.data.PlayHistoryEntry
+import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.StatsRepository
 import com.ivor.ivormusic.data.ThemePreferences
+import com.ivor.ivormusic.data.libraryCovers
+import com.ivor.ivormusic.data.withLibraryCovers
 import com.ivor.ivormusic.data.recap.Recap
 import com.ivor.ivormusic.data.recap.RecapEngine
 import com.ivor.ivormusic.data.recap.RecapKind
@@ -86,6 +89,13 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
     private var splashChecked = false
 
     private var history: List<PlayHistoryEntry> = emptyList()
+
+    /**
+     * Covers of songs found by scanning folders, by song id. Their plays keep
+     * no cover link, so the recap fills them in from the library as it reads.
+     */
+    private var covers: Map<String, String> = emptyMap()
+    private var refreshJob: Job? = null
     private var kindChosen = false
     private var colourJob: Job? = null
     private var shelfColourJob: Job? = null
@@ -94,8 +104,11 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
     private val weekStart: DayOfWeek get() = WeekFields.of(Locale.getDefault()).firstDayOfWeek
 
     fun refresh() {
-        viewModelScope.launch {
-            val loaded = stats.loadHistory()
+        // A newer read wins: one started before the library's covers arrived
+        // must not land after the one that has them.
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val loaded = stats.loadHistory().withLibraryCovers(covers)
             val historyOn = ThemePreferences(getApplication()).isSaveMusicHistoryEnabled()
             history = loaded
             if (_colours.value.isEmpty()) _colours.value = colourStore.known()
@@ -197,7 +210,8 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (!due) return@launch
-                val loaded = stats.loadHistory()
+                val used = covers
+                val loaded = stats.loadHistory().withLibraryCovers(used)
                 val recap = withContext(Dispatchers.Default) {
                     val period = RecapPeriod.containing(
                         RecapKind.YEAR, LocalDate.of(year, 1, 1), today, weekStart, LocalDate.of(year, 1, 1)
@@ -210,15 +224,49 @@ class RecapViewModel(application: Application) : AndroidViewModel(application) {
                     _splash.value = Splash(year, recap)
                     _splashSettled.value = true
                     if (_colours.value.isEmpty()) _colours.value = colourStore.known()
-                    recap.topSongs.firstOrNull()?.takeIf { it.id !in _colours.value }?.let { top ->
-                        colourStore.fill(listOf(top.id to top.thumbnailUrl)) { id, colour ->
-                            _colours.update { it + (id to colour) }
-                        }
-                    }
+                    fillSplashColour(recap)
+                    // The library's covers came while this was being built.
+                    if (used != covers) rebuildSplash()
                 }
             } finally {
                 _splashSettled.value = true
             }
+        }
+    }
+
+    private suspend fun fillSplashColour(recap: Recap) {
+        recap.topSongs.firstOrNull()?.takeIf { it.id !in _colours.value }?.let { top ->
+            colourStore.fill(listOf(top.id to top.thumbnailUrl)) { id, colour ->
+                _colours.update { it + (id to colour) }
+            }
+        }
+    }
+
+    /**
+     * The scanned library, for the covers of songs found by scanning folders.
+     * It usually arrives after the first read of the history, so what was
+     * built without it is built again; a story already open is left alone.
+     */
+    fun useLibrary(songs: List<Song>) {
+        val next = libraryCovers(songs)
+        if (next == covers) return
+        covers = next
+        if (refreshJob != null) refresh()
+        rebuildSplash()
+    }
+
+    private fun rebuildSplash() {
+        val shown = _splash.value ?: return
+        val used = covers
+        viewModelScope.launch {
+            val loaded = stats.loadHistory().withLibraryCovers(used)
+            val rebuilt = withContext(Dispatchers.Default) {
+                RecapEngine.build(shown.recap.period, loaded, zone, LocalDate.now(zone))
+            } ?: return@launch
+            // Still the splash it was built for, and still the newest covers.
+            if (_splash.value != shown || covers != used) return@launch
+            _splash.value = shown.copy(recap = rebuilt)
+            fillSplashColour(rebuilt)
         }
     }
 
