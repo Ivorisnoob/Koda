@@ -57,6 +57,7 @@ internal data class LibraryOpenItem(
     val playlistId: String? = null,
     val albumName: String? = null,
     val artistName: String? = null,
+    val genreName: String? = null,
 )
 
 internal val LocalLibraryOpenItem =

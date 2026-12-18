@@ -41,6 +41,10 @@ data class Song(
     // usable tag; album views sort those deterministically after tagged tracks.
     val trackNumber: Int? = null,
     val discNumber: Int? = null,
+    // The device file's genre tag as the scan read it (trimmed, otherwise
+    // raw). Parsed into genres by [parseGenreTag] when the Library groups them, so
+    // a better parser later applies without a rescan. Null for streamed songs.
+    val genre: String? = null,
     // Canonical music release identity. Null for legacy rows or when the
     // source supplies no relationship/year; dateAdded is not a release date.
     val albumId: String? = null,
@@ -95,7 +99,8 @@ data class Song(
             filePath: String? = null,
             dateAdded: Long? = null,
             trackNumber: Int? = null,
-            discNumber: Int? = null
+            discNumber: Int? = null,
+            genre: String? = null
         ): Song = Song(
             id = id.toString(),
             title = title,
@@ -108,7 +113,8 @@ data class Song(
             filePath = filePath,
             dateAdded = dateAdded,
             trackNumber = trackNumber,
-            discNumber = discNumber
+            discNumber = discNumber,
+            genre = genre?.trim()?.takeIf { it.isNotEmpty() }
         )
 
         /**
