@@ -137,6 +137,39 @@
                 <data android:pathPrefix="/c/" />
                 <data android:pathPrefix="/user/" />
             </intent-filter>
+            <!--
+                Spotify links: a song plays its YouTube Music match, an album
+                opens its YouTube Music page, a playlist goes to the import
+                screen. spotify.link is what Spotify's own share button gives.
+                Nothing is played from Spotify.
+            -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="open.spotify.com" />
+                <data android:pathPrefix="/track/" />
+                <data android:pathPrefix="/album/" />
+                <data android:pathPrefix="/playlist/" />
+                <data android:pathPrefix="/intl-" />
+                <data android:pathPrefix="/embed/" />
+            </intent-filter>
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="spotify.link" />
+                <data android:host="spotify.app.link" />
+                <data android:pathPattern="/.*" />
+            </intent-filter>
 
             <!--
                 "Open with" for video files, so Koda is offered alongside the

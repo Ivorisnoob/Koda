@@ -2745,11 +2745,16 @@
     <string name="spotify_import_load_failed_hint">It may be private or removed. Check the link and your connection.</string>
     <string name="spotify_import_progress">Finding songs on YouTube Music: %1$d of %2$d</string>
     <string name="spotify_import_result">%1$d of %2$d songs found. Only exact matches are added.</string>
-    <string name="spotify_import_truncated">Spotify only shares the first 100 songs of a playlist. Longer playlists stop there.</string>
+    <string name="spotify_import_truncated">Spotify shared only the first 100 songs of this playlist, so the rest may be missing.</string>
+    <string name="spotify_import_cut">Spotify gave %1$d of this playlist\'s %2$d songs. The rest couldn\'t be read, so they\'re left out.</string>
     <string name="spotify_import_rate_limited">YouTube asked Koda to slow down, so the search stopped early. You can save what was found and try the rest later.</string>
     <string name="spotify_import_no_match">No exact match · %1$s</string>
     <string name="spotify_import_matching">Finding songs…</string>
     <string name="spotify_import_description">Imported from Spotify</string>
+    <string name="spotify_open_local_only">Local only mode is on. Turn it off in Settings to open Spotify links.</string>
+    <string name="spotify_open_finding">Finding it on YouTube Music…</string>
+    <string name="spotify_open_not_found">Couldn\'t find “%1$s” by %2$s on YouTube Music</string>
+    <string name="spotify_open_failed">Couldn\'t open that Spotify link</string>
     <plurals name="spotify_import_create_n">
         <item quantity="one">Create playlist with %1$d song</item>
         <item quantity="other">Create playlist with %1$d songs</item>

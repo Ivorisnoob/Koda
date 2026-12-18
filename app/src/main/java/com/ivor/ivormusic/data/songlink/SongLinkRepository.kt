@@ -1,12 +1,10 @@
 package com.ivor.ivormusic.data.songlink
 
-import com.ivor.ivormusic.BuildConfig
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.data.isUnknownArtist
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
@@ -156,13 +154,7 @@ class SongLinkRepository {
     }
 
     private suspend fun getMusicBrainz(url: String): String? = withTimeoutOrNull(SERVICE_TIMEOUT_MS) {
-        // MusicBrainz asks apps not to start requests more than once a second.
-        musicBrainzGate.withLock {
-            val waitMs = TimeUnit.NANOSECONDS.toMillis(nextMusicBrainzRequest - System.nanoTime())
-            if (waitMs >= 0) delay(waitMs + 1)
-            nextMusicBrainzRequest = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1_100)
-        }
-        get(url, MUSICBRAINZ_AGENT)
+        MusicBrainzGate.get(url)
     }
 
     private suspend fun get(url: String, agent: String): String? = withContext(Dispatchers.IO) {
@@ -186,10 +178,6 @@ class SongLinkRepository {
     companion object {
         private const val SERVICE_TIMEOUT_MS = 8_000L
         private const val USER_AGENT = "Koda Android (https://github.com/Ivorisnoob/Koda)"
-        // MusicBrainz asks every app to name itself, its version and a contact.
-        private val MUSICBRAINZ_AGENT = "Koda/${BuildConfig.VERSION_NAME} ( https://github.com/Ivorisnoob/Koda )"
-        private val musicBrainzGate = Mutex()
-        private var nextMusicBrainzRequest = System.nanoTime()
         private val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)

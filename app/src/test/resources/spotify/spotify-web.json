@@ -1,0 +1,149 @@
+{
+ "playlist": {
+  "revision": "AAADF9GN6aJyGB49Y28m2YdccrezQWvp",
+  "length": 500,
+  "attributes": {
+   "name": "500 Greatest Songs Of All Time",
+   "description": "500 of the best songs ever recorded",
+   "picture": "q2dwbAAA2oSrSfqpeEClwiWuCCw="
+  },
+  "contents": {
+   "pos": 0,
+   "truncated": false,
+   "items": [
+    {
+     "uri": "spotify:track:6HSXNV0b4M4cLJ7ljgVVeh",
+     "attributes": {}
+    },
+    {
+     "uri": "spotify:track:6dGnYIeXmHdcikdzNNDMm2",
+     "attributes": {}
+    },
+    {
+     "uri": "spotify:track:54X78diSLoUDI3joC2bjMz",
+     "attributes": {}
+    },
+    {
+     "uri": "spotify:local:A:B:C:200",
+     "attributes": {}
+    }
+   ]
+  },
+  "timestamp": "1792080615000",
+  "ownerUsername": "kieron",
+  "abuseReportingEnabled": true,
+  "capabilities": {
+   "canView": true,
+   "canAdministratePermissions": false,
+   "canEditMetadata": false,
+   "canEditItems": false,
+   "canCancelMembership": false,
+   "listAttributeCapabilities": {
+    "name": {
+     "canEdit": false
+    },
+    "description": {
+     "canEdit": false
+    },
+    "picture": {
+     "canEdit": false
+    },
+    "collaborative": {
+     "canEdit": false
+    },
+    "deletedByOwner": {
+     "canEdit": false
+    },
+    "aiCurationReferenceId": {
+     "canEdit": false
+    },
+    "resolvePromptFormatAttributes": {
+     "canEdit": false
+    },
+    "retainUnsavedUntil": {
+     "canEdit": false
+    },
+    "ttsAgentReferenceId": {
+     "canEdit": false
+    }
+   },
+   "attributeKindCapabilities": [
+    {
+     "attributeKind": "KIND_NAME",
+     "capabilities": {
+      "canEdit": false
+     }
+    },
+    {
+     "attributeKind": "KIND_DESCRIPTION",
+     "capabilities": {
+      "canEdit": false
+     }
+    },
+    {
+     "attributeKind": "KIND_AI_CURATION",
+     "capabilities": {
+      "canEdit": false
+     }
+    },
+    {
+     "attributeKind": "KIND_DELETED_BY_OWNER",
+     "capabilities": {
+      "canEdit": false
+     }
+    },
+    {
+     "attributeKind": "KIND_PICTURE_FILE_ID",
+     "capabilities": {
+      "canEdit": false
+     }
+    },
+    {
+     "attributeKind": "KIND_RESOLVE_PROMPT_FORMAT_ATTRIBUTES",
+     "capabilities": {
+      "canEdit": false
+     }
+    },
+    {
+     "attributeKind": "KIND_RETAIN_UNSAVED_UNTIL",
+     "capabilities": {
+      "canEdit": false
+     }
+    },
+    {
+     "attributeKind": "KIND_TTS_AGENT_REFERENCE_ID",
+     "capabilities": {
+      "canEdit": false
+     }
+    }
+   ],
+   "canMixPlaylist": false,
+   "canDelete": false,
+   "canAbuseReport": true,
+   "canPublishToProfile": true,
+   "contributionKindCapabilities": {
+    "notes": {
+     "canView": true,
+     "canControlFeature": false
+    },
+    "reactions": {
+     "canCreate": false,
+     "canRemove": false,
+     "canView": false,
+     "canControlFeature": false
+    }
+   },
+   "canModifySpeedPlaylist": false,
+   "canEditMixTransitions": false,
+   "canEditPrompt": false,
+   "canAddPrompt": false,
+   "canBrowseHistory": false,
+   "canRevertHistory": false,
+   "canViewPrompt": false
+  },
+  "createdAt": "1237140523000",
+  "isUserCreated": true
+ },
+ "request": "CgASKgokc3BvdGlmeTp0cmFjazoxQnhmdVBLR3VhVGdQN2FNMEJiZHdyEgIIChIqCiRzcG90aWZ5OnRyYWNrOjRVTUl2NWpkOWdLOThhMzlCUVJEOVgSAggK",
+ "tracks": "EtUVCgwIyAEQ/8sEGICangEQChoyCgoIlAMgPCiAmp4BEiRzcG90aWZ5OnRyYWNrOjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEa6QYKHgjIARIQMzUzMzQ1MzkzMTM1NDI0NiD/ywQogJqeARIkc3BvdGlmeTp0cmFjazoxQnhmdVBLR3VhVGdQN2FNMEJiZHdyGqAGCip0eXBlLmdvb2dsZWFwaXMuY29tL3Nwb3RpZnkubWV0YWRhdGEuVHJhY2sS8QUKEDS/yp7FtUoemyqHT5og1gcSDENydWVsIFN1bW1lchrlAQoQOyKZn7NNS0iiTVLQUPpT3hIFTG92ZXIaIAoQA43BT5BKSLKvvfPeD4omphIMVGF5bG9yIFN3aWZ0IAEqDFRheWxvciBTd2lmdDIHCMYfEBAYLooBYAoeChSrZ2FtAAAeAueHz/7CCqKjlqYWRxAAGNgEINgECh4KFKtnYW0AAEhR54fP/sIKoqOWphZHEAEYgAEggAEKHgoUq2dhbQAAsnPnh8/+wgqio5amFkcQAhiACiCACsoBEgoQ/jWOqYfiQk2QIcJmWgZnt6oCFgoJCMYfEBAYLiAIEgkIxh8QEBguIAgiIAoQA43BT5BKSLKvvfPeD4omphIMVGF5bG9yIFN3aWZ0KAQwAjj04xVArgFSFAoEaXNyYxIMVVNVRzExOTAxNDcyWooBGnBBRkFJQVFBU0FXQVhCTEJNQlFCVkNDQ0tDWEVIRktGT0dGR0dHSUdMR1BHU0dVSE1JTUlPSVJKRUtQS1lNRk1QTVFNU05DTkZOVVBGUE1QTlBSUkVTSFNKU1hTWVRDVEZUS1VNVkFWR1ZJV0ZYQ1lUKgRmcmVlKgdwcmVtaXVtKgdzaHVmZmxlehgKFNuhXaVAnzyAgCLPknwP+FgfcXqkEAaIAcDJ/eoFqgESChD+NY6ph+JCTZAhwmZaBme3sgECZW7CARQKECKxT/Ia6UFkq1hMa43dGmsQAdoBDENydWVsIFN1bW1lcoICIgoQA43BT5BKSLKvvfPeD4omphIMVGF5bG9yIFN3aWZ0GAGiAiRzcG90aWZ5OnRyYWNrOjFCeGZ1UEtHdWFUZ1A3YU0wQmJkd3KqAgsKCQjGHxAQGC4gCLoCLgosGANSKAokZmUzNThlYTktODdlMi00MjRkLTkwMjEtYzI2NjVhMDY2N2I3EAPKAhYKFAoQIrFP8hrpQWSrWExrjd0aaxAB2AIA4gIOEgwI6+nX6gUQgIqxsQEa7QcKHgjIARIQMzU0MTQzNDMzMDMxMzA0NSDMvgQogJqeARIkc3BvdGlmeTp0cmFjazo0VU1JdjVqZDlnSzk4YTM5QlFSRDlYGqQHCip0eXBlLmdvb2dsZWFwaXMuY29tL3Nwb3RpZnkubWV0YWRhdGEuVHJhY2sS9QYKEKGFYFJQgkavgBpDfIMqOr0SCEtlc2FyaXlhGrYCChCOaNo8VSZK140eLXK1jpCLEi9CcmFobWFzdHJhIChPcmlnaW5hbCBNb3Rpb24gUGljdHVyZSBTb3VuZHRyYWNrKRoaChAyRn1pqpRPO5ar4B1nX8P+EgZQcml0YW0aKAoQShOyccETRc26HiJRSkrfYRIUQW1pdGFiaCBCaGF0dGFjaGFyeWEgASooU29ueSBNdXNpYyBFbnRlcnRhaW5tZW50IEluZGlhIFB2dC4gTHRkLjIHCMwfEBQYDIoBYAoeChSrZ2FtAAAeAmslmdUDjNyRrs13ThAAGNgEINgECh4KFKtnYW0AAEhRayWZ1QOM3JGuzXdOEAEYgAEggAEKHgoUq2dhbQAAsnNrJZnVA4zcka7Nd04QAhiACiCACsoBEgoQqpRoU50ZQAykwy/cFZkmqSIaChAyRn1pqpRPO5ar4B1nX8P+EgZQcml0YW0iIAoQo66aHcSsRIu52t7WEgP8lhIMQXJpaml0IFNpbmdoIigKEEoTsnHBE0XNuh4iUUpK32ESFEFtaXRhYmggQmhhdHRhY2hhcnlhKAIwAjiI3iBAiAFSFAoEaXNyYxIMSU5TMTcyMjAzNzAyWkIaKEFTQVdBWEJMQlZDQ0NYR0dHU0hNSU1KRU1GTkZSVVNKU1NVTVZJWEMqBGZyZWUqB3ByZW1pdW0qB3NodWZmbGV6GAoUuT53U873EAGrp4cNn9/HgANDr0MQBogBzu/6mQaqARIKEKqUaFOdGUAMpMMv3BWZJqmyAQJoacIBFAoQkxHZvT5cSKOZVjs/vawU6RAB2gEIS2VzYXJpeWGCAhwKEDJGfWmqlE87lqvgHWdfw/4SBlByaXRhbRgBggIiChCjrpodxKxEi7na3tYSA/yWEgxBcmlqaXQgU2luZ2gYAYICKgoQShOyccETRc26HiJRSkrfYRIUQW1pdGFiaCBCaGF0dGFjaGFyeWEYAaICJHNwb3RpZnk6dHJhY2s6NFVNSXY1amQ5Z0s5OGEzOUJRUkQ5WLoCLgosGANSKAokYWE5NDY4NTMtOWQxOS00MDBjLWE0YzMtMmZkYzE1OTkyNmE5EAPKAhYKFAoQkxHZvT5cSKOZVjs/vawU6RAB2AIA4gIOEgwIze/6mQYQwMHSiAIasgYKHgjIARIQNDE0MzQxNDM0MjQyNDI0NSDrtAQogJqeARIkc3BvdGlmeTp0cmFjazo1aFZnaEo0S2FZRVMzQkZVQVRDWW4wGukFCip0eXBlLmdvb2dsZWFwaXMuY29tL3Nwb3RpZnkubWV0YWRhdGEuVHJhY2sSugUKEK3IalmcgUTrkWHgGAqlMsISCUVBUkZRVUFLRRrNAQoQtvzJ0ZOTQhyoQMUyw8BDMBIESUdPUhomChChtaGywWBJJZtzFBmBQl0rEhJUeWxlciwgVGhlIENyZWF0b3IgASoIQ29sdW1iaWEyBwjGHxAKGCKKAWAKHgoUq2dhbQAAHgIwpjXeK7DKpOJvarsQABjYBCDYBAoeChSrZ2FtAABIUTCmNd4rsMqk4m9quxABGIABIIABCh4KFKtnYW0AALJzMKY13iuwyqTib2q7EAIYgAoggArKARIKEKqUaFOdGUAMpMMv3BWZJqkiJgoQobWhssFgSSWbcxQZgUJdKxISVHlsZXIsIFRoZSBDcmVhdG9yKAQwAjjwmRdAnAFIAVIUCgRpc3JjEgxVU1FYOTE5MDExMTFaQBomQVNBV0FYQkxCVkNDQ1hHR0dTSE1JTUpFTUZORlNKU1NVTVZJWEMqBGZyZWUqB3ByZW1pdW0qB3NodWZmbGV6GAoUKhZl2C+yyefi0PANHxaqjsMULiAQBogBwOP45gWqARIKEKqUaFOdGUAMpMMv3BWZJqmyAQJlbsIBFAoQiTIz73PSRGSeDRHvqh/kGRABygEPCgJLUhIJTU9HRUYtMTkr2gEJRUFSRlFVQUtFggIoChChtaGywWBJJZtzFBmBQl0rEhJUeWxlciwgVGhlIENyZWF0b3IYAaICJHNwb3RpZnk6dHJhY2s6NWhWZ2hKNEthWUVTM0JGVUFUQ1luMLoCPAo6GAMqCgoCS1ISBAgTEAFSKAokYWE5NDY4NTMtOWQxOS00MDBjLWE0YzMtMmZkYzE1OTkyNmE5EANgAcICBggBEgJYV8ICBggCEgJLUsoCFgoUChCJMjPvc9JEZJ4NEe+qH+QZEAHYAgDiAg4SDAi6kcPmBRDA2cjcAg=="
+}

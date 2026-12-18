@@ -71,6 +71,9 @@ import com.ivor.ivormusic.ui.components.LocalBottomOverlayInset
 import com.ivor.ivormusic.ui.components.floatAboveBottomOverlays
 import com.ivor.ivormusic.ui.home.HomeViewModel
 import com.ivor.ivormusic.util.rememberKodaHaptics
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -119,14 +122,17 @@ fun SpotifyImportScreen(
     val importedDescription = stringResource(R.string.spotify_import_description)
 
     LaunchedEffect(submitted) {
-        val ref = submitted?.let(SpotifyLinks::parse) ?: return@LaunchedEffect
+        val link = submitted ?: return@LaunchedEffect
         loading = true
         loadFailed = false
         collection = null
         rows.clear()
         matchedThrough = 0
         stoppedByLimit = false
-        val loaded = viewModel.loadSpotifyCollection(ref)
+        // A short link from Spotify's share button is followed first; a song
+        // link has nothing to import.
+        val ref = viewModel.resolveSpotifyLink(link)?.takeIf { it.isCollection }
+        val loaded = ref?.let { viewModel.loadSpotifyCollection(it) }
         loading = false
         if (loaded == null || loaded.tracks.isEmpty()) {
             loadFailed = true
@@ -135,25 +141,53 @@ fun SpotifyImportScreen(
         collection = loaded
         rows.addAll(loaded.tracks.map { ImportRow(it) })
         val taken = HashSet<String>()
-        for (index in loaded.tracks.indices) {
+        // Names are searched a few at a time, each search still paced, and
+        // each group's matches are taken in list order so a song listed twice
+        // keeps its first place.
+        for (group in loaded.tracks.indices.chunked(PARALLEL_SEARCHES)) {
             if (YouTubeRateLimit.isHeld()) {
                 stoppedByLimit = true
                 break
             }
-            val song = viewModel.matchSpotifyTrack(loaded.tracks[index])
+            val found = coroutineScope {
+                group.mapIndexed { order, index ->
+                    async {
+                        delay(order * MATCH_PACE_MS)
+                        viewModel.matchSpotifyTrack(loaded.tracks[index])
+                    }
+                }.awaitAll()
+            }
+            group.forEachIndexed { order, index ->
                 // The same song listed twice on Spotify is one row here: a
                 // device playlist holds a song once.
-                ?.takeIf { taken.add(it.id) }
-            rows[index] = rows[index].copy(searched = true, match = song, included = song != null)
-            matchedThrough = index + 1
+                val song = found[order]?.takeIf { taken.add(it.id) }
+                rows[index] = rows[index].copy(searched = true, match = song, included = song != null)
+            }
+            matchedThrough = group.last() + 1
             delay(MATCH_PACE_MS)
+        }
+        if (stoppedByLimit) return@LaunchedEffect
+        // Then each song no search found is asked for by its own Spotify
+        // link, which MusicBrainz may know (a second a song). A link is
+        // exact, so it finds songs whose names are written differently.
+        for (index in rows.indices) {
+            val row = rows[index]
+            if (row.match != null || row.track.id == null) continue
+            if (YouTubeRateLimit.isHeld()) {
+                stoppedByLimit = true
+                break
+            }
+            val song = viewModel.matchSpotifyTrackByLink(row.track)?.takeIf { taken.add(it.id) } ?: continue
+            rows[index] = rows[index].copy(match = song, included = true)
         }
     }
 
     val total = collection?.tracks?.size ?: 0
+    // The link pass after the searches doesn't hold the Create button: what
+    // it finds joins the list as it comes.
     val matching = collection != null && matchedThrough < total && !stoppedByLimit
     val chosen = rows.filter { it.included && it.match != null }
-    val linkValid = SpotifyLinks.parse(linkText) != null
+    val linkValid = SpotifyLinks.parseCollection(linkText) != null || SpotifyLinks.shortLink(linkText) != null
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -310,7 +344,14 @@ fun SpotifyImportScreen(
                 if (loaded != null) {
                     if (loaded.mayBeTruncated) {
                         item(key = "truncated") {
-                            ImportNote(stringResource(R.string.spotify_import_truncated))
+                            val whole = loaded.total
+                            ImportNote(
+                                if (whole != null) {
+                                    stringResource(R.string.spotify_import_cut, loaded.tracks.size, whole)
+                                } else {
+                                    stringResource(R.string.spotify_import_truncated)
+                                }
+                            )
                         }
                     }
                     if (stoppedByLimit) {
@@ -410,6 +451,7 @@ fun SpotifyImportScreen(
 
 /** A gap between searches: a hundred back to back is the traffic a rate limit exists for. */
 private const val MATCH_PACE_MS = 250L
+private const val PARALLEL_SEARCHES = 3
 
 private data class ImportRow(
     val track: SpotifyTrack,

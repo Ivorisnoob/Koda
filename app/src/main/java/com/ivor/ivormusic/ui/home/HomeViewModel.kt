@@ -195,7 +195,30 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val spotifyPlaylistSource = com.ivor.ivormusic.data.SpotifyPlaylistSource()
 
-    /** The songs a Spotify link names, or null when it cannot be read (private, removed, offline). */
+    /**
+     * What the Spotify link in [text] names. A `spotify.link` short link, the
+     * kind Spotify's own share button hands out, is followed to find out.
+     * Null when the text names nothing Koda opens, or the short link led
+     * nowhere.
+     */
+    suspend fun resolveSpotifyLink(text: String): com.ivor.ivormusic.data.SpotifyRef? {
+        com.ivor.ivormusic.data.SpotifyLinks.parse(text)?.let { return it }
+        val short = com.ivor.ivormusic.data.SpotifyLinks.shortLink(text) ?: return null
+        return try {
+            spotifyPlaylistSource.follow(short)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.w("HomeViewModel", "Spotify short link could not be followed", e)
+            null
+        }
+    }
+
+    /**
+     * The songs a Spotify link names, or null when it cannot be read (private,
+     * removed, offline). A playlist comes whole where Spotify's web player
+     * gives it, past the 100 songs its embed page stops at.
+     */
     suspend fun loadSpotifyCollection(ref: com.ivor.ivormusic.data.SpotifyRef): com.ivor.ivormusic.data.SpotifyCollection? =
         try {
             spotifyPlaylistSource.load(ref)
@@ -223,6 +246,106 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: Exception) {
             null
         }
+
+    /**
+     * The YouTube Music song MusicBrainz files under this track's own Spotify
+     * link, or null when it files none. Slow (MusicBrainz takes one request a
+     * second), so the import asks this only for songs no search found.
+     */
+    suspend fun matchSpotifyTrackByLink(track: com.ivor.ivormusic.data.SpotifyTrack): Song? {
+        val id = track.id ?: return null
+        return try {
+            val (music, _) = com.ivor.ivormusic.data.SpotifyMusicBrainz.songs(com.ivor.ivormusic.data.SpotifyRef("track", id))
+            music.firstOrNull()?.let { youtubeRepository.getSongsByIds(listOf(it)).firstOrNull() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Where a shared Spotify link goes once it has been looked up. */
+    sealed interface SpotifyOpening {
+        data class Play(val song: Song) : SpotifyOpening
+        data class Page(val item: PlaylistDisplayItem) : SpotifyOpening
+        /** The import screen, for a playlist or an album YouTube Music doesn't have whole. */
+        data class Import(val link: String) : SpotifyOpening
+        data class NotFound(val track: com.ivor.ivormusic.data.SpotifyTrack) : SpotifyOpening
+        data object Unreadable : SpotifyOpening
+    }
+
+    /**
+     * Finds what a Spotify link names on YouTube Music, as iKoda does:
+     *
+     * - A song: the YouTube Music song MusicBrainz files under the link, else
+     *   an exact match by title, artist and length, else the music video
+     *   MusicBrainz files, else nothing - a guess plays the wrong recording.
+     * - An album: the release MusicBrainz files under the link, by its
+     *   YouTube Music audio playlist, else an album of the same name by the
+     *   same artist; otherwise its songs go to the import screen.
+     * - A playlist: the import screen, which reads it whole.
+     */
+    suspend fun openSpotify(ref: com.ivor.ivormusic.data.SpotifyRef): SpotifyOpening = when (ref.kind) {
+        "track" -> openSpotifyTrack(ref)
+        "album" -> openSpotifyAlbum(ref)
+        else -> SpotifyOpening.Import(ref.url)
+    }
+
+    private suspend fun openSpotifyTrack(ref: com.ivor.ivormusic.data.SpotifyRef): SpotifyOpening = kotlinx.coroutines.coroutineScope {
+        val page = async {
+            try {
+                spotifyPlaylistSource.track(ref)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KLog.w("HomeViewModel", "Spotify song page could not be read", e)
+                null
+            }
+        }
+        val (music, videos) = com.ivor.ivormusic.data.SpotifyMusicBrainz.songs(ref)
+        songById(music.firstOrNull())?.let {
+            page.cancel()
+            return@coroutineScope SpotifyOpening.Play(it)
+        }
+        val track = page.await()
+        if (track != null) {
+            matchSpotifyTrack(track)?.let { return@coroutineScope SpotifyOpening.Play(it) }
+        }
+        songById(videos.firstOrNull())?.let { return@coroutineScope SpotifyOpening.Play(it) }
+        if (track != null) SpotifyOpening.NotFound(track) else SpotifyOpening.Unreadable
+    }
+
+    private suspend fun songById(videoId: String?): Song? {
+        videoId ?: return null
+        return try {
+            youtubeRepository.getSongsByIds(listOf(videoId)).firstOrNull()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private suspend fun openSpotifyAlbum(ref: com.ivor.ivormusic.data.SpotifyRef): SpotifyOpening = kotlinx.coroutines.coroutineScope {
+        val songs = async { loadSpotifyCollection(ref) }
+        com.ivor.ivormusic.data.SpotifyMusicBrainz.albumPlaylist(ref)
+            ?.let { resolvePlaylistPageFromLink(it) }
+            ?.let {
+                songs.cancel()
+                return@coroutineScope SpotifyOpening.Page(it.toDisplayItem())
+            }
+        val album = songs.await() ?: return@coroutineScope SpotifyOpening.Import(ref.url)
+        val results = try {
+            youtubeRepository.searchAlbums(listOfNotNull(album.name, album.owner).joinToString(" "))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        com.ivor.ivormusic.data.SpotifyMatcher.pickAlbum(album.name, album.owner, results)
+            ?.let { SpotifyOpening.Page(it) }
+            ?: SpotifyOpening.Import(ref.url)
+    }
 
     fun requestPlaylistPage(info: PlaylistPageInfo) {
         _pendingPlaylistPage.value = info.toDisplayItem()
