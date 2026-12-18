@@ -322,7 +322,13 @@ internal fun HomeNavigationSettingsPage(
         item {
             SettingsSection(title = stringResource(R.string.cz_section_library_tabs)) {
                 SettingsCard {
-                    val tabs = com.ivor.ivormusic.ui.library.LibraryTab.entries
+                    // Genres only exist for the device library (as in
+                    // LibraryMainScreen), so they're neither listed nor
+                    // counted as the last tab showing for YouTube's.
+                    val localLibrary by navPrefs.loadLocalSongs.collectAsState()
+                    val tabs = com.ivor.ivormusic.ui.library.LibraryTab.entries.filter {
+                        localLibrary || it != com.ivor.ivormusic.ui.library.LibraryTab.Genres
+                    }
                     val shown = tabs.count { it.name !in navigation.hiddenLibraryTabs }
                     tabs.forEach { tab ->
                         val visible = tab.name !in navigation.hiddenLibraryTabs
@@ -336,7 +342,7 @@ internal fun HomeNavigationSettingsPage(
                             onToggle = { show ->
                                 val hidden = navigation.hiddenLibraryTabs.toMutableSet()
                                 if (show) hidden.remove(tab.name) else hidden.add(tab.name)
-                                if (hidden.size < tabs.size) {
+                                if (tabs.any { it.name !in hidden }) {
                                     navPrefs.setHomeNavigation(navigation.copy(hiddenLibraryTabs = hidden))
                                 }
                             }

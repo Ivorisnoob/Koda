@@ -398,6 +398,9 @@ class ThemePreferences(context: Context) {
     val libraryArtistSort: StateFlow<String?> = _libraryArtistSort.asStateFlow()
     private val _libraryAlbumSort = MutableStateFlow(prefs.getString(KEY_LIBRARY_ALBUM_SORT, null))
     val libraryAlbumSort: StateFlow<String?> = _libraryAlbumSort.asStateFlow()
+    // The Genres tab's, a LibraryGroupSort name like the two above.
+    private val _libraryGenreSort = MutableStateFlow(prefs.getString(KEY_LIBRARY_GENRE_SORT, null))
+    val libraryGenreSort: StateFlow<String?> = _libraryGenreSort.asStateFlow()
     // The Playlists tab's, a LibraryPlaylistSort name.
     private val _libraryPlaylistSort = MutableStateFlow(prefs.getString(KEY_LIBRARY_PLAYLIST_SORT, null))
     val libraryPlaylistSort: StateFlow<String?> = _libraryPlaylistSort.asStateFlow()
@@ -618,6 +621,7 @@ class ThemePreferences(context: Context) {
             KEY_LIBRARY_TAB -> _libraryTab.value = getLibraryTabPreference()
             KEY_LIBRARY_ARTIST_SORT -> _libraryArtistSort.value = prefs.getString(KEY_LIBRARY_ARTIST_SORT, null)
             KEY_LIBRARY_ALBUM_SORT -> _libraryAlbumSort.value = prefs.getString(KEY_LIBRARY_ALBUM_SORT, null)
+            KEY_LIBRARY_GENRE_SORT -> _libraryGenreSort.value = prefs.getString(KEY_LIBRARY_GENRE_SORT, null)
             KEY_LIBRARY_PLAYLIST_SORT -> _libraryPlaylistSort.value = prefs.getString(KEY_LIBRARY_PLAYLIST_SORT, null)
             KEY_LIBRARY_PLAYLIST_ORDER -> _libraryPlaylistOrder.value = readLibraryPlaylistOrder()
             KEY_FAVORITE_PLAYLISTS -> _favoritePlaylists.value = readFavoritePlaylists()
@@ -1279,6 +1283,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_LIBRARY_PLAYLIST_ORDER = "library_playlist_order"
         private const val KEY_FAVORITE_PLAYLISTS = "favorite_playlists"
         private const val KEY_LIBRARY_ALBUM_SORT = "library_album_sort"
+        private const val KEY_LIBRARY_GENRE_SORT = "library_genre_sort"
         private const val KEY_SUBSCRIPTION_FEED_PERIOD = "subscription_feed_period"
         private const val KEY_SUBSCRIPTION_FEED_ORDER = "subscription_feed_order"
         private const val KEY_HIDE_WATCHED_IN_FEED = "hide_watched_in_feed"
@@ -3055,6 +3060,11 @@ class ThemePreferences(context: Context) {
     fun setLibraryAlbumSort(sortName: String) {
         prefs.edit().putString(KEY_LIBRARY_ALBUM_SORT, sortName).apply()
         _libraryAlbumSort.value = sortName
+    }
+
+    fun setLibraryGenreSort(sortName: String) {
+        prefs.edit().putString(KEY_LIBRARY_GENRE_SORT, sortName).apply()
+        _libraryGenreSort.value = sortName
     }
 
     fun setLibraryPlaylistSort(sortName: String) {

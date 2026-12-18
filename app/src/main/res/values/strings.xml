@@ -2725,6 +2725,21 @@
         <item quantity="one">%d album</item>
         <item quantity="other">%d albums</item>
     </plurals>
+    <plurals name="lib_genre_count">
+        <item quantity="one">%d genre</item>
+        <item quantity="other">%d genres</item>
+    </plurals>
+    <plurals name="lib_genre_artist_count">
+        <item quantity="one">%d artist</item>
+        <item quantity="other">%d artists</item>
+    </plurals>
+    <string name="lib_genre_detail">%1$s · %2$s</string>
+    <string name="no_genres_yet">No genres yet</string>
+    <string name="no_genres_yet_subtitle">Genres come from the tags in your music files. Songs tagged with a genre will be grouped here.</string>
+    <string name="lib_genre_page_owner">Genre</string>
+    <string name="library_index_cd">Jump to a letter</string>
+    <string name="library_index_symbols">Numbers and symbols</string>
+    <string name="library_index_other">Other alphabets</string>
     <plurals name="pl_import_saved">
         <item quantity="one">Saved %d YouTube playlist to your library.</item>
         <item quantity="other">Saved %d YouTube playlists to your library.</item>
@@ -3024,6 +3039,7 @@
     <string name="library_tab_playlists">Playlists</string>
     <string name="library_tab_artists">Artists</string>
     <string name="library_tab_albums">Albums</string>
+    <string name="library_tab_genres">Genres</string>
     <string name="artist_chooser_title">Choose an artist</string>
     <string name="offline_playlist_owner">Downloaded</string>
     <string name="sp_editorial_one_row">Previous, Play and Next on one row</string>
