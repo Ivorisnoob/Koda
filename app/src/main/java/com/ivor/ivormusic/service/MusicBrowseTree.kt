@@ -14,6 +14,7 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ivor.ivormusic.data.PlaylistDisplayItem
+import com.ivor.ivormusic.data.LocalArtwork
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SongRepository
 import com.ivor.ivormusic.data.SongSource
@@ -235,8 +236,10 @@ internal class MusicBrowseTree(
                 .setArtist(song.artist)
                 .setAlbumTitle(song.album)
                 .setDurationMs(song.duration.takeIf { it > 0L })
+                // A koda-art: cover is a file only Koda can read; the car
+                // would show a broken image for it, so it gets none.
                 .setArtworkUri(song.thumbnailUrl?.toArtworkUri()
-                    ?: song.albumArtUri)
+                    ?: song.albumArtUri?.takeUnless(LocalArtwork::isFileArt))
                 .setExtras(contentStyleExtras(LIST_ITEM, LIST_ITEM))
                 .setIsBrowsable(false)
                 .setIsPlayable(true)

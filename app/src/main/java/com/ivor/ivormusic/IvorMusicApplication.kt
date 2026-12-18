@@ -93,6 +93,10 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
             .components {
                 add(LocalVideoThumbnailFetcher.Factory(this@IvorMusicApplication))
                 add(LocalVideoThumbnailFetcher.ThumbnailKeyer())
+                // Device songs' cover URIs only, opened as Coil would open them,
+                // falling back to the picture inside the files when Android's
+                // media library has none. Any other image resolves as before.
+                add(com.ivor.ivormusic.data.LocalArtworkFetcher.Factory(this@IvorMusicApplication))
             }
             .build()
 }
