@@ -44,6 +44,17 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import com.ivor.ivormusic.ui.components.queueDragHandle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -365,8 +376,21 @@ fun SubscriptionsContent(
         mutableStateOf(railPreferences.getString("sort_mode", "RECENT") ?: "RECENT")
     }
     val channelWatchCounts by viewModel.channelWatchCounts.collectAsState()
-    val pinnedChannelPositions = remember(context) {
-        androidx.compose.runtime.mutableStateMapOf<String, Int>().apply {
+    // The hand-arranged rail order, edited from the channel list's reorder
+    // mode. Replaces the old long-press "pin to slot N" dialog, whose slots
+    // collided once the subscription count changed.
+    val customChannelOrder = remember(railPreferences) {
+        androidx.compose.runtime.mutableStateListOf<String>().apply {
+            runCatching {
+                val json = org.json.JSONArray(railPreferences.getString("custom_order", "[]") ?: "[]")
+                for (i in 0 until json.length()) json.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+    }
+    // Legacy pins, read only to seed the first custom order so nobody loses
+    // the arrangement they had; cleared the first time the order is saved.
+    var legacyPinnedPositions by remember(railPreferences) {
+        mutableStateOf(buildMap<String, Int> {
             runCatching {
                 val json = org.json.JSONObject(railPreferences.getString("pinned_positions", "{}") ?: "{}")
                 val keys = json.keys()
@@ -376,12 +400,11 @@ fun SubscriptionsContent(
                     if (position > 0) put(key, position)
                 }
             }
-        }
+        })
     }
-    var channelToPosition by remember { mutableStateOf<SubscribedChannel?>(null) }
-    var channelPositionInput by rememberSaveable { mutableStateOf("1") }
+    var isReorderingChannels by rememberSaveable { mutableStateOf(false) }
     var showChannelSortMenu by remember { mutableStateOf(false) }
-    val recentlyUploadingChannels = remember(channels, feed, channelSort, channelWatchCounts, pinnedChannelPositions.toMap()) {
+    val recentlyUploadingChannels = remember(channels, feed, channelSort, channelWatchCounts, customChannelOrder.toList(), legacyPinnedPositions) {
         val newestUploadById = mutableMapOf<String, Long>()
         val newestUploadByName = mutableMapOf<String, Long>()
         val now = System.currentTimeMillis()
@@ -421,32 +444,76 @@ fun SubscriptionsContent(
             // Official keeps YouTube's source subscription order. Recent is
             // explicitly ranked by the newest upload found in the loaded feed.
             "OFFICIAL" -> channels
+            // Hand-arranged: the saved order first, then anything followed
+            // since, newest uploads first, so a new channel is never lost.
+            "CUSTOM" -> arrangeChannels(customChannelOrder.toList(), channels, byRecent)
             "RECENT" -> channels.sortedWith(byRecent)
             else -> channels.sortedWith(byRecent)
         }
-        // Fixed channels occupy absolute 1-based positions; the selected sort
-        // fills all remaining slots.
-        val ordered = MutableList<SubscribedChannel?>(channels.size) { null }
-        val channelById = channels.associateBy { it.channelId }
-        pinnedChannelPositions.entries
-            .mapNotNull { (id, position) -> channelById[id]?.let { it to position } }
-            .sortedWith(compareBy<Pair<SubscribedChannel, Int>> { it.second }.thenBy { it.first.name.lowercase() })
-            .forEach { (channel, requestedPosition) ->
-                if (ordered.isNotEmpty()) {
-                    val target = (requestedPosition - 1).coerceIn(0, ordered.lastIndex)
-                    var slot = target
+        if (channelSort == "CUSTOM" || legacyPinnedPositions.isEmpty()) {
+            sortedAll
+        } else {
+            // Old pins still place their channels until a custom order is saved.
+            val ordered = MutableList<SubscribedChannel?>(sortedAll.size) { null }
+            val byId = sortedAll.associateBy { it.channelId }
+            legacyPinnedPositions.entries
+                .mapNotNull { (id, position) -> byId[id]?.let { it to position } }
+                .sortedBy { it.second }
+                .forEach { (channel, position) ->
+                    var slot = (position - 1).coerceIn(0, ordered.lastIndex)
                     while (slot < ordered.size && ordered[slot] != null) slot++
                     if (slot >= ordered.size) {
-                        slot = target
+                        slot = (position - 1).coerceIn(0, ordered.lastIndex)
                         while (slot >= 0 && ordered[slot] != null) slot--
                     }
                     if (slot >= 0) ordered[slot] = channel
                 }
-            }
-        val fixedIds = pinnedChannelPositions.keys
-        val remaining = sortedAll.filter { it.channelId !in fixedIds }.iterator()
-        ordered.indices.forEach { index -> if (ordered[index] == null && remaining.hasNext()) ordered[index] = remaining.next() }
-        ordered.filterNotNull()
+            val placed = ordered.filterNotNull().mapTo(HashSet()) { it.channelId }
+            val rest = sortedAll.filter { it.channelId !in placed }.iterator()
+            ordered.indices.forEach { i -> if (ordered[i] == null && rest.hasNext()) ordered[i] = rest.next() }
+            ordered.filterNotNull()
+        }
+    }
+
+    // The list the reorder mode draws; moved per frame during a drag and
+    // written out once the finger lifts.
+    var reorderDraft by remember { mutableStateOf<List<SubscribedChannel>>(emptyList()) }
+    fun saveCustomOrder(order: List<SubscribedChannel>) {
+        // Only channels still followed are kept, so the saved order does not
+        // keep growing with channels unfollowed since it was last written.
+        val ids = channelOrderToSave(
+            order = order.map { it.channelId },
+            followed = channels.mapTo(HashSet()) { it.channelId }
+        )
+        customChannelOrder.clear()
+        customChannelOrder.addAll(ids)
+        channelSort = "CUSTOM"
+        legacyPinnedPositions = emptyMap()
+        val json = org.json.JSONArray()
+        ids.forEach { json.put(it) }
+        railPreferences.edit()
+            .putString("custom_order", json.toString())
+            .putString("sort_mode", "CUSTOM")
+            .remove("pinned_positions")
+            .apply()
+    }
+    // Set when Arrange was opened by long-pressing a channel in the rail, so
+    // leaving it goes back to the rail rather than to the full channel list.
+    var reorderOpenedFromRail by rememberSaveable { mutableStateOf(false) }
+    fun startReorder(fromRail: Boolean = false) {
+        reorderDraft = recentlyUploadingChannels
+        reorderOpenedFromRail = fromRail
+        isReorderingChannels = true
+    }
+    // Keeps the draft in step with the subscriptions while Arrange is open:
+    // a pull to refresh, a follow or an unfollow changes the list even when
+    // its size stays the same, and a stale draft would be saved over the new
+    // follows. Also rebuilds the draft after rotation, where the saveable flag
+    // survives and the draft does not.
+    LaunchedEffect(isReorderingChannels, recentlyUploadingChannels) {
+        if (isReorderingChannels) {
+            reorderDraft = refreshReorderDraft(reorderDraft, recentlyUploadingChannels)
+        }
     }
 
     // Confirmation before dropping a channel, because the gesture that opens
@@ -471,6 +538,15 @@ fun SubscriptionsContent(
     // list you were reading is a step the user did not ask for.
     var showChannelList by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(false)
+    }
+
+    // Back and Done both leave Arrange to wherever it was opened from.
+    fun finishReorder() {
+        isReorderingChannels = false
+        if (reorderOpenedFromRail) {
+            reorderOpenedFromRail = false
+            showChannelList = false
+        }
     }
 
     /**
@@ -520,12 +596,13 @@ fun SubscriptionsContent(
     // simply widens again.
     val subscriptionsBack = {
         when {
+            isReorderingChannels -> finishReorder()
             channelQuery.isNotBlank() -> channelQuery = ""
             else -> showChannelList = false
         }
     }
     val subscriptionsChildOpen = showChannelList
-    val subscriptionsPreviewable = showChannelList && channelQuery.isBlank()
+    val subscriptionsPreviewable = showChannelList && channelQuery.isBlank() && !isReorderingChannels
 
     // Animation state
     var isVisible by remember { mutableStateOf(false) }
@@ -560,49 +637,6 @@ fun SubscriptionsContent(
             // tap away in the same tab.
             allowBlockChannel = false,
             onOpenChannel = onOpenChannel
-        )
-    }
-
-    channelToPosition?.let { channel ->
-        AlertDialog(
-            onDismissRequest = { channelToPosition = null },
-            title = { Text(stringResource(R.string.sm_pin_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.sm_pin_body, channel.name))
-                    OutlinedTextField(
-                        value = channelPositionInput,
-                        onValueChange = { value -> channelPositionInput = value.filter(Char::isDigit).take(3) },
-                        label = { Text(stringResource(R.string.sm_pin_position_label, channels.size.coerceAtLeast(1))) },
-                        singleLine = true
-                    )
-                    Text(stringResource(R.string.sm_pin_unpin_hint), style = MaterialTheme.typography.bodySmall)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val position = channelPositionInput.toIntOrNull()
-                    if (position != null && position in 1..channels.size.coerceAtLeast(1)) {
-                        pinnedChannelPositions[channel.channelId] = position
-                        val json = org.json.JSONObject()
-                        pinnedChannelPositions.forEach { (id, value) -> json.put(id, value) }
-                        railPreferences.edit().putString("pinned_positions", json.toString()).apply()
-                    }
-                    channelToPosition = null
-                }) { Text(stringResource(R.string.sm_pin_confirm)) }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        pinnedChannelPositions.remove(channel.channelId)
-                        val json = org.json.JSONObject()
-                        pinnedChannelPositions.forEach { (id, value) -> json.put(id, value) }
-                        railPreferences.edit().putString("pinned_positions", json.toString()).apply()
-                        channelToPosition = null
-                    }) { Text(stringResource(R.string.sm_unpin)) }
-                    TextButton(onClick = { channelToPosition = null }) { Text(stringResource(R.string.action_cancel)) }
-                }
-            }
         )
     }
 
@@ -749,11 +783,18 @@ fun SubscriptionsContent(
                                             "MOST_WATCHED" to R.string.subscription_sort_most_watched,
                                             "RECENT" to R.string.subscription_sort_recent,
                                             "NAME" to R.string.subscription_sort_name,
-                                            "OLDEST" to R.string.subscription_sort_oldest
+                                            "OLDEST" to R.string.subscription_sort_oldest,
+                                            "CUSTOM" to R.string.subscription_sort_custom
                                         ).forEach { (key, label) ->
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(label)) },
+                                                trailingIcon = if (channelSort == key) {
+                                                    { Icon(Icons.Rounded.Check, contentDescription = null) }
+                                                } else null,
                                                 onClick = {
+                                                    if (key == "CUSTOM" && customChannelOrder.isEmpty()) {
+                                                        saveCustomOrder(recentlyUploadingChannels)
+                                                    }
                                                     channelSort = key
                                                     railPreferences.edit().putString("sort_mode", key).apply()
                                                     if (key == "MOST_WATCHED") viewModel.loadChannelWatchCounts()
@@ -890,9 +931,10 @@ fun SubscriptionsContent(
                                                     }
                                                 },
                                                 onLongClick = {
-                                                    channelPositionInput = (pinnedChannelPositions[channel.channelId]
-                                                        ?: (recentlyUploadingChannels.indexOfFirst { it.channelId == channel.channelId } + 1).coerceAtLeast(1)).toString()
-                                                    channelToPosition = channel
+                                                    haptics.subtle()
+                                                    channelQuery = ""
+                                                    startReorder(fromRail = true)
+                                                    showChannelList = true
                                                 }
                                             )
                                             .padding(4.dp)
@@ -1166,6 +1208,15 @@ fun SubscriptionsContent(
     when {
         // Full channel list
         showChannelList -> {
+            val channelListState = rememberLazyListState()
+            val channelReorder = com.ivor.ivormusic.ui.components.rememberQueueReorderState(
+                listState = channelListState,
+                keys = reorderDraft.map { "reorder:" + it.channelId },
+                onMove = { from, to ->
+                    reorderDraft = reorderDraft.toMutableList().apply { add(to, removeAt(from)) }
+                },
+                onSettle = { saveCustomOrder(reorderDraft) }
+            )
             ExpressivePullToRefresh(
                 // The pull spinner only ever means "refreshing what is already
                 // on screen". First load is the skeleton's job below, and
@@ -1175,6 +1226,7 @@ fun SubscriptionsContent(
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyColumn(
+                    state = channelListState,
                     modifier = Modifier
                         .fillMaxSize()
                         .background(backgroundColor),
@@ -1190,8 +1242,12 @@ fun SubscriptionsContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = {
-                                showChannelList = false
-                                channelQuery = ""
+                                if (isReorderingChannels) {
+                                    finishReorder()
+                                } else {
+                                    showChannelList = false
+                                    channelQuery = ""
+                                }
                             }) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowBack,
@@ -1199,9 +1255,12 @@ fun SubscriptionsContent(
                                     tint = MaterialTheme.colorScheme.onBackground
                                 )
                             }
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = stringResource(R.string.cd_all_channels),
+                                    text = stringResource(
+                                        if (isReorderingChannels) R.string.subscription_reorder_title
+                                        else R.string.cd_all_channels
+                                    ),
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onBackground
@@ -1210,7 +1269,9 @@ fun SubscriptionsContent(
                                     // While filtering, the subtitle answers the
                                     // question the filter asked instead of
                                     // repeating a total the list no longer shows.
-                                    text = if (channelQuery.isBlank()) {
+                                    text = if (isReorderingChannels) {
+                                        stringResource(R.string.subscription_reorder_hint)
+                                    } else if (channelQuery.isBlank()) {
                                         subscriptionsSubtitle(
                                             channelCount = channels.size,
                                             localCount = localSubscriptions.size,
@@ -1223,8 +1284,56 @@ fun SubscriptionsContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            if (channels.size > 1) {
+                                if (isReorderingChannels) {
+                                    FilledTonalButton(onClick = { finishReorder() }) {
+                                        Text(stringResource(R.string.subscription_reorder_done))
+                                    }
+                                } else {
+                                    IconButton(onClick = {
+                                        focusManager.clearFocus()
+                                        channelQuery = ""
+                                        startReorder()
+                                    }) {
+                                        Icon(
+                                            Icons.Rounded.SwapVert,
+                                            contentDescription = stringResource(R.string.subscription_reorder_title),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
+
+                    if (isReorderingChannels) {
+                        itemsIndexed(reorderDraft, key = { _, channel -> "reorder:" + channel.channelId }) { index, channel ->
+                            val key = "reorder:" + channel.channelId
+                            val dragging = channelReorder.isDragging(key)
+                            ReorderChannelRow(
+                                channel = channel,
+                                position = index + 1,
+                                dragging = dragging,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < reorderDraft.lastIndex,
+                                onMoveUp = {
+                                    reorderDraft = reorderDraft.toMutableList().apply { add(index - 1, removeAt(index)) }
+                                    saveCustomOrder(reorderDraft)
+                                },
+                                onMoveDown = {
+                                    reorderDraft = reorderDraft.toMutableList().apply { add(index + 1, removeAt(index)) }
+                                    saveCustomOrder(reorderDraft)
+                                },
+                                handleModifier = Modifier.queueDragHandle(channelReorder, key),
+                                modifier = Modifier
+                                    .then(if (dragging) Modifier else Modifier.animateItem())
+                                    .zIndex(if (dragging) 1f else 0f)
+                                    .graphicsLayer { translationY = channelReorder.offsetFor(key) }
+                                    .padding(horizontal = 16.dp)
+                            )
+                        }
+                        item { Spacer(modifier = Modifier.height(32.dp)) }
+                    } else {
 
                     // Only once the list is long enough to be worth searching,
                     // and never while it is still loading: a field over a
@@ -1291,6 +1400,7 @@ fun SubscriptionsContent(
                     }
 
                     item { Spacer(modifier = Modifier.height(32.dp)) }
+                    }
                 }
             }
         }
@@ -1614,6 +1724,69 @@ private fun ChannelRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+    }
+}
+
+/** A row of the channel list's reorder mode: handle, position, avatar, name, nudge buttons. */
+@Composable
+private fun ReorderChannelRow(
+    channel: SubscribedChannel,
+    position: Int,
+    dragging: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    handleModifier: Modifier,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = if (dragging) MaterialTheme.colorScheme.secondaryContainer
+        else MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = if (dragging) 6.dp else 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = handleModifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.DragHandle,
+                    contentDescription = stringResource(R.string.subscription_reorder_drag),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = position.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.widthIn(min = 24.dp)
+            )
+            ChannelAvatar(channel = channel, size = 40.dp)
+            Text(
+                text = channel.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(R.string.subscription_reorder_up, channel.name))
+            }
+            IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.subscription_reorder_down, channel.name))
             }
         }
     }
