@@ -1073,6 +1073,9 @@
     <string name="festive_snow_toggle_sub">Flakes drift down over Home and settle on its covers, the mini player and the navigation bar</string>
     <string name="festive_snow_tilt">Follow the phone\'s tilt</string>
     <string name="festive_snow_tilt_sub">Snow drifts the way the phone leans. The motion sensor is used only while snow is falling.</string>
+    <string name="festive_icon_section">App icon</string>
+    <string name="festive_icon_toggle">Christmas icon</string>
+    <string name="festive_icon_toggle_sub">Koda\'s home screen icon in a Santa hat, with snow and holly. Turning it off brings back the icon you had.</string>
     <string name="festive_snow_how">Snow falls from December 1 to January 6 and stays away the rest of the year. It rests with Battery Saver on, with animations turned off in the phone\'s settings, and while a video or the full player is open.</string>
     <string name="festive_snow_summary_on">On</string>
     <string name="festive_snow_summary_off">Off</string>
@@ -2317,6 +2320,8 @@
     <string name="sp_app_icon_subtitle">Customize launcher icon style and colors</string>
     <string name="app_icon_classic">Koda Classic</string>
     <string name="app_icon_classic_desc">Deep purple with cream note &amp; neon lime spark</string>
+    <string name="app_icon_christmas">Christmas</string>
+    <string name="app_icon_christmas_desc">Santa hat, snow on the blob &amp; holly berries</string>
     <string name="app_icon_crimson">Crimson Beat</string>
     <string name="app_icon_crimson_desc">Ruby red with rose note &amp; golden amber spark</string>
     <string name="app_icon_midnight">Midnight Cyber</string>
