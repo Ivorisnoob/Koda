@@ -219,6 +219,9 @@ class MusicService : MediaLibraryService() {
     /** See [RequestedMediaItems]. */
     private val requestedItems by lazy { RequestedMediaItems(serviceScope, browseTree) }
 
+    /** Which controllers may browse and send Koda's commands; see [ControllerTrust]. */
+    private val controllerTrust by lazy { ControllerTrust(this) }
+
     /** See [ListeningRecorder]. Writes on the IO scope; sampled from the main loop. */
     private val listeningRecorderLazy = lazy {
         ListeningRecorder(stats = statsRepository, preferences = themePreferences, scope = resolveScope)
@@ -1556,6 +1559,20 @@ class MusicService : MediaLibraryService() {
                 .add(Player.COMMAND_SET_REPEAT_MODE)
                 .build()
 
+            // Another installed app gets the notification's transport and
+            // nothing that reads the library or queue or changes Koda's state.
+            // The library root stays granted: a legacy MediaBrowserCompat
+            // connects through it, and it names no song. Its children,
+            // items and search are withheld, and checked again below.
+            if (!controllerTrust.isTrusted(controller)) {
+                return MediaSession.ConnectionResult.accept(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                        .add(SessionCommand.COMMAND_CODE_LIBRARY_GET_LIBRARY_ROOT)
+                        .build(),
+                    ControllerTrust.limitedPlayerCommands(availablePlayerCommands),
+                )
+            }
+
             val availableSessionCommands =
                 MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                     .add(SessionCommand(CMD_SLEEP_TIMER_SET, Bundle.EMPTY))
@@ -1736,7 +1753,18 @@ class MusicService : MediaLibraryService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>
-        ): ListenableFuture<MutableList<MediaItem>> = requestedItems.resolve(mediaItems)
+        ): ListenableFuture<MutableList<MediaItem>> =
+            if (controllerTrust.isTrusted(controller)) requestedItems.resolve(mediaItems)
+            else Futures.immediateFailedFuture(SecurityException("Not a trusted controller"))
+
+        /**
+         * Browsing reads the listener's library, so it answers trusted
+         * controllers only ([ControllerTrust]). Media3 already refuses the
+         * commands an untrusted controller was not granted; this is the
+         * second lock, for paths that reach the callback another way.
+         */
+        private fun <T : Any> denied(): ListenableFuture<LibraryResult<T>> =
+            Futures.immediateFuture(LibraryResult.ofError<T>(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
 
         // --- Browsing Logic (Android Auto / Media Browser): see MusicBrowseTree ---
 
@@ -1750,7 +1778,8 @@ class MusicService : MediaLibraryService() {
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             mediaId: String
-        ): ListenableFuture<LibraryResult<MediaItem>> = browseTree.item(mediaId)
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            if (controllerTrust.isTrusted(browser)) browseTree.item(mediaId) else denied()
 
         override fun onGetChildren(
             session: MediaLibrarySession,
@@ -1760,14 +1789,17 @@ class MusicService : MediaLibraryService() {
             pageSize: Int,
             params: MediaLibraryService.LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
-            browseTree.children(parentId, page, pageSize, params)
+            if (controllerTrust.isTrusted(browser)) browseTree.children(parentId, page, pageSize, params)
+            else denied()
 
         override fun onSearch(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             query: String,
             params: MediaLibraryService.LibraryParams?
-        ): ListenableFuture<LibraryResult<Void>> = browseTree.search(session, browser, query, params)
+        ): ListenableFuture<LibraryResult<Void>> =
+            if (controllerTrust.isTrusted(browser)) browseTree.search(session, browser, query, params)
+            else denied()
 
         override fun onGetSearchResult(
             session: MediaLibrarySession,
@@ -1777,7 +1809,8 @@ class MusicService : MediaLibraryService() {
             pageSize: Int,
             params: MediaLibraryService.LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
-            browseTree.searchResult(browser, query, page, pageSize, params)
+            if (controllerTrust.isTrusted(browser)) browseTree.searchResult(browser, query, page, pageSize, params)
+            else denied()
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
             browseTree.onDisconnected(controller)
