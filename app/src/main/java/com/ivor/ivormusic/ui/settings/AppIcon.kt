@@ -6,10 +6,13 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -496,15 +499,16 @@ fun KodaAppIcon(
     shape: Shape,
     animateColors: Boolean = true,
 ) {
-    // Crossfaded, since a drawn preset and a coloured one have nothing for the
+    // Faded across, since a drawn preset and a coloured one have nothing for the
     // colour springs to move between. Keyed on the artwork, so between two
     // coloured looks the canvas stays put and its colours still glide; each
     // side draws from its own state, so a fading canvas keeps its own colours.
-    Crossfade(
+    AnimatedContent(
         targetState = style,
         modifier = modifier,
-        label = "iconArtwork",
-        contentKey = { it.artwork }
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        contentKey = { it.artwork },
+        label = "iconArtwork"
     ) { shown ->
         val artwork = shown.artwork
         if (artwork != null) {
