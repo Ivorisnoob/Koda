@@ -763,9 +763,12 @@ internal fun SwipeableAlbumCarousel(
     // The carousel position as a continuous float
     // Position 0 = first song centered, Position 1 = second song centered, etc.
     var targetPosition by remember { mutableFloatStateOf(currentIndex.toFloat()) }
+    // An AutoMix has already dissolved the centre cover into the next song,
+    // so the carousel steps there at once rather than scrolling a copy in.
+    val mixedIn = com.ivor.ivormusic.service.arrivedByAutoMix(queue.getOrNull(currentIndex)?.song?.id)
     val animatedPosition by animateFloatAsState(
         targetValue = targetPosition,
-        animationSpec = spring(
+        animationSpec = if (mixedIn) androidx.compose.animation.core.snap() else spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
         ),

@@ -602,6 +602,12 @@ internal fun DraggableSticker(
 
     // New track: the fresh sticker slaps on with an overshooting entrance.
     LaunchedEffect(currentSong?.id) {
+        // An AutoMix has already dissolved the cover into this song.
+        if (com.ivor.ivormusic.service.arrivedByAutoMix(currentSong?.id)) {
+            scaleX.snapTo(1f)
+            scaleY.snapTo(1f)
+            return@LaunchedEffect
+        }
         scaleX.snapTo(0.7f)
         scaleY.snapTo(0.7f)
         launch {

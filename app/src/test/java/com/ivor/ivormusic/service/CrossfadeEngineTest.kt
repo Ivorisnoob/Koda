@@ -2,8 +2,9 @@ package com.ivor.ivormusic.service
 
 import android.net.Uri
 import android.os.Bundle
-import com.ivor.ivormusic.data.AudioProfile
-import com.ivor.ivormusic.data.AudioProfileStore
+import com.ivor.ivormusic.service.automix.MixAnalysis
+import com.ivor.ivormusic.service.automix.MixAnalysisStore
+import com.ivor.ivormusic.service.automix.MixEnding
 import androidx.media3.common.MediaMetadata
 import org.mockito.Mockito.*
 import androidx.media3.common.MediaItem
@@ -40,8 +41,19 @@ class CrossfadeEngineTest {
     }
 
     private suspend fun awaitCondition(condition: () -> Boolean) {
-        withTimeout(3_000L) { while (!condition()) delay(10L) }
+        withTimeout(5_000L) { while (!condition()) delay(10L) }
     }
+
+    /** A song with no measured tempo that ends hard: AutoMix plans a 3 s quick blend before its end. */
+    private fun hardEnding(seconds: Double) = MixAnalysis(
+        duration = seconds, musicStart = 0.0, musicEnd = seconds, bodyDb = -10.0,
+        ending = MixEnding.HARD, introEnd = 0.0,
+    )
+
+    private fun analyses(vararg songs: Pair<String, MixAnalysis>): MixAnalysisStore =
+        mock(MixAnalysisStore::class.java).also { store ->
+            for ((id, analysis) in songs) `when`(store.peek(id)).thenReturn(analysis)
+        }
 
     private class Pairing(scope: CoroutineScope, onSwap: (ExoPlayer) -> Unit = {}) {
         var repeats = 0
@@ -481,12 +493,12 @@ class CrossfadeEngineTest {
 
     @Test fun `automatic watcher honours sleep timer then hands a real plan to the engine`() = runBlocking {
         val pair = Pairing(this)
-        val profiles = mock(AudioProfileStore::class.java)
-        `when`(profiles.peek("a")).thenReturn(AudioProfile("a", endsAbruptly = true))
-        `when`(profiles.peek("b")).thenReturn(AudioProfile("b"))
+        val profiles = analyses("a" to hardEnding(30.0), "b" to hardEnding(30.0))
         val uri = mock(Uri::class.java)
         `when`(uri.toString()).thenReturn("content://music/b")
         pair.outgoing.items += listOf(item("a"), item("b").buildUpon().setUri(uri).build())
+        pair.outgoing.duration = 30_000L
+        pair.outgoing.position = 26_000L
         var stop = true
         val watcher = AutomaticCrossfades(
             this, { pair.engine }, { profiles },
@@ -524,8 +536,7 @@ class CrossfadeEngineTest {
         pair.outgoing.index = 1
         pair.outgoing.duration = 60_000L
         pair.incoming.duration = 60_000L
-        val profiles = mock(AudioProfileStore::class.java)
-        `when`(profiles.peek("loop")).thenReturn(AudioProfile("loop", endsAbruptly = true))
+        val profiles = analyses("loop" to hardEnding(60.0))
         pair.engine.setRepeatMode(Player.REPEAT_MODE_ONE)
         watcher = AutomaticCrossfades(
             this, { pair.engine }, { profiles },
@@ -535,7 +546,7 @@ class CrossfadeEngineTest {
         try {
             watcher.start()
             for ((i, deck) in listOf(pair.outgoing, pair.incoming).withIndex()) {
-                deck.position = 58_600L
+                deck.position = 56_000L
                 awaitCondition { pair.engine.mixing.value != null }
                 assertTrue(pair.engine.mixing.value!!.repeating)
                 assertSame(deck.player, pair.engine.active)
@@ -552,7 +563,7 @@ class CrossfadeEngineTest {
                 assertEquals(1, active.currentMediaItemIndex)
                 assertEquals("selected", active.currentMediaItem!!.queueItemId)
                 assertEquals(rows, List(active.mediaItemCount) { active.getMediaItemAt(it) })
-                assertTrue(active.currentPosition in 200L..2_000L)
+                assertTrue(active.currentPosition in 200L..4_000L)
                 assertNull(pair.engine.mixing.value)
                 delay(300L)
                 assertFalse(pair.engine.isFading)
@@ -569,7 +580,7 @@ class CrossfadeEngineTest {
         val song = loopItem()
         pair.outgoing.items += song
         pair.engine.setRepeatMode(Player.REPEAT_MODE_ONE)
-        val profiles = mock(AudioProfileStore::class.java)
+        val profiles = analyses("loop" to hardEnding(60.0))
         var auto = true
         val watcher = AutomaticCrossfades(
             this, { pair.engine }, { profiles },

@@ -1,5 +1,6 @@
 package com.ivor.ivormusic.service
 
+import com.ivor.ivormusic.service.automix.Automation
 import com.ivor.ivormusic.util.KLog
 
 import androidx.media3.common.MediaItem
@@ -82,8 +83,21 @@ class CrossfadeEngine(
     private val setLowPass: (ExoPlayer, Float) -> Unit = { _, _ -> },
     /** Per-player echo, for an echo-out. Zero must be a true bypass. */
     private val setEcho: (player: ExoPlayer, amount: Float, delayMs: Int) -> Unit = { _, _, _ -> },
+    /**
+     * Per-player AutoMix filters, as cutoffs in Hz: a high-pass at or below
+     * [Automation.HIGH_PASS_OFF] and a low-pass at or above
+     * [Automation.LOW_PASS_OFF] are off. Off must be a true bypass.
+     */
+    private val setMixFilters: (player: ExoPlayer, highPassHz: Float, lowPassHz: Float) -> Unit = { _, _, _ -> },
     private val onRepeatCommitted: () -> Unit = {},
 ) {
+
+    /**
+     * An AutoMix plan's moves (see [com.ivor.ivormusic.service.automix.MixPlanner]):
+     * each song's gain and filters keyed to that song's own position, so they
+     * land on the music whenever the tick that applies them runs.
+     */
+    class Moves(val outgoing: Automation, val incoming: Automation)
 
     private val playerA: ExoPlayer = playerFactory()
     private val playerB: ExoPlayer = playerFactory()
@@ -138,6 +152,16 @@ class CrossfadeEngine(
     // The service supplies the in-process UI feed. Tests and stand-alone
     // engines own an isolated feed.
     internal var mixing = kotlinx.coroutines.flow.MutableStateFlow<LiveMix?>(null)
+
+    /** A beat-locked overlap was abandoned for starting late; see [takeMissedCue]. */
+    private var missedCue = false
+
+    /**
+     * Whether the last overlap was abandoned for missing its beat cue, cleared
+     * by reading. The caller stands a plain crossfade in for it, as iOS does
+     * for a plan whose cue has passed.
+     */
+    fun takeMissedCue(): Boolean = missedCue.also { missedCue = false }
 
     /** A transport command can arrive before the fade's next validation tick. */
     val pendingTargetIndex: Int?
@@ -300,6 +324,10 @@ class CrossfadeEngine(
         autoMix: Boolean = false,
         repeatOne: Boolean = false,
         beat: TransitionPlan.Beat? = null,
+        /** An AutoMix plan's moves; in place of [style]'s curves when given. */
+        automation: Moves? = null,
+        /** Beats are locked: a start more than a moment past the cue is abandoned, not played off the beat. */
+        strictCue: Boolean = false,
     ): Boolean {
         if (isFading) return false
         val outgoing = active
@@ -361,6 +389,8 @@ class CrossfadeEngine(
                     if (autoMix) nextItem else null,
                     repeatOne,
                     beat,
+                    automation,
+                    strictCue,
                 )
             }.also { job ->
                 job.invokeOnCompletion {
@@ -405,6 +435,8 @@ class CrossfadeEngine(
         mixTarget: MediaItem?,
         repeatOne: Boolean,
         beat: TransitionPlan.Beat?,
+        automation: Moves?,
+        strictCue: Boolean,
     ) {
         fun queueStillMatches(): Boolean =
             active === outgoing &&
@@ -421,7 +453,12 @@ class CrossfadeEngine(
                 }
 
         try {
-            val ready = withTimeoutOrNull(STANDBY_READY_TIMEOUT_MS) {
+            // A mix prepared well ahead of its cue may take until the cue to load.
+            val readyBudgetMs = startAtRemainingMs
+                ?.let { outgoing.duration - outgoing.currentPosition - it }
+                ?.coerceAtLeast(STANDBY_READY_TIMEOUT_MS)
+                ?: STANDBY_READY_TIMEOUT_MS
+            val ready = withTimeoutOrNull(readyBudgetMs) {
                 while (incoming.playbackState != Player.STATE_READY) {
                     currentCoroutineContext().ensureActive()
                     if (!queueStillMatches() || !outgoing.playWhenReady) {
@@ -446,6 +483,14 @@ class CrossfadeEngine(
                     if (!queueStillMatches() ||
                         !outgoing.isPlaying || incoming.playbackState != Player.STATE_READY
                     ) {
+                        KLog.w(
+                            TAG,
+                            "Abandoning the overlap before its cue: " + when {
+                                !queueStillMatches() -> "the queue moved"
+                                !outgoing.isPlaying -> "playback paused"
+                                else -> "the next song stopped being ready"
+                            }
+                        )
                         abortInto(outgoing, incoming)
                         return
                     }
@@ -454,6 +499,7 @@ class CrossfadeEngine(
             }
 
             if (!queueStillMatches() || !outgoing.isPlaying) {
+                KLog.w(TAG, "Abandoning the overlap at its cue: the queue moved or playback paused")
                 abortInto(outgoing, incoming)
                 return
             }
@@ -461,10 +507,13 @@ class CrossfadeEngine(
             // A slow decoder can miss a beat cue even after an on-time
             // plan. Don't start a beat-locked handoff a beat late.
             if (mixTarget != null && startAtRemainingMs != null &&
-                (repeatOne || style == TransitionStyle.BASS_SWAP || style == TransitionStyle.FADE_RIDE ||
-                    style == TransitionStyle.FILTER_BLEND) &&
+                (repeatOne || strictCue || (automation == null && (style == TransitionStyle.BASS_SWAP ||
+                    style == TransitionStyle.FADE_RIDE || style == TransitionStyle.FILTER_BLEND))) &&
                 startAtRemainingMs - (outgoing.duration - outgoing.currentPosition) > 100L
             ) {
+                val lateMs = startAtRemainingMs - (outgoing.duration - outgoing.currentPosition)
+                KLog.w(TAG, "Beat-locked overlap missed its cue by ${lateMs}ms; abandoning it")
+                missedCue = true
                 abortInto(outgoing, incoming)
                 return
             }
@@ -501,6 +550,7 @@ class CrossfadeEngine(
             val remaining = outgoing.duration - outgoing.currentPosition
             val fadeMs = requestedFadeMs.coerceAtMost(remaining - END_GUARD_MS)
             if (fadeMs < MIN_FADE_MS) {
+                KLog.w(TAG, "Too little of the song left (${remaining}ms) once the next one started; abandoning the overlap")
                 abortInto(outgoing, incoming)
                 return
             }
@@ -621,30 +671,45 @@ class CrossfadeEngine(
                     mixing.value = live
                 }
 
-                outgoing.volume = outGain * style.outgoingGain(t) * duckGain
-                incoming.volume = inGain * style.incomingGain(t) * duckGain
-                when (style) {
-                    TransitionStyle.FADE_RIDE -> Unit
-                    TransitionStyle.FILTER_BLEND -> setLowPass(outgoing, smoothStep(0f, 1f, t))
-                    TransitionStyle.BLEND -> setFilterSweep(outgoing, filterSweepStrength * t)
-                    // The low end changes hands in the middle. Two basslines
-                    // at once is the mud in a long blend, so the incoming
-                    // track arrives without its bass, and around the midpoint
-                    // it takes the bass over as the outgoing one gives it up.
-                    TransitionStyle.BASS_SWAP -> {
-                        val handover = smoothStep(BASS_SWAP_FROM, BASS_SWAP_TO, t)
-                        setFilterSweep(incoming, BASS_CUT_SWEEP * (1f - handover))
-                        setFilterSweep(
-                            outgoing,
-                            maxOf(BASS_CUT_SWEEP * handover, filterSweepStrength * t)
-                        )
+                if (automation != null) {
+                    // The plan's moves, read at each song's own position, as
+                    // iOS's mixer channels read them by item time.
+                    val outAt = outgoing.currentPosition / 1000.0
+                    val inAt = incoming.currentPosition / 1000.0
+                    outgoing.volume = outGain * automation.outgoing.gainAt(outAt) * duckGain
+                    incoming.volume = inGain * automation.incoming.gainAt(inAt) * duckGain
+                    setMixFilters(
+                        outgoing, automation.outgoing.highPassAt(outAt), automation.outgoing.lowPassAt(outAt),
+                    )
+                    setMixFilters(
+                        incoming, automation.incoming.highPassAt(inAt), automation.incoming.lowPassAt(inAt),
+                    )
+                } else {
+                    outgoing.volume = outGain * style.outgoingGain(t) * duckGain
+                    incoming.volume = inGain * style.incomingGain(t) * duckGain
+                    when (style) {
+                        TransitionStyle.FADE_RIDE -> Unit
+                        TransitionStyle.FILTER_BLEND -> setLowPass(outgoing, smoothStep(0f, 1f, t))
+                        TransitionStyle.BLEND -> setFilterSweep(outgoing, filterSweepStrength * t)
+                        // The low end changes hands in the middle. Two basslines
+                        // at once is the mud in a long blend, so the incoming
+                        // track arrives without its bass, and around the midpoint
+                        // it takes the bass over as the outgoing one gives it up.
+                        TransitionStyle.BASS_SWAP -> {
+                            val handover = smoothStep(BASS_SWAP_FROM, BASS_SWAP_TO, t)
+                            setFilterSweep(incoming, BASS_CUT_SWEEP * (1f - handover))
+                            setFilterSweep(
+                                outgoing,
+                                maxOf(BASS_CUT_SWEEP * handover, filterSweepStrength * t)
+                            )
+                        }
+                        // The outgoing track is cut loose into its own echo, so
+                        // two tempos that cannot be matched never play against
+                        // each other: what overlaps the new song is a repeat
+                        // dying away, not a second beat.
+                        TransitionStyle.ECHO_OUT ->
+                            setEcho(outgoing, smoothStep(ECHO_FROM, ECHO_TO, t), echoDelayMs)
                     }
-                    // The outgoing track is cut loose into its own echo, so
-                    // two tempos that cannot be matched never play against
-                    // each other: what overlaps the new song is a repeat
-                    // dying away, not a second beat.
-                    TransitionStyle.ECHO_OUT ->
-                        setEcho(outgoing, smoothStep(ECHO_FROM, ECHO_TO, t), echoDelayMs)
                 }
 
                 if (t >= 1f) break
@@ -749,6 +814,9 @@ class CrossfadeEngine(
                 outgoing.removeListener(it)
                 incoming.addListener(it)
             }
+            // Before the session moves, so the player sees the arrival no
+            // later than the new item and does not animate the change again.
+            mixing.value?.let(::markAutoMixArrival)
             active = incoming
             onActiveChanged(incoming)
             // Rollback also invokes onActiveChanged, with the original deck.
@@ -834,6 +902,7 @@ class CrossfadeEngine(
         setFilterSweep(player, 0f)
         setLowPass(player, 0f)
         setEcho(player, 0f, 0)
+        setMixFilters(player, Automation.HIGH_PASS_OFF, Automation.LOW_PASS_OPEN)
     }
 
     private fun smoothStep(from: Float, to: Float, value: Float): Float {

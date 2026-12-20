@@ -52,6 +52,25 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
         requestedSweep = amount.coerceIn(0f, 1f)
     }
 
+    // AutoMix's filters, as iOS's mixer channel runs them (TransitionDSP):
+    // a 4th-order high-pass (two Butterworth sections) and a 2nd-order
+    // low-pass, by cutoff in Hz, the coefficients moved as the cutoff moves.
+    @Volatile private var requestedHighPassHz = MIX_HIGH_PASS_OFF
+    @Volatile private var requestedLowPassHz = MIX_LOW_PASS_OPEN
+    private var highPassOn = false
+    private var lowPassOn = false
+    private var lastHighPassHz = 0f
+    private var lastLowPassHz = 0f
+    private var highPassA = arrayOf<Biquad>()
+    private var highPassB = arrayOf<Biquad>()
+    private var mixLowPass = arrayOf<Biquad>()
+
+    /** At or below 12 Hz the high-pass is off; at or above 19 kHz the low-pass is. */
+    fun setMixFilters(highPassHz: Float, lowPassHz: Float) {
+        requestedHighPassHz = highPassHz
+        requestedLowPassHz = lowPassHz
+    }
+
     fun clearSweep() {
         requestedSweep = 0f
     }
@@ -85,8 +104,10 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
         val closing = requestedLowPass
         val sweep = requestedSweep
         val echo = requestedEcho
+        updateMixFilters(requestedHighPassHz, requestedLowPassHz)
         if ((sweep <= BYPASS_EPSILON && echo <= BYPASS_EPSILON &&
-                currentEcho <= BYPASS_EPSILON && closing <= BYPASS_EPSILON) ||
+                currentEcho <= BYPASS_EPSILON && closing <= BYPASS_EPSILON &&
+                !highPassOn && !lowPassOn) ||
             inputAudioFormat.channelCount <= 0
         ) {
             if (!bypassed) clearHistory()
@@ -137,6 +158,11 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
                     value += lowPassPole * (lowPass[channel] - value)
                     lowPass[channel] = value
                 }
+                if (highPassOn) {
+                    value = highPassA[channel].run(value)
+                    value = highPassB[channel].run(value)
+                }
+                if (lowPassOn) value = mixLowPass[channel].run(value)
                 if (echoFrames > 0) {
                     val slot = echoIndex * channels + channel
                     val repeat = echoLine[slot]
@@ -153,6 +179,99 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
         // Defensive copy for a malformed partial PCM frame.
         while (inputBuffer.hasRemaining()) output.put(inputBuffer.get())
         output.flip()
+    }
+
+    /**
+     * Switch the AutoMix filters on or off and move their cutoffs, once per
+     * buffer. A high-pass starts from a standstill; a low-pass starts primed,
+     * as if it had always been passing the signal, so neither clicks.
+     */
+    private fun updateMixFilters(highPassHz: Float, lowPassHz: Float) {
+        val channels = inputAudioFormat.channelCount
+        val sampleRate = inputAudioFormat.sampleRate
+        if (channels <= 0 || sampleRate <= 0 || highPassA.size != channels) {
+            highPassOn = false
+            lowPassOn = false
+            return
+        }
+        val wantsHighPass = highPassHz > MIX_HIGH_PASS_OFF
+        if (wantsHighPass && !highPassOn) {
+            for (c in 0 until channels) { highPassA[c].reset(); highPassB[c].reset() }
+            lastHighPassHz = 0f
+        }
+        highPassOn = wantsHighPass
+        if (wantsHighPass && highPassHz != lastHighPassHz) {
+            for (c in 0 until channels) {
+                highPassA[c].setHighPass(highPassHz, sampleRate)
+                highPassB[c].setHighPass(highPassHz, sampleRate)
+            }
+            lastHighPassHz = highPassHz
+        }
+        val wantsLowPass = lowPassHz < MIX_LOW_PASS_OFF
+        if (wantsLowPass && !lowPassOn) {
+            for (c in 0 until channels) mixLowPass[c].reset(primed = true)
+            lastLowPassHz = 0f
+        }
+        lowPassOn = wantsLowPass
+        if (wantsLowPass && lowPassHz != lastLowPassHz) {
+            for (c in 0 until channels) mixLowPass[c].setLowPass(lowPassHz, sampleRate)
+            lastLowPassHz = lowPassHz
+        }
+    }
+
+    /**
+     * One second-order section (Butterworth, from the Audio EQ Cookbook),
+     * direct form I, which stays quiet while its cutoff moves. The same
+     * section as iOS's `Biquad` in TransitionDSP.swift.
+     */
+    private class Biquad {
+        private var b0 = 1f
+        private var b1 = 0f
+        private var b2 = 0f
+        private var a1 = 0f
+        private var a2 = 0f
+        private var x1 = 0f
+        private var x2 = 0f
+        private var y1 = 0f
+        private var y2 = 0f
+        private var primed = false
+
+        fun reset(primed: Boolean = false) {
+            x1 = 0f; x2 = 0f; y1 = 0f; y2 = 0f
+            this.primed = primed
+        }
+
+        fun setHighPass(frequency: Float, sampleRate: Int) {
+            val (cosw, alpha) = terms(frequency, sampleRate)
+            val a0 = 1 + alpha
+            b0 = (1 + cosw) / 2 / a0; b1 = -(1 + cosw) / a0; b2 = (1 + cosw) / 2 / a0
+            a1 = -2 * cosw / a0; a2 = (1 - alpha) / a0
+        }
+
+        fun setLowPass(frequency: Float, sampleRate: Int) {
+            val (cosw, alpha) = terms(frequency, sampleRate)
+            val a0 = 1 + alpha
+            b0 = (1 - cosw) / 2 / a0; b1 = (1 - cosw) / a0; b2 = (1 - cosw) / 2 / a0
+            a1 = -2 * cosw / a0; a2 = (1 - alpha) / a0
+        }
+
+        private fun terms(frequency: Float, sampleRate: Int): Pair<Float, Float> {
+            val nyquist = sampleRate / 2f
+            val f = frequency.coerceIn(5f, nyquist * 0.95f)
+            val w = (2 * PI * f / sampleRate).toFloat()
+            return kotlin.math.cos(w) to (kotlin.math.sin(w) / (2 * 0.7071f))
+        }
+
+        fun run(x: Float): Float {
+            if (primed) {
+                primed = false
+                x1 = x; x2 = x; y1 = x; y2 = x
+            }
+            val y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            x2 = x1; x1 = x
+            y2 = y1; y1 = y
+            return y
+        }
     }
 
     override fun onFlush() = clearHistory()
@@ -172,9 +291,19 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
         x2 = FloatArray(0); y2 = FloatArray(0)
         currentAlpha = 1f
         bypassed = true
+        requestedHighPassHz = MIX_HIGH_PASS_OFF
+        requestedLowPassHz = MIX_LOW_PASS_OPEN
+        highPassOn = false
+        lowPassOn = false
+        highPassA = arrayOf(); highPassB = arrayOf(); mixLowPass = arrayOf()
     }
 
     private fun allocateChannels(channels: Int) {
+        highPassA = Array(channels) { Biquad() }
+        highPassB = Array(channels) { Biquad() }
+        mixLowPass = Array(channels) { Biquad() }
+        highPassOn = false
+        lowPassOn = false
         lowPass = FloatArray(channels)
         lowPassPole = 0f
         x1 = FloatArray(channels); y1 = FloatArray(channels)
@@ -188,6 +317,9 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
         lowPassPole = 0f
         x1.fill(0f); y1.fill(0f); x2.fill(0f); y2.fill(0f)
         currentAlpha = 1f
+        // Switched on again from a standstill (high-pass) or primed (low-pass).
+        highPassOn = false
+        lowPassOn = false
         // An echo that has been switched off starts from silence next time.
         echoFrames = 0
         echoIndex = 0
@@ -205,6 +337,9 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
 
     private companion object {
         const val BYPASS_EPSILON = 0.001f
+        const val MIX_HIGH_PASS_OFF = 12f
+        const val MIX_LOW_PASS_OFF = 19_000f
+        const val MIX_LOW_PASS_OPEN = 20_000f
         const val MIN_CUTOFF_HZ = 20f
         const val MAX_CUTOFF_HZ = 1_800f
         /** How much of the playing track feeds the echo, and how much of each repeat survives. */

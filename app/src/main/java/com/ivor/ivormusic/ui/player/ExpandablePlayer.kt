@@ -1013,14 +1013,6 @@ fun ExpandablePlayer(
                         }
                         }
 
-                        if (!queueOpen.value && !lyricsOpen.value && !styleWheel.isOpen &&
-                            playerFrame.kind != PlayerFrameKind.LANDSCAPE &&
-                            (playerStyle == PlayerStyle.CUSTOM ||
-                                (currentSong.thumbnailUrl == null && currentSong.albumArtUri == null))
-                        ) {
-                            MixFallback(currentSong.id)
-                        }
-
                         androidx.compose.animation.AnimatedVisibility(
                             visible = styleWheel.isOpen,
                             enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),

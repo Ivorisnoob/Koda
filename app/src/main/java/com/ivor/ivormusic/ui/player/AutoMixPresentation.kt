@@ -1,179 +1,128 @@
 package com.ivor.ivormusic.ui.player
 
 import android.animation.ValueAnimator
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import android.os.Build
+import android.os.SystemClock
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.PlayerStyle
-import com.ivor.ivormusic.service.LiveMix
+import com.ivor.ivormusic.service.AutoMixArrival
 import com.ivor.ivormusic.service.TransitionStyle
 import com.ivor.ivormusic.service.liveAutoMix
+import com.ivor.ivormusic.service.liveAutoMixArrival
 import com.ivor.ivormusic.ui.components.SongArtwork
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 // Only the real player provides this. Layout editor replicas stay still.
 internal val LocalMixStyle = compositionLocalOf<PlayerStyle?> { null }
 
-@Composable
-internal fun BoxScope.MixingCover(songId: String, scale: ContentScale, landscape: Boolean) {
-    val style = LocalMixStyle.current ?: return
-    val current by liveAutoMix.collectAsState()
-    val mix = current?.takeIf { it.fromId == songId } ?: return
-    val progress = mix.progress.collectAsState()
-    val motion = remember(mix) { ValueAnimator.areAnimatorsEnabled() }
-    val beatPhase = mix.beatPhase.collectAsState()
-    // The outgoing player owns the session until swap. Dissolve towards
-    // the incoming still without ever starting a second artwork decoder.
-    SongArtwork(
-        mix.target, null,
-        Modifier.matchParentSize().graphicsLayer {
-            val t = progress.value
-            alpha = t * t * (3f - 2f * t)
-            if (motion) {
-                val zoom = when (style) {
-                    PlayerStyle.HERO, PlayerStyle.POSTER -> 0.055f
-                    PlayerStyle.GESTURE -> 0f
-                    else -> 0.025f
-                }
-                val pulse = if (mix.style == TransitionStyle.BASS_SWAP) {
-                    val strength = if (style == PlayerStyle.MORPH) 0.022f else 0.012f
-                    strength * (1f - beatPhase.value).let { it * it * it } * sin(PI * t).toFloat()
-                } else 0f
-                scaleX = 1f + zoom * (1f - t) + pulse
-                scaleY = scaleX
-                if (style == PlayerStyle.GESTURE) translationX = size.width * 0.08f * (1f - t)
-            }
-        }, scale
-    )
-    // Custom layouts can have multiple covers, tiny covers or none.
-    // Landscape always has one dedicated square, even with no art.
-    if (style == PlayerStyle.CUSTOM && !landscape) return
-    val alignment = when (style) {
-        PlayerStyle.BENTO -> Alignment.BottomStart
-        PlayerStyle.POSTER, PlayerStyle.HERO -> Alignment.CenterStart
-        PlayerStyle.GESTURE -> Alignment.BottomEnd
-        else -> Alignment.Center
-    }
-    MixMark(mix, style, Modifier.align(alignment).padding(12.dp), motion, landscape)
-}
+/** Smoothstep: the handover eases in and out like the audio's own curves. */
+private fun eased(t: Float): Float = t * t * (3f - 2f * t)
 
-/** A small, non-interactive fallback outside the artwork's clip. */
+/**
+ * The player's cover through an AutoMix, as on iOS: the playing cover
+ * dissolves outwards (growing a little, blurring, fading) while the next one
+ * settles up from just below full size beneath it, over exactly the time the
+ * two songs overlap. While beats are locked the pair gives the faintest pulse
+ * on the shared beat. With animations off only the crossfade remains.
+ *
+ * Once the mix hands over, this song's artwork keeps showing the cover it
+ * dissolved into until the player has caught up with the new song, so the
+ * old cover never flashes back for the frames in between.
+ *
+ * Nothing is drawn over the cover: the dissolve itself says the songs are
+ * mixing, and a label inside the cover's clip is cut away by the shaped
+ * covers (Editorial's die cuts among them).
+ *
+ * [content] is the cover itself (the still and any motion artwork); it keeps
+ * its place in composition whether or not a mix is running.
+ */
 @Composable
-internal fun BoxScope.MixFallback(songId: String) {
-    val current by liveAutoMix.collectAsState()
-    val mix = current?.takeIf { it.fromId == songId } ?: return
-    MixMark(
-        mix, PlayerStyle.CUSTOM,
-        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
-        remember(mix) { ValueAnimator.areAnimatorsEnabled() }
-    )
-}
-
-@Composable
-private fun MixMark(
-    mix: LiveMix,
-    style: PlayerStyle,
+internal fun MixingArtwork(
+    songId: String,
+    scale: ContentScale,
+    landscape: Boolean,
+    eligible: Boolean,
     modifier: Modifier,
-    motion: Boolean,
-    landscape: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val typography = MaterialTheme.typography
-    val (field, ink) = when (style) {
-        PlayerStyle.EDITORIAL, PlayerStyle.DIAL -> colors.inverseSurface to colors.inverseOnSurface
-        PlayerStyle.POSTER -> Color.Black.copy(alpha = 0.78f) to Color.White
-        PlayerStyle.STICKER, PlayerStyle.MORPH -> colors.tertiaryContainer to colors.onTertiaryContainer
-        PlayerStyle.BENTO -> colors.secondaryContainer to colors.onSecondaryContainer
-        PlayerStyle.HERO -> colors.primary to colors.onPrimary
-        else -> colors.primaryContainer to colors.onPrimaryContainer
-    }
-    val shape = when (style) {
-        PlayerStyle.BENTO -> RoundedCornerShape(6.dp, 18.dp, 18.dp, 6.dp)
-        PlayerStyle.EDITORIAL -> RoundedCornerShape(2.dp)
-        PlayerStyle.HERO -> RoundedCornerShape(24.dp, 24.dp, 24.dp, 4.dp)
-        PlayerStyle.GESTURE -> RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp)
-        else -> CircleShape
-    }
-    val description = stringResource(
-        if (mix.repeating) R.string.automix_loop_destination else R.string.automix_destination,
-        mix.target.title
-    )
-    val detail = when (mix.style) {
-        TransitionStyle.BASS_SWAP -> R.string.automix_beats
-        TransitionStyle.ECHO_OUT -> R.string.automix_echo
-        TransitionStyle.FADE_RIDE -> R.string.automix_fade
-        TransitionStyle.FILTER_BLEND, TransitionStyle.BLEND -> R.string.automix_blend
-    }
-    val label = stringResource(if (mix.repeating) R.string.automix_loop else detail)
-    val progress = mix.progress.collectAsState()
-    val emblem = remember(style) { EditorialPolygonShape(playerStyleInfo(style).polygon) }
-    val sticker = style == PlayerStyle.STICKER
-    val beat = mix.beatPhase.collectAsState()
-    Row(
-        modifier
-            .widthIn(max = if (style == PlayerStyle.CUSTOM) 160.dp else 192.dp)
-            .then(if (sticker) Modifier.rotate(-7f).border(3.dp, Color.White, shape) else Modifier)
-            .background(field, shape)
-            .clearAndSetSemantics {
-                liveRegion = LiveRegionMode.Polite
-                contentDescription = description
-                stateDescription = label
+    val style = LocalMixStyle.current?.takeIf { eligible }
+    val current by liveAutoMix.collectAsState()
+    val mix = current?.takeIf { style != null && it.fromId == songId }
+    val arrival by liveAutoMixArrival.collectAsState()
+    val holding = holdingCover(arrival?.takeIf { style != null && mix == null && it.fromId == songId })
+    val motion = remember(mix) { ValueAnimator.areAnimatorsEnabled() }
+    val progress = mix?.progress?.collectAsState()
+    val beatPhase = mix?.beatPhase?.collectAsState()
+    val pulsing = mix?.style == TransitionStyle.BASS_SWAP
+
+    Box(
+        modifier.graphicsLayer {
+            if (motion && pulsing && progress != null && beatPhase != null) {
+                // Up 1.2 % on each locked beat, decaying within the beat,
+                // strongest mid-blend.
+                val phase = beatPhase.value
+                val presence = sin(PI * progress.value).toFloat()
+                val pulse = if (phase < 1f) 1f + 0.012f * exp(-phase * 6f) * presence else 1f
+                scaleX = pulse
+                scaleY = pulse
             }
-            .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        }
     ) {
-        Canvas(Modifier.size(if (style == PlayerStyle.DIAL) 36.dp else 28.dp).background(ink, emblem)) {
-            val t = if (motion) progress.value else 0.5f
-            val unit = size.minDimension / 28f
-            if (style == PlayerStyle.DIAL) {
-                drawArc(field, -90f, 360f * t, false, Offset(5f, 5f) * unit,
-                    size * (18f / 28f), style = Stroke(1.6f * unit, cap = StrokeCap.Round))
-            }
-            for (i in -2..2) {
-                val cycle = if (motion && beat.value < 1f) beat.value else t * 4
-                val phase = (cycle - i * 0.18f) * PI
-                val height = (2f + 3f * sin(phase).toFloat().let { it * it }) * unit
-                val x = center.x + i * unit * 2.6f
-                drawLine(field, Offset(x, center.y - height), Offset(x, center.y + height),
-                    1.6f * unit, StrokeCap.Round)
-            }
-        }
-        Column(Modifier.weight(1f, fill = false)) {
-            Text(
-                if (style == PlayerStyle.EDITORIAL) label.uppercase() else label,
-                color = ink,
-                style = if (style == PlayerStyle.EDITORIAL) typography.titleSmall else typography.labelMedium,
-                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+        if (mix != null && progress != null) {
+            SongArtwork(
+                mix.target, null,
+                Modifier.matchParentSize().graphicsLayer {
+                    if (motion) {
+                        val settle = 0.95f + 0.05f * eased(progress.value)
+                        scaleX = settle
+                        scaleY = settle
+                    }
+                },
+                scale
             )
-            if (landscape || style == PlayerStyle.HERO || style == PlayerStyle.POSTER ||
-                style == PlayerStyle.BENTO || style == PlayerStyle.EDITORIAL
-            ) {
-                Text(mix.target.title, color = ink, style = typography.labelSmall,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        }
+        Box(
+            Modifier.matchParentSize().graphicsLayer {
+                if (progress == null) return@graphicsLayer
+                val e = eased(progress.value)
+                alpha = 1f - e
+                if (motion) {
+                    val grow = 1f + 0.05f * e
+                    scaleX = grow
+                    scaleY = grow
+                    val radius = 18.dp.toPx() * e
+                    renderEffect = if (radius >= 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        BlurEffect(radius, radius, TileMode.Clamp)
+                    } else null
+                }
+            },
+            content = content
+        )
+        if (holding != null) {
+            SongArtwork(holding.target, null, Modifier.matchParentSize(), scale)
         }
     }
+}
+
+/** The arrival this cover should keep showing, while it is fresh. */
+@Composable
+private fun holdingCover(arrival: AutoMixArrival?): AutoMixArrival? {
+    if (arrival == null) return null
+    val fresh by produceState(arrival.freshAt(SystemClock.uptimeMillis()), arrival) {
+        val left = AutoMixArrival.ARRIVAL_WINDOW_MS - (SystemClock.uptimeMillis() - arrival.atMs)
+        if (left > 0) delay(left)
+        value = false
+    }
+    return arrival.takeIf { fresh }
 }

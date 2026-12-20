@@ -606,6 +606,11 @@ internal fun CanvasArt(
     AnimatedContent(
         targetState = song,
         transitionSpec = {
+            // An AutoMix has already dissolved the cover into this song.
+            if (com.ivor.ivormusic.service.arrivedByAutoMix(targetState?.id)) {
+                return@AnimatedContent androidx.compose.animation.EnterTransition.None togetherWith
+                    androidx.compose.animation.ExitTransition.None
+            }
             val dir = direction
             (slideInHorizontally(
                 animationSpec = spring(

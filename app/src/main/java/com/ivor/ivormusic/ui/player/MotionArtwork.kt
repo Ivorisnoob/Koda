@@ -65,14 +65,13 @@ internal fun PlayerArtwork(
 ) {
     val session = LocalMotionArtwork.current?.takeIf { it.songId == song.id && motionEligible }
     val motionPlaying = LocalMotionArtworkPlaying.current
-    Box(modifier) {
+    MixingArtwork(song.id, contentScale, landscape, motionEligible, modifier) {
         SongArtwork(song, contentDescription, Modifier.matchParentSize(), contentScale)
         if (session != null && !session.failed) {
             key(session) {
                 MotionArtworkSurface(session, motionPlaying, contentScale, Modifier.matchParentSize())
             }
         }
-        if (motionEligible) MixingCover(song.id, contentScale, landscape)
     }
 }
 

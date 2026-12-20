@@ -38,7 +38,7 @@ import com.ivor.ivormusic.MainActivity
 import android.media.audiofx.AudioEffect
 import com.ivor.ivormusic.data.CacheManager
 import com.ivor.ivormusic.data.DownloadRepository
-import com.ivor.ivormusic.data.AudioProfileStore
+import com.ivor.ivormusic.service.automix.MixAnalysisStore
 import com.ivor.ivormusic.data.TrackLoudnessStore
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.MusicQueueItem
@@ -95,7 +95,7 @@ class MusicService : MediaLibraryService() {
     private lateinit var youtubeRepository: YouTubeRepository
     private lateinit var downloadRepository: DownloadRepository
     private lateinit var themePreferences: ThemePreferences
-    private lateinit var audioProfileStore: AudioProfileStore
+    private lateinit var mixAnalysisStore: MixAnalysisStore
     private val likedSongsRepository by lazy { LikedSongsRepository(this) }
     private val statsRepository by lazy { StatsRepository(this) }
     private val songRepository by lazy { SongRepository(this) }
@@ -165,7 +165,7 @@ class MusicService : MediaLibraryService() {
         AutoMixProfiling(
             context = this,
             ioScope = resolveScope,
-            store = { audioProfileStore },
+            store = { mixAnalysisStore },
             cacheFactory = { cacheDataSourceFactory },
             enabled = { isCrossfadeEnabled && isAutoMixEnabled },
         )
@@ -235,7 +235,7 @@ class MusicService : MediaLibraryService() {
         AutomaticCrossfades(
             scope = serviceScope,
             engine = { engine },
-            profiles = { audioProfileStore },
+            analyses = { mixAnalysisStore },
             settings = {
                 AutomaticCrossfades.Settings(
                     crossfade = isCrossfadeEnabled,
@@ -470,7 +470,7 @@ class MusicService : MediaLibraryService() {
         CacheManager.removeLegacyVideoEntries()
         youtubeRepository = YouTubeRepository(this)
         downloadRepository = DownloadRepository.getInstance(this)
-        audioProfileStore = AudioProfileStore(this)
+        mixAnalysisStore = MixAnalysisStore(this)
         com.ivor.ivormusic.data.proxy.KodaProxy.addRouteListener(proxyRouteListener)
 
         // 2. Setup Notifications & Live Updates
@@ -503,7 +503,6 @@ class MusicService : MediaLibraryService() {
         // sessions (and Android Auto) never construct VideoPlayerViewModel,
         // which was the only other place that prefetched it.
         resolveScope.launch { youtubeRepository.prefetchVisitorData() }
-        resolveScope.launch { audioProfileStore.warm() }
 
         // 7. React to the user switching profile.
         observeProfileSwitches()
@@ -827,6 +826,7 @@ class MusicService : MediaLibraryService() {
             setFilterSweep = { p, amount -> transitionFilters[p]?.setSweep(amount) },
             setLowPass = { p, amount -> transitionFilters[p]?.setLowPass(amount) },
             setEcho = { p, amount, delayMs -> transitionFilters[p]?.setEcho(amount, delayMs) },
+            setMixFilters = { p, high, low -> transitionFilters[p]?.setMixFilters(high, low) },
         ).also { it.mixing = liveAutoMix }
 
         audioFocus = AudioFocusController(
