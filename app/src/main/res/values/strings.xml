@@ -1075,7 +1075,8 @@
     <string name="festive_snow_tilt_sub">Snow drifts the way the phone leans. The motion sensor is used only while snow is falling.</string>
     <string name="festive_icon_section">App icon</string>
     <string name="festive_icon_toggle">Christmas icon</string>
-    <string name="festive_icon_toggle_sub">Koda\'s home screen icon in a Santa hat, with snow and holly. Turning it off brings back the icon you had.</string>
+    <string name="festive_icon_toggle_sub">A Santa hat, snow and holly on Koda\'s home screen icon. Over the usual icon it goes on by itself once each December and comes off after January 6. Turning it off brings back the icon you had.</string>
+    <string name="festive_icon_auto_notice">Koda is wearing its Christmas icon until January 6. You can turn it off in Settings, Customization, Festive snow.</string>
     <string name="festive_snow_how">Snow falls from December 1 to January 6 and stays away the rest of the year. It rests with Battery Saver on, with animations turned off in the phone\'s settings, and while a video or the full player is open.</string>
     <string name="festive_snow_summary_on">On</string>
     <string name="festive_snow_summary_off">Off</string>

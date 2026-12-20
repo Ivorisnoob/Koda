@@ -1293,6 +1293,9 @@ class ThemePreferences(context: Context) {
         private const val KEY_FESTIVE_SNOW_TILT = "festive_snow_tilt"
         private const val KEY_ICON_BEFORE_CHRISTMAS = "icon_before_christmas"
         private const val KEY_STYLE_BEFORE_CHRISTMAS = "icon_style_before_christmas"
+        private const val KEY_FESTIVE_ICON_SEASON = "festive_icon_season"
+        private const val KEY_FESTIVE_ICON_AUTO = "festive_icon_auto"
+        private const val KEY_FESTIVE_ICON_NOTICE = "festive_icon_notice"
         private const val KEY_STANDBY_FACE = "standby_face"
         private const val KEY_STANDBY_STACK_PREFIX = "standby_stack_"
         private const val KEY_STANDBY_LOOK_PREFIX = "standby_look_"
@@ -3196,6 +3199,40 @@ class ThemePreferences(context: Context) {
     fun getIconBeforeChristmas(): Pair<String?, String?> =
         prefs.getString(KEY_ICON_BEFORE_CHRISTMAS, null) to
             prefs.getString(KEY_STYLE_BEFORE_CHRISTMAS, null)
+
+    /**
+     * The festive season (the year its December falls in) whose Christmas icon
+     * question is settled: Koda put the icon on by itself, or decided not to.
+     * 0 when none has been. See `FestiveIcon`.
+     */
+    fun getFestiveIconSeason(): Int = prefs.getInt(KEY_FESTIVE_ICON_SEASON, 0)
+
+    fun setFestiveIconSeason(season: Int) {
+        prefs.edit().putInt(KEY_FESTIVE_ICON_SEASON, season).apply()
+    }
+
+    /**
+     * The Christmas icon on the launcher was put there by Koda, not by the
+     * listener, so Koda takes it off after the season. Any icon the listener
+     * picks clears it: their choice is theirs to keep.
+     */
+    fun isFestiveIconAuto(): Boolean = prefs.getBoolean(KEY_FESTIVE_ICON_AUTO, false)
+
+    fun setFestiveIconAuto(auto: Boolean) {
+        prefs.edit().putBoolean(KEY_FESTIVE_ICON_AUTO, auto).apply()
+    }
+
+    /** Koda dressed its icon while away; the next time it is opened, it says so. */
+    fun setFestiveIconNotice(pending: Boolean) {
+        prefs.edit().putBoolean(KEY_FESTIVE_ICON_NOTICE, pending).apply()
+    }
+
+    /** Whether the notice is owed, clearing it in the same breath so it is shown once. */
+    fun takeFestiveIconNotice(): Boolean {
+        if (!prefs.getBoolean(KEY_FESTIVE_ICON_NOTICE, false)) return false
+        prefs.edit().remove(KEY_FESTIVE_ICON_NOTICE).apply()
+        return true
+    }
 
     fun setIconBeforeChristmas(presetId: String?, styleId: String?) {
         prefs.edit().apply {

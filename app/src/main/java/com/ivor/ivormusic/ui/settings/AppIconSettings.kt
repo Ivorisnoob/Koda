@@ -163,6 +163,9 @@ internal fun AppIconSettingsPage(
             } else {
                 themePrefs.setIconBeforeChristmas(null, null)
             }
+            // Picked by hand, so it is no longer an icon Koda put on by itself
+            // and will not be taken off after the season.
+            themePrefs.setFestiveIconAuto(false)
             themePrefs.setAppIcon(preset.id)
         }
         Toast.makeText(
