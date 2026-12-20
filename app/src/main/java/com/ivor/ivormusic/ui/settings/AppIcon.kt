@@ -6,10 +6,15 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +32,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.PathParser
 import com.ivor.ivormusic.MainActivity
@@ -52,6 +59,12 @@ enum class AppIcon(
     val bgColor: Color,
     @DrawableRes val previewForegroundRes: Int,
     @DrawableRes val previewBackgroundRes: Int,
+    /**
+     * Drawn from its own launcher layers rather than from the colours above.
+     * The colours still exist - they seed the studio and the swatches - but a
+     * Santa hat and snow are not something eight colours can describe.
+     */
+    val hasArtwork: Boolean = false,
 ) {
     DEFAULT(
         id = "default",
@@ -68,6 +81,29 @@ enum class AppIcon(
         bgColor = Color(0xFF16133D),
         previewForegroundRes = R.drawable.ic_launcher_foreground,
         previewBackgroundRes = R.drawable.ic_launcher_background
+    ),
+    /**
+     * iKoda's Christmas icon, drawn flat: Classic's mark in a Santa hat, snow
+     * lying on both blobs, holly where the spark sits, and flakes on a pale
+     * winter sky. Second in the list so it is in view during the season; it
+     * never switches itself on, the same as on the iPhone.
+     */
+    CHRISTMAS(
+        id = "christmas",
+        aliasName = "MainActivityChristmas",
+        titleRes = R.string.app_icon_christmas,
+        descRes = R.string.app_icon_christmas_desc,
+        blobColor = Color(0xFF372DA9),
+        noteColor = Color(0xFFDAD8CD),
+        flagColor = Color(0xFFDAD8CC),
+        dotColor = Color(0xFFE03A3E),
+        dark1 = Color(0xFF202265),
+        dark2 = Color(0xFF191346),
+        dark3 = Color(0xFF1F3263),
+        bgColor = Color(0xFFBCD2F4),
+        previewForegroundRes = R.drawable.ic_launcher_foreground_christmas,
+        previewBackgroundRes = R.drawable.ic_launcher_background_christmas,
+        hasArtwork = true
     ),
     CRIMSON(
         id = "crimson",
@@ -213,6 +249,7 @@ enum class AppIcon(
         dark3 = dark3,
         background = bgColor,
         shape = shape,
+        artwork = if (hasArtwork) this else null,
     )
 }
 
@@ -256,6 +293,12 @@ data class IconStyle(
     val dark3: Color,
     val background: Color,
     val shape: IconShape,
+    /**
+     * A preset whose own launcher layers stand in for the colours when this
+     * is drawn. Never part of a saved style: a style is colours somebody
+     * mixed, and the first colour edit drops it (`AppIconSettingsPage`).
+     */
+    val artwork: AppIcon? = null,
 )
 
 /**
@@ -305,7 +348,9 @@ internal fun IconStyle.toSaved(name: String, id: String = ""): SavedIconStyle {
     )
 }
 
-fun IconStyle.nearestPreset(): AppIcon = AppIcon.entries.minByOrNull { preset ->
+// Presets drawn from artwork are left out: a mix of colours that happens to sit
+// near Christmas's would put a Santa hat on someone's home screen unasked.
+fun IconStyle.nearestPreset(): AppIcon = AppIcon.entries.filterNot { it.hasArtwork }.minByOrNull { preset ->
     fun gap(a: Color, b: Color): Float {
         val r = a.red - b.red
         val g = a.green - b.green
@@ -454,19 +499,61 @@ fun KodaAppIcon(
     shape: Shape,
     animateColors: Boolean = true,
 ) {
-    KodaAppIcon(
+    // Faded across, since a drawn preset and a coloured one have nothing for the
+    // colour springs to move between. Keyed on the artwork, so between two
+    // coloured looks the canvas stays put and its colours still glide; each
+    // side draws from its own state, so a fading canvas keeps its own colours.
+    AnimatedContent(
+        targetState = style,
         modifier = modifier,
-        blobColor = style.blob,
-        noteColor = style.note,
-        flagColor = style.flag,
-        dotColor = style.dot,
-        dark1 = style.dark1,
-        dark2 = style.dark2,
-        dark3 = style.dark3,
-        containerColor = style.background,
-        shape = shape,
-        animateColors = animateColors,
-    )
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        contentKey = { it.artwork },
+        label = "iconArtwork"
+    ) { shown ->
+        val artwork = shown.artwork
+        if (artwork != null) {
+            AppIconArtwork(artwork, shape, Modifier.fillMaxSize())
+        } else {
+            KodaAppIcon(
+                modifier = Modifier.fillMaxSize(),
+                blobColor = shown.blob,
+                noteColor = shown.note,
+                flagColor = shown.flag,
+                dotColor = shown.dot,
+                dark1 = shown.dark1,
+                dark2 = shown.dark2,
+                dark3 = shown.dark3,
+                containerColor = shown.background,
+                shape = shape,
+                animateColors = animateColors,
+            )
+        }
+    }
+}
+
+/**
+ * A preset's own launcher layers, background under foreground, in [shape].
+ *
+ * Both are the adaptive icon's full 108dp canvas, fitted to the box the same
+ * way the canvas renderer fits the mark, so the mark is the same size here as
+ * in every coloured preview and does not jump when switching between them.
+ */
+@Composable
+private fun AppIconArtwork(icon: AppIcon, shape: Shape, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.clip(shape)) {
+        Image(
+            painter = painterResource(icon.previewBackgroundRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Image(
+            painter = painterResource(icon.previewForegroundRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
 
 @Composable

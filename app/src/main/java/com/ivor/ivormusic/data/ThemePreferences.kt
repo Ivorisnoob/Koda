@@ -1291,6 +1291,8 @@ class ThemePreferences(context: Context) {
         private const val KEY_STANDBY_DIM = "standby_dim_idle"
         private const val KEY_FESTIVE_SNOW = "festive_snow"
         private const val KEY_FESTIVE_SNOW_TILT = "festive_snow_tilt"
+        private const val KEY_ICON_BEFORE_CHRISTMAS = "icon_before_christmas"
+        private const val KEY_STYLE_BEFORE_CHRISTMAS = "icon_style_before_christmas"
         private const val KEY_STANDBY_FACE = "standby_face"
         private const val KEY_STANDBY_STACK_PREFIX = "standby_stack_"
         private const val KEY_STANDBY_LOOK_PREFIX = "standby_look_"
@@ -3184,6 +3186,24 @@ class ThemePreferences(context: Context) {
     fun setFestiveSnowTilt(on: Boolean) {
         prefs.edit().putBoolean(KEY_FESTIVE_SNOW_TILT, on).apply()
         _festiveSnowTilt.value = on
+    }
+
+    /**
+     * The icon the Christmas switch replaced, so turning it off can put it
+     * back: a preset id (`AppIcon.id`, frozen) and the saved style that was
+     * standing in for the mark, if one was. Both null when nothing is owed.
+     */
+    fun getIconBeforeChristmas(): Pair<String?, String?> =
+        prefs.getString(KEY_ICON_BEFORE_CHRISTMAS, null) to
+            prefs.getString(KEY_STYLE_BEFORE_CHRISTMAS, null)
+
+    fun setIconBeforeChristmas(presetId: String?, styleId: String?) {
+        prefs.edit().apply {
+            if (presetId == null) remove(KEY_ICON_BEFORE_CHRISTMAS)
+            else putString(KEY_ICON_BEFORE_CHRISTMAS, presetId)
+            if (styleId == null) remove(KEY_STYLE_BEFORE_CHRISTMAS)
+            else putString(KEY_STYLE_BEFORE_CHRISTMAS, styleId)
+        }.apply()
     }
 
     /**

@@ -266,6 +266,21 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Christmas: iKoda's festive icon, drawn flat. Off until chosen, never automatic. -->
+        <activity-alias
+            android:name=".MainActivityChristmas"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_christmas"
+            android:roundIcon="@mipmap/ic_launcher_christmas_round"
+            android:label="${appLabel}">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity-alias
             android:name=".MainActivityCrimson"
             android:targetActivity=".MainActivity"

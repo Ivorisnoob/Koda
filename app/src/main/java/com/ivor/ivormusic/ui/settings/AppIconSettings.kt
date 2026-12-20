@@ -152,7 +152,19 @@ internal fun AppIconSettingsPage(
         // The preference is only written when the system actually took the
         // change. Writing it either way is what let a silent PackageManager
         // failure show up in Settings as an icon that had been applied.
-        if (applied) themePrefs.setAppIcon(preset.id)
+        if (applied) {
+            // The Festive snow page's Christmas switch puts back whatever
+            // Christmas replaced, however Christmas was chosen; any other
+            // choice made here is the icon now, and nothing is owed back.
+            if (preset == AppIcon.CHRISTMAS) {
+                if (launcherIconId != AppIcon.CHRISTMAS.id) {
+                    themePrefs.setIconBeforeChristmas(launcherIconId, activeStyleId)
+                }
+            } else {
+                themePrefs.setIconBeforeChristmas(null, null)
+            }
+            themePrefs.setAppIcon(preset.id)
+        }
         Toast.makeText(
             context,
             context.getString(
@@ -184,9 +196,12 @@ internal fun AppIconSettingsPage(
         draft = saved.toIconStyle()
     }
 
-    /** Any colour edit turns the preview into a custom mix owned by nobody. */
+    /**
+     * Any colour edit turns the preview into a custom mix owned by nobody, and
+     * drops a drawn preset's artwork: from here on the preview is the colours.
+     */
     fun edit(update: (IconStyle) -> IconStyle) {
-        draft = update(draft)
+        draft = update(draft).copy(artwork = null)
         selectedPresetId = null
         selectedSavedId = null
     }
@@ -957,7 +972,7 @@ private val IconStyleSaver = listSaver<IconStyle, Any>(
         listOf(
             it.blob.toArgb(), it.note.toArgb(), it.flag.toArgb(), it.dot.toArgb(),
             it.dark1.toArgb(), it.dark2.toArgb(), it.dark3.toArgb(),
-            it.background.toArgb(), it.shape.id
+            it.background.toArgb(), it.shape.id, it.artwork?.id.orEmpty()
         )
     },
     restore = {
@@ -970,13 +985,19 @@ private val IconStyleSaver = listSaver<IconStyle, Any>(
             dark2 = Color(it[5] as Int),
             dark3 = Color(it[6] as Int),
             background = Color(it[7] as Int),
-            shape = IconShape.fromId(it[8] as String)
+            shape = IconShape.fromId(it[8] as String),
+            // By id rather than by resource: a resource id is not stable across
+            // the app update a saved instance state can outlive.
+            artwork = AppIcon.entries.firstOrNull { preset ->
+                preset.hasArtwork && preset.id == it.getOrNull(9)
+            }
         )
     }
 )
 
-// The swatch sets. Every preset's own colour is in the matching row, so a mix
-// can always be walked back to something that exists as a launcher icon.
+// The swatch sets. Every coloured preset's own colour is in the matching row,
+// so a mix can always be walked back to something that exists as a launcher
+// icon. Christmas is drawn, not mixed, so its sky is not a ground here.
 private val AURA_COLORS = listOf(
     Color(0xFF372DA9), Color(0xFFC62828), Color(0xFF1E1F2B), Color(0xFF1B5E20),
     Color(0xFFE65100), Color(0xFF0D47A1), Color(0xFF7E57C2), Color(0xFFF57F17),

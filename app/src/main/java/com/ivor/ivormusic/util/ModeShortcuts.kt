@@ -14,8 +14,8 @@ import com.ivor.ivormusic.R
  *
  * Dynamic rather than a static shortcuts.xml, for two reasons. A static
  * shortcut's intent names its package literally, which is wrong on the
- * `.debug` build; and it would have to be declared on all nine app-icon
- * `<activity-alias>`es, since shortcuts belong to the launcher activity that
+ * `.debug` build; and it would have to be declared on every app-icon
+ * `<activity-alias>`, since shortcuts belong to the launcher activity that
  * is enabled. A dynamic shortcut binds to whichever alias is enabled when it
  * is published, so [publish] runs on every start: after an icon change it
  * re-attaches to the new alias instead of vanishing with the old one.
