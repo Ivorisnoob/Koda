@@ -19,7 +19,6 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resume
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import com.ivor.ivormusic.data.AudioProfileStore
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -127,10 +126,17 @@ class MusicServiceOccurrenceTest {
             useResolutions(resolutions)
             set("isNormalizeVolumeEnabled", false)
             set("isAutoMixEnabled", false)
-            set("audioProfileStore", mock(AudioProfileStore::class.java))
+            set("mixAnalysisStore", mock(com.ivor.ivormusic.service.automix.MixAnalysisStore::class.java))
         }
+        /** A plain field, or a property built on first use (`by lazy`), whose holder is replaced instead. */
         fun set(name: String, value: Any) {
-            MusicService::class.java.getDeclaredField(name).apply { isAccessible = true }.set(service, value)
+            val type = MusicService::class.java
+            val field = runCatching { type.getDeclaredField(name) }.getOrNull()
+            if (field != null) {
+                field.apply { isAccessible = true }.set(service, value)
+            } else {
+                type.getDeclaredField("$name\$delegate").apply { isAccessible = true }.set(service, lazyOf(value))
+            }
         }
         fun get(name: String): Any? = MusicService::class.java.getDeclaredField(name).apply { isAccessible = true }.get(service)
         /** A property built on first use, which has a getter rather than a field. */
