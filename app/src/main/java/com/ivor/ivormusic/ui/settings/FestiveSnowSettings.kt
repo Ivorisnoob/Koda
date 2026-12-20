@@ -21,6 +21,7 @@ import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.ui.festive.FestiveIcon
 import com.ivor.ivormusic.ui.festive.FestiveSeason
+import com.ivor.ivormusic.ui.festive.festiveSeasonOf
 import java.time.LocalDate
 
 /**
@@ -114,7 +115,11 @@ internal fun festiveSnowSummary(): String {
  */
 private fun setChristmasIcon(context: Context, prefs: ThemePreferences, on: Boolean) {
     val applied = FestiveIcon.set(context, prefs, on) ?: return
-    if (applied) prefs.setFestiveIconAuto(false)
+    if (applied) {
+        prefs.setFestiveIconAuto(false)
+        // Settled too, so Koda doesn't put the hat back on this season.
+        festiveSeasonOf(LocalDate.now())?.let(prefs::setFestiveIconSeason)
+    }
     Toast.makeText(
         context,
         context.getString(

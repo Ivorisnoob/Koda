@@ -3222,6 +3222,21 @@ class ThemePreferences(context: Context) {
         prefs.edit().putBoolean(KEY_FESTIVE_ICON_AUTO, auto).apply()
     }
 
+    /**
+     * Koda is about to dress its icon: the season, the flag and the notice,
+     * written to disk before the swap rather than after it. Some launchers
+     * close the task an alias swap hits, and with it the process; a lazy write
+     * lost then would leave a hat nobody remembers putting on, never taken off.
+     * Called off the main thread (`FestiveIcon`), so `commit` costs nothing.
+     */
+    fun beginFestiveIconDress(season: Int) {
+        prefs.edit()
+            .putInt(KEY_FESTIVE_ICON_SEASON, season)
+            .putBoolean(KEY_FESTIVE_ICON_AUTO, true)
+            .putBoolean(KEY_FESTIVE_ICON_NOTICE, true)
+            .commit()
+    }
+
     /** Koda dressed its icon while away; the next time it is opened, it says so. */
     fun setFestiveIconNotice(pending: Boolean) {
         prefs.edit().putBoolean(KEY_FESTIVE_ICON_NOTICE, pending).apply()

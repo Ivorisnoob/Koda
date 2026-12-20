@@ -160,11 +160,12 @@ internal object FestiveIcon {
             FestiveIconStep.SETTLE -> festiveSeasonOf(today)?.let(prefs::setFestiveIconSeason)
             FestiveIconStep.DRESS -> {
                 // Settled first and either way: a launcher that refuses the
-                // swap once would refuse it on every later attempt too.
-                festiveSeasonOf(today)?.let(prefs::setFestiveIconSeason)
-                if (set(context, prefs, on = true) == true) {
-                    prefs.setFestiveIconAuto(true)
-                    prefs.setFestiveIconNotice(true)
+                // swap once would refuse it on every later attempt too. The
+                // flag and notice go down with it, durably, before the swap.
+                festiveSeasonOf(today)?.let(prefs::beginFestiveIconDress)
+                if (set(context, prefs, on = true) != true) {
+                    prefs.setFestiveIconAuto(false)
+                    prefs.takeFestiveIconNotice()
                 }
             }
             FestiveIconStep.UNDRESS -> {
@@ -190,7 +191,9 @@ internal object FestiveIcon {
      */
     fun set(context: Context, prefs: ThemePreferences, on: Boolean): Boolean? {
         val styles = AppIconStyleStore(context)
-        val current = AppIcon.fromId(prefs.appIcon.value)
+        // What the launcher really shows, not the preference, which a process
+        // closed straight after an earlier swap may never have written.
+        val current = AppIconManager.getSystemActiveIcon(context)
         return if (on) {
             if (current == AppIcon.CHRISTMAS) return null
             AppIconManager.applyIcon(context, AppIcon.CHRISTMAS).also { ok ->
