@@ -33,7 +33,16 @@ internal object MusicBrainzGate {
         .buildThroughProxy()
 
     /** The JSON body, or null for any failure. */
-    suspend fun get(url: String): String? {
+    suspend fun get(url: String): String? = answer(url)?.takeIf { it.code in 200..299 }?.body
+
+    /** What MusicBrainz answered, or null when it never answered (no connection, a timeout). */
+    data class Answer(val code: Int, val body: String?)
+
+    /**
+     * MusicBrainz's answer with its status, so a caller can tell "no such
+     * recording" (a 404, an answer worth keeping) from no answer at all.
+     */
+    suspend fun answer(url: String): Answer? {
         for (attempt in 0..1) {
             gate.withLock {
                 val waitMs = TimeUnit.NANOSECONDS.toMillis(nextRequest - System.nanoTime())
@@ -45,7 +54,7 @@ internal object MusicBrainzGate {
                 delay(BUSY_RETRY_MS)
                 continue
             }
-            return body.takeIf { code in 200..299 }
+            return Answer(code, body)
         }
         return null
     }

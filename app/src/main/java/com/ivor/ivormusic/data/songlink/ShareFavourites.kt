@@ -27,6 +27,7 @@ object ShareFavourites {
         MusicService.SPOTIFY,
         MusicService.APPLE_MUSIC,
         MusicService.YOUTUBE,
+        MusicService.JIOSAAVN,
         MusicService.DEEZER,
         MusicService.TIDAL,
         MusicService.AMAZON_MUSIC,

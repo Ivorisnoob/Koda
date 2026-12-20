@@ -3585,7 +3585,7 @@
     <string name="song_share_copied">Link copied</string>
     <string name="song_share_copy_all">Copy all links</string>
     <string name="song_share_copied_all">Links copied</string>
-    <string name="song_share_privacy">Found from your phone: the song\'s title and artist are looked up on Apple Music, Deezer and MusicBrainz.</string>
+    <string name="song_share_privacy">Found from your phone: the song\'s title and artist are looked up on Apple Music, Deezer, MusicBrainz and, in South Asia, JioSaavn.</string>
     <string name="song_share_options_subtitle">As a link to Spotify, Apple Music and more</string>
     <string name="service_youtube_music">YouTube Music</string>
     <string name="service_youtube">YouTube</string>
@@ -3594,6 +3594,7 @@
     <string name="service_deezer">Deezer</string>
     <string name="service_tidal">Tidal</string>
     <string name="service_amazon_music">Amazon Music</string>
+    <string name="service_jiosaavn">JioSaavn</string>
 
     <!-- Proxy (Settings > Proxy, the sign-in page and the Quick Settings tile) -->
     <string name="proxy_title">Proxy</string>

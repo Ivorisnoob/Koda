@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -67,17 +68,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.data.AppleWebToken
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.data.isUnknownArtist
 import com.ivor.ivormusic.data.songlink.MusicService
 import com.ivor.ivormusic.data.songlink.ServiceLink
 import com.ivor.ivormusic.data.songlink.ShareFavourites
+import com.ivor.ivormusic.data.songlink.SongLinkQueries
 import com.ivor.ivormusic.data.songlink.SongLinkRepository
 import com.ivor.ivormusic.data.songlink.SongLinks
 import com.ivor.ivormusic.ui.components.AdaptiveModalSheet
 import com.ivor.ivormusic.ui.player.SongOptionsHeader
 import com.ivor.ivormusic.util.rememberKodaHaptics
+import java.util.Locale
 
 /** How many services sit in the first row beside More. */
 private const val TOP_COUNT = 3
@@ -106,16 +110,20 @@ private const val MISSING_ALPHA = 0.38f
 internal fun SongShareSheet(song: Song, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val haptics = rememberKodaHaptics()
-    val repository = remember { SongLinkRepository() }
+    val repository = remember { SongLinkRepository(AppleWebToken(context.applicationContext.cacheDir)) }
+    val country = remember { userCountry(context) }
     val links by produceState(SongLinks(emptyMap()), song.id) {
-        repository.links(song).collect { value = it }
+        repository.links(song, country).collect { value = it }
     }
     // YouTube's two links exist only for a song that came from YouTube, the
     // same test the repository makes; a device file has neither to offer.
+    // JioSaavn is offered only where the repository searches it.
     val order = remember(song.id) {
         val fromYouTube = song.source == SongSource.YOUTUBE && song.id.isNotBlank()
+        val withJioSaavn = SongLinkQueries.usesJioSaavn(country)
         ShareFavourites.order(context).filter {
-            fromYouTube || (it != MusicService.YOUTUBE_MUSIC && it != MusicService.YOUTUBE)
+            (fromYouTube || (it != MusicService.YOUTUBE_MUSIC && it != MusicService.YOUTUBE)) &&
+                (withJioSaavn || it != MusicService.JIOSAAVN)
         }
     }
     val top = order.take(TOP_COUNT)
@@ -411,6 +419,7 @@ private val MusicService.label: Int
         MusicService.DEEZER -> R.string.service_deezer
         MusicService.TIDAL -> R.string.service_tidal
         MusicService.AMAZON_MUSIC -> R.string.service_amazon_music
+        MusicService.JIOSAAVN -> R.string.service_jiosaavn
     }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -423,7 +432,22 @@ private val MusicService.shape
         MusicService.DEEZER -> MaterialShapes.Sunny
         MusicService.TIDAL -> MaterialShapes.Diamond
         MusicService.AMAZON_MUSIC -> MaterialShapes.Clover4Leaf
+        MusicService.JIOSAAVN -> MaterialShapes.Flower
     }
+
+/**
+ * Where the user is, for which services to offer: the mobile network's country,
+ * else the SIM's, else the phone's region. Many phones in India are set to an
+ * English (US) region, so the network says more than the language settings do.
+ */
+private fun userCountry(context: Context): String {
+    val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+    return listOfNotNull(
+        runCatching { telephony?.networkCountryIso }.getOrNull(),
+        runCatching { telephony?.simCountryIso }.getOrNull(),
+        Locale.getDefault().country,
+    ).map { it.trim() }.firstOrNull { it.length == 2 }.orEmpty()
+}
 
 private fun initials(name: String): String =
     name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase()
