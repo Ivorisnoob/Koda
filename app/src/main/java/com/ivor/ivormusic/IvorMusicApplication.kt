@@ -61,14 +61,24 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
 
             override fun onActivityStarted(activity: android.app.Activity) {
                 com.ivor.ivormusic.cloud.KodaCloud.becameActive()
-                if (visible++ == 0) com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(true)
+                if (visible++ == 0) {
+                    com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(true)
+                    com.ivor.ivormusic.ui.festive.FestiveIcon.onForeground(activity)
+                }
             }
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
             override fun onActivityResumed(activity: android.app.Activity) {}
             override fun onActivityPaused(activity: android.app.Activity) {}
             override fun onActivityStopped(activity: android.app.Activity) {
                 visible = (visible - 1).coerceAtLeast(0)
-                if (visible == 0) com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(false)
+                if (visible == 0) {
+                    com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(false)
+                    // The launcher icon is only swapped once Koda is off
+                    // screen; a rotation stops the activity too, and is not that.
+                    if (!activity.isChangingConfigurations) {
+                        com.ivor.ivormusic.ui.festive.FestiveIcon.onBackground(activity)
+                    }
+                }
             }
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
             override fun onActivityDestroyed(activity: android.app.Activity) {}

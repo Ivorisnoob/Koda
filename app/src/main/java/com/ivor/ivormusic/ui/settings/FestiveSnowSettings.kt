@@ -18,9 +18,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
-import com.ivor.ivormusic.data.AppIconStyleStore
 import com.ivor.ivormusic.data.ThemePreferences
+import com.ivor.ivormusic.ui.festive.FestiveIcon
 import com.ivor.ivormusic.ui.festive.FestiveSeason
+import com.ivor.ivormusic.ui.festive.festiveSeasonOf
 import java.time.LocalDate
 
 /**
@@ -107,44 +108,17 @@ internal fun festiveSnowSummary(): String {
 }
 
 /**
- * Puts the Christmas icon on the launcher, or takes it off again.
- *
- * Turning it on remembers what it replaced - the preset, and the saved style
- * standing in for the mark if there was one - and turning it off puts exactly
- * that back, the saved style through its nearest preset as the App icon page
- * applies it. Someone who picked Crimson in October gets Crimson back in
- * January, not Classic. The App icon page remembers the same way when
- * Christmas is chosen there, and forgets when anything else is. Nothing is
- * written unless PackageManager took the change, the rule
- * `AppIconManager.applyIcon` exists to enforce.
+ * The switch's side of the Christmas icon: the change itself is
+ * `FestiveIcon.set`, shared with the season's own once-a-year switch. Flipped
+ * here, the icon is the listener's choice, so Koda no longer takes it off by
+ * itself after the season.
  */
 private fun setChristmasIcon(context: Context, prefs: ThemePreferences, on: Boolean) {
-    val styles = AppIconStyleStore(context)
-    val current = AppIcon.fromId(prefs.appIcon.value)
-    val applied = if (on) {
-        if (current == AppIcon.CHRISTMAS) return
-        AppIconManager.applyIcon(context, AppIcon.CHRISTMAS).also { ok ->
-            if (ok) {
-                prefs.setIconBeforeChristmas(current.id, styles.activeStyleId.value)
-                prefs.setAppIcon(AppIcon.CHRISTMAS.id)
-                styles.setActive(null)
-            }
-        }
-    } else {
-        if (current != AppIcon.CHRISTMAS) return
-        val (presetId, styleId) = prefs.getIconBeforeChristmas()
-        // A style deleted since is skipped rather than resurrected.
-        val style = styles.styles.value.firstOrNull { it.id == styleId }
-        val back = style?.toIconStyle()?.nearestPreset()
-            ?: AppIcon.fromId(presetId).takeUnless { it == AppIcon.CHRISTMAS }
-            ?: AppIcon.DEFAULT
-        AppIconManager.applyIcon(context, back).also { ok ->
-            if (ok) {
-                prefs.setAppIcon(back.id)
-                styles.setActive(style?.id)
-                prefs.setIconBeforeChristmas(null, null)
-            }
-        }
+    val applied = FestiveIcon.set(context, prefs, on) ?: return
+    if (applied) {
+        prefs.setFestiveIconAuto(false)
+        // Settled too, so Koda doesn't put the hat back on this season.
+        festiveSeasonOf(LocalDate.now())?.let(prefs::setFestiveIconSeason)
     }
     Toast.makeText(
         context,

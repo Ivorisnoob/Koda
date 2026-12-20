@@ -81,7 +81,9 @@ import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.AppIconStyleStore
 import com.ivor.ivormusic.data.SavedIconStyle
 import com.ivor.ivormusic.data.ThemePreferences
+import com.ivor.ivormusic.ui.festive.festiveSeasonOf
 import com.ivor.ivormusic.util.rememberKodaHaptics
+import java.time.LocalDate
 
 /**
  * The App icon page: pick a launcher icon, or mix and keep a look of your own.
@@ -163,6 +165,10 @@ internal fun AppIconSettingsPage(
             } else {
                 themePrefs.setIconBeforeChristmas(null, null)
             }
+            // Picked by hand, so it is no longer an icon Koda put on by itself:
+            // not taken off after the season, nor replaced by the hat in it.
+            themePrefs.setFestiveIconAuto(false)
+            festiveSeasonOf(LocalDate.now())?.let(themePrefs::setFestiveIconSeason)
             themePrefs.setAppIcon(preset.id)
         }
         Toast.makeText(
