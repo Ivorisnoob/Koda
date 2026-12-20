@@ -40,6 +40,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -114,6 +115,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -1641,6 +1644,27 @@ private fun SearchHeroHeader(
                         scaleY = pressScale
                     }
                     .clip(CircleShape)
+                    // The text itself is one line tall in a 60dp pill, so
+                    // most of what reads as the search box (the magnifier,
+                    // the space above and below the text) took no taps at
+                    // all. The whole pill now opens typing, pressing in as
+                    // the field does; its buttons still answer first.
+                    .pointerInput(searchInteraction) {
+                        detectTapGestures(
+                            onPress = { offset ->
+                                val press = PressInteraction.Press(offset)
+                                searchInteraction.emit(press)
+                                searchInteraction.emit(
+                                    if (tryAwaitRelease()) PressInteraction.Release(press)
+                                    else PressInteraction.Cancel(press)
+                                )
+                            },
+                            onTap = {
+                                focusRequester.requestFocus()
+                                keyboardController?.show()
+                            }
+                        )
+                    }
                     .background(fieldContainer)
                     .drawWithContent {
                         drawContent()
@@ -2027,7 +2051,14 @@ private fun PinnedSearchBar(
         modifier = Modifier
             .fillMaxWidth()
             .zIndex(1f)
+            // Results scroll under the bar, and a touch that lands on a part
+            // of it with no tap handler of its own (the padding, the gaps
+            // between chips) used to fall through to the result beneath and
+            // open it. Taken once before the lift and once after, so the
+            // strip holds touches across both its laid-out and drawn place.
+            .holdTouches()
             .graphicsLayer { translationY = lift() }
+            .holdTouches()
             .drawBehind {
                 val up = lift()
                 drawRect(
@@ -2047,6 +2078,18 @@ private fun PinnedSearchBar(
             .padding(top = 4.dp, bottom = 12.dp),
         content = content
     )
+}
+
+/**
+ * Makes this area a touch target without acting on anything, so a touch
+ * here stops at it rather than going on to whatever is drawn underneath.
+ * Nothing is consumed: a drag that starts here still scrolls the list, and
+ * the buttons and field inside answer their own taps first.
+ */
+private fun Modifier.holdTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent()
+    }
 }
 
 /** Recent searches: a reading column, whatever the window. */
