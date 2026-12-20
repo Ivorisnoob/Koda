@@ -497,26 +497,29 @@ fun KodaAppIcon(
     animateColors: Boolean = true,
 ) {
     // Crossfaded, since a drawn preset and a coloured one have nothing for the
-    // colour springs to move between. Between two coloured looks the key stays
-    // null, so their colours still glide.
+    // colour springs to move between. Keyed on the artwork, so between two
+    // coloured looks the canvas stays put and its colours still glide; each
+    // side draws from its own state, so a fading canvas keeps its own colours.
     Crossfade(
-        targetState = style.artwork,
+        targetState = style,
         modifier = modifier,
-        label = "iconArtwork"
-    ) { artwork ->
+        label = "iconArtwork",
+        contentKey = { it.artwork }
+    ) { shown ->
+        val artwork = shown.artwork
         if (artwork != null) {
             AppIconArtwork(artwork, shape, Modifier.fillMaxSize())
         } else {
             KodaAppIcon(
                 modifier = Modifier.fillMaxSize(),
-                blobColor = style.blob,
-        noteColor = style.note,
-        flagColor = style.flag,
-        dotColor = style.dot,
-        dark1 = style.dark1,
-        dark2 = style.dark2,
-                dark3 = style.dark3,
-                containerColor = style.background,
+                blobColor = shown.blob,
+                noteColor = shown.note,
+                flagColor = shown.flag,
+                dotColor = shown.dot,
+                dark1 = shown.dark1,
+                dark2 = shown.dark2,
+                dark3 = shown.dark3,
+                containerColor = shown.background,
                 shape = shape,
                 animateColors = animateColors,
             )
