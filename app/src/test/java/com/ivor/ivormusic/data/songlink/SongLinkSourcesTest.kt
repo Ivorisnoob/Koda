@@ -45,6 +45,84 @@ class SongLinkSourcesTest {
         assertEquals(175_459L, song.durationMs)
     }
 
+    @Test fun jioSaavnAnswerIsUnescapedAndChecked() {
+        // Shaped like JioSaavn's search.getResults answer, HTML escapes included.
+        val body = """
+            {"results":[
+              {"song":"Kesariya (From &quot;Brahmastra&quot;)","primary_artists":"Pritam, Arijit Singh","singers":"",
+               "album":"Arijit Singh - India Tour Hits","duration":"268",
+               "perma_url":"https://www.jiosaavn.com/song/kesariya-from-brahmastra/Lw0echxhRXU"},
+              {"song":"Cruel Summer","primary_artists":"","singers":"Calming &amp; Relaxing Beats","album":"Cruel Summer",
+               "duration":150,"perma_url":"https://www.jiosaavn.com/song/cruel-summer/Oj0CdzlycGY"},
+              {"song":"Elsewhere","primary_artists":"X","duration":"100","perma_url":"https://evil.example.com/song/x/1"},
+              {"song":"An album","primary_artists":"X","duration":"100","perma_url":"https://www.jiosaavn.com/album/x/1"},
+              {"song":"","primary_artists":"X","perma_url":"https://www.jiosaavn.com/song/y/2"}
+            ]}
+        """.trimIndent()
+        val found = SongLinkParsers.jioSaavn(body)
+        assertEquals(2, found.size)
+        assertEquals("Kesariya (From \"Brahmastra\")", found[0].title)
+        assertEquals("Pritam, Arijit Singh", found[0].artist)
+        assertEquals(268_000L, found[0].durationMs)
+        assertEquals("https://www.jiosaavn.com/song/kesariya-from-brahmastra/Lw0echxhRXU", found[0].url)
+        assertEquals("Calming & Relaxing Beats", found[1].artist)
+        assertEquals(150_000L, found[1].durationMs)
+        assertTrue(SongLinkParsers.jioSaavn("not json").isEmpty())
+    }
+
+    @Test fun jioSaavnMatchSkipsOtherVersions() {
+        // Shaped like JioSaavn's answer for "Kesariya", trimmed to the fields read.
+        val body = """
+            {"results":[
+              {"song":"Kesariya (Dance Mix)","primary_artists":"Pritam, Shashwat Singh, Antara Mitra, Arijit Singh","duration":"197",
+               "perma_url":"https://www.jiosaavn.com/song/kesariya-dance-mix/AEUiZzp1Rko"},
+              {"song":"Kesariya Audio Teaser (From &quot;Brahmastra&quot;)","primary_artists":"Pritam, Arijit Singh, Amitabh Bhattacharya",
+               "duration":"44","perma_url":"https://www.jiosaavn.com/song/kesariya-audio-teaser-from-brahmastra/BioIUgJyZwU"},
+              {"song":"Kesariya (Remix) (From &quot;Brahmastra&quot;)","primary_artists":"Pritam, Arijit Singh, Dj Chetas","duration":"228",
+               "perma_url":"https://www.jiosaavn.com/song/kesariya-remix-from-brahmastra/BF85eTxAcQY"},
+              {"song":"Kesariya","primary_artists":"Pritam, Arijit Singh, Amitabh Bhattacharya","album":"Brahmastra","duration":"268",
+               "perma_url":"https://www.jiosaavn.com/song/kesariya/AgIAQyBeWlI"}
+            ]}
+        """.trimIndent()
+        val match = SongMatcher.best(
+            SongQuery("Kesariya (From \"Brahmastra\")", listOf("Pritam", "Arijit Singh"), 268_000),
+            SongLinkParsers.jioSaavn(body),
+        )
+        assertEquals("https://www.jiosaavn.com/song/kesariya/AgIAQyBeWlI", match?.url)
+    }
+
+    @Test fun jioSaavnIsSearchedOnlyInSouthAsia() {
+        assertTrue(SongLinkQueries.usesJioSaavn("IN"))
+        assertTrue(SongLinkQueries.usesJioSaavn("np"))
+        assertFalse(SongLinkQueries.usesJioSaavn("US"))
+        assertFalse(SongLinkQueries.usesJioSaavn(""))
+        val url = SongLinkQueries.jioSaavnSearch("Kesariya", "Arijit Singh", "")
+        assertTrue(url.startsWith("https://www.jiosaavn.com/api.php?__call=search.getResults&"))
+        assertTrue(url.endsWith("&q=Kesariya%20Arijit%20Singh"))
+    }
+
+    @Test fun appleCatalogGivesTheRecordingCode() {
+        val apple = "https://music.apple.com/in/album/i-think-they-call-this-love-cover/1782052415?i=1782052417"
+        assertEquals("1782052417", SongLinkQueries.appleTrackId(apple))
+        assertNull(SongLinkQueries.appleTrackId("https://music.apple.com/in/album/x/1782052415"))
+        assertNull(SongLinkQueries.appleTrackId("https://music.apple.com/in/album/x/1?i=../evil"))
+        assertEquals(
+            "https://amp-api-edge.music.apple.com/v1/catalog/in/songs/1782052417",
+            SongLinkQueries.appleCatalogSong("IN", "1782052417"),
+        )
+        assertNull(SongLinkQueries.appleCatalogSong("../x", "1782052417"))
+        assertNull(SongLinkQueries.appleCatalogSong("in", "abc"))
+
+        val body = """
+            {"data":[{"id":"1782052417","type":"songs","attributes":{"name":"I Think They Call This Love (Cover)",
+              "isrc":"gbkqu2400123","durationInMillis":196000}}]}
+        """.trimIndent()
+        assertEquals("GBKQU2400123", SongLinkParsers.appleCatalogISRC(body, "1782052417"))
+        assertNull(SongLinkParsers.appleCatalogISRC(body, "1"))
+        assertNull(SongLinkParsers.appleCatalogISRC("""{"data":[{"id":"1","attributes":{"isrc":"nonsense"}}]}""", "1"))
+        assertNull(SongLinkParsers.appleCatalogISRC("""{"errors":[{"status":"401"}]}""", "1"))
+    }
+
     @Test fun musicBrainzLinksAreCheckedBeforeUse() {
         val body = """
             {"isrc":"USUM72403305","recordings":[{"title":"Espresso","relations":[

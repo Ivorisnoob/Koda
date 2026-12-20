@@ -23,6 +23,7 @@ class ShareFavouritesTest {
                 MusicService.YOUTUBE_MUSIC,
                 MusicService.SPOTIFY,
                 MusicService.YOUTUBE,
+                MusicService.JIOSAAVN,
                 MusicService.AMAZON_MUSIC,
             ),
             order,
