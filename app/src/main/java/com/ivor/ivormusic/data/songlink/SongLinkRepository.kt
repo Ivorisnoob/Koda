@@ -10,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -84,7 +85,10 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
         val title = SongLinkQueries.searchTitle(song.title, artists)
         val artist = artists.firstOrNull()
         val versions = SongLinkQueries.versionWords(song.title)
-        val store = SongLinkQueries.itunesCountry(Locale.getDefault())
+        // Where the user is, before what the phone's language says: many phones in
+        // India are set to English (US), and the US store lacks songs India's has.
+        val store = country.uppercase(Locale.ROOT).takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
+            ?: SongLinkQueries.itunesCountry(Locale.getDefault())
         val searchesJioSaavn = SongLinkQueries.usesJioSaavn(country)
         // Cleared by any request that got no answer, so its "not found" isn't kept.
         val complete = AtomicBoolean(true)
@@ -137,17 +141,18 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
                 val isrc = deezer?.isrc
                     ?: deezer?.url?.let(SongLinkQueries::deezerTrack)?.let { url ->
                         val reply = withTimeoutOrNull(SERVICE_TIMEOUT_MS) { get(url, USER_AGENT) }
-                        answered(reply != null)
+                        answered(reply?.answered == true)
                         reply?.body?.let(SongLinkParsers::deezerISRC)
                     }
                     ?: appleSearch.await()?.let { apple -> appleISRC(apple.url, store, answered) }
+                val album = deezer?.album ?: appleSearch.await()?.album
                 val brainz = MusicBrainzLookup { url -> getMusicBrainz(url, answered) }.links(query, isrc)
                 update {
-                    val spotify = spotifyServiceLink(brainz[MusicService.SPOTIFY], isrc, title, artist, deezer?.album)
+                    val spotify = spotifyServiceLink(brainz[MusicService.SPOTIFY], isrc, title, artist, album)
                     it[MusicService.SPOTIFY] = spotify
                     if (it[MusicService.APPLE_MUSIC] !is ServiceLink.Found) {
                         brainz[MusicService.APPLE_MUSIC]?.let { url ->
-                            it[MusicService.APPLE_MUSIC] = ServiceLink.Found(url, deezer?.album)
+                            it[MusicService.APPLE_MUSIC] = ServiceLink.Found(url, album)
                         }
                     }
                     brainz[MusicService.TIDAL]?.let { url -> it[MusicService.TIDAL] = ServiceLink.Found(url) }
@@ -160,7 +165,7 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
 
         val done = SongLinks(state.toMap())
         if (done.isDone && complete.get()) synchronized(cache) { cache[song.id] = done }
-    }
+    }.flowOn(Dispatchers.Default) // Parsing and matching stay off the sheet's frame.
 
     /** One service's search: [value] is its match, or null when it answered with none. */
     private class Searched(val value: MatchCandidate?)
@@ -180,8 +185,7 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
             .addQueryParameter("limit", "25")
             .addQueryParameter("country", store)
             .build()
-        val reply = get(url.toString(), USER_AGENT) ?: return null
-        if (reply.code !in 200..299) return null
+        val reply = get(url.toString(), USER_AGENT)?.takeIf { it.answered } ?: return null
         return Searched(reply.body?.let { SongMatcher.best(query, SongLinkParsers.itunes(it)) })
     }
 
@@ -195,16 +199,15 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
                 .addQueryParameter("q", q)
                 .addQueryParameter("limit", "25")
                 .build()
-            val reply = get(url.toString(), USER_AGENT) ?: return null
-            if (reply.code !in 200..299) return null
+            val reply = get(url.toString(), USER_AGENT)?.takeIf { it.answered } ?: return null
             reply.body?.let { SongMatcher.best(query, SongLinkParsers.deezer(it)) }?.let { return Searched(it) }
         }
         return Searched(null)
     }
 
     private suspend fun searchJioSaavn(query: SongQuery, title: String, artist: String?, versions: String): Searched? {
-        val reply = get(SongLinkQueries.jioSaavnSearch(title, artist, versions), USER_AGENT) ?: return null
-        if (reply.code !in 200..299) return null
+        val reply = get(SongLinkQueries.jioSaavnSearch(title, artist, versions), USER_AGENT)?.takeIf { it.answered }
+            ?: return null
         return Searched(reply.body?.let { SongMatcher.best(query, SongLinkParsers.jioSaavn(it)) })
     }
 
@@ -240,7 +243,7 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
             }
         }
         val answer = reply
-        if (answer == null || answer.code >= 500) {
+        if (answer == null || !isAnswer(answer.code)) {
             answered(false)
             return null
         }
@@ -255,13 +258,16 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
     private suspend fun getMusicBrainz(url: String, answered: (Boolean) -> Unit): String? {
         val answer = withTimeoutOrNull(SERVICE_TIMEOUT_MS) { MusicBrainzGate.answer(url) }
         return when {
-            answer == null || answer.code >= 500 -> { answered(false); null }
+            answer == null || !isAnswer(answer.code) -> { answered(false); null }
             answer.code in 200..299 -> answer.body
             else -> "{}"
         }
     }
 
-    private class Reply(val code: Int, val body: String?)
+    /** [body] only for a success; [answered] unless the service was down or asked Koda to slow down. */
+    private class Reply(val code: Int, val body: String?) {
+        val answered: Boolean get() = isAnswer(code)
+    }
 
     /** Null when the service never answered: no connection, a timeout. */
     private suspend fun get(url: String, agent: String): Reply? = withContext(Dispatchers.IO) {
@@ -285,7 +291,7 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
         private const val TAG = "SongLinks"
         private const val SERVICE_TIMEOUT_MS = 8_000L
         /** A first share may scrape the token too, which takes two reads of Apple's web player. */
-        private const val APPLE_CATALOG_TIMEOUT_MS = 15_000L
+        private const val APPLE_CATALOG_TIMEOUT_MS = 25_000L
         private const val USER_AGENT = "Koda Android (https://github.com/Ivorisnoob/Koda)"
         private val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -297,6 +303,13 @@ class SongLinkRepository internal constructor(private val appleToken: AppleWebTo
         }
     }
 }
+
+/**
+ * Whether an HTTP status is the service's answer about the song: a success, or a
+ * refusal that will be the same next time (a 404, a 400). A 5xx or a 429 is the
+ * service being down or busy, worth asking again rather than remembering.
+ */
+internal fun isAnswer(code: Int): Boolean = code in 200..299 || (code in 400..499 && code != 429)
 
 internal fun spotifyServiceLink(direct: String?, isrc: String?, title: String, artist: String?, album: String?): ServiceLink.Found =
     if (direct != null) {

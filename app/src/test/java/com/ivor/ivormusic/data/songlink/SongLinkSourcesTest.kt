@@ -91,6 +91,15 @@ class SongLinkSourcesTest {
         assertEquals("https://www.jiosaavn.com/song/kesariya/AgIAQyBeWlI", match?.url)
     }
 
+    @Test fun onlyLastingAnswersAreRemembered() {
+        assertTrue(isAnswer(200))
+        assertTrue(isAnswer(404))
+        assertTrue(isAnswer(400))
+        assertFalse(isAnswer(429))
+        assertFalse(isAnswer(503))
+        assertFalse(isAnswer(301))
+    }
+
     @Test fun jioSaavnIsSearchedOnlyInSouthAsia() {
         assertTrue(SongLinkQueries.usesJioSaavn("IN"))
         assertTrue(SongLinkQueries.usesJioSaavn("np"))

@@ -2,7 +2,9 @@ package com.ivor.ivormusic.data
 
 import com.ivor.ivormusic.data.proxy.buildThroughProxy
 import com.ivor.ivormusic.util.KLog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
@@ -31,16 +33,35 @@ internal class AppleWebToken(cacheDir: File) {
     private val lock = Mutex()
     private var token: String? = null
 
-    /** A usable token, or null when the web player carries none; throws [IOException] when Apple can't be reached. */
-    suspend fun get(): String? = lock.withLock {
+    /**
+     * A usable token, or null when the web player carries none or a scrape failed
+     * in the last minute; throws [IOException] when Apple can't be reached. Runs on
+     * the IO dispatcher whoever calls it: the scrape reads files and runs regexes
+     * over megabytes of script.
+     */
+    suspend fun get(): String? = withContext(Dispatchers.IO) { lock.withLock { read() } }
+
+    private suspend fun read(): String? {
         val now = System.currentTimeMillis() / 1_000
-        token?.takeIf { MotionArtworkResolver.usableWebToken(it, now) }?.let { return@withLock it }
+        token?.takeIf { MotionArtworkResolver.usableWebToken(it, now) }?.let { return it }
         if (file.isFile && file.length() < 8_192) {
             file.readText().takeIf { MotionArtworkResolver.usableWebToken(it, now) }?.let {
                 token = it
-                return@withLock it
+                return it
             }
         }
+        if (System.currentTimeMillis() < failedUntil) return null
+        return try {
+            scrape(now)
+        } catch (e: Throwable) {
+            // A scrape is megabytes; on a slow connection one that failed would only
+            // fail again, so every owner waits a minute before the next.
+            failedUntil = System.currentTimeMillis() + RETRY_AFTER_MS
+            throw e
+        }
+    }
+
+    private suspend fun scrape(now: Long): String? {
         // Only the head is needed: the bundle link sits in <head> (byte ~30,000 of a page
         // that grew to 2.5 MB in December 2026, past the old 2 MB cap, and with it every
         // lookup failed). Reading a prefix keeps the bound without breaking as the page grows.
@@ -49,7 +70,7 @@ internal class AppleWebToken(cacheDir: File) {
         val asset = Regex("""/assets/[^"'<>\s]*index[^"'<>\s]*\.js""").find(home.text)?.value
         if (asset == null) {
             KLog.w(TAG, "Web player carries no asset bundle; no catalogue token")
-            return@withLock null
+            return null
         }
         val bundle = getWeb(HOME + asset, 12_000_000)
         if (bundle.code !in 200..299) throw IOException("Apple web bundle unavailable (HTTP ${bundle.code})")
@@ -58,20 +79,22 @@ internal class AppleWebToken(cacheDir: File) {
             .firstOrNull { MotionArtworkResolver.usableWebToken(it, now) }
         if (found == null) {
             KLog.w(TAG, "No usable web token in the asset bundle")
-            return@withLock null
+            return null
         }
         token = found
         // Cache only public authentication material, never song names or search responses on disk.
         try { file.writeText(found) } catch (_: IOException) { /* Memory cache still works. */ }
-        found
+        return found
     }
 
     /** Apple refused the token: drop it here and on disk so the next read scrapes a fresh one. */
-    suspend fun forget(refused: String) = lock.withLock {
-        if (token == refused) token = null
-        try {
-            if (file.isFile && file.readText() == refused) file.delete()
-        } catch (_: IOException) { /* Nothing to drop. */ }
+    suspend fun forget(refused: String): Unit = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (token == refused) token = null
+            try {
+                if (file.isFile && file.readText() == refused) file.delete()
+            } catch (_: IOException) { /* Nothing to drop. */ }
+        }
     }
 
     /**
@@ -104,6 +127,13 @@ internal class AppleWebToken(cacheDir: File) {
         private const val FILE_NAME = "motion-artwork-web-token"
         const val HOME = "https://music.apple.com"
         private const val MAX_WEB_REDIRECTS = 4
+        private const val RETRY_AFTER_MS = 60_000L
+
+        /**
+         * Until when a failed scrape holds off the next. Shared by every owner, like
+         * the OkHttp client below: it describes the connection, not either feature.
+         */
+        @Volatile private var failedUntil = 0L
 
         private val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS)
