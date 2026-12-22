@@ -818,7 +818,10 @@ fun HomeScreen(
             }
         )
     }
-    (updateResult as? UpdateResult.UpdateAvailable)?.takeIf { showUpdatePrompt && whatsNew == null && recapSplashDone }?.let { update ->
+    // Held true from the moment an announcement opens until it is closed, so
+    // an update check answering mid-read waits rather than taking its place.
+    var announcementOpen by remember { mutableStateOf(false) }
+    (updateResult as? UpdateResult.UpdateAvailable)?.takeIf { showUpdatePrompt && whatsNew == null && recapSplashDone && !announcementOpen }?.let { update ->
         val highlights = remember(update.releaseNotes) {
             com.ivor.ivormusic.data.ReleaseHighlights.fromReleaseBody(update.releaseNotes)
         }
@@ -844,6 +847,67 @@ fun HomeScreen(
                 onNavigateToUpdate()
             },
             onLater = closePrompt
+        )
+    }
+
+    // Announcements: the owner's notes in announcements.md on main
+    // (docs/announcements.md). What is already saved can open at once, even
+    // offline; the file is then looked for (at most every few hours) and a
+    // newly due entry opens on the same visit. Never in Local Only mode, and
+    // never over the Recap splash, What's new or the update prompt: it waits
+    // for them, so the four never stack.
+    val announcementRepository = remember(updateContext) {
+        com.ivor.ivormusic.data.announcements.AnnouncementRepository(updateContext)
+    }
+    var announcement by remember {
+        mutableStateOf<com.ivor.ivormusic.data.announcements.AnnouncementOccurrence?>(null)
+    }
+    LaunchedEffect(updateLifecycleOwner) {
+        updateLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            if (currentLocalOnly) return@repeatOnLifecycle
+            if (announcement == null) {
+                announcement = announcementRepository.nextToShow(BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
+            }
+            announcementRepository.refresh(BuildConfig.GITHUB_REPO)
+            if (announcement == null) {
+                announcement = announcementRepository.nextToShow(BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
+            }
+        }
+    }
+    val updatePromptShowing = showUpdatePrompt && updateResult is UpdateResult.UpdateAvailable
+    // Local Only hides an open one without closing it; let the prompt through again.
+    LaunchedEffect(localOnly) { if (localOnly) announcementOpen = false }
+    announcement?.takeIf {
+        !localOnly && (announcementOpen || whatsNew == null && !updatePromptShowing && recapSplashDone)
+    }?.let { occurrence ->
+        // Opening starts the gap before another may open, and counts the
+        // day for a daily entry, whichever way it is then closed.
+        LaunchedEffect(occurrence.key) {
+            announcementOpen = true
+            announcementRepository.markShown(occurrence)
+        }
+        com.ivor.ivormusic.ui.announcements.AnnouncementSheet(
+            occurrence = occurrence,
+            resolve = { announcementRepository.resolve(BuildConfig.GITHUB_REPO, it) },
+            onAction = {
+                announcementRepository.markSeen(occurrence)
+                announcement = null
+                announcementOpen = false
+                occurrence.announcement.link?.let { updateContext.openExternal(it) }
+            },
+            onClose = {
+                // A daily entry comes back tomorrow; any other is done with.
+                if (occurrence.announcement.show != com.ivor.ivormusic.data.announcements.AnnouncementShow.DAILY) {
+                    announcementRepository.markSeen(occurrence)
+                }
+                announcement = null
+                announcementOpen = false
+            },
+            onStop = {
+                announcementRepository.markSeen(occurrence)
+                announcement = null
+                announcementOpen = false
+            },
         )
     }
 

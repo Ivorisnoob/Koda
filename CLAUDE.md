@@ -16,6 +16,7 @@ Markers: **[verified <month year>]** probed live, trust until YouTube changes; *
 | `docs/subscriptions.md` | Subscriptions (account + local), RSS feed, import/export, "Don't recommend" |
 | `docs/channels.md` | Channel pages, tabs, grids, artist cross-links |
 | `docs/settings.md` | Adding a setting, settings pages, app icon, updater, theming |
+| `docs/announcements.md` | `announcements.md` on `main`: the owner's notes to users, their format, types and rules for writing one |
 | `docs/lastfm.md` | Last.fm credentials, browser authorization, scrobbling, privacy and sync (no rules file) |
 | `docs/identity.md` | Auth, profiles/switching, incognito, backup and restore |
 | `docs/player-ui.md` | Player styles, scrubber, waveform, motion artwork, queues, option sheets |
@@ -169,6 +170,7 @@ Revisit one only with new evidence. One line each; the reasoning is in `docs/rul
   4. Commit the file with the version bump, so the release APK contains it.
   5. In the GitHub release, put the same bullets at the top under `## Highlights`, then the full changelog under its own heading. Older installs read that section from the release body; without it they show a generic line.
   6. Check both on a debug build before publishing: Settings -> Software Update has "What's new in this version" and "Preview update dialog".
+  7. Read `announcements.md` on `main`: every entry in it reaches every user of the new version, so remove test entries (`docs/announcements.md`).
 - The emulator and `adb` are the user's to run (debug package `com.ivor.ivormusic.debug`); details in `docs/workflow.md`.
 
 ---
