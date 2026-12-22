@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.ivor.ivormusic.data.announcements.MarkdownBlocks
 import com.ivor.ivormusic.data.announcements.MarkdownBlocks.Block
+import com.ivor.ivormusic.ui.settings.openExternal
 
 /**
  * An announcement's Markdown body, drawn in the theme: headings in the type
@@ -177,7 +179,8 @@ private fun annotated(spans: List<MarkdownBlocks.Span>): AnnotatedString {
         style = SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)
     )
     val codeStyle = SpanStyle(fontFamily = FontFamily.Monospace, background = scheme.surfaceContainerHighest)
-    return remember(spans, scheme) {
+    val context = LocalContext.current
+    return remember(spans, scheme, context) {
         buildAnnotatedString {
             spans.forEach { span ->
                 val style = SpanStyle(
@@ -187,7 +190,11 @@ private fun annotated(spans: List<MarkdownBlocks.Span>): AnnotatedString {
                 ).let { if (span.code) it.merge(codeStyle) else it }
                 val link = span.link?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
                 if (link != null) {
-                    withLink(LinkAnnotation.Url(link, linkStyle)) { withStyle(style) { append(span.text) } }
+                    // Through openExternal, not the default handler, which
+                    // throws when nothing on the phone can open the link.
+                    withLink(LinkAnnotation.Url(link, linkStyle) { context.openExternal(link) }) {
+                        withStyle(style) { append(span.text) }
+                    }
                 } else {
                     withStyle(style) { append(span.text) }
                 }

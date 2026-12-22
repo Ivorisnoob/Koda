@@ -39,6 +39,13 @@ object AnnouncementParser {
     /** More than this is a mistake (a pasted log), not a list of notes. */
     const val MAX_ENTRIES = 50
 
+    /** The longest a yearly entry may run: half a year. */
+    const val MAX_YEARLY_DAYS = 183L
+
+    // Any fixed moment works for measuring a yearly window's length; the
+    // start of a year keeps this year's window the one measured.
+    private val YEARLY_PROBE = java.time.Instant.parse("2027-01-01T00:00:00Z")
+
     private val ID = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
     private val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
     private val FIELD = Regex("^([A-Za-z][A-Za-z0-9_-]*)\\s*:\\s*(.*)$")
@@ -55,7 +62,9 @@ object AnnouncementParser {
         // so a `---` rule inside a body stays part of that body instead of
         // shifting every entry after it by one.
         val headers = mutableListOf<Pair<Int, Int>>()
-        var dangling = false
+        // A header that never closes: the body before it ends there, so its
+        // lines are reported rather than shown as text in someone else's note.
+        var dangling: Int? = null
         var i = 0
         while (i < fences.size) {
             val next = fences.getOrNull(i + 1)
@@ -63,7 +72,7 @@ object AnnouncementParser {
                 headers += fences[i] to next
                 i += 2
             } else {
-                if (next == null && looksLikeHeader(lines, fences[i] + 1, lines.size)) dangling = true
+                if (next == null && looksLikeHeader(lines, fences[i] + 1, lines.size)) dangling = fences[i]
                 i += 1
             }
         }
@@ -73,7 +82,7 @@ object AnnouncementParser {
         val ids = mutableSetOf<String>()
         for ((position, fence) in headers.withIndex()) {
             val (open, close) = fence
-            val bodyEnd = headers.getOrNull(position + 1)?.first ?: lines.size
+            val bodyEnd = headers.getOrNull(position + 1)?.first ?: dangling ?: lines.size
             val header = lines.subList(open + 1, close)
             val body = lines.subList(close + 1, bodyEnd).joinToString("\n").trim()
 
@@ -94,7 +103,7 @@ object AnnouncementParser {
                 is Entry.Skipped -> problems += entry.reason
             }
         }
-        if (dangling) problems += "The last entry's header has no closing ---."
+        if (dangling != null) problems += "The last entry's header has no closing ---."
         return AnnouncementFeed(announcements, problems)
     }
 
@@ -104,15 +113,14 @@ object AnnouncementParser {
     )
 
     /**
-     * Whether lines [from] until [to] are an entry's header: they start with a
-     * `key: value` line and name at least one key this format has. A header
-     * with a typo in a later line still counts, so the typo is reported
-     * rather than the entry vanishing into the previous one's body.
+     * Whether lines [from] until [to] are an entry's header: some line in them
+     * is a `key: value` line naming a key this format has. A header with a
+     * typo (even in its first line) still counts, so the typo is reported and
+     * the entry left out, rather than its lines turning up as text in the
+     * previous entry's body.
      */
     private fun looksLikeHeader(lines: List<String>, from: Int, to: Int): Boolean {
         val content = lines.subList(from, to).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
-        val first = content.firstOrNull() ?: return false
-        if (FIELD.matchEntire(first) == null) return false
         return content.any { line ->
             FIELD.matchEntire(line)?.groupValues?.get(1)?.lowercase(Locale.ROOT)?.replace('-', '_') in KNOWN_KEYS
         }
@@ -243,6 +251,15 @@ object AnnouncementParser {
             val (start, end) = AnnouncementSchedule.window(announcement, ZoneOffset.UTC)
             if (start != null && end != null && !end.isAfter(start)) return skip("until is not after date.")
         }
+        if (type == AnnouncementType.YEARLY && until != null) {
+            // An until "before" the date wraps into next year, which is what
+            // New Year needs; one that wraps nearly all the way round (12-25
+            // 18:00 until 12-25 09:00) is a mistake, not a window.
+            val (start, end) = AnnouncementSchedule.window(announcement, ZoneOffset.UTC, YEARLY_PROBE)
+            if (start != null && end != null && java.time.Duration.between(start, end).toDays() > MAX_YEARLY_DAYS) {
+                return skip("until is more than $MAX_YEARLY_DAYS days after date; a yearly window must be shorter.")
+            }
+        }
         return Entry.Ok(announcement, notes)
     }
 
@@ -313,7 +330,7 @@ object AnnouncementParser {
 
     private fun parseExact(text: String): OffsetDateTime? {
         // Only a value that names a zone: `Z`, or an offset after the time.
-        if (!text.endsWith("Z", ignoreCase = true) && !Regex("[0-9][+-][0-9]{2}:?[0-9]{2}$").containsMatchIn(text)) {
+        if (!text.endsWith("Z", ignoreCase = true) && !Regex("[0-9] ?[+-][0-9]{2}:?[0-9]{2}$").containsMatchIn(text)) {
             return null
         }
         val iso = text.replace(Regex("^([0-9]{4}-[0-9]{2}-[0-9]{2}) "), "$1T")

@@ -180,7 +180,17 @@ class AnnouncementRepository(context: Context) {
 
     fun seen(): Set<String> = prefs.getStringSet(KEY_SEEN, emptySet()).orEmpty()
 
-    fun isSeen(occurrence: AnnouncementOccurrence): Boolean = occurrence.key in seen()
+    /**
+     * Whether the list should show it as read: closed for good, or, for a
+     * daily one, already opened today.
+     */
+    fun isRead(
+        occurrence: AnnouncementOccurrence,
+        now: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Boolean = occurrence.key in seen() ||
+        occurrence.announcement.show == AnnouncementShow.DAILY &&
+        shownOn(occurrence.key) == AnnouncementSchedule.today(now, zone)
 
     /** It opened by itself: start the gap, and count the day for a daily one. */
     fun markShown(occurrence: AnnouncementOccurrence, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) {

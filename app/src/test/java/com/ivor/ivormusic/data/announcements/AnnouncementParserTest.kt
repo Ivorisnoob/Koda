@@ -144,7 +144,25 @@ class AnnouncementParserTest {
     fun `an unclosed header is reported`() {
         val feed = AnnouncementParser.parse("---\nid: a\ntitle: A\n---\nBody\n---\nid: b\ntitle: B\n")
         assertEquals(listOf("a"), feed.announcements.map { it.id })
+        assertEquals("Body", feed.announcements.single().body)
         assertTrue(feed.problems.single().contains("no closing"))
+    }
+
+    @Test
+    fun `a typo in a header's first line is reported, not shown as text`() {
+        val feed = AnnouncementParser.parse("---\nid: a\ntitle: A\n---\nBody\n---\nid christmas\ntitle: C\n---\nC body\n")
+        assertEquals("Body", feed.announcements.single().body)
+        assertTrue(feed.problems.single().contains("not a key: value line"))
+    }
+
+    @Test
+    fun `a yearly window may run over New Year but not nearly all year`() {
+        val feed = AnnouncementParser.parse(
+            "---\nid: ny\ntitle: X\ntype: yearly\ndate: 12-31\nuntil: 01-02\n---\n" +
+                "---\nid: wrap\ntitle: X\ntype: yearly\ndate: 12-25 18:00\nuntil: 12-25 09:00\n---\n"
+        )
+        assertEquals(listOf("ny"), feed.announcements.map { it.id })
+        assertEquals(1, feed.problems.size)
     }
 
     @Test
@@ -164,6 +182,10 @@ class AnnouncementParserTest {
         assertEquals(
             AnnouncementTime.Exact(Instant.parse("2026-12-25T12:30:00Z")),
             AnnouncementParser.parseTime("2026-12-25T18:00+05:30", yearly = false)
+        )
+        assertEquals(
+            AnnouncementTime.Exact(Instant.parse("2026-12-25T12:30:00Z")),
+            AnnouncementParser.parseTime("2026-12-25 18:00 +05:30", yearly = false)
         )
         assertEquals(
             AnnouncementTime.Exact(Instant.parse("2026-12-25T18:00:00Z")),

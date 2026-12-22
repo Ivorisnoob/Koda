@@ -318,7 +318,7 @@ private fun SpringingBadge(look: AnnouncementLook) {
     } else {
         remember { mutableStateOf(0f) }
     }
-    val shape = remember(look.shape) { look.shape.toShape() }
+    val shape = look.shape.toShape()
 
     Box(
         modifier = Modifier

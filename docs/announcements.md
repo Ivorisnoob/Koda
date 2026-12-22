@@ -69,7 +69,7 @@ Keys are not case-sensitive, `min-version` equals `min_version`, values may be q
 
 - **`instant`** shows the first time Koda opens after reading it, until `until` (or for as long as it stays in the file). **Give an instant entry an `until`**, or someone installing Koda months later still gets it. An instant entry with a `date` is left out, because showing it at once would be the wrong guess for someone who meant it to wait: use `dated`.
 - **`dated`** waits for `date`, then is current until `until`. With no `until` it shows on its day and **the two after** (3 days), so a Christmas note opened on the 27th still makes sense and one opened in February never appears.
-- **`yearly`** comes back every year: `date: 12-25`, `until: 12-26`. An `until` earlier in the year than `date` runs over New Year (`date: 12-31`, `until: 01-02`). Each year is remembered on its own (`id@2026`), so closing it this year does not hide it next year. 29 February falls on the 28th in other years. Default window: 3 days, as for dated.
+- **`yearly`** comes back every year: `date: 12-25`, `until: 12-26`. An `until` earlier in the year than `date` runs over New Year (`date: 12-31`, `until: 01-02`); a yearly window may be at most 183 days, so an `until` that would wrap nearly all the way round is a mistake and the entry is left out. Each year is remembered on its own (`id@2026`), so closing it this year does not hide it next year. 29 February falls on the 28th in other years. Default window: 3 days, as for dated.
 
 ### Show
 
@@ -85,7 +85,7 @@ The file is written once for everyone, so month names are English whatever the p
 |---|---|
 | `2026-12-25` (recommended), `25 December 2026`, `25 Dec 2026`, `December 25, 2026` | That day **on each phone's own clock**: midnight in India and midnight in New York are different moments, and each reader gets it on their own 25th. |
 | `2026-12-25 18:00` | That time on each phone's own clock (24-hour). |
-| `2026-12-25T18:00+05:30`, `2026-12-25 12:30 Z` | **One instant for everyone**, wherever they are: for something happening at a real moment (a launch, a server change). |
+| `2026-12-25T18:00+05:30`, `2026-12-25 18:00 +05:30`, `2026-12-25 12:30 Z` | **One instant for everyone**, wherever they are: for something happening at a real moment (a launch, a server change). |
 | `12-25`, `12-25 09:00`, `25 December` | A day of the year, for `yearly` entries only. |
 
 As an end, a date with no time means the whole day: `until: 2026-12-31` is current through 31 December and ends at the start of 1 January. `until` must be after `date`.
@@ -106,7 +106,7 @@ Anything else (tables, HTML) comes through as the plain text that was written. *
 
 Every install reads the same file, so the reader is forgiving about layout and strict about anything that decides *when* or *to whom*:
 
-- **Left out** (the rest of the file still works): no id or title, an id used twice (the second), a date that cannot be read, `until` not after `date`, an unknown `type`, `show` or `audience` (an unknown audience is never read as everyone), a header that is not `key: value` lines, more than 50 entries.
+- **Left out** (the rest of the file still works): no id or title, an id used twice (the second), a date that cannot be read, `until` not after `date` (or, for yearly, more than 183 days after it), an unknown `type`, `show` or `audience` (an unknown audience is never read as everyone), a header with a line that is not `key: value` (a typo in it is reported, never shown as text), a header with no closing `---`, more than 50 entries.
 - **Kept, with the mistake dropped**: an unknown `style` or `priority` (becomes the default), an image or link that is not https or a repository path, a `button` without a `link` or the other way round.
 - Debug builds list every one of these under Software Update -> Announcements; release builds log them (`Announcements` tag, in Report a bug's log).
 - Fields this version does not know are ignored, so a newer format can add keys without breaking older apps; a value older apps cannot place (a new `type`) keeps the entry from them rather than showing it at the wrong time.

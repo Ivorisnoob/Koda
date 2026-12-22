@@ -88,12 +88,11 @@ fun AnnouncementsSection(localOnly: Boolean) {
 
     // Read again after every check and every close, so "new" dots clear.
     val current = remember(version) { repository.current(BuildConfig.VERSION_NAME, BuildConfig.DEBUG) }
-    val seen = remember(version) { repository.seen() }
     val problems = remember(version) { if (BuildConfig.DEBUG) repository.feed().problems else emptyList() }
     val lastChecked = remember(version) { repository.lastChecked() }
 
     open?.let { occurrence ->
-        val close = {
+        val close: () -> Unit = {
             // Reading it here counts as reading it: a once-only entry will
             // not open by itself afterwards, and a daily one not again today.
             if (occurrence.announcement.show == AnnouncementShow.DAILY) {
@@ -145,7 +144,7 @@ fun AnnouncementsSection(localOnly: Boolean) {
                     localOnly -> Note(stringResource(R.string.announcements_local_only))
                     current.isEmpty() -> Note(stringResource(R.string.announcements_empty))
                     else -> current.forEach { occurrence ->
-                        AnnouncementRow(occurrence, unread = occurrence.key !in seen) { open = occurrence }
+                        AnnouncementRow(occurrence, unread = !repository.isRead(occurrence)) { open = occurrence }
                     }
                 }
                 if (!localOnly) {
@@ -225,7 +224,7 @@ private fun Note(text: String) {
 private fun AnnouncementRow(occurrence: AnnouncementOccurrence, unread: Boolean, onClick: () -> Unit) {
     val announcement = occurrence.announcement
     val look = announcementLook(announcement.style, MaterialTheme.colorScheme)
-    val shape = remember(look.shape) { look.shape.toShape() }
+    val shape = look.shape.toShape()
     val start = occurrence.start
     val subtitle = if (start != null && announcement.type != AnnouncementType.INSTANT) {
         remember(start) {
