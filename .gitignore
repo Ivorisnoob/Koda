@@ -15,7 +15,8 @@
 local.properties
 keystore/
 # Claude Code local artifacts
-.claude/
+.claude/*
+!.claude/rules/
 
 # Local InnerTube probing session (contains live account cookies)
 .probe/
