@@ -847,6 +847,57 @@ fun HomeScreen(
         )
     }
 
+    // Announcements: the owner's notes in announcements.md on main
+    // (docs/announcements.md). What is already saved can open at once, even
+    // offline; the file is then looked for (at most every few hours) and a
+    // newly due entry opens on the same visit. Never in Local Only mode, and
+    // never over the Recap splash, What's new or the update prompt: it waits
+    // for them, so the four never stack.
+    val announcementRepository = remember(updateContext) {
+        com.ivor.ivormusic.data.announcements.AnnouncementRepository(updateContext)
+    }
+    var announcement by remember {
+        mutableStateOf<com.ivor.ivormusic.data.announcements.AnnouncementOccurrence?>(null)
+    }
+    LaunchedEffect(updateLifecycleOwner) {
+        updateLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            if (currentLocalOnly) return@repeatOnLifecycle
+            if (announcement == null) {
+                announcement = announcementRepository.nextToShow(BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
+            }
+            announcementRepository.refresh(BuildConfig.GITHUB_REPO)
+            if (announcement == null) {
+                announcement = announcementRepository.nextToShow(BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
+            }
+        }
+    }
+    val updatePromptShowing = showUpdatePrompt && updateResult is UpdateResult.UpdateAvailable
+    announcement?.takeIf { whatsNew == null && !updatePromptShowing && recapSplashDone && !localOnly }?.let { occurrence ->
+        // Opening starts the gap before another may open, and counts the
+        // day for a daily entry, whichever way it is then closed.
+        LaunchedEffect(occurrence.key) { announcementRepository.markShown(occurrence) }
+        com.ivor.ivormusic.ui.announcements.AnnouncementSheet(
+            occurrence = occurrence,
+            resolve = { announcementRepository.resolve(BuildConfig.GITHUB_REPO, it) },
+            onAction = {
+                announcementRepository.markSeen(occurrence)
+                announcement = null
+                occurrence.announcement.link?.let { updateContext.openExternal(it) }
+            },
+            onClose = {
+                // A daily entry comes back tomorrow; any other is done with.
+                if (occurrence.announcement.show != com.ivor.ivormusic.data.announcements.AnnouncementShow.DAILY) {
+                    announcementRepository.markSeen(occurrence)
+                }
+                announcement = null
+            },
+            onStop = {
+                announcementRepository.markSeen(occurrence)
+                announcement = null
+            },
+        )
+    }
+
     // How much clearance bottom-anchored UI needs above the nav bar inset to
     // stay clear of the floating overlays: the nav pill always, the music
     // pill (top edge at 180dp) and/or the video mini player (top edge at

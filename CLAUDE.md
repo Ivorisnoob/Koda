@@ -16,6 +16,7 @@ Markers: **[verified <month year>]** probed live, trust until YouTube changes; *
 | `docs/subscriptions.md` | Subscriptions (account + local), RSS feed, import/export, "Don't recommend" |
 | `docs/channels.md` | Channel pages, tabs, grids, artist cross-links |
 | `docs/settings.md` | Adding a setting, settings pages, app icon, updater, theming |
+| `docs/announcements.md` | `announcements.md` on `main`: the owner's notes to users, their format, types and rules |
 | `docs/lastfm.md` | Last.fm credentials, browser authorization, scrobbling, privacy and sync |
 | `docs/identity.md` | Auth, profiles/switching, incognito, backup and restore |
 | `docs/player-ui.md` | Player styles, scrubber, waveform, motion artwork, queues, option sheets |
@@ -135,6 +136,7 @@ Compile-clean, fail-at-runtime traps. Each is a scar; the doc has the story.
 | `LazyGridScope.items` member shadows the list extension | Fails on argument names rather than falling through | `channels.md` |
 | A setting missing from `buildSettingsSearchIndex` | Unfindable by search, no compile error | `settings.md` |
 | A release-notes file whose name is not exactly `versionName` | "What's new" never appears for that release, nothing logged | section 6 below |
+| An announcement written in `announcements.md` on `beta` | No phone ever sees it: the app reads `main` only, and the release merge can overwrite `main`'s copy | `announcements.md` |
 | A `HomeViewModel` property declared below the init collector that touches it | Unset, or reset by its own initialiser afterwards; compiles | `subscriptions.md` |
 | A store renamed but not renamed in `BackupRepository` | Silently drops out of every backup taken afterwards | `identity.md` |
 | NewPipe's playlist extractor signed out | Returns zero items and throws nothing | `youtube-data.md` |
@@ -221,6 +223,7 @@ One line each; the reasoning is in `docs/rules.md`.
   4. Commit the file with the version bump, so the APK built for the release contains it.
   5. When publishing the GitHub release, put the same bullets at the top of the notes under a `## Highlights` heading, then the full changelog under its own heading. Older installs read that section out of the release body; a release without it shows a generic line in place of the reasons to update.
   6. Check both before publishing: on a debug build, Settings -> Software Update has "What's new in this version" and "Preview update dialog". Old files stay in the folder; they are a few hundred bytes each.
+  7. Read `announcements.md` on `main`: every entry in it reaches every user of the new version. Remove test entries (`docs/announcements.md`).
 - Emulator/`adb` are the user's to run (debug package `com.ivor.ivormusic.debug`); details in `docs/workflow.md`.
 
 ---
@@ -309,6 +312,7 @@ The rules most often needed in each area. Each is a summary; open the doc before
 - Settings is a hub plus `SettingsPage` enum pages, not routes (Backup included; it locks the hub while it works). Hub rows show the live value; dialogs live in `SettingsScreen`.
 - The updater hands off to the browser and never installs. Defaults: player style `EDITORIAL`, device library off.
 - The Account page (`AccountSettings.kt`) follows the profile roster rather than a signed-in flag, counts only what is already on the device, and can switch, add and reconnect profiles; `SettingsScreen` follows `activeProfileId` because of it.
+- **Announcements** are the owner's notes in `announcements.md` on **`main`** (never `beta`; `AnnouncementLinks.BRANCH`), fetched at most every 3 hours, decided from the saved copy against the phone's clock, one opening by itself per 30 minutes after the Recap splash, What's new and the update prompt, all listed in Software Update. Format and rules for writing one: `docs/announcements.md`. Not in the backup, like `UpdatePromptStore`.
 - Release highlights have one source per release, `assets/release-notes/<versionName>.md`, mirrored under `## Highlights` in the GitHub release (`ReleaseHighlights`, procedure in section 6). The update dialog opens once per release and again two days after Later (`UpdatePromptStore`, deliberately not in the backup).
 
 ### Identity -> `docs/identity.md`

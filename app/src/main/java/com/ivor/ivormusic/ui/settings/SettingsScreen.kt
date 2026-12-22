@@ -775,6 +775,7 @@ fun SettingsScreen(
         onNavigateToBackup = { openPage(SettingsPage.BACKUP) },
         onNavigateToReportBug = onNavigateToReportBug,
         onNavigateToTimeLimit = onNavigateToTimeLimit,
+        onNavigateToUpdate = onNavigateToUpdate,
         supportsLiveUpdates = ThemePreferences.SUPPORTS_LIVE_UPDATES
     )
 
