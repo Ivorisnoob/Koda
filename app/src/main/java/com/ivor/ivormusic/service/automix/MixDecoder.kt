@@ -21,10 +21,17 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteOrder
 
 /**
- * A whole song as mono floats at [MixAnalyzer.SAMPLE_RATE], for AutoMix to
- * measure. iOS reads the same: the song's whole file, not windows at its ends,
- * because the planner looks for the best handover up to two and a half
- * minutes before the end and needs the level over the whole song.
+ * Reads a song for AutoMix to measure: decoded, mixed down to mono at
+ * [MixAnalyzer.SAMPLE_RATE] and handed straight to a [MixMeasurer], which
+ * keeps only its measurements, so the samples themselves are never held. iOS
+ * reads the whole file, not windows at its ends, because the planner looks for
+ * the best handover up to two and a half minutes before the end and needs the
+ * level over the whole song; Koda does too for songs up to [LONG_SONG_US].
+ *
+ * A longer song (a mix, a live set, an album as one video) is read only at its
+ * ends: the first [HEAD_US] for the intro and its beat, the last [TAIL_US] for
+ * everything the planner looks at before the end. The middle would only cost
+ * data and time: no handover happens there.
  *
  * Network songs are read through the music cache under their song id, so the
  * playing song's bytes come from what playback has already cached and the rest
@@ -39,7 +46,28 @@ internal object MixDecoder {
     /** Bytes fetched per read through the cache: one request per block, not per extractor read. */
     private const val BLOCK_BYTES = 512 * 1024
 
-    class Decoded(val samples: FloatArray, val source: String)
+    /** Songs longer than this are read only at their ends. */
+    const val LONG_SONG_US = 10 * 60 * 1_000_000L
+
+    /** How much of a long song's opening is read: the intro grid wants its first half minute of music. */
+    const val HEAD_US = 3 * 60 * 1_000_000L
+
+    /**
+     * How much of a long song's close is read: the planner searches the last
+     * 150 s and measures beat grids over the last 170 s of music, with room
+     * left for trailing silence after it.
+     */
+    const val TAIL_US = 5 * 60 * 1_000_000L
+
+    /** Decoded ahead of a range that starts mid-song, so the decoder is settled by the time it counts. */
+    private const val PREROLL_US = 1_000_000L
+
+    class Decoded(val measurer: MixMeasurer, val source: String, val endsOnly: Boolean)
+
+    /** The stretches of a song of [limitUs] that are read, in order. */
+    internal fun ranges(limitUs: Long): List<LongRange> =
+        if (limitUs <= LONG_SONG_US) listOf(0L..limitUs)
+        else listOf(0L..HEAD_US, (limitUs - TAIL_US)..limitUs)
 
     /**
      * Null when the audio could not be read or decoded in [budgetMs], which is
@@ -61,7 +89,6 @@ internal object MixDecoder {
             check(SystemClock.elapsedRealtime() < deadline) { "AutoMix analysis budget exhausted" }
         }
         val extractor = MediaExtractor()
-        var codec: MediaCodec? = null
         var source: MediaDataSource? = null
         try {
             val network = uri.scheme == "http" || uri.scheme == "https"
@@ -87,13 +114,66 @@ internal object MixDecoder {
                 ?: runCatching { format.getLong(MediaFormat.KEY_DURATION) }.getOrNull()
                 ?: return@withContext null
 
-            var sampleRate = format.intOrDefault(MediaFormat.KEY_SAMPLE_RATE, 44_100)
-            var channels = format.intOrDefault(MediaFormat.KEY_CHANNEL_COUNT, 2).coerceAtLeast(1)
-            var encoding = AudioFormat.ENCODING_PCM_16BIT
-            val output = Resampler(MixAnalyzer.SAMPLE_RATE, (limitUs / 1_000_000.0 * MixAnalyzer.SAMPLE_RATE).toInt() + 4096)
-            output.setInputRate(sampleRate)
+            val measurer = MixMeasurer(MixAnalyzer.SAMPLE_RATE)
+            val ranges = ranges(limitUs)
+            if (ranges.size > 1) {
+                KLog.d(TAG, "analysis $label: ${limitUs / 60_000_000} min long, reading only its first " +
+                    "${HEAD_US / 60_000_000} and last ${TAIL_US / 60_000_000} min")
+            }
+            for (range in ranges) {
+                decodeRange(extractor, format, mime, range, measurer, checkWork)
+                // A short read would look like a song that ends early, and the
+                // planner would hand over in the middle of it.
+                val expected = range.last / 1_000_000.0 * MixAnalyzer.SAMPLE_RATE
+                if (measurer.position < expected - 2 * MixAnalyzer.SAMPLE_RATE) {
+                    KLog.d(TAG, "analysis $label: decoded to ${measurer.position} of ${expected.toLong()} samples, not using it")
+                    return@withContext null
+                }
+            }
+            Decoded(measurer, if (network) "cache" else "file", endsOnly = ranges.size > 1)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            KLog.d(TAG, "analysis $label FAILED to decode: ${e.message}")
+            null
+        } finally {
+            runCatching { extractor.release() }
+            runCatching { source?.close() }
+        }
+    }
 
-            val decoder = MediaCodec.createDecoderByType(mime).also { codec = it }
+    /**
+     * Decodes [range] (microseconds into the song) into [measurer], with a
+     * decoder of its own so a seek never feeds one decoder two stretches as
+     * if they were joined.
+     */
+    private fun decodeRange(
+        extractor: MediaExtractor,
+        format: MediaFormat,
+        mime: String,
+        range: LongRange,
+        measurer: MixMeasurer,
+        checkWork: () -> Unit,
+    ) {
+        val fromUs = range.first
+        val toUs = range.last
+        val readFromUs = if (fromUs > 0) {
+            val at = (fromUs - PREROLL_US).coerceAtLeast(0)
+            extractor.seekTo(at, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            at
+        } else 0L
+        var sampleRate = format.intOrDefault(MediaFormat.KEY_SAMPLE_RATE, 44_100)
+        var channels = format.intOrDefault(MediaFormat.KEY_CHANNEL_COUNT, 2).coerceAtLeast(1)
+        var encoding = AudioFormat.ENCODING_PCM_16BIT
+        val output = Resampler(MixAnalyzer.SAMPLE_RATE, measurer)
+        output.setInputRate(sampleRate)
+        // A range from the start is heard from the first sample decoded, as
+        // before; one from mid-song waits for its first buffer at or past its
+        // start and places it there.
+        var placed = fromUs == 0L
+
+        val decoder = MediaCodec.createDecoderByType(mime)
+        try {
             decoder.configure(format, null, null, 0)
             decoder.start()
             val info = MediaCodec.BufferInfo()
@@ -105,13 +185,20 @@ internal object MixDecoder {
             while (!outputDone) {
                 checkWork()
                 if (!inputDone) {
+                    // A container that could not seek starts over from the
+                    // top: step over what comes before the range unread by
+                    // the decoder (the bytes are still fetched).
+                    while (extractor.sampleTime in 0 until readFromUs) {
+                        checkWork()
+                        if (!extractor.advance()) break
+                    }
                     val index = decoder.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
                     if (index >= 0) {
                         val buffer = decoder.getInputBuffer(index)
                         buffer?.clear()
                         val size = if (buffer == null) -1 else extractor.readSampleData(buffer, 0)
                         val time = extractor.sampleTime
-                        if (size < 0 || time > limitUs) {
+                        if (size < 0 || time > toUs) {
                             decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
@@ -125,7 +212,13 @@ internal object MixDecoder {
                     index >= 0 -> {
                         emptyDrains = 0
                         val buffer = decoder.getOutputBuffer(index)
-                        if (buffer != null && info.size > 0 && info.presentationTimeUs <= limitUs) {
+                        val inRange = info.presentationTimeUs <= toUs &&
+                            (placed || info.presentationTimeUs >= fromUs)
+                        if (buffer != null && info.size > 0 && inRange) {
+                            if (!placed) {
+                                measurer.skipTo(info.presentationTimeUs / 1_000_000.0)
+                                placed = true
+                            }
                             buffer.position(info.offset)
                             buffer.limit(info.offset + info.size)
                             val pcm = buffer.slice().order(ByteOrder.nativeOrder())
@@ -166,25 +259,9 @@ internal object MixDecoder {
                     }
                 }
             }
-            val samples = output.toArray()
-            // A short read would look like a song that ends early, and the
-            // planner would hand over in the middle of it.
-            val expected = limitUs / 1_000_000.0 * MixAnalyzer.SAMPLE_RATE
-            if (samples.size < expected - 2 * MixAnalyzer.SAMPLE_RATE) {
-                KLog.d(TAG, "analysis $label: decoded ${samples.size} of ${expected.toInt()} samples, not using it")
-                return@withContext null
-            }
-            Decoded(samples, if (network) "cache" else "file")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            KLog.d(TAG, "analysis $label FAILED to decode: ${e.message}")
-            null
         } finally {
-            runCatching { codec?.stop() }
-            runCatching { codec?.release() }
-            runCatching { extractor.release() }
-            runCatching { source?.close() }
+            runCatching { decoder.stop() }
+            runCatching { decoder.release() }
         }
     }
 
@@ -193,9 +270,7 @@ internal object MixDecoder {
      * mean of the input samples it covers, which is also the low-pass that
      * keeps the halved rate from folding treble back down.
      */
-    private class Resampler(private val outputRate: Double, capacity: Int) {
-        private var values = FloatArray(capacity.coerceAtLeast(1024))
-        private var size = 0
+    private class Resampler(private val outputRate: Double, private val sink: MixMeasurer) {
         private var ratio = 2.0
         private var position = 0.0
         private var edge = 2.0
@@ -217,20 +292,13 @@ internal object MixDecoder {
             position += 1.0
             while (position >= edge) {
                 val value = if (count > 0) sum / count else last
-                append(value)
+                sink.add(value)
                 last = value
                 sum = 0f
                 count = 0
                 edge += ratio
             }
         }
-
-        private fun append(value: Float) {
-            if (size == values.size) values = values.copyOf(values.size * 2)
-            values[size++] = value
-        }
-
-        fun toArray(): FloatArray = values.copyOf(size)
     }
 
     /**

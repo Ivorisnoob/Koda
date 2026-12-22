@@ -21,10 +21,11 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Measures the songs AutoMix is about to mix, the way Koda for iPhone and Mac
- * does: the whole song decoded to mono at 22.05 kHz and run through
- * [MixAnalyzer] (where the music starts and ends, its usual level, how it ends,
+ * does: the song decoded to mono at 22.05 kHz and measured by [MixAnalyzer] as
+ * it is decoded (where the music starts and ends, its usual level, how it ends,
  * its tempo and beat grids near both ends), kept per song in
- * [MixAnalysisStore].
+ * [MixAnalysisStore]. Songs over ten minutes are read only at their ends
+ * ([MixDecoder.ranges]).
  *
  * Metered networks never fetch bytes for this; a song can still be measured
  * there once normal playback has cached it whole. One song at a time.
@@ -104,13 +105,14 @@ internal class AutoMixProfiling(
                     return@launch
                 }
                 val decodedAt = SystemClock.elapsedRealtime()
-                val analysis = withContext(Dispatchers.Default) { MixAnalyzer.analyze(decoded.samples) }
+                val analysis = withContext(Dispatchers.Default) { decoded.measurer.finish() }
                 store.put(id, analysis)
                 val decodeS = (decodedAt - started) / 1000.0
                 val measureS = (SystemClock.elapsedRealtime() - decodedAt) / 1000.0
                 KLog.d(
                     TAG,
-                    "analysis $label via ${decoded.source}, decode ${decodeS.s2} s, " +
+                    "analysis $label via ${decoded.source}${if (decoded.endsOnly) " (ends only)" else ""}, " +
+                        "decode ${decodeS.s2} s, " +
                         "measure ${measureS.s2} s: ${analysis.summary}"
                 )
             } finally {
@@ -123,7 +125,7 @@ internal class AutoMixProfiling(
     private companion object {
         const val TAG = "AutoMix"
 
-        /** A whole song through the cache: generous, since uncached bytes come over the network. */
+        /** A song (at most eight minutes of it) through the cache: generous, since uncached bytes come over the network. */
         const val BUDGET_MS = 90_000L
     }
 }
