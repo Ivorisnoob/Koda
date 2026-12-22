@@ -1,0 +1,30 @@
+---
+paths:
+  - "app/src/main/java/com/ivor/ivormusic/ui/settings/**"
+  - "app/src/main/java/com/ivor/ivormusic/data/ThemePreferences.kt"
+  - "app/src/main/java/com/ivor/ivormusic/data/ReleaseHighlights.kt"
+  - "app/src/main/assets/release-notes/**"
+  - "app/src/main/res/values/strings.xml"
+---
+
+# Settings
+
+The rules most often needed in this area. The full reasoning, measurements and scars are in `docs/settings.md`: read it before
+changing code here.
+
+- A new setting threads through five files (`ThemePreferences`, `ThemeViewModel`, `MainActivity`, `SettingsScreen`, `SettingsPages`) **plus `buildSettingsSearchIndex`**. Backups need nothing.
+- New strings go only in `values/strings.xml` (locales are partial by design).
+- Look and behaviour sit behind one hub row, **Customization**, sorted by surface; a new surface gets a row there, not on the hub. Its newer pages (mini player, video player, video shaders, Home opening and bar) read and write their own `ThemePreferences` snapshot (`MiniPlayerCustomization`, `HomeNavigationCustomization`, `VideoGestureCustomization`, `VideoFeedCustomization`, `VideoShaderCustomization`) instead of threading through `SettingsScreen`. `SettingsPage.parent` is where back goes.
+- Settings is a hub plus `SettingsPage` enum pages, not routes (Backup included; it locks the hub while it works). Hub rows show the live value; dialogs live in `SettingsScreen`.
+- The updater hands off to the browser and never installs. Defaults: player style `EDITORIAL`, device library off.
+- The Account page (`AccountSettings.kt`) follows the profile roster rather than a signed-in flag, counts only what is already on the device, and can switch, add and reconnect profiles; `SettingsScreen` follows `activeProfileId` because of it.
+- Release highlights have one source per release, `assets/release-notes/<versionName>.md`, mirrored under `## Highlights` in the GitHub release (`ReleaseHighlights`, procedure in section 6). The update dialog opens once per release and again two days after Later (`UpdatePromptStore`, deliberately not in the backup).
+
+## Silent failures
+
+Compile-clean traps in this area that fail at runtime; the doc has each story.
+
+| Trap | Symptom |
+|---|---|
+| A setting missing from `buildSettingsSearchIndex` | Unfindable by search, no compile error |
+| An `<activity-alias>` addressed with `context.packageName` as its class package | Apply is a no-op on any build with an `applicationIdSuffix`, works on release |
