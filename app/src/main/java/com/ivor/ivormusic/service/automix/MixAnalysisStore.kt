@@ -6,7 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
+import java.util.LinkedHashMap
 
 /**
  * AutoMix's measurements, one file per song, kept so a song is analysed once
@@ -23,7 +24,19 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class MixAnalysisStore(context: Context) {
     private val directory = File(context.applicationContext.noBackupFilesDir, "automix")
-    private val memory = ConcurrentHashMap<String, MixAnalysis>()
+
+    /**
+     * The rows read or measured lately, newest kept: every song played was
+     * added here for the rest of the session before, and each holds its level
+     * over the whole song. The queue around the playing song is always far
+     * fewer than [MEMORY_ROWS]; an older row is read from disk again if asked.
+     */
+    private val memory: MutableMap<String, MixAnalysis> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, MixAnalysis>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MixAnalysis>): Boolean =
+                size > MEMORY_ROWS
+        }
+    )
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -69,6 +82,7 @@ internal class MixAnalysisStore(context: Context) {
 
     private companion object {
         const val TAG = "AutoMix"
+        const val MEMORY_ROWS = 200
         val SAFE = Regex("[A-Za-z0-9_-]{1,64}")
         val UNSAFE = Regex("[^A-Za-z0-9_-]")
     }
