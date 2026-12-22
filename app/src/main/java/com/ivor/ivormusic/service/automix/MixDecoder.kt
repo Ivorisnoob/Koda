@@ -62,6 +62,14 @@ internal object MixDecoder {
     /** Decoded ahead of a range that starts mid-song, so the decoder is settled by the time it counts. */
     private const val PREROLL_US = 1_000_000L
 
+    /**
+     * How far short of a long song's close a seek may land and still be read
+     * on from there. Further short, the container can't seek (a WebM file with
+     * no cue index starts over from the top), and reading on would fetch the
+     * whole middle only to run out of budget.
+     */
+    private const val MAX_SEEK_SHORTFALL_US = 30_000_000L
+
     class Decoded(val measurer: MixMeasurer, val source: String, val endsOnly: Boolean)
 
     /** The stretches of a song of [limitUs] that are read, in order. */
@@ -121,7 +129,10 @@ internal object MixDecoder {
                     "${HEAD_US / 60_000_000} and last ${TAIL_US / 60_000_000} min")
             }
             for (range in ranges) {
-                decodeRange(extractor, format, mime, range, measurer, checkWork)
+                if (!decodeRange(extractor, format, mime, range, measurer, checkWork)) {
+                    KLog.d(TAG, "analysis $label: could not seek to its last minutes")
+                    return@withContext null
+                }
                 // A short read would look like a song that ends early, and the
                 // planner would hand over in the middle of it.
                 val expected = range.last / 1_000_000.0 * MixAnalyzer.SAMPLE_RATE
@@ -145,7 +156,8 @@ internal object MixDecoder {
     /**
      * Decodes [range] (microseconds into the song) into [measurer], with a
      * decoder of its own so a seek never feeds one decoder two stretches as
-     * if they were joined.
+     * if they were joined. False when the extractor could not get near the
+     * range's start.
      */
     private fun decodeRange(
         extractor: MediaExtractor,
@@ -154,12 +166,14 @@ internal object MixDecoder {
         range: LongRange,
         measurer: MixMeasurer,
         checkWork: () -> Unit,
-    ) {
+    ): Boolean {
         val fromUs = range.first
         val toUs = range.last
         val readFromUs = if (fromUs > 0) {
             val at = (fromUs - PREROLL_US).coerceAtLeast(0)
             extractor.seekTo(at, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            val landed = extractor.sampleTime
+            if (landed < 0 || landed < at - MAX_SEEK_SHORTFALL_US) return false
             at
         } else 0L
         var sampleRate = format.intOrDefault(MediaFormat.KEY_SAMPLE_RATE, 44_100)
@@ -185,9 +199,8 @@ internal object MixDecoder {
             while (!outputDone) {
                 checkWork()
                 if (!inputDone) {
-                    // A container that could not seek starts over from the
-                    // top: step over what comes before the range unread by
-                    // the decoder (the bytes are still fetched).
+                    // A seek that lands a little short of the range: step
+                    // over what comes before it without decoding.
                     while (extractor.sampleTime in 0 until readFromUs) {
                         checkWork()
                         if (!extractor.advance()) break
@@ -263,6 +276,7 @@ internal object MixDecoder {
             runCatching { decoder.stop() }
             runCatching { decoder.release() }
         }
+        return true
     }
 
     /**

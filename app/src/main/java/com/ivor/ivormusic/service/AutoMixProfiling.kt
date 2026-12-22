@@ -125,7 +125,12 @@ internal class AutoMixProfiling(
     private companion object {
         const val TAG = "AutoMix"
 
-        /** A song (at most eight minutes of it) through the cache: generous, since uncached bytes come over the network. */
+        /**
+         * A song through the cache (all of it up to ten minutes, the first three
+         * and last five of a longer one): generous, since uncached bytes come
+         * over the network. Measuring runs as it decodes, inside this budget,
+         * and takes a small share of it.
+         */
         const val BUDGET_MS = 90_000L
     }
 }

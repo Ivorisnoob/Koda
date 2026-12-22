@@ -189,12 +189,19 @@ object MixAnalyzer {
 
     /**
      * The measurements from what a [MixMeasurer] kept of a song: the power of
-     * each [Levels.FRAME] and the spectral flux of each [Onsets.HOP], over
-     * [totalSamples] samples.
+     * each frame of [frameSeconds] (false in [heard] where it was left out) and
+     * the spectral flux of each [Onsets.HOP], over [totalSamples] samples.
      */
-    internal fun analyze(power: FloatArray, flux: FloatArray, totalSamples: Long, sampleRate: Double): MixAnalysis {
+    internal fun analyze(
+        power: FloatArray,
+        flux: FloatArray,
+        totalSamples: Long,
+        sampleRate: Double,
+        frameSeconds: Double = Levels.FRAME,
+        heard: BooleanArray? = null,
+    ): MixAnalysis {
         val duration = totalSamples / sampleRate
-        val levels = Levels(power, duration)
+        val levels = Levels(power, duration, frameSeconds, heard)
         val onsets = Onsets(if (totalSamples > Onsets.WINDOW * 2) flux else FloatArray(0), sampleRate)
         var analysis = MixAnalysis(
             duration = duration, musicStart = levels.musicStart, musicEnd = levels.musicEnd,
@@ -225,8 +232,18 @@ object MixAnalyzer {
 
     // MARK: Loudness over time
 
-    /** Loudness over time, from the power of each [FRAME] of the song. */
-    internal class Levels(power: FloatArray, duration: Double) {
+    /**
+     * Loudness over time, from the power of each frame of the song: [FRAME]
+     * long, or as near as whole samples allow ([frameSeconds]). Frames false
+     * in [heard] were left out: they carry a stand-in level, and the usual
+     * level is taken from the heard ones only.
+     */
+    internal class Levels(
+        power: FloatArray,
+        duration: Double,
+        private val frameSeconds: Double = FRAME,
+        private val heard: BooleanArray? = null,
+    ) {
         var musicStart = 0.0
         var musicEnd = 0.0
         var bodyDb = -100.0
@@ -245,18 +262,21 @@ object MixAnalyzer {
             val frameCount = power.size
             if (frameCount < 4) return
             val db = FloatArray(frameCount) { db(power[it]) }
-            fun time(i: Int) = i * FRAME
+            // Frames are timed by their real length: 50 ms at 22.05 kHz is 1102.5
+            // samples, a frame is 1102, and timing them at 50 ms ran 1.6 s late an hour in.
+            fun time(i: Int) = i * frameSeconds
+            fun isHeard(i: Int) = heard?.get(i) ?: true
 
             // A first pass with a fixed floor finds the music, the body level, then the real floor.
             val rough = audibleRange(db, -55f) ?: (0 until frameCount)
-            var body = percentile(rough.map { db[it] }.filter { it > -70f }, 0.75) ?: -20f
+            var body = percentile(rough.filter { isHeard(it) }.map { db[it] }.filter { it > -70f }, 0.75) ?: -20f
             bodyDb = body.toDouble()
             val floor = min(-40f, max(-60f, body - 35f))
             val range = audibleRange(db, floor) ?: rough
             musicStart = time(range.first)
             musicEnd = min(time(range.last + 1), duration)
             // A long silence in the second half (a hidden track after it) ends the song there.
-            val gapFrames = (4 / FRAME).toInt()
+            val gapFrames = (4 / frameSeconds).toInt()
             val half = range.first + (range.last + 1 - range.first) / 2
             var run = 0
             var gapStart: Int? = null
@@ -276,31 +296,48 @@ object MixAnalyzer {
             }
 
             // The smoothed envelope: mean power over the second centred on each 0.1 s step.
-            val perHop = (SMOOTH_HOP / FRAME).roundToInt()
-            val halfWindow = (0.5 / FRAME).roundToInt()
+            val perHop = (SMOOTH_HOP / frameSeconds).roundToInt()
+            val halfWindow = (0.5 / frameSeconds).roundToInt()
             val smooth = ArrayList<Float>(frameCount / perHop + 1)
+            val smoothHeard = ArrayList<Boolean>(frameCount / perHop + 1)
             var i = 0
             while (i < frameCount) {
                 val lo = max(0, i - halfWindow)
                 val hi = min(frameCount, i + halfWindow)
                 var sum = 0f
-                for (j in lo until hi) sum += power[j]
+                var allHeard = true
+                for (j in lo until hi) {
+                    sum += power[j]
+                    if (!isHeard(j)) allHeard = false
+                }
                 smooth += db(sum / (hi - lo))
+                smoothHeard += allHeard
                 i += perHop
             }
-            fun smoothTime(k: Int) = k * SMOOTH_HOP
-            val envelopeStride = (MixAnalysis.ENVELOPE_STEP / SMOOTH_HOP).roundToInt()
-            envelope = (smooth.indices step envelopeStride).map { (smooth[it] * 10).roundToInt() / 10f }
-            val startK = (musicStart / SMOOTH_HOP).toInt()
-            val endK = min(smooth.size - 1, (musicEnd / SMOOTH_HOP).toInt())
-            if (endK <= startK + 20) {
+            val smoothStep = perHop * frameSeconds
+            fun smoothTime(k: Int) = k * smoothStep
+            val startK = (musicStart / smoothStep).toInt()
+            val endK = min(smooth.size - 1, (musicEnd / smoothStep).toInt())
+            val measured = endK > startK + 20
+            if (measured) {
+                // The usual level as heard, over seconds: short frames between the hits of a sparse
+                // beat would put it at the quiet underneath.
+                val heardSmooth = (startK..endK).filter { smoothHeard[it] }.map { smooth[it] }
+                body = percentile(heardSmooth, 0.75) ?: body
+                bodyDb = body.toDouble()
+            }
+            // What was left out sits at the usual level as heard over seconds, which a stand-in
+            // per frame can't give: on beat-driven music that runs several dB under it.
+            for (k in smooth.indices) if (!smoothHeard[k]) smooth[k] = body
+            val envelopeCount = ((smooth.size - 1) * smoothStep / MixAnalysis.ENVELOPE_STEP).toInt() + 1
+            envelope = List(envelopeCount) { e ->
+                val k = min(smooth.size - 1, (e * MixAnalysis.ENVELOPE_STEP / smoothStep).roundToInt())
+                (smooth[k] * 10).roundToInt() / 10f
+            }
+            if (!measured) {
                 introEnd = musicStart
                 return
             }
-            // The usual level as heard, over seconds: short frames between the hits of a sparse
-            // beat would put it at the quiet underneath.
-            body = percentile(smooth.subList(startK, endK + 1), 0.75) ?: body
-            bodyDb = body.toDouble()
 
             introEnd = musicStart
             for (k in startK..endK) {
@@ -321,7 +358,7 @@ object MixAnalyzer {
             outroStart = smoothTime(lastLoud)
             // A fade keeps falling; a quieter outro or a held chord wanders or holds. Compared a
             // second apart, so the pulse of the beat inside the one-second window doesn't count.
-            val secondApart = (1 / SMOOTH_HOP).roundToInt()
+            val secondApart = (1 / smoothStep).roundToInt()
             var falling = 0
             var steps = 0
             var k = lastLoud
@@ -580,11 +617,12 @@ object MixAnalyzer {
  * whole in memory. Holding it whole cost about 5 MB a minute, twice that while
  * it was copied out, and ran phones out of memory on hour-long mixes.
  *
- * The same samples measured here or in one array give the same numbers.
+ * The same samples measured here in pieces or all at once give the same numbers.
  *
- * [skipTo] leaves a stretch unheard, the middle of a long song: its frames are
- * filled in at the song's usual level, so they neither end the music early nor
- * read as a silence before a hidden track, and they carry no onsets.
+ * [skipTo] leaves a stretch unheard, the middle of a long song: it is filled
+ * in at the song's usual level, so it neither ends the music early nor reads as
+ * a silence before a hidden track, it carries no onsets, and the usual level is
+ * measured from what was heard.
  */
 internal class MixMeasurer(private val sampleRate: Double = MixAnalyzer.SAMPLE_RATE) {
     private val frameLength = max(1, (sampleRate * MixAnalyzer.Levels.FRAME).toInt())
@@ -665,8 +703,13 @@ internal class MixMeasurer(private val sampleRate: Double = MixAnalyzer.SAMPLE_R
 
     fun finish(): MixAnalysis {
         val levels = power.toArray()
+        val heard = BooleanArray(levels.size) { !levels[it].isNaN() }
         fillUnheard(levels)
-        return MixAnalyzer.analyze(levels, flux.toArray(), position, sampleRate)
+        return MixAnalyzer.analyze(
+            levels, flux.toArray(), position, sampleRate,
+            frameSeconds = frameLength / sampleRate,
+            heard = if (heard.all { it }) null else heard,
+        )
     }
 
     /** Positive change in log magnitude, up to 8 kHz, from the hop before to the window at [start]. */
@@ -695,7 +738,11 @@ internal class MixMeasurer(private val sampleRate: Double = MixAnalyzer.SAMPLE_R
         return value
     }
 
-    /** Unheard frames at the usual level of the heard ones (75th percentile of those with sound). */
+    /**
+     * Unheard frames at the level of the heard ones (75th percentile of those
+     * with sound), so they neither end the music nor make a silence; the usual
+     * level itself is taken from heard frames only.
+     */
     private fun fillUnheard(levels: FloatArray) {
         if (levels.none { it.isNaN() }) return
         val heard = levels.filter { !it.isNaN() && MixAnalyzer.Levels.db(it) > -70f }.sorted()

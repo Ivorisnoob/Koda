@@ -24,20 +24,43 @@ class MixMeasurerTest {
     private val headSeconds = 180.0
     private val tailSeconds = 300.0
 
-    /** A made-up song: kicks at [bpm] over a hum, a quiet intro, and a ten-second fade-out. */
+    /**
+     * A made-up song's [i]th sample: kicks at [bpm] over a hum (a quiet pad
+     * with [pad] lower), a quiet intro, and a ten-second fade-out.
+     */
+    private fun sample(i: Int, seconds: Double, bpm: Double, random: Random, pad: Double = 0.1): Float {
+        val t = i / rate
+        if (t < 0.7) return 0f
+        var gain = if (t < 8) 0.25 else 1.0
+        if (t > seconds - 11) gain *= max(0.0, (seconds - 1 - t) / 10).pow(2)
+        val phase = t % (60 / bpm)
+        val kick = if (phase < 0.06) sin(2 * PI * 60 * phase) * exp(-phase * 40) else 0.0
+        val hum = pad * sin(2 * PI * 220 * t) + 0.3 * pad * (random.nextFloat() - 0.5)
+        return (gain * (0.6 * kick + hum)).toFloat()
+    }
+
     private fun song(seconds: Double, bpm: Double, seed: Int): FloatArray {
         val random = Random(seed)
-        val period = 60 / bpm
-        return FloatArray((seconds * rate).toInt()) { i ->
-            val t = i / rate
-            if (t < 0.7) return@FloatArray 0f
-            var gain = if (t < 8) 0.25 else 1.0
-            if (t > seconds - 11) gain *= max(0.0, (seconds - 1 - t) / 10).pow(2)
-            val phase = t % period
-            val kick = if (phase < 0.06) sin(2 * PI * 60 * phase) * exp(-phase * 40) else 0.0
-            val hum = 0.1 * sin(2 * PI * 220 * t) + 0.03 * (random.nextFloat() - 0.5)
-            (gain * (0.6 * kick + hum)).toFloat()
+        return FloatArray((seconds * rate).toInt()) { sample(it, seconds, bpm, random) }
+    }
+
+    /** Measures a made-up song sample by sample, never holding it: whole, or only the ends AutoMix reads. */
+    private fun measure(seconds: Double, bpm: Double, pad: Double, endsOnly: Boolean): MixAnalysis {
+        val random = Random(1)
+        val measurer = MixMeasurer(rate)
+        val total = (seconds * rate).toInt()
+        val head = (headSeconds * rate).toInt()
+        val tailFrom = ((seconds - tailSeconds) * rate).toInt() + 337
+        var i = 0
+        while (i < total) {
+            if (endsOnly && i == head) {
+                measurer.skipTo(tailFrom / rate)
+                i = tailFrom
+            }
+            measurer.add(sample(i, seconds, bpm, random, pad))
+            i++
         }
+        return measurer.finish()
     }
 
     @Test fun `measuring a song in pieces as it decodes equals measuring it whole`() {
@@ -88,5 +111,33 @@ class MixMeasurerTest {
         assertEquals(whole.envelope.size, ends.envelope.size)
         assertEquals(whole.bodyDb, ends.level(seconds / 2), 3.0)
         assertEquals(true, abs(ends.level(seconds - 30) - whole.level(seconds - 30)) < 0.5)
+    }
+
+    @Test fun `an hour-long sparse song read at its ends keeps its usual level and its fade`() {
+        // Kicks over a quiet pad: the level over a second sits well above most 50 ms frames.
+        val seconds = 60 * 60.0
+        val whole = measure(seconds, 124.0, pad = 0.01, endsOnly = false)
+        val ends = measure(seconds, 124.0, pad = 0.01, endsOnly = true)
+        assertEquals(whole.bodyDb, ends.bodyDb, 0.5)
+        assertEquals(MixEnding.FADE, whole.ending)
+        assertEquals(whole.ending, ends.ending)
+        assertEquals(whole.fadeCue!!, ends.fadeCue!!, 0.11)
+        assertEquals(whole.introEnd, ends.introEnd, 0.11)
+        assertEquals(whole.level(seconds - 60), ends.level(seconds - 60), 0.5)
+        assertEquals(whole.bodyDb, ends.level(seconds / 2), 0.5)
+    }
+
+    @Test fun `times an hour into a song are where the sound is`() {
+        // The same ending an hour in and four minutes in sits the same distance from the end;
+        // frames timed at a flat 50 ms ran 1.6 s late an hour in.
+        val hour = measure(60 * 60.0, 124.0, pad = 0.1, endsOnly = true)
+        val short = measure(4 * 60.0, 124.0, pad = 0.1, endsOnly = false)
+        assertEquals(MixEnding.FADE, hour.ending)
+        assertEquals(short.ending, hour.ending)
+        assertEquals(short.duration - short.musicEnd, hour.duration - hour.musicEnd, 0.11)
+        assertEquals(short.duration - short.fadeCue!!, hour.duration - hour.fadeCue!!, 0.11)
+        // Where the fade begins follows the usual level, measured over different stretches here.
+        assertEquals(short.duration - short.outroStart!!, hour.duration - hour.outroStart!!, 0.3)
+        assertEquals(short.level(short.duration - 5), hour.level(hour.duration - 5), 0.5)
     }
 }
