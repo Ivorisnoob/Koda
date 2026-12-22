@@ -195,6 +195,7 @@ internal fun buildSettingsSearchIndex(
     onNavigateToBackup: () -> Unit,
     onNavigateToReportBug: () -> Unit,
     onNavigateToTimeLimit: () -> Unit,
+    onNavigateToUpdate: () -> Unit,
     supportsLiveUpdates: Boolean
 ): List<SettingsSearchEntry> = buildList {
     fun entry(
@@ -984,6 +985,10 @@ internal fun buildSettingsSearchIndex(
     ) { onNavigateToTimeLimit() }
 
     // About
+    entry(
+        "announcements", stringResource(R.string.announcements_title), stringResource(R.string.us_title), Icons.Rounded.Info,
+        listOf("announcements", "news", "notice", "message", "christmas", "from the developer", "notes")
+    ) { onNavigateToUpdate() }
     entry(
         "about", stringResource(R.string.settings_section_about), stringResource(R.string.settings_section_about), Icons.Rounded.Info,
         listOf("version", "update", "changelog", "github", "licence", "build")

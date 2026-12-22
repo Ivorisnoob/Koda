@@ -1349,6 +1349,19 @@
     <string name="whats_new_title">What\'s new</string>
     <string name="whats_new_version">Koda %1$s</string>
     <string name="whats_new_done">Got it</string>
+    <!-- Announcements: the owner's notes from announcements.md on GitHub -->
+    <string name="announcement_kicker">Announcement</string>
+    <string name="announcement_done">Got it</string>
+    <string name="announcement_close">Close</string>
+    <string name="announcement_stop">Don\'t show again</string>
+    <string name="announcements_title">Announcements</string>
+    <string name="announcements_empty">Nothing to announce right now.</string>
+    <string name="announcements_local_only">Announcements are paused while Local Only is on.</string>
+    <string name="announcements_check">Check now</string>
+    <string name="announcements_checked">Checked %1$s</string>
+    <string name="announcements_never_checked">Not checked yet</string>
+    <string name="announcements_check_failed">Couldn\'t reach GitHub, so these are the ones saved on your phone.</string>
+    <string name="announcements_unread">New</string>
 
     <!-- Koda profiles -->
     <string name="kp_koda_profile">Koda profile</string>

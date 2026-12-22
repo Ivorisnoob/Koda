@@ -229,6 +229,7 @@ fun UpdateScreen(
                     }
                 }
             }
+            item { com.ivor.ivormusic.ui.announcements.AnnouncementsSection(localOnly = localOnlyMode) }
             // Debug builds never run the launch check, so this is the only
             // way to see the dialog without publishing a release. Not
             // translated: it does not exist in a release build.
