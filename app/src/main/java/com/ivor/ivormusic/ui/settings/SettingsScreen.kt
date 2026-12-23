@@ -1,4 +1,5 @@
 package com.ivor.ivormusic.ui.settings
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
@@ -434,6 +435,8 @@ fun SettingsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     /** Opens the open-source licences screen, from the About dialog. */
     onNavigateToLicenses: () -> Unit = {},
+    /** Debug builds only: runs onboarding again without clearing anything. */
+    onShowOnboarding: () -> Unit,
     rotateWithDevice: Boolean = false,
     onRotateWithDeviceToggle: (Boolean) -> Unit = {},
     /** Opens taste setup to review or change the saved picks. */
@@ -1593,7 +1596,8 @@ fun SettingsScreen(
         ExpressiveAboutDialog(
             onDismiss = { showAboutDialog = false },
             onNavigateToUpdate = onNavigateToUpdate,
-            onNavigateToLicenses = onNavigateToLicenses
+            onNavigateToLicenses = onNavigateToLicenses,
+            onShowOnboarding = onShowOnboarding
         )
     }
 
@@ -2021,7 +2025,8 @@ private fun StreamQualityDialog(
 private fun ExpressiveAboutDialog(
     onDismiss: () -> Unit,
     onNavigateToUpdate: () -> Unit,
-    onNavigateToLicenses: () -> Unit
+    onNavigateToLicenses: () -> Unit,
+    onShowOnboarding: () -> Unit
 ) {
     val context = LocalContext.current
     val githubUrl = "https://github.com/${BuildConfig.GITHUB_REPO}"
@@ -2297,6 +2302,21 @@ private fun ExpressiveAboutDialog(
                                     showChevron = true,
                                 )
                             }
+                        }
+                    }
+
+                    if (BuildConfig.DEBUG) item {
+                        SettingsCard {
+                            SettingsRow(
+                                icon = Icons.Rounded.AutoAwesome,
+                                title = stringResource(R.string.debug_show_onboarding),
+                                subtitle = stringResource(R.string.debug_show_onboarding_sub),
+                                onClick = {
+                                    onDismiss()
+                                    onShowOnboarding()
+                                },
+                                showChevron = true,
+                            )
                         }
                     }
 

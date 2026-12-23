@@ -810,6 +810,9 @@
     <string name="sp_ignore_battery_sub">Stop the battery saver from ending playback</string>
 
     <!-- Onboarding -->
+    <string name="ob_step">Step %1$d of %2$d</string>
+    <string name="debug_show_onboarding" translatable="false">Show onboarding</string>
+    <string name="debug_show_onboarding_sub" translatable="false">Debug builds only. Opens it now and keeps your data and settings.</string>
     <string name="ob_skip">Skip</string>
     <string name="ob_continue">Continue</string>
     <string name="ob_start_listening">Start listening</string>

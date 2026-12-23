@@ -1522,9 +1522,14 @@ fun MusicApp(
                     onManualScanEnabledToggle = onManualScanEnabledToggle,
                     onFinish = {
                         onOnboardingCompleted(true)
-                        navController.navigate("home") {
-                            popUpTo("onboarding") { inclusive = true }
-                            launchSingleTop = true
+                        // Opened over Settings by a debug build: go back there.
+                        if (navController.previousBackStackEntry != null) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate("home") {
+                                popUpTo("onboarding") { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
                 )
@@ -1633,6 +1638,7 @@ fun MusicApp(
                     onNavigateToBackup = { navController.navigate("backup") },
                     onNavigateToReportBug = { navController.navigate("report") },
                     onNavigateToTimeLimit = { navController.navigate("app_time_limit") },
+                    onShowOnboarding = { navController.navigate("onboarding") { launchSingleTop = true } },
                     loadLocalSongs = loadLocalSongs,
                     onLoadLocalSongsToggle = onLoadLocalSongsToggle,
                     ambientBackground = ambientBackground,
