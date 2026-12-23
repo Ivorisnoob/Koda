@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +64,10 @@ internal fun VideoTitleCard(
     showDescription: Boolean,
     onSeekTo: ((seconds: Long) -> Unit)?,
     status: @Composable () -> Unit,
+    /** Square at the bottom where the action dock continues the card. */
+    shape: Shape = RoundedCornerShape(24.dp),
+    /** Who made it, under the title and whatever the title opened. */
+    footer: @Composable () -> Unit = {},
 ) {
     val haptics = rememberKodaHaptics()
     var expanded by remember(video.videoId) { mutableStateOf(false) }
@@ -76,7 +81,7 @@ internal fun VideoTitleCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -88,12 +93,12 @@ internal fun VideoTitleCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .clickable(enabled = canExpand) {
                         haptics.subtle()
                         expanded = !expanded
                     }
-                    .padding(16.dp),
+                    .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Column(
@@ -153,6 +158,7 @@ internal fun VideoTitleCard(
                     }
                 }
             }
+            footer()
         }
     }
 }

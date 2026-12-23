@@ -189,6 +189,7 @@ internal fun parseEngagementFromWatchNext(
             isSubscribed = isSubscribed,
             subscriberCountText = subscriberCountText,
             commentsToken = commentsToken,
+            commentCountText = parseCommentCount(root),
             collaborators = parseCollaborators(owner),
             bells = ChannelBellParser.fromSubscribeButtons(root).let { bells ->
                 // Not every watch page has moved to the view-model button.
@@ -196,6 +197,24 @@ internal fun parseEngagementFromWatchNext(
                 if (legacy != null) bells + (legacy.channelId to legacy) else bells
             }
         )
+}
+
+/**
+ * The comment count beside the comments panel's title, at
+ * `engagementPanelTitleHeaderRenderer.contextualInfo`. [verified December
+ * 2026, anonymous WEB] It comes with the watch page, so showing it costs no
+ * request; the comments' own header in the page says only "Comments".
+ */
+internal fun parseCommentCount(root: JSONObject): String? {
+    val panels = root.optJSONArray("engagementPanels") ?: return null
+    for (i in 0 until panels.length()) {
+        val panel = panels.optJSONObject(i)?.optJSONObject("engagementPanelSectionListRenderer") ?: continue
+        if (panel.optString("panelIdentifier") != "engagement-panel-comments-section") continue
+        val header = panel.optJSONObject("header")?.optJSONObject("engagementPanelTitleHeaderRenderer")
+        return getRunText(header?.optJSONObject("contextualInfo"))
+            ?.takeIf { text -> text.any(Char::isDigit) }
+    }
+    return null
 }
 
 /**

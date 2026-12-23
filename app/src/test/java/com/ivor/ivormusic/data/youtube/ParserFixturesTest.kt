@@ -40,6 +40,7 @@ class ParserFixturesTest {
     @Test
     fun watchNextCarriesLikesAndTheChannelToSubscribeTo() {
         val engagement = parseEngagementFromWatchNext("jNQXAC9IVRw", fixture("watch_next"))
+        assertEquals("10M", engagement.commentCountText)
 
         assertEquals("20M", engagement.likeCount)
         assertEquals("UC4QobU6STFB0P71PMvOGN5A", engagement.channelId)

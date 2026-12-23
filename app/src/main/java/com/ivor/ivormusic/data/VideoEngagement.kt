@@ -26,7 +26,9 @@ data class VideoEngagement(
      * for, keyed by channel id - one on an ordinary video, one per channel on a
      * collaboration. Empty signed out.
      */
-    val bells: Map<String, ChannelBell> = emptyMap()
+    val bells: Map<String, ChannelBell> = emptyMap(),
+    /** How many comments there are, as YouTube words it ("2.4M"); null when it does not say. */
+    val commentCountText: String? = null
 )
 
 enum class LikeStatus { LIKE, DISLIKE, INDIFFERENT }

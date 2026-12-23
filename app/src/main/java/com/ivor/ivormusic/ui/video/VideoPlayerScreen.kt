@@ -179,6 +179,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.ivor.ivormusic.data.SponsorSegment
@@ -1385,6 +1390,16 @@ fun PortraitPlayerContent(
                     }
                 }
                 
+                // The bottom scrim, under the transport: drawn over it, it
+                // darkened the lower half of the play button.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(0.8f))))
+                )
+
                 // Center
                 PlayerCentreTransport(
                     centre = centreButtons,
@@ -1413,18 +1428,11 @@ fun PortraitPlayerContent(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(0.8f))))
-                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                        // The seek bar's own touch height is the room below it.
+                        .padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
                 ) {
-                    if (chapters.isNotEmpty()) {
-                        ChapterTitleChip(
-                            chapters = chapters,
-                            currentPositionMs = currentPosition,
-                            onClick = onOpenChapters,
-                            onJump = onChapterJump
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
+                    // The times and the chapter share a line, so the bar under
+                    // them has the whole width - see portrait fullscreen.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1432,26 +1440,21 @@ fun PortraitPlayerContent(
                     ) {
                         if (!isLive) {
                             Text(
-                                formatDuration(currentPosition),
+                                text = formatDuration(currentPosition) + " / " +
+                                    videoEndText(currentPosition, duration, timeDisplay, playbackSpeed),
                                 color = MaterialTheme.colorScheme.onMediaScrim,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
-
-                        PlayerSeekBar(
-                            mediaId = videoId,
-                            progress = progress,
-                            bufferedProgress = bufferedProgress,
-                            onSeek = onSeek,
-                            modifier = Modifier.weight(1f),
-                            chapters = chapters,
-                            sponsorSegments = sponsorSegments,
-                            durationMs = duration,
-                            seekPreview = seekPreview,
-                            showSeekPreview = !isLive,
-                            onScrubbingChanged = onScrubbingChanged,
-                        )
-
+                        Spacer(Modifier.weight(1f))
+                        if (chapters.isNotEmpty()) {
+                            ChapterTitleChip(
+                                chapters = chapters,
+                                currentPositionMs = currentPosition,
+                                onClick = onOpenChapters,
+                                onJump = onChapterJump
+                            )
+                        }
                         if (isLive) {
                             LiveEdgeChip(
                                 // Unknown windows omit the offset until the timeline arrives.
@@ -1460,14 +1463,21 @@ fun PortraitPlayerContent(
                                 ),
                                 onClick = onSeekToLive
                             )
-                        } else {
-                            Text(
-                                videoEndText(currentPosition, duration, timeDisplay, playbackSpeed),
-                                color = MaterialTheme.colorScheme.onMediaScrim,
-                                style = MaterialTheme.typography.labelMedium
-                            )
                         }
                     }
+                    PlayerSeekBar(
+                        mediaId = videoId,
+                        progress = progress,
+                        bufferedProgress = bufferedProgress,
+                        onSeek = onSeek,
+                        modifier = Modifier.fillMaxWidth(),
+                        chapters = chapters,
+                        sponsorSegments = sponsorSegments,
+                        durationMs = duration,
+                        seekPreview = seekPreview,
+                        showSeekPreview = !isLive,
+                        onScrubbingChanged = onScrubbingChanged,
+                    )
                 }
             }
         }
@@ -1476,6 +1486,9 @@ fun PortraitPlayerContent(
 
 /** Time distance close enough to confirm that the position poll observed a seek. */
 private const val SEEK_CONFIRM_TOLERANCE_MS = 1_000f
+
+/** Clear space each side of the seek bar's thumb. */
+private val SEEK_THUMB_GAP = 3.dp
 
 /** Backstop for failed or heavily rounded seeks; prevents a stale optimistic thumb. */
 private const val SEEK_COMMIT_TIMEOUT_MS = 1_500L
@@ -1607,9 +1620,29 @@ internal fun PlayerSeekBar(
     } else {
         Color.Black.copy(alpha = 0.85f)
     }
+    // Over a video the played part takes the lighter of the accent's two tones:
+    // a light theme's primary is a dark colour and sank into a dark frame.
+    val scheme = MaterialTheme.colorScheme
+    val playedColor = if (onTonalSurface || scheme.primary.luminance() >= scheme.inversePrimary.luminance()) {
+        scheme.primary
+    } else {
+        scheme.inversePrimary
+    }
+    // Slim at rest, thick under a finger.
+    val trackHeight by animateDpAsState(
+        targetValue = if (isScrubbing) 12.dp else 6.dp,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+        label = "seekTrackHeight"
+    )
+    val thumbHeight by animateDpAsState(
+        targetValue = if (isScrubbing) 32.dp else 20.dp,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+        label = "seekThumbHeight"
+    )
+    val seekInteraction = remember(mediaId) { MutableInteractionSource() }
     val sliderColors = SliderDefaults.colors(
-        thumbColor = MaterialTheme.colorScheme.primary,
-        activeTrackColor = MaterialTheme.colorScheme.primary,
+        thumbColor = playedColor,
+        activeTrackColor = playedColor,
         inactiveTrackColor = inactiveTrackColor
     )
 
@@ -1632,8 +1665,8 @@ internal fun PlayerSeekBar(
         active = isScrubbing,
         haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
     )
-    val markerRing = MaterialTheme.colorScheme.primary
-    val markerCenter = MaterialTheme.colorScheme.onPrimary
+    val markerRing = playedColor
+    val markerCenter = if (playedColor == scheme.primary) scheme.onPrimary else scheme.scrim
     val density = androidx.compose.ui.platform.LocalDensity.current
 
     BoxWithConstraints(modifier = modifier.height(48.dp)) {
@@ -1674,6 +1707,15 @@ internal fun PlayerSeekBar(
             },
             enabled = durationMs > 0L,
             colors = sliderColors,
+            interactionSource = seekInteraction,
+            thumb = {
+                SliderDefaults.Thumb(
+                    interactionSource = seekInteraction,
+                    colors = sliderColors,
+                    enabled = durationMs > 0L,
+                    thumbSize = DpSize(4.dp, thumbHeight)
+                )
+            },
             track = { sliderState ->
                 // The track slot is measured to the slider's actual travel
                 // width and placed half a thumb in from either edge. Drawing
@@ -1682,24 +1724,27 @@ internal fun PlayerSeekBar(
                 Box {
                     SliderDefaults.Track(
                         sliderState = sliderState,
+                        modifier = Modifier.height(trackHeight),
                         enabled = durationMs > 0L,
                         colors = sliderColors,
+                        // A dot at the end says nothing on a video's length.
+                        drawStopIndicator = null,
+                        thumbTrackGapSize = SEEK_THUMB_GAP,
                     )
                     Canvas(modifier = Modifier.matchParentSize()) {
                         val centerY = size.height / 2f
                         val buffered = bufferedProgress.coerceIn(0f, 1f)
                         if (buffered > displayedProgress) {
-                            // A round cap extends half the stroke past each
-                            // endpoint. At 100% that used to draw beyond the
-                            // seek bar's right edge (most visible once the
-                            // whole video was cached). Map the buffer onto an
-                            // inset centerline so both caps remain inside it.
-                            val strokeWidth = 4.dp.toPx()
+                            // As tall as the track, from the far side of the
+                            // thumb's gap. A round cap extends half the stroke
+                            // past each endpoint, so both ends are inset by it
+                            // and the buffer stays inside the track at 100%.
+                            val strokeWidth = size.height
                             val capRadius = strokeWidth / 2f
-                            val drawableWidth = (size.width - strokeWidth).coerceAtLeast(0f)
-                            val startX = capRadius + displayedProgress.coerceIn(0f, 1f) * drawableWidth
-                            val endX = capRadius + buffered * drawableWidth
-                            drawLine(
+                            val startX = displayedProgress * size.width +
+                                (SEEK_THUMB_GAP + 2.dp).toPx() + capRadius
+                            val endX = buffered * size.width - capRadius
+                            if (endX > startX) drawLine(
                                 color = bufferedColor,
                                 start = Offset(startX, centerY),
                                 end = Offset(endX, centerY),
@@ -1713,7 +1758,7 @@ internal fun PlayerSeekBar(
                         // after the buffer so a segment is not hidden by the
                         // buffered line it overlaps.
                         if (sponsorSegments.isNotEmpty() && durationMs > 0L) {
-                            val trackHeight = 4.dp.toPx()
+                            val segmentHeight = size.height
                             sponsorSegments.forEach { segment ->
                                 val startFraction =
                                     (segment.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -1728,15 +1773,15 @@ internal fun PlayerSeekBar(
                                     .coerceAtLeast(2.dp.toPx())
                                 drawRect(
                                     color = segment.category.color,
-                                    topLeft = Offset(startX, centerY - trackHeight / 2f),
-                                    size = Size(width, trackHeight)
+                                    topLeft = Offset(startX, centerY - segmentHeight / 2f),
+                                    size = Size(width, segmentHeight)
                                 )
                             }
                         }
 
                         if (chapters.size > 1 && durationMs > 0L) {
-                            val half = 5.dp.toPx()
-                            val stroke = 2.5.dp.toPx()
+                            val half = size.height / 2f
+                            val stroke = 2.dp.toPx()
                             chapters.forEach { chapter ->
                                 val fraction = chapter.startMs.toFloat() / durationMs.toFloat()
                                 if (fraction > 0.001f && fraction < 0.999f) {
@@ -3490,6 +3535,8 @@ fun VideoInfoSection(
     onBellChosen: (channelId: String, level: com.ivor.ivormusic.data.BellLevel) -> Unit,
     bellWrites: Set<String>,
     onCommentsClick: () -> Unit = {},
+    /** The first comment, once the thread has been read; null before that. */
+    topComment: com.ivor.ivormusic.data.CommentItem?,
     onSaveClick: () -> Unit = {},
     onDownloadClick: () -> Unit = {},
     onChannelClick: () -> Unit = {},
@@ -3540,6 +3587,128 @@ fun VideoInfoSection(
             onDismiss = { showCollaborators = false }
         )
     }
+        // Channel row, in the title's card (tap navigates to the channel)
+        //
+        // A collab video is the exception: it credits several channels and
+        // names none of them as the owner, so there is no channel to navigate
+        // to and nothing for Subscribe to act on - the row becomes the way into
+        // the list instead. Only ever entered when the response actually
+        // carried collaborators, so an ordinary video is untouched.
+        val channelRow: @Composable () -> Unit = { Surface(
+            color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = if (isCollab) {
+                { showCollaborators = true }
+            } else {
+                onChannelClick
+            }
+        ) {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = video.channelName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                supportingContent = {
+                    Text(
+                         text = if (isCollab) {
+                             pluralStringResource(
+                                 R.plurals.vp_collaborators_count,
+                                 collaborators.size,
+                                 collaborators.size
+                             )
+                         } else {
+                             engagement?.subscriberCountText ?: video.subscriberCount ?: ""
+                         },
+                         style = MaterialTheme.typography.bodySmall
+                    )
+                },
+                leadingContent = {
+                    if (isCollab) {
+                        CollaboratorAvatarStack(collaborators = collaborators)
+                    } else if (!video.channelIconUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = video.channelIconUrl,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = video.channelName.take(1).uppercase(),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                },
+                trailingContent = {
+                    if (isCollab) {
+                        // No Subscribe here on purpose: subscribing to "KSI and
+                        // 2 more" is ambiguous, and a button permanently
+                        // disabled because the response carried no channel id
+                        // is worse than one that is not offered. Each row in
+                        // the sheet opens a channel page, which has a working
+                        // one that routes through SubscriptionActions.
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // The account bell, only while the account itself
+                            // subscribes: a device-only follow has no bell to
+                            // set, and the Subscribe state it sits beside is
+                            // the account's or the device's alike.
+                            val channelId = engagement?.channelId
+                            val bell = channelId?.let { engagement.bells[it] }
+                            if (bell != null && engagement.isSubscribed) {
+                                com.ivor.ivormusic.ui.channel.ChannelBellButton(
+                                    bell = bell,
+                                    channelName = video.channelName,
+                                    onLevelChosen = { onBellChosen(channelId, it) },
+                                    busy = channelId in bellWrites,
+                                    size = 40.dp
+                                )
+                            }
+                            Button(
+                                onClick = onSubscribeClick,
+                                enabled = engagement?.channelId != null,
+                                colors = if (isSubscribed) {
+                                    ButtonDefaults.filledTonalButtonColors()
+                                } else {
+                                    ButtonDefaults.buttonColors()
+                                }
+                            ) {
+                                Text(if (isSubscribed) stringResource(R.string.subscribed) else stringResource(R.string.subscribe))
+                            }
+                        }
+                    }
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent
+                )
+            )
+        }
+        }
+
     // The caller paints this list's surface as a plain background, so no
     // Surface sets a content color and uncolored text fell back to black.
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -3548,7 +3717,7 @@ fun VideoInfoSection(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 20.dp,
+                top = 12.dp,
                 // Scrolling clearance rather than a viewport inset: the list
                 // passes under the navigation bar and only its last item has to
                 // clear it. The parent no longer takes the bottom inset for the
@@ -3556,7 +3725,8 @@ fun VideoInfoSection(
                 bottom = 80.dp +
                     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             ),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            // No spacing of its own: the title's card and the action dock are
+            // two items drawn as one card, and the rest bring their own gap.
         ) {
             if (part != VideoInfoPart.RELATED) {
             // Title & Stats Group
@@ -3590,22 +3760,16 @@ fun VideoInfoSection(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
+                    },
+                    // The dock under it is the same card carrying on.
+                    shape = if (isOffline) RoundedCornerShape(24.dp)
+                        else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    footer = { if (!isOffline) channelRow() else Spacer(Modifier.height(6.dp)) }
                 )
             }
 
-            // The playlist this is being watched through. Directly under the title
-            // because it is context for what is on screen rather than a section of
-            // its own, and it is the only thing on the page that says where the
-            // next video is coming from.
-            if (queue != null) {
-                item(key = "queue") {
-                PlayingFromPlaylistCard(queue = queue, onClick = onOpenQueue)
-                }
-            }
-
-            // The action dock: one surfaceContainerHigh container under the title,
-            // sticky so the actions survive the first swipe instead of scrolling
+            // The action dock: the foot of the title's card, a separate item only so
+            // it can be sticky: the actions survive the first swipe instead of scrolling
             // away. Order is Like, Save, Listen as music, Share, Download. Its
             // row still scrolls internally so the buttons never squash on narrow
             // screens.
@@ -3614,7 +3778,6 @@ fun VideoInfoSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surface)
-                        .padding(vertical = 4.dp)
                 ) {
                     ActionDock(
                         engagement = engagement,
@@ -3630,127 +3793,16 @@ fun VideoInfoSection(
                 }
             }
 
-            // Channel Info Surface (tap navigates to the channel)
-            //
-            // A collab video is the exception: it credits several channels and
-            // names none of them as the owner, so there is no channel to navigate
-            // to and nothing for Subscribe to act on - the row becomes the way into
-            // the list instead. Only ever entered when the response actually
-            // carried collaborators, so an ordinary video is untouched.
-            if (!isOffline) item(key = "channel") { Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = if (isCollab) {
-                    { showCollaborators = true }
-                } else {
-                    onChannelClick
+            // The playlist this is being watched through. Directly under the video's
+            // own card because it is context for what is on screen rather than a section of
+            // its own, and it is the only thing on the page that says where the
+            // next video is coming from.
+            if (queue != null) {
+                item(key = "queue") {
+                    Box(Modifier.padding(top = 12.dp)) {
+                        PlayingFromPlaylistCard(queue = queue, onClick = onOpenQueue)
+                    }
                 }
-            ) {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = video.channelName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                             text = if (isCollab) {
-                                 pluralStringResource(
-                                     R.plurals.vp_collaborators_count,
-                                     collaborators.size,
-                                     collaborators.size
-                                 )
-                             } else {
-                                 engagement?.subscriberCountText ?: video.subscriberCount ?: ""
-                             },
-                             style = MaterialTheme.typography.bodySmall
-                        )
-                    },
-                    leadingContent = {
-                        if (isCollab) {
-                            CollaboratorAvatarStack(collaborators = collaborators)
-                        } else if (!video.channelIconUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = video.channelIconUrl,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = video.channelName.take(1).uppercase(),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    },
-                    trailingContent = {
-                        if (isCollab) {
-                            // No Subscribe here on purpose: subscribing to "KSI and
-                            // 2 more" is ambiguous, and a button permanently
-                            // disabled because the response carried no channel id
-                            // is worse than one that is not offered. Each row in
-                            // the sheet opens a channel page, which has a working
-                            // one that routes through SubscriptionActions.
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // The account bell, only while the account itself
-                                // subscribes: a device-only follow has no bell to
-                                // set, and the Subscribe state it sits beside is
-                                // the account's or the device's alike.
-                                val channelId = engagement?.channelId
-                                val bell = channelId?.let { engagement.bells[it] }
-                                if (bell != null && engagement.isSubscribed) {
-                                    com.ivor.ivormusic.ui.channel.ChannelBellButton(
-                                        bell = bell,
-                                        channelName = video.channelName,
-                                        onLevelChosen = { onBellChosen(channelId, it) },
-                                        busy = channelId in bellWrites,
-                                        size = 40.dp
-                                    )
-                                }
-                                Button(
-                                    onClick = onSubscribeClick,
-                                    enabled = engagement?.channelId != null,
-                                    colors = if (isSubscribed) {
-                                        ButtonDefaults.filledTonalButtonColors()
-                                    } else {
-                                        ButtonDefaults.buttonColors()
-                                    }
-                                ) {
-                                    Text(if (isSubscribed) stringResource(R.string.subscribed) else stringResource(R.string.subscribe))
-                                }
-                            }
-                        }
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent
-                    )
-                )
-            }
             }
 
             // Live chat entry. On a live stream this replaces comments outright
@@ -3760,9 +3812,9 @@ fun VideoInfoSection(
             // one.
             if (isLive) {
                 item(key = "live_chat") { Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
                     onClick = onLiveChatClick
                 ) {
                     Row(
@@ -3797,45 +3849,15 @@ fun VideoInfoSection(
             // Comments stay a door: the list itself is never rendered inline, it
             // slides up on tap. The description lives in VideoTitleCard.
             if (!isLive && !isOffline) {
-                item(key = "about_${video.videoId}") { Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                    val commentsAvailable = engagement?.commentsToken != null
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = commentsAvailable, onClick = onCommentsClick)
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Comment,
-                            contentDescription = null,
-                            tint = if (commentsAvailable) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(R.string.cd_comments),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (commentsAvailable) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            Icons.Rounded.ExpandMore,
-                            contentDescription = stringResource(R.string.cd_comments),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    } // merged info card Column
-                } // Surface
-                } // item
+                item(key = "about_${video.videoId}") {
+                    CommentsDoor(
+                        available = engagement?.commentsToken != null,
+                        count = engagement?.commentCountText,
+                        topComment = topComment,
+                        onClick = onCommentsClick,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
             } // if (!isLive && !isOffline)
             } // if (part != VideoInfoPart.RELATED)
             // Related Videos Section
@@ -3847,85 +3869,100 @@ fun VideoInfoSection(
                         // These are then just recommendations, and saying so is the
                         // difference between the header being true and being wrong.
                         text = if (queue != null) stringResource(R.string.vp_related_videos) else stringResource(R.string.ps_up_next),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 4.dp)
                     )
                 }
                 items(relatedVideos, key = { it.videoId }) { relatedVideo ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                // Long-press saves to Watch Later / a playlist,
-                                // same gesture as the home feed cards
-                                .combinedClickable(
-                                    onClick = { onVideoSelect(relatedVideo) },
-                                    onLongClick = onRelatedLongPress?.let { longPress ->
-                                        { longPress(relatedVideo) }
-                                    }
-                                )
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            // Thumbnail
-                            Box(
-                                modifier = Modifier
-                                    .width(144.dp)
-                                    .aspectRatio(16f/9f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            ) {
-                                if (relatedVideo.thumbnailUrl != null) {
-                                    AsyncImage(
-                                        model = relatedVideo.thumbnailUrl,
-                                        contentDescription = null,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                                
-                                VideoThumbnailBadge(
-                                    video = relatedVideo,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(4.dp)
-                                )
-                            }
-                            
-                            // Info
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = relatedVideo.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = relatedVideo.channelName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                val stats = listOfNotNull(
-                                    relatedVideo.viewCount.takeIf { it.isNotBlank() },
-                                    relatedVideo.uploadedDate?.takeIf { it.isNotBlank() }
-                                ).joinToString(" • ")
-                                if (stats.isNotBlank()) {
-                                    Text(
-                                        text = stats,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
+                    // Home's own card in its compact dress, so what to watch
+                    // next looks and behaves like every other list of videos.
+                    VideoCard(
+                        video = relatedVideo,
+                        onClick = { onVideoSelect(relatedVideo) },
+                        onLongClick = onRelatedLongPress?.let { longPress -> { longPress(relatedVideo) } },
+                        compact = true,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The way into the comments: how many there are and, once the thread has been
+ * read, the first of them. It never loads the thread itself, since that would
+ * be a request for every video opened.
+ */
+@Composable
+private fun CommentsDoor(
+    available: Boolean,
+    count: String?,
+    topComment: com.ivor.ivormusic.data.CommentItem?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = available,
+        shape = RoundedCornerShape(24.dp),
+        color = scheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.Comment,
+                    contentDescription = null,
+                    tint = if (available) scheme.primary else scheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.cd_comments),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (available) scheme.onSurface else scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                if (count != null) Text(
+                    text = count,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant
+                )
+            }
+            if (topComment != null) Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AsyncImage(
+                    model = topComment.authorAvatarUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(scheme.surfaceContainerHighest),
+                    contentScale = ContentScale.Crop
+                )
+                Text(
+                    text = topComment.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -4237,7 +4274,8 @@ private fun DockActionButton(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.height(48.dp)
+        modifier = modifier.height(48.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp)
     ) {
         Icon(
             icon,
@@ -4337,7 +4375,8 @@ private fun DockDownloadButton(
                 else -> onDownloadClick()
             }
         },
-        modifier = modifier.height(48.dp)
+        modifier = modifier.height(48.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp)
     ) {
         Icon(
             imageVector = when {
@@ -4378,8 +4417,9 @@ private fun ExpressiveLikeDislikeGroup(
     val likeStatus = engagement?.likeStatus ?: LikeStatus.INDIFFERENT
     val enabled = engagement != null
     val groupColors = ToggleButtonDefaults.colors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        // The tone the dock's other buttons wear: grey here read as disabled.
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         checkedContainerColor = MaterialTheme.colorScheme.primary,
         checkedContentColor = MaterialTheme.colorScheme.onPrimary
     )
@@ -4441,9 +4481,9 @@ private fun ExpressiveLikeDislikeGroup(
 
 /**
  * The watch page's single action bar, in the user's order: Like, Save,
- * Listen as music, Share, Download. One surfaceContainerHigh container under
- * the title, one hero for the whole info column - everything else on the page
- * is content. Subscribe stays where it was, in the channel row below.
+ * Listen as music, Share, Download. It is the foot of the title's card: the
+ * same tone, rounded only below, so the two items read as one. The row fades
+ * at an end it can still scroll towards instead of cutting a button in half.
  */
 @Composable
 private fun ActionDock(
@@ -4463,17 +4503,39 @@ private fun ActionDock(
     onListenAsMusic: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val scroll = rememberScrollState()
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(12.dp)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fade = 32.dp.toPx()
+                    // Both ends work in a right-to-left layout too: the scroll
+                    // value counts from the start edge, wherever that is.
+                    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    val left = if (rtl) scroll.canScrollForward else scroll.canScrollBackward
+                    val right = if (rtl) scroll.canScrollBackward else scroll.canScrollForward
+                    if (left) drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = fade),
+                        blendMode = BlendMode.DstIn
+                    )
+                    if (right) drawRect(
+                        Brush.horizontalGradient(
+                            listOf(Color.Black, Color.Transparent),
+                            startX = size.width - fade, endX = size.width
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+                .horizontalScroll(scroll)
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
         ) {
             ExpressiveLikeDislikeGroup(
                 engagement = engagement,

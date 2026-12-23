@@ -1173,6 +1173,7 @@ fun VideoPlayerContent(
             // The info list, whole or one half of it. One definition, because
             // the tablet arrangement draws it twice and two copies of this
             // call would drift.
+            val pageComments by viewModel.commentThread.comments.collectAsState()
             val infoSection: @Composable (Modifier, VideoInfoPart) -> Unit = { sectionModifier, part ->
                 VideoInfoSection(
                     video = currentVideo,
@@ -1199,6 +1200,7 @@ fun VideoPlayerContent(
                         viewModel.ensureCommentsLoaded()
                         showCommentsSheet = true
                     },
+                    topComment = pageComments.firstOrNull(),
                     onSaveClick = {
                         // No sign-in wall: device playlists are always a
                         // valid target, so only the account's half waits on a
