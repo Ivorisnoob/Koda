@@ -723,6 +723,7 @@ internal fun MorphTitle(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .songTitleHold()
                 .padding(horizontal = 24.dp)
         )
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) } ?: "Unknown Artist"

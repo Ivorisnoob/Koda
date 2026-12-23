@@ -682,6 +682,7 @@ private fun ClassicPanel(
                             Column(modifier = Modifier.weight(1f).padding(horizontal = 14.dp)) {
                                 Text(
                                     song.title,
+                                    modifier = Modifier.songTitleHold(),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -1550,7 +1551,9 @@ internal fun ClassicTitle(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             // A long title travels rather than being cut.
-            modifier = Modifier.basicMarquee(initialDelayMillis = 2000)
+            modifier = Modifier
+                .songTitleHold()
+                .basicMarquee(initialDelayMillis = 2000)
         )
         val artist = song?.artist?.takeIf { !isUnknownArtist(it) }
         Text(

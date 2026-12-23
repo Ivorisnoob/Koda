@@ -795,7 +795,7 @@ internal fun LandscapeNowPlaying(
                                             else R.string.automix_destination,
                                             destination.target.title
                                         ),
-                                    modifier = if (destination == null) Modifier else Modifier.semantics {
+                                    modifier = if (destination == null) Modifier.songTitleHold() else Modifier.semantics {
                                         liveRegion = LiveRegionMode.Polite
                                     },
                                     style = if (roomy) MaterialTheme.typography.headlineLarge

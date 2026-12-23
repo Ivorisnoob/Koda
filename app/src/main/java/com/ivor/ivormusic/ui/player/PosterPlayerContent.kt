@@ -685,7 +685,8 @@ internal fun CanvasTitle(
             ),
             color = CanvasGlyph,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.songTitleHold()
         )
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) } ?: "Unknown Artist"
         Text(

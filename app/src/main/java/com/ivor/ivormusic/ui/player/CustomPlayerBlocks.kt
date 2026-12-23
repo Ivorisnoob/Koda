@@ -1103,7 +1103,9 @@ private fun TitleBlock(block: LayoutBlock, host: LayoutHost, ink: LayoutInk) {
                     maxFontSize = maxSize.sp,
                     stepSize = 1.sp
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .songTitleHold()
             )
         }
         if (block.showDetail) {

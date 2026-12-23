@@ -2288,6 +2288,7 @@ fun HomeScreen(
                     viewedPlaylistFromHome = albumItem
                     goToTab(2)
                 },
+                onSongLongPress = { song -> songOptionsTarget = song },
             )
         }
         
@@ -2390,6 +2391,8 @@ fun HomeScreen(
                 when (val tap = com.ivor.ivormusic.ui.artist.resolveArtistTap(artist, song.artistCredits)) {
                     is com.ivor.ivormusic.ui.artist.ArtistTap.Open -> {
                         noteLibraryReturn()
+                        // Open when the song's name was held in the player.
+                        showPlayerSheet = false
                         viewedArtistIdFromPlayer = tap.id
                         viewedArtistFromPlayer = tap.name
                         goToTab(2)
@@ -2399,6 +2402,7 @@ fun HomeScreen(
             },
             onOpenAlbum = { albumItem ->
                 noteLibraryReturn()
+                showPlayerSheet = false
                 viewedPlaylistFromHome = albumItem
                 goToTab(2)
             },
@@ -2412,7 +2416,8 @@ fun HomeScreen(
             onBlockArtist = if (song.source == com.ivor.ivormusic.data.SongSource.YOUTUBE) {
                 { viewModel.blockArtist(song) }
             } else null,
-            onSelect = { songSelection.start(song) }
+            // Picking happens in the lists, which the open player covers.
+            onSelect = if (showPlayerSheet) null else { { songSelection.start(song) } }
         )
     }
 

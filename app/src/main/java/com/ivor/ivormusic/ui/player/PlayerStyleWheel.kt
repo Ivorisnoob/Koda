@@ -122,6 +122,9 @@ class PlayerStyleWheelController {
         releaseTick++
     }
 
+    /** A touch the song title on the cover has taken: see [songTitleHold]. */
+    internal var claimedPointer: androidx.compose.ui.input.pointer.PointerId? = null
+
     fun dismiss() {
         isOpen = false
         isHolding = false
@@ -157,6 +160,7 @@ fun Modifier.styleWheelHold(controller: PlayerStyleWheelController?): Modifier {
         onGloballyPositioned { coordinates[0] = it }.pointerInput(controller) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                if (controller.claimedPointer == down.id) return@awaitEachGesture
                 val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                 controller.openFromHold(inWindow(longPress.position) ?: return@awaitEachGesture)
                 try {

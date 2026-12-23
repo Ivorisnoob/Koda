@@ -715,7 +715,8 @@ internal fun HeroTitle(
                     minFontSize = 22.sp,
                     maxFontSize = 40.sp,
                     stepSize = 2.sp
-                )
+                ),
+                modifier = Modifier.songTitleHold()
             )
         }
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) }

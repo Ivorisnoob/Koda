@@ -693,6 +693,7 @@ internal fun DialTitle(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .songTitleHold()
                 .padding(horizontal = 24.dp)
         )
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) } ?: "Unknown Artist"

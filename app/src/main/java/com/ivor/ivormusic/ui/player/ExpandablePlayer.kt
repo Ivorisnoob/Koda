@@ -141,6 +141,8 @@ fun ExpandablePlayer(
     onWatchAsVideo: (() -> Unit)? = null,
     onAlbumClick: (String) -> Unit = {},
     onOpenAlbum: (com.ivor.ivormusic.data.PlaylistDisplayItem) -> Unit = {},
+    /** The song's name was held: open the menu a held song row opens. */
+    onSongLongPress: (Song) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (currentSong == null) return
@@ -788,6 +790,10 @@ fun ExpandablePlayer(
                         val lyricLongPress = remember(viewModel) {
                             { index: Int -> viewModel.openLyricsShare(index) }
                         }
+                        // The same for the song's name, in every style and on its side.
+                        val heldSong by androidx.compose.runtime.rememberUpdatedState(currentSong)
+                        val latestSongLongPress by androidx.compose.runtime.rememberUpdatedState(onSongLongPress)
+                        val titleHold = remember { { latestSongLongPress(heldSong) } }
                         val coverSeekContext = LocalContext.current
                         val coverSeekEnabled by remember(coverSeekContext) {
                             com.ivor.ivormusic.data.ThemePreferences(coverSeekContext)
@@ -797,6 +803,7 @@ fun ExpandablePlayer(
                             LocalMixStyle provides playerStyle,
                             LocalPlayerStyleWheelController provides styleWheel,
                             LocalLyricLongPress provides lyricLongPress,
+                            LocalSongTitleHold provides titleHold,
                             LocalCoverSeek provides coverSeek.takeIf { coverSeekEnabled }
                         ) {
                         if (playerFrame.kind == PlayerFrameKind.LANDSCAPE) {

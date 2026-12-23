@@ -1718,7 +1718,8 @@ internal fun GestureTitle(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.songTitleHold()
         )
         Spacer(modifier = Modifier.height(4.dp))
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) } ?: "Unknown Artist"

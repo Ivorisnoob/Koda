@@ -1311,6 +1311,7 @@ internal fun EditorialHeadline(
             autoSize = WholeWords(headlineBase.fontSize),
             modifier = Modifier
                 .fillMaxWidth()
+                .songTitleHold()
                 .padding(horizontal = 24.dp)
         )
 
