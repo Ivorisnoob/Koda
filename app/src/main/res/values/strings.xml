@@ -3838,4 +3838,7 @@
         <item quantity="one">Played once</item>
         <item quantity="other">Played %1$d times</item>
     </plurals>
+    <string name="style_picker_slide">Slide to a style</string>
+    <string name="style_picker_release">Let go to use it</string>
+    <string name="style_picker_tap">Tap a style</string>
 </resources>

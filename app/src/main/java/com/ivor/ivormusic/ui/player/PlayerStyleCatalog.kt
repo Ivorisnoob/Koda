@@ -169,7 +169,7 @@ internal fun PlayerStylePicker(
 }
 
 @Composable
-private fun PlayerStyleTile(
+internal fun PlayerStyleTile(
     info: PlayerStyleInfo,
     selected: Boolean,
     onClick: () -> Unit,
@@ -282,7 +282,7 @@ private fun PlayerStyleTile(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayerStylePreview(style: PlayerStyle, modifier: Modifier = Modifier) {
+internal fun PlayerStylePreview(style: PlayerStyle, modifier: Modifier = Modifier) {
     val art = MaterialTheme.colorScheme.primary
     val soft = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
     val line = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
