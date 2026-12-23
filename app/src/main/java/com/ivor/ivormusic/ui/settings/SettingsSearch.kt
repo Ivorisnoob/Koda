@@ -307,6 +307,10 @@ internal fun buildSettingsSearchIndex(
         )
     ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
+        "video_skip_silence", stringResource(R.string.vpc_skip_silence), stringResource(R.string.cz_video_player), Icons.Rounded.GraphicEq,
+        listOf("silence", "quiet", "pauses", "gaps", "faster", "podcast", "lecture", "trim")
+    ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
+    entry(
         "video_pip_actions", stringResource(R.string.sp_pip_buttons), stringResource(R.string.cz_video_player), Icons.Rounded.PictureInPictureAlt,
         listOf(
             "pip", "picture in picture", "floating", "mini window", "next", "previous", "skip", "seek"

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Schedule
@@ -231,6 +232,14 @@ internal fun VideoPlayerSettingsPage(
         item {
             SettingsSection(title = stringResource(R.string.st_section_around_video)) {
                 SettingsCard {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.GraphicEq,
+                        title = stringResource(R.string.vpc_skip_silence),
+                        subtitle = stringResource(R.string.st_skip_silence_sub),
+                        enabled = gestures.skipSilence,
+                        onToggle = { prefs.setVideoGestures(gestures.copy(skipSilence = it)) },
+                        explanation = stringResource(R.string.si_skip_silence)
+                    )
                     SettingsToggleRow(
                         icon = Icons.Rounded.Recommend,
                         title = stringResource(R.string.sp_show_related_videos),

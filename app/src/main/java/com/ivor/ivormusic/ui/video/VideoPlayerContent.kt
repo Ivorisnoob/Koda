@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -1642,6 +1643,8 @@ fun VideoPlayerContent(
             playbackSpeed = playbackSpeed,
             onSpeedPreview = { viewModel.setPlaybackSpeed(it, persist = false) },
             onSpeedSelected = { viewModel.setPlaybackSpeed(it) },
+            skipSilence = videoControls.skipSilence,
+            onSkipSilenceChanged = viewModel::setSkipSilence,
             showEndBehavior = !isLive,
             autoplayEnabled = isAutoplayEnabled,
             onAutoplayChanged = viewModel::setAutoplayEnabled,
@@ -1870,6 +1873,9 @@ private fun PlayerSettingsSections(
     /** One frame of a slider drag: applied so it can be judged, not remembered. */
     onSpeedPreview: (Float) -> Unit,
     onSpeedSelected: (Float) -> Unit,
+    /** Offered wherever [showEndBehavior] is: neither means anything on a live video. */
+    skipSilence: Boolean,
+    onSkipSilenceChanged: (Boolean) -> Unit,
     showEndBehavior: Boolean,
     autoplayEnabled: Boolean,
     onAutoplayChanged: (Boolean) -> Unit,
@@ -2281,6 +2287,20 @@ private fun PlayerSettingsSections(
                     selected = sleepTimerActive,
                     modifier = modifier,
                     onClick = onSleepTimerClick
+                )
+            }
+            if (showEndBehavior) add { modifier ->
+                com.ivor.ivormusic.ui.player.OptionTile(
+                    icon = Icons.Rounded.GraphicEq,
+                    label = stringResource(R.string.vpc_skip_silence),
+                    selected = skipSilence,
+                    modifier = modifier,
+                    onClick = {
+                        haptics.performHapticFeedback(
+                            if (skipSilence) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
+                        )
+                        onSkipSilenceChanged(!skipSilence)
+                    }
                 )
             }
             if (showZoomToFill) add { modifier ->

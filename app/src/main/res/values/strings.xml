@@ -3951,7 +3951,10 @@
     <string name="st_button_lock">Screen lock</string>
     <string name="st_button_pip">Picture-in-picture</string>
     <string name="st_button_speed">Speed</string>
-    <string name="st_section_around_video">Around the video</string>
+    <string name="st_section_around_video">While watching</string>
+    <string name="vpc_skip_silence">Skip silence</string>
+    <string name="st_skip_silence_sub">Hurry through quiet parts of a video</string>
+    <string name="si_skip_silence">Shortens pauses where nobody speaks and nothing plays, which suits talks, lectures and podcasts. The picture speeds up with the sound until someone speaks again. It does nothing on live videos, and you can also turn it on and off from the player\'s settings while watching.</string>
     <string name="st_timed_comments_sub">Comments appear at the moment they are about</string>
     <string name="st_brightness_kept">Videos reopen at the brightness you last set</string>
     <string name="st_brightness_system">Videos reopen at the screen\'s own brightness</string>

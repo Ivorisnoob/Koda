@@ -865,6 +865,17 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     private val _isLive = MutableStateFlow(false)
     val isLive: StateFlow<Boolean> = _isLive.asStateFlow()
 
+    // Down here and not in the first init block: that one runs before _isLive exists.
+    init {
+        // Followed rather than set at load: the switch works on the video
+        // playing, and a video can turn out to be live after it has started.
+        viewModelScope.launch {
+            combine(themePreferences.videoGestures, _isLive, _currentVideo) { _, _, _ -> skipsSilence() }
+                .distinctUntilChanged()
+                .collect { _exoPlayer?.skipSilenceEnabled = it }
+        }
+    }
+
     /**
      * How far behind the newest media in the window the player deliberately
      * sits, straight off the timeline the source published.
@@ -1062,6 +1073,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         // and the video dead-ends on "Source error". Setting it here covers the
         // manifest, its segments, and any future setMediaItem call.
         return ExoPlayer.Builder(context)
+            .setRenderersFactory(com.ivor.ivormusic.service.videoRenderersFactory(context))
             .setMediaSourceFactory(DefaultMediaSourceFactory(streamDataSourceFactory))
             .setLoadControl(loadControl)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -1086,6 +1098,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             // process restart rebuilds the player at 1x while the sheet
             // still shows the remembered rate.
             player.setPlaybackSpeed(_playbackSpeed.value)
+            player.skipSilenceEnabled = skipsSilence()
             installVideoEffects(player)
         }
     }
@@ -1784,6 +1797,18 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         // momentary adjustment, not the rate the next VOD should reopen at.
         if (_isLive.value || _currentVideo.value?.isLive == true) return
         themePreferences.setVideoPlaybackSpeed(bounded)
+    }
+
+    /**
+     * A live video is never hurried: skipping eats into the few seconds held
+     * behind the live edge, and the player would run dry at every pause.
+     */
+    private fun skipsSilence(): Boolean =
+        themePreferences.videoGestures.value.skipSilence &&
+            !_isLive.value && _currentVideo.value?.isLive != true
+
+    fun setSkipSilence(enabled: Boolean) {
+        themePreferences.setVideoGestures(themePreferences.videoGestures.value.copy(skipSilence = enabled))
     }
 
     /** Jump to a chapter's start position. */
