@@ -868,6 +868,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val downloadingIds = downloadRepository.downloadingIds
     val downloadProgress = downloadRepository.downloadProgress
 
+    /**
+     * Every song a device play in the history can be: the scanned library, and
+     * Koda's own downloads, which play as device songs under their YouTube id.
+     */
+    val historySongs: StateFlow<List<Song>> = combine(songs, downloadedSongs) { device, downloads -> device + downloads }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), songs.value + downloadedSongs.value)
+
     // Recently played (from the local play history)
     private val _recentlyPlayed = MutableStateFlow<List<Song>>(emptyList())
     val recentlyPlayed: StateFlow<List<Song>> = _recentlyPlayed.asStateFlow()
@@ -1042,7 +1049,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _topArtists.value = artists
                 loadArtistPhotos(artists)
             }
-            val localSongs = _songs.value
+            val localSongs = _songs.value + downloadedSongs.value
             _speedDial.value = speedDialFrom(history, System.currentTimeMillis()).mapNotNull { entry ->
                 if (entry.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
                     localSongs.find { it.id == entry.songId }
@@ -3479,11 +3486,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSongs(excludedFolders: Set<String> = emptySet(), manualScan: Boolean = false) {
-        lastDeviceScan = excludedFolders to manualScan
-        viewModelScope.launch {
+        val scan = excludedFolders to manualScan
+        // Home asks from two effects at launch; one scan answers both.
+        if (deviceScanJob?.isActive == true && lastDeviceScan == scan) return
+        lastDeviceScan = scan
+        deviceScanJob?.cancel()
+        deviceScanJob = viewModelScope.launch {
+            // A folder scan can take minutes the first time, so what the last
+            // one found is on screen while this one looks for changes.
+            if (manualScan && _songs.value.isEmpty()) {
+                val known = localRepository.lastManualScan(excludedFolders)
+                if (known.isNotEmpty()) _songs.value = known
+            }
             _songs.value = localRepository.getSongs(excludedFolders, manualScan)
         }
     }
+
+    private var deviceScanJob: Job? = null
 
     /**
      * The folders and scan mode of the last device scan, so the Library's
@@ -5248,12 +5267,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _dailyPlays = MutableStateFlow<Map<String, Int>>(emptyMap())
     val dailyPlays: StateFlow<Map<String, Int>> = _dailyPlays.asStateFlow()
 
-    // Recently played albums and artist pictures redraw once the library's covers arrive
-    // or change, since history holds none for songs found by the folder scan.
+    // Recently played, its albums and artist pictures redraw once the library arrives or
+    // changes: a device play is only shown when its song is found there, and history
+    // holds no cover for songs found by the folder scan.
     // Here, after statsRepository, so the first change never meets it uninitialised.
     init {
         viewModelScope.launch {
-            _songs.map { com.ivor.ivormusic.data.libraryCovers(it) }
+            combine(_songs, downloadedSongs, ::Pair)
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { refreshRecentlyPlayed() }

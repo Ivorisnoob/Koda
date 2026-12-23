@@ -228,7 +228,7 @@ fun ListeningHistoryScreen(
 
     val history by viewModel.playHistory.collectAsState()
     val isLoading by viewModel.isPlayHistoryLoading.collectAsState()
-    val localSongs by viewModel.songs.collectAsState()
+    val localSongs by viewModel.historySongs.collectAsState()
     val globalStats by viewModel.globalStats.collectAsState()
 
     // The pause toggle lives here as well as in Settings, because this is where
