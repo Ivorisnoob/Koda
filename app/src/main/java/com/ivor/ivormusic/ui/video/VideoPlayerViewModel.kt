@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.ui.video
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.ivor.ivormusic.util.KLog
 
 import android.content.Context
@@ -615,6 +617,15 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     private val _miniVideoSurfaceBounds = MutableStateFlow<android.graphics.Rect?>(null)
     val miniVideoSurfaceBounds: StateFlow<android.graphics.Rect?> =
         _miniVideoSurfaceBounds.asStateFlow()
+
+    /**
+     * Where the collapsed card was last left, or null while it has not been
+     * moved. Here rather than in the overlay, which leaves the composition in
+     * PiP and whenever the player closes. Snapshot state and not a flow: the
+     * card's drag offset is rewritten in the same step as this, and a flow
+     * arriving a frame later drew the card in the wrong place for that frame.
+     */
+    internal var miniCardSeat by androidx.compose.runtime.mutableStateOf<MiniCardSeat?>(null)
 
     fun setVideoSurfaceBounds(bounds: android.graphics.Rect?) {
         _videoSurfaceBounds.value = bounds

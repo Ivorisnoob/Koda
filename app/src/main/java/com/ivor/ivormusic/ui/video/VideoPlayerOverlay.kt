@@ -1,21 +1,33 @@
 package com.ivor.ivormusic.ui.video
 
-import com.ivor.ivormusic.ui.components.miniSkipGesture
 import com.ivor.ivormusic.util.KLog
 
 import android.app.PictureInPictureParams
 import android.os.Build
 import android.util.Rational
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -24,6 +36,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -32,8 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.activity.compose.PredictiveBackHandler
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -41,6 +56,7 @@ import kotlin.math.roundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.util.UnstableApi
+import com.ivor.ivormusic.R
 import com.ivor.ivormusic.ui.components.PLAYER_CONTAINER_SPRING
 import com.ivor.ivormusic.ui.components.containerFullAlpha
 import com.ivor.ivormusic.ui.components.containerMiniAlpha
@@ -99,6 +115,30 @@ private const val VIDEO_BACK_PEEK = 0.82f
  * player "animates" from 0 to 0 on its first frame, and must not buzz on launch.
  */
 private const val SETTLE_HAPTIC_MIN_TRAVEL = 0.05f
+
+/**
+ * The card gliding to its seat once let go: it carries the finger's own speed
+ * in, and eases home with the smallest give at the end.
+ */
+private val MINI_CARD_SEAT_SPRING: AnimationSpec<Offset> =
+    spring(dampingRatio = 0.8f, stiffness = 260f, visibilityThreshold = Offset(0.5f, 0.5f))
+
+/** The card closing: straight off the bottom, with no bounce back into view. */
+private val MINI_CARD_CLOSE_SPRING: AnimationSpec<Offset> =
+    spring(dampingRatio = 1f, stiffness = 380f, visibilityThreshold = Offset(1f, 1f))
+
+/** What is left showing of a card tucked behind a side: the tab with the arrow. */
+private val MINI_CARD_TAB = 32.dp
+
+/** How much the card grows while it is held, so it reads as picked up. */
+private const val MINI_CARD_LIFT = 1.04f
+
+/**
+ * Least room the pull that minimizes the page is measured against, as a share
+ * of the window. The page's top edge tracks the finger down to the card, which
+ * for a card resting at the top would be over in a few pixels.
+ */
+private const val MIN_DRAG_RANGE = 0.5f
 
 /**
  * Put the app into system Picture-in-Picture now.
@@ -219,6 +259,11 @@ fun VideoPlayerOverlay(
      * included here; this player adds that itself.
      */
     hostBottomChrome: androidx.compose.ui.unit.Dp = 0.dp,
+    /**
+     * The navigation rail the host draws on the start edge, on the windows
+     * that have one, so a card moved to that side rests beside it.
+     */
+    hostStartChrome: androidx.compose.ui.unit.Dp = 0.dp,
     /**
      * How far to slide the collapsed bar down, in pixels, so it follows the
      * host's navigation toolbar as that scrolls out of the way. A lambda
@@ -473,30 +518,59 @@ fun VideoPlayerOverlay(
             if (!isExpanded) retainExpanded = false
         }
 
-        // The collapsed bar's resting rectangle, which the container transform
-        // starts from and lands on. Rounded to whole pixels the way the resting
-        // bar's own padding and height are, so the hand-off at rest is exact.
-        //
-        // It is a card in the bottom corner (miniVideoCardSize), kept clear of
-        // whatever is at that side: the camera cutout, or a three-button
-        // navigation bar.
+        // The collapsed card's resting rectangle, which the container transform
+        // starts from and lands on: miniVideoCardSize, wherever it was last
+        // left (MiniCardSeat). Its room ends at the status bar, the camera
+        // cutout, a three-button navigation bar and whatever the host is
+        // drawing at the bottom and the start edge.
         val miniCard = miniVideoCardSize()
         val miniHeight = miniCard.height
-        val miniSideInset = MINI_VIDEO_MARGIN + com.ivor.ivormusic.ui.theme.safeHorizontalInsets()
-            .asPaddingValues()
-            .calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
+        val isLtr = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Ltr
+        val sideInsets = com.ivor.ivormusic.ui.theme.safeHorizontalInsets().asPaddingValues()
+        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val barHeightPx = with(density) { miniHeight.roundToPx() }.toFloat()
-        val barSideInsetPx = with(density) { miniSideInset.roundToPx() }.toFloat()
-        val barBottomInsetPx = with(density) {
-            (MINI_VIDEO_MARGIN + bottomInset + hostBottomChrome).roundToPx()
-        }.toFloat()
+        val cardWidthPx = with(density) { miniCard.width.roundToPx() }.toFloat()
+        val cardBounds = with(density) {
+            val left = MINI_VIDEO_MARGIN + sideInsets.calculateLeftPadding(LayoutDirection.Ltr) +
+                (if (isLtr) hostStartChrome else 0.dp)
+            val right = MINI_VIDEO_MARGIN + sideInsets.calculateRightPadding(LayoutDirection.Ltr) +
+                (if (isLtr) 0.dp else hostStartChrome)
+            MiniCardBounds(
+                left = left.roundToPx().toFloat(),
+                top = (MINI_VIDEO_MARGIN + topInset).roundToPx().toFloat(),
+                right = constraints.maxWidth - right.roundToPx() - cardWidthPx,
+                bottom = fullHeightPx - barHeightPx -
+                    (MINI_VIDEO_MARGIN + bottomInset + hostBottomChrome).roundToPx(),
+                // At the window's own edge, over a rail if there is one: a tab
+                // beside it would leave the rest of the card lying across it.
+                tuckedLeft = (sideInsets.calculateLeftPadding(LayoutDirection.Ltr) + MINI_CARD_TAB)
+                    .roundToPx() - cardWidthPx,
+                tuckedRight = (constraints.maxWidth -
+                    (sideInsets.calculateRightPadding(LayoutDirection.Ltr) + MINI_CARD_TAB).roundToPx())
+                    .toFloat(),
+            )
+        }
+        val currentCardBounds by rememberUpdatedState(cardBounds)
+        val currentFollow by rememberUpdatedState(hostChromeFollowOffsetPx)
+        val cardSeat = viewModel.miniCardSeat ?: MiniCardSeat(onRight = isLtr)
+        val currentDefaultSeat by rememberUpdatedState(MiniCardSeat(onRight = isLtr))
+        // Read in placement and gesture blocks, so a card let go is re-seated
+        // and re-offset in one step. Only a card resting on the bottom chrome
+        // follows it as it hides; one left higher up has nothing under it.
+        val cardRest = remember {
+            {
+                val seat = viewModel.miniCardSeat ?: currentDefaultSeat
+                val rest = currentCardBounds.rest(seat)
+                if (seat.atBottom) rest.copy(y = rest.y + currentFollow()) else rest
+            }
+        }
 
         // 1:1 with the finger. Under the container transform that is the
         // page's top edge, which travels from the top of the window down to the
-        // bar's; under the curtain, one screen height. No player content is
+        // card's; under the curtain, one screen height. No player content is
         // remeasured while dragging.
         val dragRangePx = if (animatedHost) {
-            (fullHeightPx - barBottomInsetPx - barHeightPx).coerceAtLeast(1f)
+            cardBounds.rest(cardSeat).y.coerceAtLeast(fullHeightPx * MIN_DRAG_RANGE).coerceAtLeast(1f)
         } else {
             fullHeightPx
         }
@@ -556,41 +630,98 @@ fun VideoPlayerOverlay(
             }
         }
 
-        // Collapsed-bar gestures, the same set as the music pill: up expands,
-        // a downward pull dismisses, and sideways moves to the next or previous
-        // video inside the bar while the bar itself stays put.
+        // Collapsed-card gestures [judgement December 2026]: a drag moves the
+        // card anywhere and it glides to the nearer side when let go, a tap
+        // opens it, and pulling it off the bottom closes it. Swiping up used to
+        // open it; that is now simply the card moving up. Sideways on the title
+        // is still the next or previous video (MiniVideoPlayerContent). Pushed
+        // off a side it tucks away there and plays on, leaving a tab the height
+        // of the card; a tap or a pull on the tab brings it back.
+        // The Close button stays (990db55) - a gesture is a shortcut, never the
+        // only way to stop a persistent player.
         //
-        // Sideways was a dismiss on both bars for a while (#299 made them
-        // agree). It is a skip on both now (September 2026): a sideways swipe on
-        // something showing a video reads as "another one", the way it does on
-        // every expanded music style's artwork, and down already dismissed. The
-        // Close button stays (990db55) - a gesture is a shortcut, never the only
-        // way to stop a persistent player.
-        var miniDragY by remember { mutableFloatStateOf(0f) }
+        // How far the card is from its seat, under a finger or gliding home.
+        // Plain state, not an Animatable, for the reason isDragging gives.
+        var cardOffset by remember { mutableStateOf(Offset.Zero) }
         var isMiniDragging by remember { mutableStateOf(false) }
         var isDismissingMini by remember { mutableStateOf(false) }
-        val miniSettleOffset = remember { Animatable(0f) }
-        // Bound inside the bar's content, which already collects the queue and
-        // the related list; this overlay only owns the drag.
+        var cardGlide by remember { mutableStateOf<Job?>(null) }
+        fun glideCard(
+            to: Offset,
+            velocity: Offset,
+            spec: AnimationSpec<Offset>,
+            onArrived: () -> Unit = {}
+        ) {
+            cardGlide?.cancel()
+            cardGlide = scope.launch {
+                animate(
+                    typeConverter = Offset.VectorConverter,
+                    initialValue = cardOffset,
+                    targetValue = to,
+                    initialVelocity = velocity,
+                    animationSpec = spec
+                ) { value, _ -> cardOffset = value }
+                onArrived()
+            }
+        }
+        // Re-seats the card without moving it on screen, then glides it there.
+        fun seatCard(seat: MiniCardSeat, velocity: Offset = Offset.Zero, onArrived: () -> Unit = {}) {
+            val position = cardRest() + cardOffset
+            viewModel.miniCardSeat = seat
+            cardOffset = position - cardRest()
+            glideCard(Offset.Zero, velocity, MINI_CARD_SEAT_SPRING, onArrived)
+        }
+        val bringBack = {
+            haptics.subtle()
+            seatCard((viewModel.miniCardSeat ?: currentDefaultSeat).copy(tucked = false))
+        }
+        // Opening takes the pointer input away without telling it, so a finger
+        // still down would leave the card held.
+        LaunchedEffect(showExpandedSurface) {
+            if (showExpandedSurface) {
+                isMiniDragging = false
+                // A tap can catch the card on its way out.
+                isDismissingMini = false
+                // A video opened while the card is tucked away is one to watch,
+                // so it is minimized to the card and not to the tab.
+                val seat = viewModel.miniCardSeat
+                if (seat?.tucked == true) seatCard(seat.copy(tucked = false))
+                else if (cardOffset != Offset.Zero) glideCard(Offset.Zero, Offset.Zero, MINI_CARD_SEAT_SPRING)
+            }
+        }
+        val cardLift by animateFloatAsState(
+            targetValue = if (isMiniDragging) MINI_CARD_LIFT else 1f,
+            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+            label = "miniCardLift"
+        )
         val miniSkip = com.ivor.ivormusic.ui.components.rememberMiniSkipState()
-        val miniExpandThresholdPx = with(density) { 48.dp.toPx() }
         val miniDismissThresholdPx = with(density) { 56.dp.toPx() }
         val miniFlingVelocityPx = with(density) { 700.dp.toPx() }
-        // Upward travel is a preview, not a drag: the expand it commits to is
-        // a different animation entirely, so letting the bar follow the finger
-        // up the screen would promise a movement that never continues.
-        val miniLiftLimitPx = with(density) { 24.dp.toPx() }
-        val miniEnterOffsetPx = with(density) { 12.dp.toPx() }
-        val miniOffsetAnimationSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-
-        // Minimized resting position clears the system navigation inset plus
-        // whatever bottom chrome the host says it is drawing, which is nothing
-        // on most routes.
-        val bottomPadding = if (showExpandedSurface) {
-            0.dp
-        } else {
-            MINI_VIDEO_MARGIN + bottomInset + hostBottomChrome
+        val cardFeel = with(density) {
+            MiniCardFeel(
+                magnet = 32.dp.toPx(),
+                tuck = cardWidthPx * 0.25f,
+                untuck = 28.dp.toPx(),
+                fling = miniFlingVelocityPx,
+            )
         }
+        val cardTuck = remember {
+            { currentCardBounds.tuckProgress(cardRest().x + cardOffset.x) }
+        }
+        val cardResistPx = with(density) { 40.dp.toPx() }
+        val miniEnterOffsetPx = with(density) { 12.dp.toPx() }
+        // How far below its room the card has been pulled, toward being closed.
+        val cardPastBottom = remember {
+            {
+                val bottom = currentCardBounds.rest(MiniCardSeat(true)).y + currentFollow()
+                (cardRest().y + cardOffset.y - bottom).coerceAtLeast(0f)
+            }
+        }
+        val cardFade = {
+            1f - (cardPastBottom() / (miniDismissThresholdPx * 2f))
+                .coerceIn(0f, if (isDismissingMini) 1f else 0.5f)
+        }
+
         val height = if (showExpandedSurface) fullHeight else miniHeight
         val cornerRadius = when {
             showExpandedSurface -> 0.dp
@@ -603,24 +734,15 @@ fun VideoPlayerOverlay(
                 // Only the small mini bar gets a render layer. Promoting and
                 // scaling the full-screen PlayerView can overwhelm Android's
                 // emulator compositor and some lower-end device GPUs.
-                val progress = expandProgress.value
-                val gestureOffset = if (isMiniDragging) miniDragY else miniSettleOffset.value
                 val visibility = (
-                    (1f - progress).coerceIn(0f, 1f) * miniEntrance.value
+                    (1f - expandProgress.value).coerceIn(0f, 1f) * miniEntrance.value
                 ).coerceIn(0f, 1f)
                 // The collapsed bar rises a very short distance as it becomes
-                // legible. Translation and opacity are compositor-only; the
-                // embedded TextureView remains at its final 88dp size.
-                translationY = gestureOffset +
-                    (1f - visibility) * miniEnterOffsetPx +
-                    hostChromeFollowOffsetPx() * progress.let { 1f - it }.coerceIn(0f, 1f)
-                alpha = visibility
-
-                val fadeLimit = if (isDismissingMini) 1f else 0.5f
-                alpha *= 1f - (
-                    gestureOffset.coerceAtLeast(0f) /
-                        (miniDismissThresholdPx * 2f)
-                    ).coerceIn(0f, fadeLimit)
+                // legible.
+                translationY = (1f - visibility) * miniEnterOffsetPx
+                scaleX = cardLift
+                scaleY = cardLift
+                alpha = visibility * cardFade()
             }
         }
 
@@ -705,144 +827,96 @@ fun VideoPlayerOverlay(
             )
         }
 
-        // The collapsed bar's drags, one modifier for both hosts so the bar
+        // The collapsed card's drag, one modifier for both hosts so the card
         // answers the same way whichever of them is drawing it.
         val miniBarGestures = Modifier
-            .pointerInput(
-                showExpandedSurface,
-                miniExpandThresholdPx,
-                miniDismissThresholdPx,
-                miniFlingVelocityPx
-            ) {
+            .pointerInput(showExpandedSurface, miniDismissThresholdPx, cardFeel) {
                 if (showExpandedSurface) return@pointerInput
-                var gestureTravelY = 0f
-                var dragStartOffsetY = 0f
+                // Where the finger has the card, before the edges resist it.
+                var held = Offset.Zero
+                var travel = Offset.Zero
+                var from = currentDefaultSeat
                 var thresholdFeedbackSent = false
                 val velocityTracker = VelocityTracker()
-                detectVerticalDragGestures(
+
+                fun letGo(velocity: Offset) {
+                    isMiniDragging = false
+                    val seat = currentCardBounds.release(cardRest() + cardOffset, velocity, from, cardFeel)
+                    seatCard(seat, velocity) { haptics.subtle() }
+                }
+
+                detectDragGestures(
                     onDragStart = {
-                        gestureTravelY = 0f
-                        dragStartOffsetY = miniSettleOffset.value
-                        thresholdFeedbackSent = false
-                        velocityTracker.resetTracking()
-                        miniDragY = dragStartOffsetY
-                        isMiniDragging = true
-                        scope.launch { miniSettleOffset.stop() }
+                        if (!isDismissingMini) {
+                            cardGlide?.cancel()
+                            held = cardRest() + cardOffset
+                            travel = Offset.Zero
+                            from = viewModel.miniCardSeat ?: currentDefaultSeat
+                            thresholdFeedbackSent = false
+                            velocityTracker.resetTracking()
+                            isMiniDragging = true
+                        }
                     },
                     onDragEnd = {
-                        val velocityY = velocityTracker.calculateVelocity().y
-                        val expand = gestureTravelY < -miniExpandThresholdPx ||
-                            (gestureTravelY < 0f && velocityY < -miniFlingVelocityPx)
-                        val dismiss = gestureTravelY > miniDismissThresholdPx ||
-                            (gestureTravelY > 0f && velocityY > miniFlingVelocityPx)
-                        when {
-                            expand -> {
-                                // No tick here: the expansion answers with
-                                // its own when the player lands.
-                                val releasedOffset = miniDragY
-                                scope.launch {
-                                    miniSettleOffset.snapTo(releasedOffset)
-                                    isMiniDragging = false
-                                    miniSettleOffset.animateTo(
-                                        0f,
-                                        miniOffsetAnimationSpec
-                                    )
-                                }
-                                viewModel.setExpanded(true)
-                            }
-                            dismiss -> {
+                        if (isMiniDragging) {
+                            val velocity = velocityTracker.calculateVelocity().let { Offset(it.x, it.y) }
+                            // A flick down closes only a card already resting at
+                            // the bottom; from higher up it is a throw to there.
+                            val flickedOff = from.atBottom && !from.tucked && travel.y > 0f &&
+                                velocity.y > miniFlingVelocityPx && velocity.y > abs(velocity.x)
+                            if (cardPastBottom() > miniDismissThresholdPx || flickedOff) {
                                 if (!thresholdFeedbackSent) {
                                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 }
+                                isMiniDragging = false
                                 isDismissingMini = true
-                                val releasedOffset = miniDragY
-                                scope.launch {
-                                    miniSettleOffset.snapTo(releasedOffset)
-                                    isMiniDragging = false
-                                    miniSettleOffset.animateTo(
-                                        fullHeightPx,
-                                        miniOffsetAnimationSpec
-                                    )
+                                glideCard(
+                                    to = Offset(cardOffset.x, fullHeightPx),
+                                    velocity = Offset(0f, velocity.y.coerceAtLeast(0f)),
+                                    spec = MINI_CARD_CLOSE_SPRING
+                                ) {
                                     viewModel.closePlayer()
                                     isDismissingMini = false
-                                    miniDragY = 0f
-                                    miniSettleOffset.snapTo(0f)
+                                    cardOffset = Offset.Zero
                                 }
-                            }
-                            else -> {
-                                val releasedOffset = miniDragY
-                                scope.launch {
-                                    miniSettleOffset.snapTo(releasedOffset)
-                                    isMiniDragging = false
-                                    miniSettleOffset.animateTo(
-                                        0f,
-                                        miniOffsetAnimationSpec
-                                    )
-                                }
+                            } else {
+                                letGo(velocity)
                             }
                         }
                     },
-                    onDragCancel = {
-                        val releasedOffset = miniDragY
-                        scope.launch {
-                            miniSettleOffset.snapTo(releasedOffset)
-                            isMiniDragging = false
-                            miniSettleOffset.animateTo(
-                                0f,
-                                miniOffsetAnimationSpec
-                            )
-                        }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        gestureTravelY += dragAmount
-                        // Track a synthetic position made from the deltas.
-                        // The bar itself follows downward pulls, so pointer
-                        // coordinates relative to it under-report velocity.
-                        velocityTracker.addPosition(
-                            change.uptimeMillis,
-                            Offset(0f, gestureTravelY)
-                        )
-
-                        // Only the dismiss edge ticks. Expanding says so
-                        // when the player lands, not mid-gesture.
-                        val crossedThreshold = gestureTravelY >= miniDismissThresholdPx
-                        if (crossedThreshold && !thresholdFeedbackSent) {
-                            thresholdFeedbackSent = true
-                            haptics.performHapticFeedback(
-                                HapticFeedbackType.GestureThresholdActivate
-                            )
-                        } else if (!crossedThreshold) {
-                            // Re-arm after the finger returns inside the
-                            // commit zone, matching the visual snap-back.
-                            thresholdFeedbackSent = false
-                        }
-
+                    onDragCancel = { if (isMiniDragging) letGo(Offset.Zero) },
+                    onDrag = { change, amount ->
                         change.consume()
-                        // Keep the full travel for deciding the gesture,
-                        // while limiting only the visual upward preview.
-                        // Previously the same value was clamped to 24dp
-                        // and then compared with a 48dp expand threshold,
-                        // making distance-based swipe-up impossible.
-                        miniDragY = (dragStartOffsetY + gestureTravelY)
-                            .coerceAtLeast(-miniLiftLimitPx)
+                        if (isMiniDragging) {
+                            travel += amount
+                            held += amount
+                            // Track a synthetic position made from the deltas.
+                            // The card follows the finger, so pointer
+                            // coordinates relative to it under-report velocity.
+                            velocityTracker.addPosition(change.uptimeMillis, travel)
+                            cardOffset = currentCardBounds.follow(held, cardResistPx) - cardRest()
+
+                            // The closing and the tucking edge tick, and re-arm
+                            // when the card comes back inside them.
+                            val crossedThreshold = cardPastBottom() >= miniDismissThresholdPx ||
+                                (!from.tucked && currentCardBounds.pastSide(held.x) > cardFeel.tuck)
+                            if (crossedThreshold && !thresholdFeedbackSent) {
+                                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            }
+                            thresholdFeedbackSent = crossedThreshold
+                        }
                     }
                 )
             }
-            // Sideways moves the video inside the bar. Its own detector: each
-            // locks to its axis at touch slop and consumes, which cancels the
-            // other, the same pairing the music pill uses.
-            .miniSkipGesture(miniSkip, enabled = !showExpandedSurface)
 
         // Offset and fade live on a wrapper rather than on the Surface itself.
         // A graphicsLayer on an elevated Surface makes its shadow render
         // against the layer's rectangular bounds instead of the rounded
         // outline, which draws as a hard slab behind the bar - the thing this
-        // player is not supposed to look like. Read the live drag state inside
-        // this layer block as well: Compose can then update only the layer for
-        // each pointer event instead of recomposing and remeasuring the player,
-        // including its Android video view. The Animatable is reserved for the
-        // release settle; retargeting it for every drag delta made the bar lag
-        // behind the finger on slower devices.
+        // player is not supposed to look like. The card's position is read in
+        // the placement block, so a pointer event moves it without recomposing
+        // or remeasuring the player and its Android video view, and the PiP
+        // source rectangle follows it, which a layer's translation never told.
         // Single expression on purpose: a session the container transform can
         // carry never uses this host, collapsed or expanded, so this is only
         // the bar and the curtain for HDR and the vertical live player.
@@ -852,14 +926,15 @@ fun VideoPlayerOverlay(
                 .then(
                     if (!showExpandedSurface) {
                         Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(bottom = bottomPadding.coerceAtLeast(0.dp), end = miniSideInset)
+                            .align(AbsoluteAlignment.TopLeft)
+                            .absoluteOffset {
+                                val at = cardRest() + cardOffset
+                                IntOffset(at.x.roundToInt(), at.y.roundToInt())
+                            }
                             .then(miniMotionModifier)
                             .width(miniCard.width)
                     } else {
                         Modifier
-                            .padding(bottom = bottomPadding.coerceAtLeast(0.dp))
-                            .then(miniMotionModifier)
                             .fillMaxWidth()
                     }
                 )
@@ -884,10 +959,13 @@ fun VideoPlayerOverlay(
                  // Full Screen Content, under the curtain transition.
                  expandedPage()
              } else {
-                 // Mini Player Content. Tap and both drags are handled by the
+                 // Mini Player Content. The tap and the drag are handled by the
                  // Surface above, so the bar itself only draws and offers its
                  // two controls.
-                 MiniVideoPlayerContent(viewModel = viewModel, skipState = miniSkip)
+                 Box(Modifier.fillMaxSize()) {
+                     MiniVideoPlayerContent(viewModel = viewModel, skipState = miniSkip)
+                     MiniCardTab(seat = cardSeat, tuck = cardTuck, onBringBack = bringBack)
+                 }
              }
         }
         if (showExpandedSurface) {
@@ -919,7 +997,6 @@ fun VideoPlayerOverlay(
             val barCornerPx = with(density) {
                 MINI_VIDEO_FLOATING_CORNER.toPx()
             }
-            val cardWidthPx = with(density) { miniCard.width.roundToPx() }.toFloat()
             val barShadowPx = with(density) { MINI_VIDEO_BAR_SHADOW.toPx() }
             val windowWidthPx = constraints.maxWidth.toFloat()
             // The watch page has no background of its own - it stands on this
@@ -928,15 +1005,17 @@ fun VideoPlayerOverlay(
             // stays opaque the whole way.
             val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             val frame = {
+                val rest = cardRest()
                 playerContainerFrame(
                     progress = transformProgress(),
                     windowWidth = windowWidthPx,
                     windowHeight = fullHeightPx,
                     collapsedHeight = barHeightPx,
-                    collapsedSideInset = barSideInsetPx,
-                    collapsedBottomInset = barBottomInsetPx,
+                    collapsedSideInset = 0f,
+                    collapsedBottomInset = fullHeightPx - barHeightPx - rest.y,
                     collapsedCornerRadius = barCornerPx,
                     collapsedWidth = cardWidthPx,
+                    collapsedLeft = rest.x,
                 )
             }
 
@@ -955,14 +1034,13 @@ fun VideoPlayerOverlay(
             // against the layer's rectangle.
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset {
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset {
                         val f = frame()
-                        // Follows the host's toolbar while collapsed, and lets
-                        // go of it as the player opens: a full-screen player has
-                        // no navigation bar to sit above.
-                        val follow = hostChromeFollowOffsetPx() * (1f - transformProgress())
-                        IntOffset(f.left.roundToInt(), (f.top + follow).roundToInt())
+                        // A card still gliding home lets go of the rest of its
+                        // way as the player opens.
+                        val away = cardOffset * (1f - transformProgress())
+                        IntOffset((f.left + away.x).roundToInt(), (f.top + away.y).roundToInt())
                     }
                     .layout { measurable, _ ->
                         val f = frame()
@@ -972,19 +1050,17 @@ fun VideoPlayerOverlay(
                         layout(width, height) { placeable.place(0, 0) }
                     }
                     .graphicsLayer {
-                        val gestureOffset = if (isMiniDragging) miniDragY else miniSettleOffset.value
                         // A restored collapsed player rises into place once.
                         // After that the transform is the entrance, and the
                         // page flag dropping at the end of a collapse must not
                         // blink the bar out for the frame before the entrance
                         // effect catches up.
                         val entrance = if (hasExpanded || showExpandedSurface) 1f else miniEntrance.value
-                        translationY = gestureOffset + (1f - entrance) * miniEnterOffsetPx
-                        val fadeLimit = if (isDismissingMini) 1f else 0.5f
-                        alpha = entrance * (
-                            1f - (gestureOffset.coerceAtLeast(0f) / (miniDismissThresholdPx * 2f))
-                                .coerceIn(0f, fadeLimit)
-                            )
+                        translationY = (1f - entrance) * miniEnterOffsetPx
+                        val lift = 1f + (cardLift - 1f) * (1f - transformProgress())
+                        scaleX = lift
+                        scaleY = lift
+                        alpha = entrance * cardFade()
                     }
             ) {
                 Box(
@@ -1007,9 +1083,13 @@ fun VideoPlayerOverlay(
                         skipState = miniSkip,
                         width = miniCard.width,
                         height = miniHeight,
+                        seat = cardSeat,
                         progress = transformProgress,
                         holdsSurface = barHoldsSurfaceNow,
                     )
+                    if (!showExpandedSurface) {
+                        MiniCardTab(seat = cardSeat, tuck = cardTuck, onBringBack = bringBack)
+                    }
                     if (showExpandedSurface) {
                         Box(
                             modifier = Modifier
@@ -1049,6 +1129,7 @@ private fun BoxScope.ContainerMiniLayer(
     skipState: com.ivor.ivormusic.ui.components.MiniSkipState,
     width: Dp,
     height: Dp,
+    seat: MiniCardSeat,
     progress: () -> Float,
     holdsSurface: () -> Boolean,
 ) {
@@ -1058,9 +1139,9 @@ private fun BoxScope.ContainerMiniLayer(
     if (!visible) return
     Box(
         modifier = Modifier
-            // The floating card keeps its right edge as the container grows
-            // leftward out of it.
-            .align(Alignment.BottomEnd)
+            // Held to the side the card rests on, so it stays roughly where it
+            // was as the container grows out of it.
+            .align(BiasAbsoluteAlignment(if (seat.onRight) 1f else -1f, seat.height * 2f - 1f))
             // Measured once at the bar's width rather than re-laid-out against
             // the container on every frame.
             .requiredWidth(width)
@@ -1074,3 +1155,58 @@ private fun BoxScope.ContainerMiniLayer(
         )
     }
 }
+
+/**
+ * What the card turns into as it goes behind a side: a plain tab the height of
+ * the card with an arrow pointing back in. Drawn over the card's own content
+ * and coming up as the card goes out, so the picture is gone by the time only a
+ * strip of it would show, and a button under that strip cannot be hit.
+ */
+@Composable
+private fun BoxScope.MiniCardTab(seat: MiniCardSeat, tuck: () -> Float, onBringBack: () -> Unit) {
+    val visible by remember(tuck) { derivedStateOf { tuck() > MINI_CARD_TAB_FADE_START } }
+    if (!visible && !seat.tucked) return
+    val label = stringResource(R.string.mv_show_mini_player)
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .graphicsLayer {
+                alpha = ((tuck() - MINI_CARD_TAB_FADE_START) / (0.9f - MINI_CARD_TAB_FADE_START))
+                    .coerceIn(0f, 1f)
+            }
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .then(
+                if (seat.tucked) {
+                    Modifier
+                        // The tab sits where the system's back swipe starts, and
+                        // pulling it out is the same movement.
+                        .systemGestureExclusion()
+                        .clickable(onClickLabel = label, onClick = onBringBack)
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        // One arrow on each inner edge; only the one on the strip still inside
+        // the window is ever on screen once the card has gone.
+        Icon(
+            imageVector = Icons.Rounded.ChevronLeft,
+            contentDescription = if (seat.tucked && seat.onRight) label else null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier
+                .align(AbsoluteAlignment.CenterLeft)
+                .width(MINI_CARD_TAB)
+        )
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = if (seat.tucked && !seat.onRight) label else null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier
+                .align(AbsoluteAlignment.CenterRight)
+                .width(MINI_CARD_TAB)
+        )
+    }
+}
+
+/** How far out the card is before the tab starts to cover it. */
+private const val MINI_CARD_TAB_FADE_START = 0.35f

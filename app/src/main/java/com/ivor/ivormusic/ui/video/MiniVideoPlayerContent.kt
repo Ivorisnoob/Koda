@@ -48,6 +48,7 @@ import com.ivor.ivormusic.data.VideoItem
 import com.ivor.ivormusic.ui.components.BindMiniSkip
 import com.ivor.ivormusic.ui.components.MiniSkipCarousel
 import com.ivor.ivormusic.ui.components.MiniSkipState
+import com.ivor.ivormusic.ui.components.miniSkipGesture
 import com.ivor.ivormusic.ui.player.rememberPlayerHaptics
 
 /**
@@ -90,11 +91,13 @@ internal val MINI_VIDEO_FLOATING_CORNER = 20.dp
  * The video player's collapsed bar: the video still playing, what it is, and
  * the two controls worth reaching for without opening the player.
  *
- * Play/pause and Close are the durable actions here. A downward pull is the
- * dismiss shortcut, never the only way to stop a persistent player. A sideways
- * swipe moves to the next or previous video inside the bar - the bar stays put,
- * the video slides, and the one it would move to peeks in from the edge - the
- * same gesture the music pill answers to. Next is the playlist's next video, or
+ * Play/pause and Close are the durable actions here. Dragging moves the card
+ * anywhere, and pulling it off the bottom is the dismiss shortcut, never the
+ * only way to stop a persistent player. A sideways swipe on the title moves to
+ * the next or previous video - the card stays put, the title slides, and the
+ * one it would move to peeks in from the edge - the same gesture the music pill
+ * answers to. Only on the title, because everywhere else sideways is the card
+ * being moved. Next is the playlist's next video, or
  * the related one autoplay would pick when there is no playlist; previous
  * exists only inside a playlist.
  *
@@ -114,7 +117,7 @@ fun MiniVideoPlayerContent(
      * (see bindVideoSurface). Anywhere else the bar always holds it.
      */
     holdsSurface: () -> Boolean = { true },
-    /** The bar's sideways swipe, owned by the overlay's gesture and bound here. */
+    /** The title's sideways swipe. */
     skipState: MiniSkipState,
 ) {
     val currentVideo by viewModel.currentVideo.collectAsState()
@@ -177,7 +180,8 @@ fun MiniVideoPlayerContent(
                 state = skipState,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .miniSkipGesture(skipState),
                 previousLabel = stringResource(R.string.cd_previous),
                 nextLabel = stringResource(R.string.cd_next),
                 previous = previousVideo,

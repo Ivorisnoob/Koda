@@ -1652,6 +1652,7 @@
 
     <!-- Mini video player -->
     <string name="mv_close_player">Close video player</string>
+    <string name="mv_show_mini_player">Show mini player</string>
 
     <!-- Vertical live -->
     <string name="vl_show_details">Show video details</string>

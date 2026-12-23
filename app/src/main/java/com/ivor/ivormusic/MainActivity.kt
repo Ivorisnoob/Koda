@@ -2067,6 +2067,11 @@ fun MusicApp(
             },
             onListenAsMusic = moveVideoToMusic,
             hostBottomChrome = videoMiniBottomChrome,
+            hostStartChrome = when {
+                !onHomeRoute || !homeUsesRail -> 0.dp
+                nonExpressiveNavigationBar -> com.ivor.ivormusic.ui.home.HOME_STANDARD_RAIL_RESERVE
+                else -> com.ivor.ivormusic.ui.home.HOME_FLOATING_RAIL_RESERVE
+            },
             hostChromeFollowOffsetPx = videoMiniFollowOffsetPx,
             miniBarHidden = isMusicPlayerExpanded
         )
