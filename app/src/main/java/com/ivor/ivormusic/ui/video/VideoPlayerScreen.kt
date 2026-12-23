@@ -294,7 +294,9 @@ internal fun CaptionOverlay(
 
     // Polled off the player rather than the surrounding 500ms progress ticker:
     // at that rate a cue visibly lands after the words it belongs to.
-    var polled by remember(cues) { mutableStateOf<String?>(null) }
+    // Not keyed on cues: a translated track grows while it plays, and starting
+    // over with each addition blinked the line on screen.
+    var polled by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(cues, player, hasEmbedded) {
         if (hasEmbedded) return@LaunchedEffect
         while (isActive) {
