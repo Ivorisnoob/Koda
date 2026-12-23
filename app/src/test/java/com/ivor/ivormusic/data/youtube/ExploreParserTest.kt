@@ -15,7 +15,8 @@ class ExploreParserTest {
             """
             {"contents":{"sectionListRenderer":{"contents":[
               {"shelfRenderer":{"title":{"simpleText":"Top 100"},"content":{"gridRenderer":{"items":[
-                {"gridVideoRenderer":{"videoId":"hype1","title":${runs("Hyped")},"shortBylineText":${runs("Creator A")}}}
+                {"gridVideoRenderer":{"videoId":"hype1","title":${runs("Hyped")},"shortBylineText":${runs("Creator A")},
+                   "channelThumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/a"}]}}}
               ]}}}},
               {"videoCardRenderer":{"videoId":"game1","title":${runs("GTA VI Trailer")},
                  "bylineText":${runs("Rockstar Games")},"lengthText":{"simpleText":"1:31"}}},
@@ -28,6 +29,7 @@ class ExploreParserTest {
         )
         val videos = parseExploreVideos(root)
         assertEquals(listOf("hype1", "game1", "news1"), videos.map { it.videoId })
+        assertEquals("https://yt3.ggpht.com/a", videos[0].channelIconUrl)
         assertEquals("Rockstar Games", videos[1].channelName)
         assertEquals(91L, videos[1].duration)
         assertEquals("Newsroom", videos[2].channelName)

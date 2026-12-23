@@ -207,6 +207,8 @@ internal fun parseVideoRenderer(videoRenderer: JSONObject?): VideoItem? {
             ?.optJSONObject("channelThumbnailWithLinkRenderer")
             ?.optJSONObject("thumbnail")
             ?.optJSONArray("thumbnails")
+            // A gridVideoRenderer (the Hype page) keeps it here instead.
+            ?: videoRenderer.optJSONObject("channelThumbnail")?.optJSONArray("thumbnails")
 
         var channelIconUrl = channelThumbnails?.let {
             it.optJSONObject(it.length() - 1)?.optString("url")

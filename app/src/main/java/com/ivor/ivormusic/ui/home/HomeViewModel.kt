@@ -4181,6 +4181,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val cached = exploreCache[topic]?.takeIf { !force && now - it.first < EXPLORE_TTL_MS }
         if (cached != null) {
             _explore.value = ExploreFeed(topic, cached.second)
+            exploreJob = viewModelScope.launch { fillExploreAvatars(topic, cached.second) }
             return
         }
         _explore.value = ExploreFeed(
@@ -4193,7 +4194,37 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (_explore.value?.topic != topic) return@launch
             if (videos.isNotEmpty()) exploreCache[topic] = android.os.SystemClock.elapsedRealtime() to videos
             _explore.value = ExploreFeed(topic, videos, isLoading = false, failed = videos.isEmpty())
+            fillExploreAvatars(topic, videos)
         }
+    }
+
+    /** Channel pictures looked up for Explore; a null is a lookup that found none. */
+    private val exploreAvatars = HashMap<String, String?>()
+
+    /**
+     * The Gaming page names its channels but sends no pictures, so they are
+     * looked up once its videos are showing. A browse per channel, so it is
+     * capped, remembered, and stands down while YouTube is rate limiting.
+     */
+    private suspend fun fillExploreAvatars(topic: com.ivor.ivormusic.data.ExploreTopic, videos: List<VideoItem>) {
+        val missing = videos.filter { it.channelIconUrl.isNullOrBlank() && !it.channelId.isNullOrBlank() }
+        if (missing.isEmpty()) return
+        localSubscriptions.value.forEach { channel ->
+            channel.avatarUrl?.takeIf { it.isNotBlank() }?.let { exploreAvatars[channel.channelId] = it }
+        }
+        val pending = missing.distinctBy { it.channelId }
+            .filter { it.channelId !in exploreAvatars }
+            .map { com.ivor.ivormusic.data.LocalSubscription(it.channelId.orEmpty(), it.channelName) }
+            .take(com.ivor.ivormusic.data.youtube.LocalSubscriptionFeed.PROFILE_BACKFILL_LIMIT)
+        if (pending.isNotEmpty() && !com.ivor.ivormusic.data.YouTubeRateLimit.isHeld()) {
+            val found = youtubeRepository.fetchMissingChannelProfiles(pending).associate { it.channelId to it.avatarUrl }
+            pending.forEach { exploreAvatars[it.channelId] = found[it.channelId] }
+        }
+        val filled = videos.map { video ->
+            if (video.channelIconUrl.isNullOrBlank()) video.copy(channelIconUrl = exploreAvatars[video.channelId]) else video
+        }
+        exploreCache[topic]?.let { exploreCache[topic] = it.first to filled }
+        _explore.value?.takeIf { it.topic == topic }?.let { _explore.value = it.copy(videos = filled) }
     }
 
     fun loadTrendingVideos() {
