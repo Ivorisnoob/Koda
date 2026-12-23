@@ -7,8 +7,8 @@ import android.net.Uri
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.imageLoader
+import coil3.request.ImageRequest
 import com.ivor.ivormusic.service.MusicService
 import com.ivor.ivormusic.util.KLog
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import coil3.request.allowHardware
 
 /**
  * The widget family's data layer: what a widget knows, where it is kept, and
@@ -223,7 +224,7 @@ internal object PlayerWidgetReader {
                 .size(sizePx)
                 .build()
             val result = context.imageLoader.execute(request)
-            val bitmap = (result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+            val bitmap = (result.image as? coil3.BitmapImage)?.bitmap
             if (bitmap != null) artworkCache = key to bitmap
             bitmap
         } catch (e: kotlinx.coroutines.CancellationException) {

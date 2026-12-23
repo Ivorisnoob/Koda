@@ -1039,7 +1039,7 @@ internal fun EditorialQueueView(
                                         .background(accent.copy(alpha = 0.15f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    coil.compose.AsyncImage(
+                                    coil3.compose.AsyncImage(
                                         model = com.ivor.ivormusic.data.googleImageAtSize(song.thumbnailUrl, coverPx)
                                             ?: song.albumArtUri,
                                         contentDescription = null,

@@ -86,7 +86,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.CaptionBackground
 import com.ivor.ivormusic.data.CaptionTextColor
 import com.ivor.ivormusic.data.CAPTION_TEXT_SCALE_MAX

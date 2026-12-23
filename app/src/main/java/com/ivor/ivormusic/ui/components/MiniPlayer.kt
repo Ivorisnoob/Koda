@@ -86,6 +86,7 @@ import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.ui.player.EditorialPolygonShape
 import com.ivor.ivormusic.ui.player.rememberPlayerHaptics
 import kotlinx.coroutines.isActive
+import coil3.request.crossfade
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -835,8 +836,8 @@ private fun MiniCoverImage(song: Song, modifier: Modifier = Modifier) {
         )
         val model = song.albumArtUri ?: song.highResThumbnailUrl ?: song.thumbnailUrl
         if (model != null) {
-            coil.compose.AsyncImage(
-                model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+            coil3.compose.AsyncImage(
+                model = coil3.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
                     .data(model)
                     .crossfade(true)
                     .build(),

@@ -20,7 +20,8 @@ import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.SimpleCache
-import coil.imageLoader
+import coil3.disk.directory
+import coil3.imageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,7 +51,10 @@ object CacheManager {
     private const val TAG = "CacheManager"
     private const val CACHE_DIR_NAME = "ivor_music_cache"
     private const val VIDEO_CACHE_DIR_NAME = "ivor_video_playback_cache"
-    private const val PICTURE_CACHE_DIR_NAME = "image_cache"
+    // Not Coil 2's "image_cache": Coil 3 throws on the metadata Coil 2 wrote
+    // there, so every picture already cached would fail to load.
+    private const val PICTURE_CACHE_DIR_NAME = "image_cache_v3"
+    private const val OLD_PICTURE_CACHE_DIR_NAME = "image_cache"
     private const val COVER_CACHE_DIR_NAME = "motion-artwork-media"
     private const val VIDEO_CACHE_IDLE_CLEAR_MS = 5 * 60 * 1000L
     private const val START_TIDY_DELAY_MS = 8_000L
@@ -341,6 +345,7 @@ object CacheManager {
         val app = context.applicationContext
         cacheScope.launch {
             delay(START_TIDY_DELAY_MS)
+            File(app.cacheDir, OLD_PICTURE_CACHE_DIR_NAME).deleteRecursively()
             val left = File(app.cacheDir, VIDEO_CACHE_DIR_NAME)
                 .walkBottomUp().any { it.isFile && it.extension == "exo" }
             if (!left) return@launch
@@ -608,7 +613,7 @@ object CacheManager {
     }
 
     /** Empty one kind of cache. Downloads are not caches and are never touched. Blocking. */
-    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    @OptIn(coil3.annotation.ExperimentalCoilApi::class)
     fun clear(context: Context, kind: Kind) {
         val app = context.applicationContext
         when (kind) {
@@ -630,7 +635,7 @@ object CacheManager {
     }
 
     /** Coil's own folder, at the size the listener chose. Read once, when Koda starts. */
-    fun pictureDiskCache(context: Context): coil.disk.DiskCache = coil.disk.DiskCache.Builder()
+    fun pictureDiskCache(context: Context): coil3.disk.DiskCache = coil3.disk.DiskCache.Builder()
         .directory(File(context.cacheDir, PICTURE_CACHE_DIR_NAME))
         .maxSizeBytes(CacheChoices.read(context).pictureLimitMb * 1024L * 1024L)
         .build()

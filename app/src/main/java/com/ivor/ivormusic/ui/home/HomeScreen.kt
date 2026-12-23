@@ -136,7 +136,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ivor.ivormusic.ui.settings.openExternal
 import com.ivor.ivormusic.ui.festive.snowLedge
 import com.ivor.ivormusic.ui.festive.snowLedgePart
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.ui.library.songRowClick
 import com.ivor.ivormusic.data.PlayerStyle

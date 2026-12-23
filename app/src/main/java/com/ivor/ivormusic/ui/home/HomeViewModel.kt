@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import com.ivor.ivormusic.data.withLibraryCovers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.launch
+import coil3.request.allowHardware
 
 internal const val BROWSE_HOME = "FEmusic_home"
 internal const val BROWSE_EXPLORE = "FEmusic_explore"
@@ -4864,12 +4865,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         for (model in models) {
             if (tiles.size == 4) break
             val bitmap = try {
-                val request = coil.request.ImageRequest.Builder(app)
+                val request = coil3.request.ImageRequest.Builder(app)
                     .data(if (model is String) com.ivor.ivormusic.data.googleImageAtSize(model, 500) else model)
                     .allowHardware(false)
                     .size(500)
                     .build()
-                (coil.Coil.imageLoader(app).execute(request).drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                (coil3.SingletonImageLoader.get(app).execute(request).image as? coil3.BitmapImage)?.bitmap
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

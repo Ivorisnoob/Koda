@@ -1,6 +1,5 @@
 package com.ivor.ivormusic.ui.player
 
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -28,14 +27,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.BitmapImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import coil3.request.allowHardware
 
 /**
  * Chromatic Mist - Premium ambient background inspired by Apple Music Needs a Little bit of more work
@@ -303,7 +304,7 @@ private suspend fun extractColorsFromUrl(
 
         val result = loader.execute(request)
         if (result is SuccessResult) {
-            val bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+            val bitmap = (result.image as? BitmapImage)?.bitmap
             if (bitmap != null) {
                 val palette = Palette.from(bitmap).generate()
 

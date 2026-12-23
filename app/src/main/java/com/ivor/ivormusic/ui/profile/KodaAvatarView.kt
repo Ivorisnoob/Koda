@@ -28,8 +28,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.ivor.ivormusic.data.KodaAvatar
 import com.ivor.ivormusic.data.KodaAvatarColors
 import com.ivor.ivormusic.data.KodaProfileCard

@@ -1,13 +1,13 @@
 package com.ivor.ivormusic.ui.recap
 
 import android.content.Context
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.palette.graphics.Palette
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.BitmapImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import com.ivor.ivormusic.data.googleImageAtSize
 import com.ivor.ivormusic.util.KLog
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import coil3.request.allowHardware
 
 /**
  * Each song's cover colour, the one thing a recap needs from the network.
@@ -73,7 +74,7 @@ internal class RecapCoverColours(context: Context) {
                 .size(64)
                 .build()
             val result = appContext.imageLoader.execute(request)
-            val bitmap = (result as? SuccessResult)?.let { (it.drawable as? BitmapDrawable)?.bitmap } ?: return null
+            val bitmap = (result as? SuccessResult)?.let { (it.image as? BitmapImage)?.bitmap } ?: return null
             val palette = Palette.from(bitmap).maximumColorCount(12).generate()
             val dominant = palette.dominantSwatch ?: return null
             // The vivid colour when there is a real amount of it; otherwise

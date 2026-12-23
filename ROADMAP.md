@@ -40,7 +40,6 @@ Traced but not fixed.
 
 ### Foundations
 
-- **The dropped dependency update.** `d07e017` (Gradle, AGP, Compose 1.13) never reached `beta`. Decide whether to reapply it.
 - **Surviving process death, one layer deeper.** `PlaylistDetailScreen`, `ArtistScreen`, `ChannelScreen`'s grid, queue sheets, and open sheets and dialogs. Resizing on tablets makes recreation routine.
 - **Image crossfade audit.** Crossfade is set per call site and inconsistently; audit before any global default, with a shared placeholder and error treatment.
 - **Dependency size.** `material-icons-extended` is one of the largest artifacts; pulling out the icons in use may be a size win. `docs/workflow.md` lists the dependencies that look unused and are not.

@@ -4,11 +4,11 @@ import com.ivor.ivormusic.util.KLog
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
-import androidx.core.graphics.drawable.toBitmap
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.BitmapImage
+import coil3.toBitmap
+import coil3.imageLoader
+import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -42,6 +42,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 import com.ivor.ivormusic.data.proxy.buildThroughProxy
+import coil3.request.allowHardware
 
 enum class DownloadStatus {
     NOT_DOWNLOADED,
@@ -1506,18 +1507,18 @@ class DownloadRepository private constructor(private val context: Context) {
         val urls = listOfNotNull(song.highResThumbnailUrl, song.thumbnailUrl)
             .distinct()
         for (url in urls) {
-            val drawable = runCatching {
+            val image = runCatching {
                 context.imageLoader.execute(
                     ImageRequest.Builder(context)
                         .data(url)
                         .size(DOWNLOAD_ARTWORK_SIZE_PX, DOWNLOAD_ARTWORK_SIZE_PX)
                         .allowHardware(false)
                         .build()
-                ).drawable
+                ).image
             }.getOrNull() ?: continue
 
-            return (drawable as? BitmapDrawable)?.bitmap
-                ?: drawable.toBitmap(DOWNLOAD_ARTWORK_SIZE_PX, DOWNLOAD_ARTWORK_SIZE_PX)
+            return (image as? BitmapImage)?.bitmap
+                ?: image.toBitmap(DOWNLOAD_ARTWORK_SIZE_PX, DOWNLOAD_ARTWORK_SIZE_PX)
         }
         return null
     }

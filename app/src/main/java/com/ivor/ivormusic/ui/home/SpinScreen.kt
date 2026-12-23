@@ -106,9 +106,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.util.lerp
-import coil.compose.AsyncImage
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.googleImageAtSize
@@ -121,6 +121,7 @@ import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import coil3.request.crossfade
 
 /**
  * Spin: a rotary drum of songs that lands on one to play.

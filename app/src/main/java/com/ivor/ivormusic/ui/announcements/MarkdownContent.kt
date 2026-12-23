@@ -45,7 +45,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.announcements.MarkdownBlocks
 import com.ivor.ivormusic.data.announcements.MarkdownBlocks.Block
 import com.ivor.ivormusic.ui.settings.openExternal

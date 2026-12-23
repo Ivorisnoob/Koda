@@ -5,13 +5,14 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
-import coil.ImageLoader
-import coil.decode.DataSource
-import coil.decode.ImageSource
-import coil.fetch.FetchResult
-import coil.fetch.Fetcher
-import coil.fetch.SourceResult
-import coil.request.Options
+import coil3.ImageLoader
+import coil3.decode.DataSource
+import coil3.decode.ImageSource
+import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
+import coil3.fetch.SourceFetchResult
+import coil3.request.Options
+import coil3.toAndroidUri
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.ListeningExecutorService
@@ -55,8 +56,8 @@ class LocalArtworkFetcher(
             null
         }
         if (fromMediaStore != null) {
-            return@withContext SourceResult(
-                source = ImageSource(fromMediaStore.source().buffer(), options.context),
+            return@withContext SourceFetchResult(
+                source = ImageSource(fromMediaStore.source().buffer(), options.fileSystem),
                 mimeType = null,
                 dataSource = DataSource.DISK,
             )
@@ -70,19 +71,22 @@ class LocalArtworkFetcher(
 
     // Read from the array in place rather than copied into a Buffer: covers
     // can run to megabytes.
-    private fun ByteArray.toResult() = SourceResult(
-        source = ImageSource(ByteArrayInputStream(this).source().buffer(), options.context),
+    private fun ByteArray.toResult() = SourceFetchResult(
+        source = ImageSource(ByteArrayInputStream(this).source().buffer(), options.fileSystem),
         mimeType = null,
         dataSource = DataSource.DISK,
     )
 
-    class Factory(private val context: Context) : Fetcher.Factory<Uri> {
-        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? =
-            if (LocalArtwork.isFileArt(data) || LocalArtwork.mediaStoreAlbumId(data) != null) {
-                LocalArtworkFetcher(context.applicationContext, data, options)
+    class Factory(private val context: Context) : Fetcher.Factory<coil3.Uri> {
+        // Coil maps every android.net.Uri to its own type before asking a fetcher.
+        override fun create(data: coil3.Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
+            val uri = data.toAndroidUri()
+            return if (LocalArtwork.isFileArt(uri) || LocalArtwork.mediaStoreAlbumId(uri) != null) {
+                LocalArtworkFetcher(context.applicationContext, uri, options)
             } else {
                 null
             }
+        }
     }
 }
 

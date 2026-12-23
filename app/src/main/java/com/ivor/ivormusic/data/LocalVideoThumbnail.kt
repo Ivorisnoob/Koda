@@ -3,18 +3,18 @@ package com.ivor.ivormusic.data
 import android.content.Context
 import com.ivor.ivormusic.util.scaledFrameAtTimeCompat
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Size
-import coil.ImageLoader
-import coil.decode.DataSource
-import coil.fetch.DrawableResult
-import coil.fetch.FetchResult
-import coil.fetch.Fetcher
-import coil.key.Keyer
-import coil.request.Options
-import coil.size.Dimension
+import coil3.ImageLoader
+import coil3.asImage
+import coil3.decode.DataSource
+import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
+import coil3.fetch.ImageFetchResult
+import coil3.key.Keyer
+import coil3.request.Options
+import coil3.size.Dimension
 import com.ivor.ivormusic.util.KLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,8 +56,8 @@ class LocalVideoThumbnailFetcher(
         val height = options.size.height.pxOr(DEFAULT_THUMBNAIL_PX)
         val bitmap = loadFromProvider(width, height) ?: decodeFirstFrame(width, height)
         bitmap?.let {
-            DrawableResult(
-                drawable = BitmapDrawable(context.resources, it),
+            ImageFetchResult(
+                image = it.asImage(),
                 // The frame is scaled to the request rather than being the
                 // file's full resolution, which is exactly what isSampled means.
                 isSampled = true,

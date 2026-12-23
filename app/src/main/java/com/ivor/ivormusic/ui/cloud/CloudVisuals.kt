@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -502,8 +501,7 @@ private fun DrawScope.drawCodeCard(
     val left = cx - side / 2f
     val top = cy - side / 2f
     drawIntoCanvas { canvas ->
-        val paint = Paint().asFrameworkPaint().apply {
-            isAntiAlias = true
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             alpha = (presence * 255).toInt()
             setShadowLayer(22.dp.toPx(), 0f, 8.dp.toPx(), shadow.copy(alpha = 0.18f * presence).toArgb())

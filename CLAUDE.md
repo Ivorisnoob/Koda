@@ -77,7 +77,7 @@ Changelog:
 
 ## 2. Orientation
 
-**Koda** (package `com.ivor.ivormusic`, GitHub `ivorisnoob/Koda`): an Android music and video player over YouTube Music. Kotlin, Compose, Material 3 Expressive. No official API keys: NewPipe Extractor plus direct InnerTube calls. `compileSdk = 37`, `targetSdk = 36`, `minSdk = 26`.
+**Koda** (package `com.ivor.ivormusic`, GitHub `ivorisnoob/Koda`): an Android music and video player over YouTube Music. Kotlin, Compose, Material 3 Expressive. No official API keys: NewPipe Extractor plus direct InnerTube calls. `compileSdk` 37.1, `targetSdk = 36`, `minSdk = 26`.
 
 **Koda is a family, and this repository is the Android one and the reference.** The siblings are separate repositories with their own instructions: **Koda for iPhone and Mac** (`Ivorisnoob/iKoda`, SwiftUI, iOS/macOS 26+), **Koda for Windows** (`Ivorisnoob/koda-windows`, WinUI 3 on .NET) and the **Koda Cloud** sync service (`Ivorisnoob/koda-cloud`, whose Rust client the `cloud/` folder builds in). They are native rewrites, not ports: no code is shared, so a change here never needs a matching edit there. But they import Android's backup file, so **the backup format is a cross-platform contract**: read `docs/identity.md` before changing a store's name or shape. A Linux app exists but is not announced; leave it out of public docs until the owner says so. The README's "Koda on other devices" table is where the family is listed.
 

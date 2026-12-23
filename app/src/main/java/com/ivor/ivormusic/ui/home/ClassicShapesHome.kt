@@ -1094,7 +1094,7 @@ internal fun ShapesArtists(
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         photos[artist.name]?.let { url ->
-                            coil.compose.AsyncImage(
+                            coil3.compose.AsyncImage(
                                 model = url,
                                 contentDescription = null,
                                 modifier = Modifier.fillMaxSize(),

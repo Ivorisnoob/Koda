@@ -1111,7 +1111,7 @@ private fun HistoryArtwork(songId: String, song: Song?, thumbnailUrl: String?) {
             ?: thumbnailUrl
             ?: song?.albumArtUri?.toString()
         if (model != null) {
-            coil.compose.AsyncImage(
+            coil3.compose.AsyncImage(
                 model = model,
                 contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,

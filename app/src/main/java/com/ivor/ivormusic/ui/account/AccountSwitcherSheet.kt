@@ -67,7 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.IncognitoMode
 import com.ivor.ivormusic.data.AccountSwitcher
 import com.ivor.ivormusic.data.Profile
