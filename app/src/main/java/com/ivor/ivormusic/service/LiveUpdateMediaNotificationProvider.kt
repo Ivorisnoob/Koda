@@ -38,6 +38,8 @@ class LiveUpdateMediaNotificationProvider(
         .setChannelId(MusicProgressLiveUpdate.CHANNEL_ID)
         .setChannelName(com.ivor.ivormusic.R.string.now_playing_channel_name)
         .build()
+        // Media3's own is a plain note; this is the icon the system's media player shows.
+        .apply { setSmallIcon(com.ivor.ivormusic.R.drawable.ic_playback_notification) }
     
     companion object {
         private const val TAG = "LiveUpdateMediaNotificationProvider"
