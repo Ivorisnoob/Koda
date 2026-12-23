@@ -448,7 +448,6 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
     // Qualities and Related
     private val _availableQualities = MutableStateFlow<List<VideoQuality>>(emptyList())
-    val availableQualities: StateFlow<List<VideoQuality>> = _availableQualities
 
     /** What the quality menu may offer right now: one entry per visible label. */
     val selectableQualities: StateFlow<List<VideoQuality>> =
@@ -1678,11 +1677,6 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         // Exact: an undo returns to the moment the skip took them from.
         _exoPlayer?.let { seekPlayerTo(it, notice.returnToMs, precise = true) }
         _positionMs.value = notice.returnToMs
-    }
-
-    fun dismissSkipNotice() {
-        skipNoticeJob?.cancel()
-        _skipNotice.value = null
     }
 
     /**

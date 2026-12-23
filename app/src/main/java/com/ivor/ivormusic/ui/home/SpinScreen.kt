@@ -21,14 +21,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -979,51 +976,3 @@ internal fun SpinButton(onClick: () -> Unit, size: Dp, modifier: Modifier = Modi
     }
 }
 
-/**
- * Spin as a badge on Your Mix's Play button, sat the way the incognito badge
- * sits on the profile avatar: a small disc on the lower edge, ringed in the
- * page colour so it reads as cut out of what it sits on. The theme's accent
- * rather than a second palette, so Play and the wheel read as one control
- * with two ways in. Dips on press and rolls into place once as it appears.
- */
-@Composable
-internal fun SpinBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "SpinBadgePress"
-    )
-    val turn = remember { Animatable(-150f) }
-    LaunchedEffect(Unit) {
-        turn.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow))
-    }
-    Surface(
-        onClick = onClick,
-        interactionSource = interaction,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        border = BorderStroke(3.dp, MaterialTheme.colorScheme.background),
-        modifier = modifier
-            .size(44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                Icons.Rounded.Casino,
-                contentDescription = stringResource(R.string.spin_title),
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer { rotationZ = turn.value }
-            )
-        }
-    }
-}

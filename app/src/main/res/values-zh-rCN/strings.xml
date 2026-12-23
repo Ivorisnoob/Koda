@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">视频模式需要联网。请在设置中关闭“仅本地”模式以观看视频。</string>
     <string name="local_only_video_search_subtitle">视频搜索需要联网。请在设置中关闭“仅本地”模式以搜索视频。</string>
     <string name="local_only_subscriptions_subtitle">订阅内容需要联网。请在设置中关闭“仅本地”模式以查看。</string>
-    <string name="local_only_video_library_subtitle">视频媒体库需要联网。请在设置中关闭“仅本地”模式以查看。</string>
     <string name="local_only_update_subtitle">检查更新需要联网。请在设置中关闭“仅本地”模式以检查更新。</string>
 
     <string name="crash_dialog_title">Koda 上次意外退出</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">最近的专辑</string>
     <string name="home_section_jump_back_in">继续收听</string>
-    <string name="your_mix_line1">你的</string>
-    <string name="your_mix_line2">混音</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s、%2$s</string>
     <string name="cd_profile">个人资料</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">快速选择</string>
     <string name="spotlight_your_playlists">你的歌单</string>
-    <string name="spotlight_from_your_library">来自你的媒体库</string>
     <string name="spotlight_caption_liked">来自你喜欢的歌曲</string>
     <string name="spotlight_caption_recent">来自你最近听过的内容</string>
     <string name="shortcut_liked_songs">喜欢的歌曲</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">切换到音乐模式</string>
     <string name="cd_switch_to_video">切换到视频模式</string>
-    <string name="cd_drag_to_reorder">拖动以重新排序</string>
     <string name="cd_favorite">收藏</string>
     <string name="cd_clear_search">清除搜索</string>
     <string name="queue_removed_snackbar">已移除 %1$s</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">无法保存</string>
     <string name="cd_in_this_playlist">已在此歌单中</string>
 
-    <string name="settings_section_you">账户</string>
-    <string name="settings_section_look_and_feel">外观</string>
-    <string name="settings_section_playback_and_content">播放与内容</string>
-    <string name="settings_section_system">系统</string>
     <string name="settings_section_about">关于</string>
     <string name="settings_account">账号</string>
     <string name="settings_appearance">外观</string>
     <string name="settings_player">播放器</string>
     <string name="settings_playback_and_quality">播放与画质</string>
-    <string name="settings_content_and_feeds">内容与信息流</string>
     <string name="settings_subscriptions">订阅</string>
-    <string name="settings_storage_and_cache">存储和缓存</string>
     <string name="settings_notifications">通知</string>
-    <string name="settings_local_library">本地媒体库</string>
     <string name="settings_backup_and_restore">备份与恢复</string>
-    <string name="settings_advanced">高级</string>
-    <string name="settings_advanced_value_xiaomi">在此设备上建议开启</string>
-    <string name="settings_advanced_value_other">扫描与电池修复</string>
     <string name="settings_version_subtitle">版本 %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">优先播放 HDR 视频</string>
     <string name="sp_prefer_hdr_sub">仅在显示屏和解码器均支持时使用 HDR</string>
@@ -194,7 +179,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube 正在限制来自此网络的请求。请稍后重试。</string>
 
     <string name="vhc_title">视频首页</string>
-    <string name="vhc_summary">信息流、导航项及其顺序</string>
     <string name="vhc_feed_section">首页信息流</string>
     <string name="vhc_recommendations">推荐与建议</string>
     <string name="vhc_recommendations_sub">在首页加载推荐视频</string>
@@ -202,11 +186,8 @@
     <string name="vhc_navigation_hint">隐藏你不使用的导航项。至少保留一项可见。</string>
     <string name="vhc_move_up">将%1$s上移</string>
     <string name="vhc_move_down">将%1$s下移</string>
-    <string name="vh_recommendations_off">推荐功能已关闭</string>
-    <string name="vh_recommendations_off_sub">启用后，Shorts 仍可能显示在这里。</string>
     <string name="vp_resumed_from">已从 %1$s 继续播放</string>
     <string name="vp_play_from_start">从头播放</string>
-    <string name="section_releases">发行作品</string>
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">点按收听</string>
     <string name="widget_pulse_label">脉搏</string>
@@ -220,10 +201,6 @@
     <string name="widget_action_pause">暂停</string>
     <string name="widget_action_next">下一首</string>
     <string name="widget_action_previous">上一首</string>
-    <string name="widget_action_shuffle">随机</string>
-    <string name="widget_action_repeat">循环</string>
-    <string name="widget_action_repeat_one">单曲循环</string>
-    <string name="widget_action_repeat_all">全部循环</string>
     <string name="widget_nothing_up_next">接下来没有内容</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -238,7 +215,6 @@
     <string name="action_check_updates">检查更新</string>
     <string name="action_got_it">知道了</string>
     <string name="action_like">喜欢</string>
-    <string name="action_refresh">刷新</string>
     <string name="spotlight_new_for_you">为你上新</string>
     <string name="spotlight_new_for_you_caption">你常听艺人尚未播放过的歌曲</string>
     <string name="spotlight_discovery_empty">暂无新的推荐</string>
@@ -256,7 +232,6 @@
     <string name="song_options_block_artist">不再推荐%1$s</string>
     <string name="song_options_speed">播放速度</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">正常速度</string>
     <string name="cd_speed_reset">恢复为正常速度</string>
     <string name="np_tile_radio">电台</string>
     <string name="np_tile_playlist">歌单</string>
@@ -274,7 +249,6 @@
     <string name="ps_lyrics">歌词</string>
     <string name="ps_up_next">接下来播放</string>
     <string name="ps_queue_empty">队列为空</string>
-    <string name="ps_queue">队列</string>
     <string name="queue_save_as_playlist">将队列存为歌单</string>
     <string name="queue_save_default_name">队列 · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -305,7 +279,6 @@
     <string name="vh_available_offline">可离线观看</string>
     <string name="vh_recommended_for_you">为你推荐</string>
     <string name="vh_trending_videos">热门视频</string>
-    <string name="vh_from_subscriptions">来自你的订阅</string>
     <string name="vh_no_subscriptions">还没有订阅</string>
     <string name="vh_no_subscriptions_sub">订阅频道后，其最新视频会显示在首页</string>
     <string name="vh_youre_offline">你已离线</string>

@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">מצב הווידאו דורש אינטרנט. כבה מקומי בלבד בהגדרות כדי לצפות בסרטונים.</string>
     <string name="local_only_video_search_subtitle">חיפוש סרטונים דורש אינטרנט. כבה מקומי בלבד בהגדרות כדי לחפש סרטונים.</string>
     <string name="local_only_subscriptions_subtitle">המינויים דורשים אינטרנט. כבה מקומי בלבד בהגדרות כדי לראות אותם.</string>
-    <string name="local_only_video_library_subtitle">ספריית הווידאו דורשת אינטרנט. כבה מקומי בלבד בהגדרות כדי לראות אותה.</string>
     <string name="local_only_update_subtitle">בדיקת עדכונים דורשת אינטרנט. כבה מקומי בלבד בהגדרות כדי לבדוק עדכונים.</string>
 
     <string name="crash_dialog_title">Koda קרס בפעם הקודמת</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">אלבומים אחרונים</string>
     <string name="home_section_jump_back_in">המשך להאזין</string>
-    <string name="your_mix_line1">המיקס</string>
-    <string name="your_mix_line2">שלך</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">פרופיל</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">בחירות מהירות</string>
     <string name="spotlight_your_playlists">רשימות ההשמעה שלך</string>
-    <string name="spotlight_from_your_library">מהספרייה שלך</string>
     <string name="spotlight_caption_liked">משירים שאהבת</string>
     <string name="spotlight_caption_recent">ממה שהאזנת לו לאחרונה</string>
     <string name="shortcut_liked_songs">שירים שאהבת</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">החלף למצב מוזיקה</string>
     <string name="cd_switch_to_video">החלף למצב וידאו</string>
-    <string name="cd_drag_to_reorder">גרור כדי לסדר מחדש</string>
     <string name="cd_favorite">מועדף</string>
     <string name="cd_clear_search">נקה חיפוש</string>
     <string name="queue_removed_snackbar">%1$s הוסר</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">לא ניתן היה לשמור</string>
     <string name="cd_in_this_playlist">כבר ברשימה הזאת</string>
 
-    <string name="settings_section_you">אתה</string>
-    <string name="settings_section_look_and_feel">מראה ותחושה</string>
-    <string name="settings_section_playback_and_content">השמעה ותוכן</string>
-    <string name="settings_section_system">מערכת</string>
     <string name="settings_section_about">אודות</string>
     <string name="settings_account">חשבון</string>
     <string name="settings_appearance">מראה</string>
     <string name="settings_player">נגן</string>
     <string name="settings_playback_and_quality">השמעה ואיכות</string>
-    <string name="settings_content_and_feeds">תוכן ופידים</string>
     <string name="settings_subscriptions">מינויים</string>
-    <string name="settings_storage_and_cache">אחסון ומטמון</string>
     <string name="settings_notifications">התראות</string>
-    <string name="settings_local_library">ספרייה מקומית</string>
     <string name="settings_backup_and_restore">גיבוי ושחזור</string>
-    <string name="settings_advanced">מתקדם</string>
-    <string name="settings_advanced_value_xiaomi">מומלץ במכשיר הזה</string>
-    <string name="settings_advanced_value_other">תיקוני סריקה וסוללה</string>
     <string name="settings_version_subtitle">גרסה %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">העדפת וידאו HDR</string>
     <string name="sp_prefer_hdr_sub">שימוש ב-HDR רק כשהצג והמפענח תומכים בו</string>
@@ -202,7 +187,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube מגביל בקשות מהרשת הזו. נסה שוב בעוד רגע.</string>
 
     <string name="vhc_title">בית הווידאו</string>
-    <string name="vhc_summary">הפיד, היעדים והסדר שלהם</string>
     <string name="vhc_feed_section">פיד הבית</string>
     <string name="vhc_recommendations">המלצות והצעות</string>
     <string name="vhc_recommendations_sub">טען סרטונים מומלצים במסך הבית</string>
@@ -210,11 +194,8 @@
     <string name="vhc_navigation_hint">הסתר כל יעד שאינך משתמש בו. לפחות יעד אחד יישאר גלוי.</string>
     <string name="vhc_move_up">הזז את %1$s למעלה</string>
     <string name="vhc_move_down">הזז את %1$s למטה</string>
-    <string name="vh_recommendations_off">ההמלצות כבויות</string>
-    <string name="vh_recommendations_off_sub">Shorts עדיין עשוי להופיע כאן כשהאפשרות מופעלת.</string>
     <string name="vp_resumed_from">התחדש מ-%1$s</string>
     <string name="vp_play_from_start">הפעל מההתחלה</string>
-    <string name="section_releases">הוצאות</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">הקש כדי להאזין</string>
@@ -229,10 +210,6 @@
     <string name="widget_action_pause">השהה</string>
     <string name="widget_action_next">הבא</string>
     <string name="widget_action_previous">הקודם</string>
-    <string name="widget_action_shuffle">ערבוב</string>
-    <string name="widget_action_repeat">חזרה</string>
-    <string name="widget_action_repeat_one">חזרה על אחד</string>
-    <string name="widget_action_repeat_all">חזרה על הכול</string>
     <string name="widget_nothing_up_next">אין הבא בתור</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -247,7 +224,6 @@
     <string name="action_check_updates">בדוק עדכונים</string>
     <string name="action_got_it">הבנתי</string>
     <string name="action_like">אהבתי</string>
-    <string name="action_refresh">רענן</string>
     <string name="spotlight_new_for_you">חדש בשבילך</string>
     <string name="spotlight_new_for_you_caption">שירים שלא ניגנת, מאמנים שאתה כן מנגן</string>
     <string name="spotlight_discovery_empty">עדיין אין הצעות חדשות</string>
@@ -265,7 +241,6 @@
     <string name="song_options_block_artist">אל תמליץ על %1$s</string>
     <string name="song_options_speed">מהירות ניגון</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">מהירות רגילה</string>
     <string name="cd_speed_reset">אפס למהירות רגילה</string>
     <string name="np_tile_radio">רדיו</string>
     <string name="np_tile_playlist">פלייליסט</string>
@@ -283,7 +258,6 @@
     <string name="ps_lyrics">מילים</string>
     <string name="ps_up_next">הבא בתור</string>
     <string name="ps_queue_empty">התור ריק</string>
-    <string name="ps_queue">תור</string>
     <string name="queue_save_as_playlist">שמור תור כרשימת השמעה</string>
     <string name="queue_save_default_name">תור · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -314,7 +288,6 @@
     <string name="vh_available_offline">זמין ללא חיבור</string>
     <string name="vh_recommended_for_you">מומלצים בשבילך</string>
     <string name="vh_trending_videos">סרטונים טרנדיים</string>
-    <string name="vh_from_subscriptions">מהמינויים שלך</string>
     <string name="vh_no_subscriptions">עדיין אין מינויים</string>
     <string name="vh_no_subscriptions_sub">הירשם לערוצים כדי לראות את הסרטונים האחרונים שלהם בבית</string>
     <string name="vh_youre_offline">אתה לא מחובר</string>

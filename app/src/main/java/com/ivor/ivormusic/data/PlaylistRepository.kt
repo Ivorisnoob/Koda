@@ -164,23 +164,6 @@ class PlaylistRepository(private val context: Context, private val profileId: St
         savePlaylist(target, updatedPlaylist)
     }
 
-    suspend fun moveSongInPlaylist(
-        playlistId: String,
-        fromIndex: Int,
-        toIndex: Int
-    ) = writing { target ->
-        val playlist = playlistsOf(target).find { it.id == playlistId } ?: return@writing
-        if (fromIndex == toIndex) return@writing
-        if (fromIndex !in playlist.songs.indices || toIndex !in playlist.songs.indices) return@writing
-
-        val reorderedSongs = playlist.songs.toMutableList().apply {
-            val movedSong = removeAt(fromIndex)
-            add(toIndex, movedSong)
-        }
-
-        savePlaylist(target, playlist.copy(songs = reorderedSongs))
-    }
-
     suspend fun replacePlaylistSongs(
         playlistId: String,
         songs: List<Song>

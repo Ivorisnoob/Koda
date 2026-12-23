@@ -319,17 +319,6 @@ class StatsRepository(private val context: Context, private val profileId: Strin
     private fun localDayOf(timestamp: Long): Long =
         (timestamp + java.util.TimeZone.getDefault().getOffset(timestamp)) / 86_400_000L
 
-    suspend fun getMonthlyPlays(): Map<String, Int> = withContext(Dispatchers.Default) {
-        val history = loadHistory()
-        val calendar = Calendar.getInstance()
-        history.groupBy {
-            calendar.timeInMillis = it.timestamp
-            val month = calendar.get(Calendar.MONTH) + 1
-            val year = calendar.get(Calendar.YEAR)
-            "$year-${month.toString().padStart(2, '0')}"
-        }.mapValues { it.value.size }
-    }
-
     suspend fun getDailyPlays(daysLimit: Int = 7): Map<String, Int> = withContext(Dispatchers.Default) {
         val history = loadHistory()
         val calendar = Calendar.getInstance()

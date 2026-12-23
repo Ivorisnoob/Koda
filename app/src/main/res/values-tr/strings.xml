@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Video modu internet gerektirir. Video izlemek için Ayarlar\'dan Yalnızca yerel modunu kapatın.</string>
     <string name="local_only_video_search_subtitle">Video araması internet gerektirir. Video aramak için Ayarlar\'dan Yalnızca yerel modunu kapatın.</string>
     <string name="local_only_subscriptions_subtitle">Abonelikler internet gerektirir. Görmek için Ayarlar\'dan Yalnızca yerel modunu kapatın.</string>
-    <string name="local_only_video_library_subtitle">Video kitaplığı internet gerektirir. Görmek için Ayarlar\'dan Yalnızca yerel modunu kapatın.</string>
     <string name="local_only_update_subtitle">Güncelleme kontrolü internet gerektirir. Kontrol etmek için Ayarlar\'dan Yalnızca yerel modunu kapatın.</string>
 
     <string name="crash_dialog_title">Koda geçen sefer çöktü</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Son albümler</string>
     <string name="home_section_jump_back_in">Kaldığın yerden devam et</string>
-    <string name="your_mix_line1">Senin</string>
-    <string name="your_mix_line2">miks</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profil</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Hızlı seçimler</string>
     <string name="spotlight_your_playlists">Oynatma listelerin</string>
-    <string name="spotlight_from_your_library">Kitaplığından</string>
     <string name="spotlight_caption_liked">Beğendiğin şarkılardan</string>
     <string name="spotlight_caption_recent">Son zamanlarda dinlediklerinden</string>
     <string name="shortcut_liked_songs">Beğenilen şarkılar</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Müzik moduna geç</string>
     <string name="cd_switch_to_video">Video moduna geç</string>
-    <string name="cd_drag_to_reorder">Yeniden sıralamak için sürükle</string>
     <string name="cd_favorite">Favori</string>
     <string name="cd_clear_search">Aramayı temizle</string>
     <string name="queue_removed_snackbar">%1$s kaldırıldı</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Kaydedilemedi</string>
     <string name="cd_in_this_playlist">Bu listede var</string>
 
-    <string name="settings_section_you">Sen</string>
-    <string name="settings_section_look_and_feel">Görünüm</string>
-    <string name="settings_section_playback_and_content">Oynatma ve içerik</string>
-    <string name="settings_section_system">Sistem</string>
     <string name="settings_section_about">Hakkında</string>
     <string name="settings_account">Hesap</string>
     <string name="settings_appearance">Görünüm</string>
     <string name="settings_player">Oynatıcı</string>
     <string name="settings_playback_and_quality">Oynatma ve kalite</string>
-    <string name="settings_content_and_feeds">İçerik ve akışlar</string>
     <string name="settings_subscriptions">Abonelikler</string>
-    <string name="settings_storage_and_cache">Depolama ve önbellek</string>
     <string name="settings_notifications">Bildirimler</string>
-    <string name="settings_local_library">Yerel kitaplık</string>
     <string name="settings_backup_and_restore">Yedekleme ve geri yükleme</string>
-    <string name="settings_advanced">Gelişmiş</string>
-    <string name="settings_advanced_value_xiaomi">Bu cihazda önerilir</string>
-    <string name="settings_advanced_value_other">Tarama ve pil düzeltmeleri</string>
     <string name="settings_version_subtitle">Sürüm %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">HDR videoyu tercih et</string>
     <string name="sp_prefer_hdr_sub">HDR\'yi yalnızca ekran ve kod çözücü desteklediğinde kullan</string>
@@ -197,7 +182,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube bu ağdan gelen istekleri sınırlandırıyor. Birazdan tekrar deneyin.</string>
 
     <string name="vhc_title">Video Ana Sayfası</string>
-    <string name="vhc_summary">Besleme, hedefler ve sıraları</string>
     <string name="vhc_feed_section">Ana sayfa beslemesi</string>
     <string name="vhc_recommendations">Öneriler ve tavsiyeler</string>
     <string name="vhc_recommendations_sub">Ana Sayfada önerilen videoları yükle</string>
@@ -205,11 +189,8 @@
     <string name="vhc_navigation_hint">Kullanmadığınız hedefleri gizleyin. En az biri görünür kalır.</string>
     <string name="vhc_move_up">%1$s öğesini yukarı taşı</string>
     <string name="vhc_move_down">%1$s öğesini aşağı taşı</string>
-    <string name="vh_recommendations_off">Öneriler kapalı</string>
-    <string name="vh_recommendations_off_sub">Etkinleştirildiğinde Shorts burada yine de görünebilir.</string>
     <string name="vp_resumed_from">%1$s konumundan devam edildi</string>
     <string name="vp_play_from_start">Baştan oynat</string>
-    <string name="section_releases">Yayınlar</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Dinlemek için dokun</string>
@@ -224,10 +205,6 @@
     <string name="widget_action_pause">Duraklat</string>
     <string name="widget_action_next">Sonraki</string>
     <string name="widget_action_previous">Önceki</string>
-    <string name="widget_action_shuffle">Karıştır</string>
-    <string name="widget_action_repeat">Tekrarla</string>
-    <string name="widget_action_repeat_one">Tekini tekrarla</string>
-    <string name="widget_action_repeat_all">Tümünü tekrarla</string>
     <string name="widget_nothing_up_next">Sırada bir şey yok</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -242,7 +219,6 @@
     <string name="action_check_updates">Güncellemeleri denetle</string>
     <string name="action_got_it">Anladım</string>
     <string name="action_like">Beğen</string>
-    <string name="action_refresh">Yenile</string>
     <string name="spotlight_new_for_you">Senin için yeniler</string>
     <string name="spotlight_new_for_you_caption">Dinlediğin sanatçılardan henüz çalmadığın şarkılar</string>
     <string name="spotlight_discovery_empty">Önerecek yeni bir şey yok</string>
@@ -260,7 +236,6 @@
     <string name="song_options_block_artist">%1$s\'ı önerme</string>
     <string name="song_options_speed">Oynatma hızı</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Normal hız</string>
     <string name="cd_speed_reset">Hızı normale döndür</string>
     <string name="np_tile_radio">Radyo</string>
     <string name="np_tile_playlist">Liste</string>
@@ -278,7 +253,6 @@
     <string name="ps_lyrics">Şarkı sözleri</string>
     <string name="ps_up_next">Sıradaki</string>
     <string name="ps_queue_empty">Sıra boş</string>
-    <string name="ps_queue">SIRA</string>
     <string name="queue_save_as_playlist">Sırayı liste olarak kaydet</string>
     <string name="queue_save_default_name">Sıra · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -309,7 +283,6 @@
     <string name="vh_available_offline">Çevrimdışı kullanılabilir</string>
     <string name="vh_recommended_for_you">Sana önerilenler</string>
     <string name="vh_trending_videos">Trend videolar</string>
-    <string name="vh_from_subscriptions">Aboneliklerinden</string>
     <string name="vh_no_subscriptions">Henüz abonelik yok</string>
     <string name="vh_no_subscriptions_sub">En yeni videolarını Ana Sayfada görmek için kanallara abone ol</string>
     <string name="vh_youre_offline">Çevrimdışısın</string>

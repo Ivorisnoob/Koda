@@ -4555,24 +4555,6 @@ private fun ActionDock(
 
 // ---------------- Helpers ----------------
 
-@Composable
-fun PlayerIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    tint: Color = Color.White
-) {
-    FilledIconButton(
-        onClick = onClick,
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = Color.Black.copy(alpha = 0.5f),
-            contentColor = tint
-        )
-    ) {
-        Icon(icon, contentDescription)
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressivePlayPauseButton(

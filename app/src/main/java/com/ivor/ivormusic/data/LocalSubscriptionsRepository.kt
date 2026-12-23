@@ -74,10 +74,6 @@ class LocalSubscriptionsRepository(context: Context) {
 
     fun getAll(): List<LocalSubscription> = subscriptionsState.value
 
-    /** Local subscriptions sorted A-Z, for the "All channels" list. */
-    fun getAllSortedByName(): List<LocalSubscription> =
-        subscriptionsState.value.sortedBy { it.name.lowercase() }
-
     /** Moves one local subscription within the persisted list. */
     fun moveSubscription(channelId: String, offset: Int) {
         if (offset == 0) return

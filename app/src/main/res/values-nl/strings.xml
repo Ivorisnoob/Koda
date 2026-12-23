@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">De videomodus heeft internet nodig. Zet Alleen lokaal uit in de instellingen om video\'s te bekijken.</string>
     <string name="local_only_video_search_subtitle">Videozoeken heeft internet nodig. Zet Alleen lokaal uit in de instellingen om video\'s te zoeken.</string>
     <string name="local_only_subscriptions_subtitle">Abonnementen hebben internet nodig. Zet Alleen lokaal uit in de instellingen om ze te zien.</string>
-    <string name="local_only_video_library_subtitle">De videobibliotheek heeft internet nodig. Zet Alleen lokaal uit in de instellingen om hem te zien.</string>
     <string name="local_only_update_subtitle">Controleren op updates heeft internet nodig. Zet Alleen lokaal uit in de instellingen om op updates te controleren.</string>
 
     <string name="crash_dialog_title">Koda is de vorige keer gecrasht</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Recente albums</string>
     <string name="home_section_jump_back_in">Doorgaan waar je was</string>
-    <string name="your_mix_line1">Jouw</string>
-    <string name="your_mix_line2">mix</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profiel</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Snelle keuzes</string>
     <string name="spotlight_your_playlists">Jouw afspeellijsten</string>
-    <string name="spotlight_from_your_library">Uit jouw bibliotheek</string>
     <string name="spotlight_caption_liked">Van nummers die je leuk vindt</string>
     <string name="spotlight_caption_recent">Van wat je laatst hebt beluisterd</string>
     <string name="shortcut_liked_songs">Favoriete nummers</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Wisselen naar muziekmodus</string>
     <string name="cd_switch_to_video">Wisselen naar videomodus</string>
-    <string name="cd_drag_to_reorder">Sleep om te herordenen</string>
     <string name="cd_favorite">Favoriet</string>
     <string name="cd_clear_search">Zoekopdracht wissen</string>
     <string name="queue_removed_snackbar">%1$s verwijderd</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Kon niet worden opgeslagen</string>
     <string name="cd_in_this_playlist">Zit al in deze lijst</string>
 
-    <string name="settings_section_you">Jij</string>
-    <string name="settings_section_look_and_feel">Uiterlijk</string>
-    <string name="settings_section_playback_and_content">Afspelen en inhoud</string>
-    <string name="settings_section_system">Systeem</string>
     <string name="settings_section_about">Over</string>
     <string name="settings_account">Account</string>
     <string name="settings_appearance">Uiterlijk</string>
     <string name="settings_player">Speler</string>
     <string name="settings_playback_and_quality">Afspelen en kwaliteit</string>
-    <string name="settings_content_and_feeds">Inhoud en feeds</string>
     <string name="settings_subscriptions">Abonnementen</string>
-    <string name="settings_storage_and_cache">Opslag en cache</string>
     <string name="settings_notifications">Meldingen</string>
-    <string name="settings_local_library">Lokale bibliotheek</string>
     <string name="settings_backup_and_restore">Back-up en herstellen</string>
-    <string name="settings_advanced">Geavanceerd</string>
-    <string name="settings_advanced_value_xiaomi">Aanbevolen op dit apparaat</string>
-    <string name="settings_advanced_value_other">Scan- en batterijoplossingen</string>
     <string name="settings_version_subtitle">Versie %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">HDR-video verkiezen</string>
     <string name="sp_prefer_hdr_sub">HDR alleen gebruiken als het scherm en de decoder dit ondersteunen</string>
@@ -197,7 +182,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube beperkt aanvragen vanaf dit netwerk. Probeer het over een moment opnieuw.</string>
 
     <string name="vhc_title">Videostart</string>
-    <string name="vhc_summary">De feed, de bestemmingen en hun volgorde</string>
     <string name="vhc_feed_section">Startfeed</string>
     <string name="vhc_recommendations">Aanbevelingen en suggesties</string>
     <string name="vhc_recommendations_sub">Voorgestelde video\'s laden op Start</string>
@@ -205,11 +189,8 @@
     <string name="vhc_navigation_hint">Verberg elke bestemming die je niet gebruikt. Er blijft er minstens één zichtbaar.</string>
     <string name="vhc_move_up">%1$s omhoog verplaatsen</string>
     <string name="vhc_move_down">%1$s omlaag verplaatsen</string>
-    <string name="vh_recommendations_off">Aanbevelingen staan uit</string>
-    <string name="vh_recommendations_off_sub">Shorts kunnen hier nog steeds verschijnen als ze zijn ingeschakeld.</string>
     <string name="vp_resumed_from">Hervat vanaf %1$s</string>
     <string name="vp_play_from_start">Vanaf het begin afspelen</string>
-    <string name="section_releases">Releases</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Tik om te luisteren</string>
@@ -224,10 +205,6 @@
     <string name="widget_action_pause">Pauzeren</string>
     <string name="widget_action_next">Volgende</string>
     <string name="widget_action_previous">Vorige</string>
-    <string name="widget_action_shuffle">Shuffle</string>
-    <string name="widget_action_repeat">Herhalen</string>
-    <string name="widget_action_repeat_one">Eén herhalen</string>
-    <string name="widget_action_repeat_all">Alles herhalen</string>
     <string name="widget_nothing_up_next">Niets hierna</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -242,7 +219,6 @@
     <string name="action_check_updates">Controleren op updates</string>
     <string name="action_got_it">Begrepen</string>
     <string name="action_like">Leuk</string>
-    <string name="action_refresh">Vernieuwen</string>
     <string name="spotlight_new_for_you">Nieuw voor jou</string>
     <string name="spotlight_new_for_you_caption">Nummers die je nog niet hebt afgespeeld, van artiesten die je wel luistert</string>
     <string name="spotlight_discovery_empty">Nog geen nieuwe suggesties</string>
@@ -260,7 +236,6 @@
     <string name="song_options_block_artist">%1$s niet aanbevelen</string>
     <string name="song_options_speed">Afspeelsnelheid</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Normale snelheid</string>
     <string name="cd_speed_reset">Terugzetten naar normale snelheid</string>
     <string name="np_tile_radio">Radio</string>
     <string name="np_tile_playlist">Afspeellijst</string>
@@ -278,7 +253,6 @@
     <string name="ps_lyrics">Songteksten</string>
     <string name="ps_up_next">Hierna</string>
     <string name="ps_queue_empty">Wachtrij is leeg</string>
-    <string name="ps_queue">WACHTRIJ</string>
     <string name="queue_save_as_playlist">Wachtrij opslaan als afspeellijst</string>
     <string name="queue_save_default_name">Wachtrij · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -309,7 +283,6 @@
     <string name="vh_available_offline">Offline beschikbaar</string>
     <string name="vh_recommended_for_you">Aanbevolen voor jou</string>
     <string name="vh_trending_videos">Trending video\'s</string>
-    <string name="vh_from_subscriptions">Van je abonnementen</string>
     <string name="vh_no_subscriptions">Nog geen abonnementen</string>
     <string name="vh_no_subscriptions_sub">Abonneer je op kanalen om hun nieuwste video\'s op Start te zien</string>
     <string name="vh_youre_offline">Je bent offline</string>

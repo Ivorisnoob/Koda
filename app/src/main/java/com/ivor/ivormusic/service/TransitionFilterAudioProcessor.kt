@@ -71,10 +71,6 @@ class TransitionFilterAudioProcessor : BaseAudioProcessor() {
         requestedLowPassHz = lowPassHz
     }
 
-    fun clearSweep() {
-        requestedSweep = 0f
-    }
-
     /**
      * [amount] 0..1: how far the track has been handed over to its own echo.
      * [delayMs] is the repeat time, read when the echo starts.

@@ -329,9 +329,6 @@ internal fun normalizedVideoQualityLabel(label: String): String = label
 internal val VideoQuality.resolutionHeight: Int
     get() = resolution.takeWhile(Char::isDigit).toIntOrNull() ?: 0
 
-internal val VideoQuality.resolutionFrameRate: Int
-    get() = resolution.substringAfter('p', "").takeWhile(Char::isDigit).toIntOrNull() ?: 30
-
 /** Closest safe rendition after an HDR source or decoder failure. */
 internal fun bestSdrFallback(
     qualities: List<VideoQuality>,

@@ -284,11 +284,6 @@ object CacheManager {
     }
 
     /**
-     * Get the SimpleCache instance. Returns null if not initialized.
-     */
-    fun getCache(): SimpleCache? = simpleCache
-
-    /**
      * Mark one player surface as using the transient video cache.
      *
      * Owners are names rather than a count so repeated play/open calls from a
@@ -793,13 +788,6 @@ object CacheManager {
         if (cache != null) {
             _currentCacheSizeBytes.value = cache.cacheSpace
         }
-    }
-
-    /**
-     * Get current cache size in bytes.
-     */
-    fun getCacheSizeBytes(): Long {
-        return simpleCache?.cacheSpace ?: 0L
     }
 
     /**

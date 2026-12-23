@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Mode video butuh internet. Matikan mode khusus lokal di Setelan untuk menonton video.</string>
     <string name="local_only_video_search_subtitle">Penelusuran video butuh internet. Matikan mode khusus lokal di Setelan untuk menelusuri video.</string>
     <string name="local_only_subscriptions_subtitle">Subscription butuh internet. Matikan mode khusus lokal di Setelan untuk melihatnya.</string>
-    <string name="local_only_video_library_subtitle">Koleksi video butuh internet. Matikan mode khusus lokal di Setelan untuk melihatnya.</string>
     <string name="local_only_update_subtitle">Pemeriksaan pembaruan butuh internet. Matikan mode khusus lokal di Setelan untuk memeriksa pembaruan.</string>
 
     <string name="crash_dialog_title">Koda crash pada sesi sebelumnya</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Album terbaru</string>
     <string name="home_section_jump_back_in">Lanjutkan</string>
-    <string name="your_mix_line1">Mix</string>
-    <string name="your_mix_line2">kamu</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profil</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Pilihan cepat</string>
     <string name="spotlight_your_playlists">Playlist kamu</string>
-    <string name="spotlight_from_your_library">Dari koleksimu</string>
     <string name="spotlight_caption_liked">Dari lagu yang kamu sukai</string>
     <string name="spotlight_caption_recent">Dari yang baru saja kamu putar</string>
     <string name="shortcut_liked_songs">Lagu yang disukai</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Beralih ke mode musik</string>
     <string name="cd_switch_to_video">Beralih ke mode video</string>
-    <string name="cd_drag_to_reorder">Tarik untuk mengurutkan ulang</string>
     <string name="cd_favorite">Favorit</string>
     <string name="cd_clear_search">Hapus penelusuran</string>
     <string name="queue_removed_snackbar">%1$s dihapus</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Tidak bisa menyimpan</string>
     <string name="cd_in_this_playlist">Ada di playlist ini</string>
 
-    <string name="settings_section_you">Anda</string>
-    <string name="settings_section_look_and_feel">Tampilan</string>
-    <string name="settings_section_playback_and_content">Pemutaran dan konten</string>
-    <string name="settings_section_system">Sistem</string>
     <string name="settings_section_about">Tentang</string>
     <string name="settings_account">Akun</string>
     <string name="settings_appearance">Tampilan</string>
     <string name="settings_player">Pemutar</string>
     <string name="settings_playback_and_quality">Pemutaran dan kualitas</string>
-    <string name="settings_content_and_feeds">Konten dan feed</string>
     <string name="settings_subscriptions">Subscription</string>
-    <string name="settings_storage_and_cache">Penyimpanan dan cache</string>
     <string name="settings_notifications">Notifikasi</string>
-    <string name="settings_local_library">Koleksi lokal</string>
     <string name="settings_backup_and_restore">Backup dan pulihkan</string>
-    <string name="settings_advanced">Lanjutan</string>
-    <string name="settings_advanced_value_xiaomi">Direkomendasikan di perangkat ini</string>
-    <string name="settings_advanced_value_other">Perbaikan pemindaian dan baterai</string>
     <string name="settings_version_subtitle">Versi %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Prioritaskan video HDR</string>
     <string name="sp_prefer_hdr_sub">Gunakan HDR hanya jika layar dan dekoder mendukungnya</string>
@@ -194,7 +179,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube membatasi permintaan dari jaringan ini. Coba lagi sebentar lagi.</string>
 
     <string name="vhc_title">Beranda Video</string>
-    <string name="vhc_summary">Feed, tujuan, dan urutannya</string>
     <string name="vhc_feed_section">Feed beranda</string>
     <string name="vhc_recommendations">Rekomendasi dan saran</string>
     <string name="vhc_recommendations_sub">Muat video yang disarankan di Beranda</string>
@@ -202,11 +186,8 @@
     <string name="vhc_navigation_hint">Sembunyikan tujuan mana pun yang tidak kamu gunakan. Minimal satu tetap terlihat.</string>
     <string name="vhc_move_up">Pindahkan %1$s ke atas</string>
     <string name="vhc_move_down">Pindahkan %1$s ke bawah</string>
-    <string name="vh_recommendations_off">Rekomendasi nonaktif</string>
-    <string name="vh_recommendations_off_sub">Shorts masih bisa muncul di sini jika diaktifkan.</string>
     <string name="vp_resumed_from">Dilanjutkan dari %1$s</string>
     <string name="vp_play_from_start">Putar dari awal</string>
-    <string name="section_releases">Rilisan</string>
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Ketuk untuk mendengarkan</string>
     <string name="widget_pulse_label">Pulse</string>
@@ -220,10 +201,6 @@
     <string name="widget_action_pause">Jeda</string>
     <string name="widget_action_next">Berikutnya</string>
     <string name="widget_action_previous">Sebelumnya</string>
-    <string name="widget_action_shuffle">Acak</string>
-    <string name="widget_action_repeat">Ulangi</string>
-    <string name="widget_action_repeat_one">Ulangi satu</string>
-    <string name="widget_action_repeat_all">Ulangi semua</string>
     <string name="widget_nothing_up_next">Tidak ada berikutnya</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -238,7 +215,6 @@
     <string name="action_check_updates">Periksa Pembaruan</string>
     <string name="action_got_it">Mengerti</string>
     <string name="action_like">Suka</string>
-    <string name="action_refresh">Muat ulang</string>
     <string name="spotlight_new_for_you">Baru untukmu</string>
     <string name="spotlight_new_for_you_caption">Lagu yang belum kamu putar, dari artis yang kamu dengarkan</string>
     <string name="spotlight_discovery_empty">Belum ada saran baru</string>
@@ -256,7 +232,6 @@
     <string name="song_options_block_artist">Jangan rekomendasikan %1$s</string>
     <string name="song_options_speed">Kecepatan pemutaran</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Kecepatan normal</string>
     <string name="cd_speed_reset">Kembalikan ke kecepatan normal</string>
     <string name="np_tile_radio">Radio</string>
     <string name="np_tile_playlist">Playlist</string>
@@ -274,7 +249,6 @@
     <string name="ps_lyrics">Lirik</string>
     <string name="ps_up_next">Berikutnya</string>
     <string name="ps_queue_empty">Antrean kosong</string>
-    <string name="ps_queue">ANTREAN</string>
     <string name="queue_save_as_playlist">Simpan antrean sebagai playlist</string>
     <string name="queue_save_default_name">Antrean · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -305,7 +279,6 @@
     <string name="vh_available_offline">Tersedia offline</string>
     <string name="vh_recommended_for_you">Rekomendasi Untukmu</string>
     <string name="vh_trending_videos">Video Trending</string>
-    <string name="vh_from_subscriptions">Dari subscription-mu</string>
     <string name="vh_no_subscriptions">Belum ada subscription</string>
     <string name="vh_no_subscriptions_sub">Subscribe channel agar video terbaru mereka muncul di Beranda</string>
     <string name="vh_youre_offline">Kamu offline</string>

@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">影片模式需要網際網路。請前往設定關閉「僅本機」模式以觀看影片。</string>
     <string name="local_only_video_search_subtitle">影片搜尋需要網際網路。請前往設定關閉「僅本機」模式以搜尋影片。</string>
     <string name="local_only_subscriptions_subtitle">訂閱內容需要網際網路。請前往設定關閉「僅本機」模式以查看。</string>
-    <string name="local_only_video_library_subtitle">影片媒體庫需要網際網路。請前往設定關閉「僅本機」模式以查看。</string>
     <string name="local_only_update_subtitle">檢查更新需要網際網路。請前往設定關閉「僅本機」模式以檢查更新。</string>
 
     <string name="crash_dialog_title">Koda 上次發生當機</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">最近專輯</string>
     <string name="home_section_jump_back_in">接著聽</string>
-    <string name="your_mix_line1">你的</string>
-    <string name="your_mix_line2">合輯</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s、%2$s</string>
     <string name="cd_profile">個人資料</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">快速精選</string>
     <string name="spotlight_your_playlists">你的播放清單</string>
-    <string name="spotlight_from_your_library">來自你的媒體庫</string>
     <string name="spotlight_caption_liked">來自你喜歡的歌曲</string>
     <string name="spotlight_caption_recent">來自你最近聆聽的內容</string>
     <string name="shortcut_liked_songs">喜歡的歌曲</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">切換至音樂模式</string>
     <string name="cd_switch_to_video">切換至影片模式</string>
-    <string name="cd_drag_to_reorder">拖曳以重新排序</string>
     <string name="cd_favorite">收藏</string>
     <string name="cd_clear_search">清除搜尋</string>
     <string name="queue_removed_snackbar">已移除 %1$s</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">無法儲存</string>
     <string name="cd_in_this_playlist">已在這份播放清單中</string>
 
-    <string name="settings_section_you">帳戶</string>
-    <string name="settings_section_look_and_feel">外觀</string>
-    <string name="settings_section_playback_and_content">播放與內容</string>
-    <string name="settings_section_system">系統</string>
     <string name="settings_section_about">關於</string>
     <string name="settings_account">帳號</string>
     <string name="settings_appearance">外觀</string>
     <string name="settings_player">播放器</string>
     <string name="settings_playback_and_quality">播放與畫質</string>
-    <string name="settings_content_and_feeds">內容與動態消息</string>
     <string name="settings_subscriptions">訂閱項目</string>
-    <string name="settings_storage_and_cache">儲存空間與快取</string>
     <string name="settings_notifications">通知</string>
-    <string name="settings_local_library">本機媒體庫</string>
     <string name="settings_backup_and_restore">備份與還原</string>
-    <string name="settings_advanced">進階</string>
-    <string name="settings_advanced_value_xiaomi">建議在此裝置上啟用</string>
-    <string name="settings_advanced_value_other">掃描與電池修正</string>
     <string name="settings_version_subtitle">版本 %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">優先播放 HDR 影片</string>
     <string name="sp_prefer_hdr_sub">僅在顯示器和解碼器均支援時使用 HDR</string>
@@ -194,7 +179,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube 正在限制此網路的要求。請稍後再試。</string>
 
     <string name="vhc_title">影片首頁</string>
-    <string name="vhc_summary">動態消息、導覽項目及其順序</string>
     <string name="vhc_feed_section">首頁動態消息</string>
     <string name="vhc_recommendations">推薦與建議</string>
     <string name="vhc_recommendations_sub">在首頁載入建議影片</string>
@@ -202,11 +186,8 @@
     <string name="vhc_navigation_hint">隱藏你不使用的導覽項目。至少會保留一項顯示。</string>
     <string name="vhc_move_up">將%1$s上移</string>
     <string name="vhc_move_down">將%1$s下移</string>
-    <string name="vh_recommendations_off">推薦功能已關閉</string>
-    <string name="vh_recommendations_off_sub">啟用後，Shorts 仍可能顯示在這裡。</string>
     <string name="vp_resumed_from">已從 %1$s 繼續播放</string>
     <string name="vp_play_from_start">從頭播放</string>
-    <string name="section_releases">發行作品</string>
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">輕觸以聆聽</string>
     <string name="widget_pulse_label">脈搏</string>
@@ -220,10 +201,6 @@
     <string name="widget_action_pause">暫停</string>
     <string name="widget_action_next">下一首</string>
     <string name="widget_action_previous">上一首</string>
-    <string name="widget_action_shuffle">隨機</string>
-    <string name="widget_action_repeat">循環</string>
-    <string name="widget_action_repeat_one">單曲循環</string>
-    <string name="widget_action_repeat_all">全部循環</string>
     <string name="widget_nothing_up_next">接下來沒有內容</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -238,7 +215,6 @@
     <string name="action_check_updates">檢查更新</string>
     <string name="action_got_it">知道了</string>
     <string name="action_like">喜歡</string>
-    <string name="action_refresh">重新整理</string>
     <string name="spotlight_new_for_you">為你上新</string>
     <string name="spotlight_new_for_you_caption">你常聽演出者尚未播放過的歌曲</string>
     <string name="spotlight_discovery_empty">暫無新的推薦</string>
@@ -256,7 +232,6 @@
     <string name="song_options_block_artist">不再推薦%1$s</string>
     <string name="song_options_speed">播放速度</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">正常速度</string>
     <string name="cd_speed_reset">恢復為正常速度</string>
     <string name="np_tile_radio">電台</string>
     <string name="np_tile_playlist">播放清單</string>
@@ -274,7 +249,6 @@
     <string name="ps_lyrics">歌詞</string>
     <string name="ps_up_next">接下來播放</string>
     <string name="ps_queue_empty">待播清單是空的</string>
-    <string name="ps_queue">待播清單</string>
     <string name="queue_save_as_playlist">將待播清單存為播放清單</string>
     <string name="queue_save_default_name">待播清單 · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -305,7 +279,6 @@
     <string name="vh_available_offline">可離線觀看</string>
     <string name="vh_recommended_for_you">為你推薦</string>
     <string name="vh_trending_videos">熱門影片</string>
-    <string name="vh_from_subscriptions">來自你的訂閱</string>
     <string name="vh_no_subscriptions">還沒有訂閱</string>
     <string name="vh_no_subscriptions_sub">訂閱頻道後，其最新影片會顯示在首頁</string>
     <string name="vh_youre_offline">你已離線</string>

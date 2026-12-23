@@ -714,9 +714,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val hiddenPlaylists: StateFlow<List<com.ivor.ivormusic.data.HiddenPlaylist>> =
         hiddenPlaylistsRepository.hiddenPlaylists
 
-    fun isPlaylistHidden(playlistId: String?): Boolean =
-        hiddenPlaylistsRepository.isHidden(playlistId)
-
     /**
      * Stop showing [playlist] in Koda. Local only - nothing is unsubscribed,
      * unfollowed or deleted, and the playlist is still reachable by link or
@@ -813,8 +810,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         // the account's library when signed in, and still is not the user's own.
         saved.map { it.id }.toSet()
     }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptySet())
-
-    fun isPlaylistSaved(playlistId: String?): Boolean = savedPlaylistsRepository.isSaved(playlistId)
 
     /**
      * Keep or drop [playlist]. Returns the state after the toggle.
@@ -4295,10 +4290,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---------------- "Don't recommend this" ----------------
 
-    /** The most recent hide/block, for the app-wide undo snackbar. */
-    val lastNotInterested: StateFlow<com.ivor.ivormusic.data.NotInterestedRepository.UndoableAction?> =
-        notInterestedRepository.lastAction
-
     val hiddenVideos: StateFlow<List<com.ivor.ivormusic.data.NotInterestedRepository.HiddenVideo>> =
         notInterestedRepository.hiddenVideos
 
@@ -4517,10 +4508,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _historyVideos.value = emptyList()
         _lastHistoryRemoval.value = null
     }
-
-    /** True when this entry has already been taken out of history. */
-    fun isRemovedFromHistory(videoId: String): Boolean =
-        videoHistoryRepository.isRemoved(videoId)
 
     /** Library and refresh request one page only, irrespective of account age. */
     fun loadYouTubeHistory() {
@@ -4844,12 +4831,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Accent colors for a generated cover - see [playlistCoverSeeds]. */
     private fun coverSeedColors(): Pair<Int, Int>? = playlistCoverSeeds(getApplication())
 
-    fun createLocalPlaylist(name: String, description: String?) {
-        viewModelScope.launch {
-            playlistRepository.createPlaylist(name, description, coverSeedColors())
-        }
-    }
-
     /** Replace a local playlist's artwork with an image the user picked. */
     fun setLocalPlaylistCover(playlistId: String, source: android.net.Uri) {
         viewModelScope.launch {
@@ -4966,12 +4947,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val id = playlistRepository.createPlaylist(name, description, coverSeedColors())
         playlistRepository.replacePlaylistSongs(id, tracks)
         return id
-    }
-
-    fun addSongToLocalPlaylist(playlistId: String, song: Song) {
-        viewModelScope.launch {
-            playlistRepository.addSongToPlaylist(playlistId, song)
-        }
     }
 
     /**
@@ -5163,12 +5138,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteLocalPlaylist(playlistId: String) {
         viewModelScope.launch {
             playlistRepository.deletePlaylist(playlistId)
-        }
-    }
-
-    fun moveSongInLocalPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
-        viewModelScope.launch {
-            playlistRepository.moveSongInPlaylist(playlistId, fromIndex, toIndex)
         }
     }
 

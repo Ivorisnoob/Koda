@@ -133,11 +133,6 @@ data class VideoItem(
             }
         }
     
-    /**
-     * Get channel icon or default fallback URL.
-     */
-    val channelIconUrlOrDefault: String
-        get() = channelIconUrl ?: "https://www.gstatic.com/youtube/img/creator/no_channel_image_hh.png"
 
     /**
      * Formatted duration string (e.g., "3:45" or "1:23:45").

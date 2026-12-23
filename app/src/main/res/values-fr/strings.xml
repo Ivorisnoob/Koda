@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Le mode vidéo nécessite Internet. Désactivez le mode Local uniquement dans les paramètres pour regarder des vidéos.</string>
     <string name="local_only_video_search_subtitle">La recherche de vidéos nécessite Internet. Désactivez le mode Local uniquement dans les paramètres pour rechercher des vidéos.</string>
     <string name="local_only_subscriptions_subtitle">Les abonnements nécessitent Internet. Désactivez le mode Local uniquement dans les paramètres pour les consulter.</string>
-    <string name="local_only_video_library_subtitle">La vidéothèque nécessite Internet. Désactivez le mode Local uniquement dans les paramètres pour la consulter.</string>
     <string name="local_only_update_subtitle">La vérification des mises à jour nécessite Internet. Désactivez le mode Local uniquement dans les paramètres pour chercher des mises à jour.</string>
 
     <string name="crash_dialog_title">Koda a planté lors de la dernière session</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Albums récents</string>
     <string name="home_section_jump_back_in">Reprendre</string>
-    <string name="your_mix_line1">Votre</string>
-    <string name="your_mix_line2">mix</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profil</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Sélections rapides</string>
     <string name="spotlight_your_playlists">Vos playlists</string>
-    <string name="spotlight_from_your_library">De votre bibliothèque</string>
     <string name="spotlight_caption_liked">À partir des titres que vous avez aimés</string>
     <string name="spotlight_caption_recent">À partir de ce que vous avez écouté récemment</string>
     <string name="shortcut_liked_songs">Titres likés</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Passer en mode musique</string>
     <string name="cd_switch_to_video">Passer en mode vidéo</string>
-    <string name="cd_drag_to_reorder">Faire glisser pour réorganiser</string>
     <string name="cd_favorite">Favori</string>
     <string name="cd_clear_search">Effacer la recherche</string>
     <string name="queue_removed_snackbar">%1$s retiré</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Impossible d\'enregistrer</string>
     <string name="cd_in_this_playlist">Dans cette playlist</string>
 
-    <string name="settings_section_you">Vous</string>
-    <string name="settings_section_look_and_feel">Apparence</string>
-    <string name="settings_section_playback_and_content">Lecture et contenu</string>
-    <string name="settings_section_system">Système</string>
     <string name="settings_section_about">À propos</string>
     <string name="settings_account">Compte</string>
     <string name="settings_appearance">Apparence</string>
     <string name="settings_player">Lecteur</string>
     <string name="settings_playback_and_quality">Lecture et qualité</string>
-    <string name="settings_content_and_feeds">Contenu et fils</string>
     <string name="settings_subscriptions">Abonnements</string>
-    <string name="settings_storage_and_cache">Stockage et cache</string>
     <string name="settings_notifications">Notifications</string>
-    <string name="settings_local_library">Bibliothèque locale</string>
     <string name="settings_backup_and_restore">Sauvegarde et restauration</string>
-    <string name="settings_advanced">Avancé</string>
-    <string name="settings_advanced_value_xiaomi">Recommandé sur cet appareil</string>
-    <string name="settings_advanced_value_other">Corrections de scan et de batterie</string>
     <string name="settings_version_subtitle">Version %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Préférer les vidéos HDR</string>
     <string name="sp_prefer_hdr_sub">Utiliser le HDR uniquement si l’écran et le décodeur le prennent en charge</string>
@@ -199,7 +184,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube limite les requêtes provenant de ce réseau. Réessayez dans un instant.</string>
 
     <string name="vhc_title">Accueil vidéo</string>
-    <string name="vhc_summary">Le flux, les destinations et leur ordre</string>
     <string name="vhc_feed_section">Flux d\'accueil</string>
     <string name="vhc_recommendations">Recommandations et suggestions</string>
     <string name="vhc_recommendations_sub">Charger des vidéos suggérées dans l\'accueil</string>
@@ -207,11 +191,8 @@
     <string name="vhc_navigation_hint">Masquez toute destination que vous n\'utilisez pas. Au moins une reste visible.</string>
     <string name="vhc_move_up">Déplacer %1$s vers le haut</string>
     <string name="vhc_move_down">Déplacer %1$s vers le bas</string>
-    <string name="vh_recommendations_off">Les recommandations sont désactivées</string>
-    <string name="vh_recommendations_off_sub">Les Shorts peuvent toujours apparaître ici lorsqu\'ils sont activés.</string>
     <string name="vp_resumed_from">Reprise à %1$s</string>
     <string name="vp_play_from_start">Lire depuis le début</string>
-    <string name="section_releases">Sorties</string>
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Toucher pour écouter</string>
     <string name="widget_pulse_label">Pulse</string>
@@ -225,10 +206,6 @@
     <string name="widget_action_pause">Pause</string>
     <string name="widget_action_next">Suivant</string>
     <string name="widget_action_previous">Précédent</string>
-    <string name="widget_action_shuffle">Aléatoire</string>
-    <string name="widget_action_repeat">Répéter</string>
-    <string name="widget_action_repeat_one">Répéter le titre</string>
-    <string name="widget_action_repeat_all">Tout répéter</string>
     <string name="widget_nothing_up_next">Rien à suivre</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -243,7 +220,6 @@
     <string name="action_check_updates">Rechercher des mises à jour</string>
     <string name="action_got_it">Compris</string>
     <string name="action_like">J\'aime</string>
-    <string name="action_refresh">Actualiser</string>
     <string name="spotlight_new_for_you">Nouveau pour vous</string>
     <string name="spotlight_new_for_you_caption">Des titres que vous n\'avez pas encore écoutés, d\'artistes que vous écoutez</string>
     <string name="spotlight_discovery_empty">Rien de nouveau à suggérer pour le moment</string>
@@ -261,7 +237,6 @@
     <string name="song_options_block_artist">Ne pas recommander %1$s</string>
     <string name="song_options_speed">Vitesse de lecture</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Vitesse normale</string>
     <string name="cd_speed_reset">Revenir à la vitesse normale</string>
     <string name="np_tile_radio">Radio</string>
     <string name="np_tile_playlist">Playlist</string>
@@ -279,7 +254,6 @@
     <string name="ps_lyrics">Paroles</string>
     <string name="ps_up_next">À suivre</string>
     <string name="ps_queue_empty">La file est vide</string>
-    <string name="ps_queue">FILE</string>
     <string name="queue_save_as_playlist">Enregistrer la file comme playlist</string>
     <string name="queue_save_default_name">File · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -310,7 +284,6 @@
     <string name="vh_available_offline">Disponible hors connexion</string>
     <string name="vh_recommended_for_you">Recommandé pour vous</string>
     <string name="vh_trending_videos">Vidéos tendances</string>
-    <string name="vh_from_subscriptions">De vos abonnements</string>
     <string name="vh_no_subscriptions">Aucun abonnement pour le moment</string>
     <string name="vh_no_subscriptions_sub">Abonnez-vous à des chaînes pour voir leurs dernières vidéos dans l\'accueil</string>
     <string name="vh_youre_offline">Vous êtes hors connexion</string>
@@ -383,7 +356,6 @@
     <string name="home_section_mixes">Mix pour vous</string>
     <string name="home_offline_subtitle">Vous êtes hors connexion. Ces titres se lisent sans connexion.</string>
     <string name="home_mix_up_next">À suivre dans votre mix</string>
-    <string name="sleep_timer_off">Désactivée</string>
     <string name="sleep_timer_end_of_video">Fin de cette vidéo</string>
     <string name="sleep_timer_status_video">Cette vidéo</string>
     <string name="sleep_timer_detail_video">La lecture s\'arrête à la fin de la vidéo en cours</string>
@@ -432,8 +404,6 @@
     <string name="about_license_subtitle">GNU General Public License v3.0</string>
     <string name="about_report_issue_subtitle">Ouvrir un nouveau ticket sur GitHub</string>
     <string name="about_open_source_note">Koda est open source sous licence GPL-3.0. Le logo et les détails du build ci-dessus sont intégrés à l\'app : cette page est complète avant tout chargement.</string>
-    <string name="cd_profile_picture">Photo de profil</string>
-    <string name="cd_developer_avatar">Avatar du développeur</string>
     <string name="sp_connected">Connecté</string>
     <string name="ac_status_expired">Session expirée</string>
     <string name="ac_status_signed_out">Déconnecté</string>
@@ -454,17 +424,11 @@
     <string name="ac_backup_sub">Sauvegarder ou restaurer vos profils, votre historique et vos paramètres</string>
     <string name="ac_lastfm_sub">Scrobbling et synchronisation de l\'historique d\'écoute</string>
     <string name="ac_subscriptions_sub">Emplacement des abonnements, import et export</string>
-    <string name="sp_mode_music">Musique</string>
-    <string name="sp_mode_video">Vidéo</string>
     <string name="sp_content_mode">Mode de contenu</string>
-    <string name="sp_content_mode_music">Affichage du contenu musical</string>
-    <string name="sp_content_mode_video">Affichage des vidéos YouTube</string>
     <string name="sp_color_palette">Palette de couleurs</string>
     <string name="sp_amoled_black">Noir AMOLED</string>
-    <string name="sp_backgrounds">Arrière-plans</string>
     <string name="sp_ambient_background">Arrière-plan d\'ambiance</string>
     <string name="sp_navigation">Navigation</string>
-    <string name="sp_non_expressive_nav">Barre de navigation non expressive</string>
     <string name="sp_spotlight_home">Accueil Spotlight</string>
     <string name="sp_display_size">Taille d\'affichage</string>
     <string name="sp_rotate_with_device">Rotation avec l\'appareil</string>
@@ -475,7 +439,6 @@
     <string name="sp_draw_beside_cutout_off">Les pages évitent l\'encoche de la caméra</string>
     <string name="si_draw_beside_cutout">Lorsque votre téléphone est à l\'horizontale, l\'encoche de la caméra se trouve sur un bord de l\'écran. Koda garde normalement ses pages et sa navigation à l\'écart. Activez cette option pour utiliser toute la largeur ; l\'encoche peut alors masquer une petite partie du contenu sur ce bord.</string>
     <string name="sb_title">SponsorBlock</string>
-    <string name="sb_hub_sub">Passer les parties sponsorisées et hors sujet des vidéos</string>
     <string name="sb_enable">Activer SponsorBlock</string>
     <string name="sb_enable_sub">Rechercher les segments signalés par la communauté pour les vidéos que vous regardez</string>
     <string name="sb_privacy_note">Koda n\'envoie jamais l\'ID de la vidéo. Il envoie les quatre premiers caractères de son hachage et retrouve votre vidéo localement parmi les résultats : sponsor.ajay.app ne peut donc pas savoir ce que vous regardez.</string>
@@ -496,8 +459,6 @@
     <string name="sb_action_ignore">Désactivé</string>
     <string name="sb_skipped">%1$s passé</string>
     <string name="sb_skip">Passer : %1$s</string>
-    <string name="sb_segments_found">%1$d dans cette vidéo</string>
-    <string name="sb_no_segments">Aucun segment soumis pour cette vidéo</string>
     <string name="sb_cat_sponsor">sponsor</string>
     <string name="sb_cat_sponsor_sub">Promotion payée, parrainages rémunérés et publicités directes</string>
     <string name="sb_cat_selfpromo">autopromo</string>
@@ -518,10 +479,7 @@
         <item quantity="one">%1$d catégorie</item>
         <item quantity="other">%1$d catégories</item>
     </plurals>
-    <string name="sp_display_size_sub">Réduire ou agrandir tout l\'affichage de Koda</string>
-    <string name="sp_display_size_preview">Aperçu</string>
     <string name="sp_display_size_scale">Échelle</string>
-    <string name="sp_display_size_about">À propos de ce paramètre</string>
     <string name="sp_display_size_compact">Compact</string>
     <string name="sp_display_size_default">Par défaut</string>
     <string name="sp_display_size_large">Grand</string>
@@ -529,11 +487,9 @@
     <string name="sp_display_size_note_system">Ce réglage s\'ajoute aux paramètres Taille d\'affichage et Taille de police d\'Android : vous pouvez réduire encore en les diminuant aussi.</string>
     <string name="sp_display_size_note_excluded">Les widgets de l\'écran d\'accueil, la notification de lecture et Android Auto conservent la taille demandée par leur hôte et ne changeront donc pas.</string>
     <string name="sp_style">Style</string>
-    <string name="sp_style_note">Tous les styles lisent la même musique - seuls la mise en page et les contrôles changent.</string>
     <string name="sp_style_switch_hint">Appuyez de manière prolongée sur la pochette dans n\'importe quel lecteur pour changer de style depuis la roue, sans revenir ici.</string>
     <string name="sp_colors">Couleurs</string>
     <string name="sp_album_art_colors">Couleurs de la pochette</string>
-    <string name="sp_album_art_colors_sub">Colorer le lecteur agrandi et les pages de playlist selon la pochette actuelle</string>
     <string name="sp_album_art_colors_scope_sub">Prendre les couleurs de l\'app sur la pochette du titre en cours</string>
     <string name="sp_album_colors_off">Désactivé</string>
     <string name="sp_album_colors_player">Lecteur</string>
@@ -544,7 +500,6 @@
     <string name="sp_mini_progress_both">Les deux</string>
     <string name="sp_mini_progress_fill">Remplissage</string>
     <string name="sp_mini_progress_outline">Pochette</string>
-    <string name="sp_mini_player_sub">Boutons, gestes, pochette et couleurs</string>
     <string name="sp_mini_buttons">Boutons</string>
     <string name="sp_mini_buttons_note">Choisissez-en jusqu\'à trois. Ils apparaissent dans l\'ordre d\'activation ; sans bouton, un appui sur la pochette lance ou met en pause la lecture.</string>
     <string name="sp_mini_button_previous">Précédent</string>
@@ -561,7 +516,6 @@
     <string name="sp_mini_button_repeat_sub">Répéter la file ou le titre</string>
     <string name="sp_mini_button_close">Fermer</string>
     <string name="sp_mini_button_close_sub">Arrêter la lecture et masquer le mini-lecteur</string>
-    <string name="sp_mini_cover">Pochette</string>
     <string name="sp_mini_song_and_cover">Titre et pochette</string>
     <string name="sp_mini_second_line">Sous le titre</string>
     <string name="sp_mini_second_line_sub">Ce que le mini-lecteur affiche sous le nom du titre</string>
@@ -601,14 +555,8 @@
     <string name="sp_mini_shrink_always">Toujours</string>
     <string name="sp_mini_preview_title">Titre du morceau</string>
     <string name="sp_mini_preview_artist">Artiste</string>
-    <string name="settings_customization">Personnalisation</string>
     <string name="settings_theme_and_colors">Thème et couleurs</string>
     <string name="settings_gestures">Gestes et retour</string>
-    <string name="si_hub_customization">Tout ce qui concerne l\'apparence et le comportement de Koda, classé par partie de l\'app : thème et couleurs, icône de l\'app, taille d\'affichage, lecteur et mini-lecteur, accueil et navigation, gestes et retour tactile.</string>
-    <string name="cz_section_look">Apparence</string>
-    <string name="cz_section_players">Lecteurs</string>
-    <string name="cz_section_layout">Mise en page et tactile</string>
-    <string name="cz_section_home_layout">Mise en page</string>
     <string name="home_greeting_morning">Bonjour</string>
     <string name="home_greeting_afternoon">Bon après-midi</string>
     <string name="home_greeting_evening">Bonsoir</string>
@@ -643,16 +591,6 @@
     <string name="cz_video_time_display_sub">Temps écoulé avec la durée, ou avec le temps restant</string>
     <string name="cz_video_time_total">Total</string>
     <string name="cz_video_time_left">Restant</string>
-    <string name="cz_video_show_captions">Bouton des sous-titres</string>
-    <string name="cz_video_show_captions_sub">Le bouton CC. Les sous-titres restent dans les paramètres de lecture</string>
-    <string name="cz_video_show_fullscreen">Bouton plein écran</string>
-    <string name="cz_video_show_fullscreen_sub">Balayer sur la vidéo permet toujours d\'entrer et sortir du plein écran</string>
-    <string name="cz_video_show_lock">Bouton de verrouillage</string>
-    <string name="cz_video_show_lock_sub">Le verrou du lecteur plein écran</string>
-    <string name="cz_video_show_pip">Bouton PiP</string>
-    <string name="cz_video_show_pip_sub">Un bouton sur le lecteur. La fenêtre peut toujours s\'ouvrir quand vous quittez l\'app</string>
-    <string name="cz_video_show_speed">Bouton de vitesse</string>
-    <string name="cz_video_show_speed_sub">Ouvre le réglage de la vitesse de lecture</string>
     <string name="cz_video_controls_hide">Masquer les commandes après</string>
     <string name="cz_video_controls_hide_sub">Durée d\'affichage des boutons sur une vidéo en lecture</string>
     <string name="cz_video_controls_hide_value">%1$d s</string>
@@ -707,28 +645,20 @@
     <string name="cz_gestures_value">Vibrations : %1$s</string>
     <string name="cz_info_theme">Clair ou sombre, la palette de couleurs et son style, et les arrière-plans noir pur.</string>
     <string name="cz_info_mini_player">Choisissez les boutons du mini-lecteur, l\'action d\'un appui sur sa pochette, ses balayages, sa couleur et quand il se réduit en bulle.</string>
-    <string name="cz_info_home">Choisissez la mise en page de l\'accueil, le style de la barre de navigation et si Koda pivote avec votre téléphone.</string>
     <string name="cz_info_gestures">L\'intensité des vibrations de Koda sous votre doigt, et l\'action d\'un balayage sur un titre dans une playlist.</string>
     <string name="sp_mini_summary_no_buttons">Aucun bouton</string>
     <plurals name="sp_mini_summary_buttons">
         <item quantity="one">%1$d bouton</item>
         <item quantity="other">%1$d boutons</item>
     </plurals>
-    <string name="sp_playback">Lecture</string>
     <string name="sp_song_transitions">Transitions entre titres</string>
     <string name="sp_normalise_volume">Normaliser le volume</string>
     <string name="sp_normalise_volume_sub">Équilibrer les titres forts et faibles</string>
-    <string name="sp_integrations">Intégrations</string>
     <string name="sp_discord_presence">Discord Rich Presence</string>
-    <string name="sp_discord_presence_sub_on">Activé : votre titre et sa pochette s\'affichent sur votre profil Discord</string>
-    <string name="sp_discord_presence_sub_off">Désactivé : Koda n\'apparaît pas sur votre profil Discord</string>
     <string name="sp_auto_load_queue">Remplissage auto de la file</string>
     <string name="sp_auto_load_queue_sub">Ajouter des titres recommandés quand la file se vide</string>
     <string name="sp_save_listening_history">Enregistrer l\'historique d\'écoute</string>
     <string name="sp_streaming_quality">Qualité de streaming</string>
-    <string name="sp_quality_per_network">Qualité par réseau</string>
-    <string name="sp_quality_network_hint">Koda choisit selon la connexion utilisée</string>
-    <string name="sp_music_quality">Qualité de la musique</string>
     <string name="sp_video_quality">Qualité vidéo</string>
     <string name="vpc_smooth_motion">Fluidité</string>
     <string name="vpc_smooth_motion_off">Désactivé. Activez pour fluidifier les vidéos en 24 et 30 fps</string>
@@ -762,12 +692,9 @@
     <string name="fi_warning_auto">Elle se met en pause d\'elle-même si le téléphone chauffe, en économie de batterie, ou si votre téléphone ne suit pas.</string>
     <string name="fi_warning_note">Si une vidéo est ouverte, la fluidité démarrera après avoir fermé le lecteur et rouvert une vidéo.</string>
     <string name="fi_warning_confirm">Activer</string>
-    <string name="sp_mode">Mode</string>
     <string name="sp_local_only">Local uniquement</string>
     <string name="sp_home_mode_toggle">Bascule de mode sur l\'accueil</string>
     <string name="sp_timed_comments">Commentaires horodatés</string>
-    <string name="sp_compact_video_home">Accueil vidéo compact</string>
-    <string name="sp_compact_video_home_sub">Afficher des miniatures plus petites avec le titre et la chaîne à côté</string>
     <string name="sp_shorts">Shorts</string>
     <string name="sp_no_description">Aucune description</string>
     <string name="sp_shorts_enabled_sub">Affichés dans l\'accueil et ouverts dans le lecteur à balayage</string>
@@ -865,19 +792,11 @@
     <string name="sp_cache_shorts_sub">Conserver des données de Shorts temporaires pour revenir en arrière et relire</string>
     <string name="sp_playback_preload">Précharger les médias à venir</string>
     <string name="sp_playback_preload_sub">Préparer la musique et les Shorts à venir avant leur lecture</string>
-    <string name="sp_clear_video_cache">Vider le cache vidéo</string>
-    <string name="sp_clear_video_cache_sub">Supprimer les données vidéo temporaires ; garder les téléchargements</string>
-    <string name="sp_clear_shorts_cache">Vider le cache des Shorts</string>
-    <string name="sp_clear_shorts_cache_sub">Supprimer les données de Shorts temporaires ; garder les téléchargements</string>
-    <string name="sp_playback_cache_note">La musique utilise la limite de stockage ci-dessus. Les données vidéo et Shorts sont effacées cinq minutes après la fermeture des deux lecteurs. Désactiver le cache arrête les nouvelles écritures au prochain chargement. Les téléchargements sont conservés séparément. Le fondu enchaîné peut encore préparer le titre suivant s\'il est activé.</string>
     <string name="sp_cache_music">Mettre la musique en cache</string>
     <string name="sp_cache_music_sub">Conserver les titres diffusés pour les relire plus vite et hors connexion</string>
-    <string name="sp_local_cache">Cache musical</string>
     <string name="sp_max_cache_size">Limite du cache musical</string>
     <string name="sp_cache_size_large_warning">Koda ne remplit le cache qu\'au fil de vos écoutes, mais il peut atteindre %1$s de stockage avant de supprimer les titres les plus anciens.</string>
     <string name="sp_cache_size_low_space">Seulement %1$s libres sur cet appareil. Le cache cessera de grossir une fois l\'espace épuisé, et les autres applis doivent aussi le partager.</string>
-    <string name="sp_clear_cache">Vider le cache musical</string>
-    <string name="sp_clear_cache_sub">Supprimer les titres stockés temporairement ; garder les téléchargements</string>
     <string name="sp_live_updates">Mises à jour en direct</string>
     <string name="sp_live_download_updates">Téléchargements en direct</string>
     <string name="sp_live_download_updates_sub">Afficher la progression des téléchargements dans une puce de la barre d\'état</string>
@@ -895,18 +814,13 @@
     <string name="sp_choose_notifiers">Choisir qui peut vous avertir</string>
     <string name="sp_muted">Désactivées</string>
     <string name="sp_notifying">Activées</string>
-    <string name="sp_device_music">Musique de l\'appareil</string>
     <string name="sp_load_local_songs">Charger les titres locaux</string>
     <string name="sp_excluded_folders">Dossiers exclus</string>
-    <string name="sp_xiaomi_notice">Appareil Xiaomi détecté. Il est vivement recommandé d\'activer ces deux options.</string>
-    <string name="sp_wellbeing">Bien-être</string>
     <string name="sp_daily_time_limit">Limite quotidienne</string>
     <string name="sp_daily_time_limit_sub">Verrouiller Koda après une durée d\'écoute quotidienne définie</string>
-    <string name="sp_feedback">Commentaires</string>
     <string name="sp_report_bug">Signaler un bug</string>
     <string name="sp_android_auto">Android Auto</string>
     <string name="sp_report_bug_sub">Joindre les journaux récents et les infos de l\'appareil à un rapport</string>
-    <string name="sp_compatibility">Compatibilité</string>
     <string name="sp_high_compat_scanning">Analyse haute compatibilité</string>
     <string name="sp_high_compat_scanning_sub">Contourne MediaStore (corrige la musique manquante sur HyperOS)</string>
     <string name="sp_ignore_battery">Ignorer l\'optimisation de la batterie</string>
@@ -931,7 +845,6 @@
     <string name="ob_audio_access_needed">Nécessaire pour trouver les titres sur cet appareil.</string>
     <string name="ob_allow">Autoriser</string>
     <string name="ob_hint_only_audio">Seuls vos fichiers audio sont lus. Rien ne quitte l\'appareil.</string>
-    <string name="ob_page_ytmusic">YouTube Music</string>
     <string name="ob_page_ytmusic_body">Connectez votre compte pour des recommandations personnalisées, vos titres aimés et vos playlists. La recherche et le streaming fonctionnent sans.</string>
     <string name="ob_account_connected">Compte connecté</string>
     <string name="ob_not_connected">Non connecté</string>
@@ -951,7 +864,6 @@
     <string name="theme_system">Système</string>
     <string name="theme_dark">Sombre</string>
     <string name="theme_light">Clair</string>
-    <string name="ob_theme_card">Thème</string>
     <string name="ob_ambient_artwork">Pochette d\'ambiance</string>
     <string name="ob_ambient_artwork_sub">Laisser la pochette colorer l\'arrière-plan du lecteur</string>
     <string name="ob_home_screen_card">Écran d\'accueil</string>
@@ -1048,7 +960,6 @@
     <string name="cd_now_playing">Lecture en cours</string>
     <string name="cd_song_now_playing">En cours de lecture</string>
     <string name="cd_song_paused">En pause</string>
-    <string name="cd_playing">Lecture</string>
     <string name="cd_remove_from_queue">Retirer de la file</string>
     <string name="player_collapse">Réduire le lecteur</string>
     <string name="player_more_songs">Plus de titres</string>
@@ -1111,7 +1022,6 @@
     <string name="lh_paused_banner">L\'historique est suspendu</string>
     <string name="lh_paused_body">Les nouvelles écoutes ne sont pas enregistrées. Ce qui est déjà ici reste.</string>
     <string name="lh_resume">Reprendre</string>
-    <string name="lh_no_matches_body">Rien dans cette période ne correspond à cette recherche.</string>
     <string name="lh_range_empty_body">Vous avez déjà écouté de la musique, mais pas sur cette période.</string>
     <string name="lh_off_title">L\'historique est désactivé</string>
     <string name="lh_off_body">Rien n\'a été enregistré car l\'historique est suspendu. Reprenez-le et les titres que vous écoutez apparaîtront ici.</string>
@@ -1172,7 +1082,6 @@
     <string name="bk_folder_title">Dossier de sauvegarde</string>
     <string name="bk_folder_none">Aucun dossier sélectionné</string>
     <string name="bk_folder_pick">Choisir un dossier</string>
-    <string name="bk_folder_change">Changer de dossier</string>
     <string name="bk_folder_permission_lost">L\'accès au stockage a été révoqué. Touchez pour choisir à nouveau le dossier.</string>
     <string name="bk_folder_not_found">Le dossier de sauvegarde est indisponible ou introuvable. Touchez pour en choisir un nouveau.</string>
     <string name="bk_freq_title">Fréquence</string>
@@ -1209,7 +1118,6 @@
     <string name="bk_notif_folder_missing">Dossier de sauvegarde introuvable. Touchez pour en sélectionner un.</string>
     <string name="bk_notif_failed_repeated">La sauvegarde a échoué %1$d fois de suite. Touchez pour vérifier les paramètres de sauvegarde.</string>
     <string name="us_title">Mise à jour logicielle</string>
-    <string name="us_checking">Recherche de mises à jour...</string>
     <string name="us_checking_short">Vérification...</string>
     <string name="us_no_releases">Aucune version disponible pour le moment.</string>
     <string name="us_no_releases_short">Aucune version</string>
@@ -1217,14 +1125,10 @@
     <string name="us_up_to_date">Vous êtes à jour</string>
     <string name="us_error">Un problème est survenu</string>
     <string name="us_whats_new">Nouveautés</string>
-    <string name="us_release_image">Image de la version</string>
-    <string name="us_your_device">Votre appareil</string>
     <string name="us_architecture">Architecture</string>
     <string name="us_apk">APK</string>
-    <string name="us_size">Taille</string>
     <string name="us_view_release">Voir la version sur GitHub</string>
     <string name="us_all_variants">Toutes les variantes</string>
-    <string name="us_all_good">Tout est en ordre !</string>
     <string name="us_latest_body">Vous utilisez la dernière version de Koda.</string>
     <string name="us_couldnt_check">Impossible de rechercher des mises à jour</string>
     <string name="us_check_again">Vérifier à nouveau</string>
@@ -1403,7 +1307,6 @@
     <string name="ar_sort_title">A-Z</string>
     <string name="ar_sort_album">Album</string>
     <string name="ar_sort_longest">Plus longs</string>
-    <string name="ar_filter_songs">Filtrer ces titres</string>
     <string name="ar_filter_hint">Nom du titre ou de l\'album</string>
     <string name="ar_no_matching_songs">Aucun titre ne correspond</string>
     <string name="ar_matching_count">%1$d sur %2$d</string>
@@ -1412,8 +1315,6 @@
     <string name="ar_start_radio">Lancer la radio</string>
     <string name="unknown_album">Album inconnu</string>
     <string name="various_artists">Artistes divers</string>
-    <string name="ab_tracks">Titres</string>
-    <string name="ab_download_all">Tout télécharger</string>
     <string name="vp_captions">Sous-titres</string>
     <string name="vp_lock_screen">Verrouiller l\'écran</string>
     <string name="vp_screen_locked">Écran verrouillé</string>
@@ -1431,7 +1332,6 @@
     <string name="vp_chapters">Chapitres</string>
     <string name="vp_live_chat">Chat en direct</string>
     <string name="vp_open_live_chat">Ouvrir le chat en direct</string>
-    <string name="vp_description">Description</string>
     <string name="vp_show_less">Afficher moins</string>
     <string name="vp_related_videos">Vidéos similaires</string>
     <string name="vp_open_queue">Ouvrir la file de la playlist</string>
@@ -1442,28 +1342,16 @@
     <string name="vpc_listen_as_music">Écouter en musique</string>
     <string name="vpc_listen_as_music_sub">Transférer cette vidéo vers le lecteur de musique</string>
     <string name="vpc_autoplay">Lecture automatique</string>
-    <string name="vpc_autoplay_on">Lire la vidéo suivante de la playlist ou une vidéo similaire</string>
-    <string name="vpc_autoplay_off">S\'arrêter et rester sur cette vidéo</string>
     <string name="vpc_loop">Lire en boucle</string>
-    <string name="vpc_loop_note">L\'activer active aussi la lecture automatique</string>
-    <string name="vpc_loop_off">Répéter cette vidéo au lieu de passer à la suivante</string>
-    <string name="vpc_loop_on">Répéter cette vidéo à la fin</string>
     <string name="vpc_no_qualities">Aucune qualité disponible</string>
     <string name="vpc_normal">Normale</string>
     <string name="vpc_pip">PiP</string>
-    <string name="vpc_pip_sub">Continuer à regarder par-dessus les autres applis</string>
-    <string name="vpc_return_to_video">Revenir à la vidéo complète</string>
-    <string name="vpc_browse_conversation">Parcourir la conversation</string>
     <string name="vpc_queue_sub">Voir et choisir la suite de la lecture</string>
-    <string name="vpc_timed_comments_sub">Afficher les commentaires au moment correspondant de la vidéo</string>
-    <string name="vpc_live_chat_sub">Afficher la conversation à côté du direct</string>
     <string name="vpc_vertical_live">Direct en vertical</string>
     <string name="vpc_vertical_live_sub">Revenir au direct en pleine hauteur</string>
     <string name="vpc_zoom_to_fill">Zoomer pour remplir</string>
-    <string name="vpc_zoom_to_fill_sub">Rogner la vidéo pour remplir l\'écran</string>
     <string name="vpc_zoomed_to_fill">Zoom pour remplir</string>
     <string name="vpc_zoom_original">Original</string>
-    <string name="vpc_language">Langue</string>
     <string name="vpc_no_captions">Aucun sous-titre disponible pour cette vidéo</string>
     <string name="vpc_off">Désactivés</string>
     <string name="vpc_no_embedded_subtitles">Cette vidéo n\'a aucune piste de sous-titres</string>
@@ -1476,7 +1364,6 @@
     <string name="dv_open_with_subtitle">Renommez, déplacez ou supprimez-la dans une autre app</string>
     <string name="dv_open_with_none">Aucune app de cet appareil ne peut ouvrir cette vidéo</string>
     <string name="dv_opened_externally">Ouverte depuis une autre app</string>
-    <string name="dv_card_subtitle">Vidéos stockées sur votre téléphone</string>
     <string name="dv_all_videos">Toutes les vidéos</string>
     <string name="dv_one_video">1 vidéo</string>
     <string name="dv_many_videos">%1$d vidéos</string>
@@ -1616,8 +1503,6 @@
     <string name="hvm_copy_empty">Votre compte n\'a aucun abonnement à copier.</string>
     <string name="hvm_network">Impossible de joindre YouTube.</string>
     <string name="sm_exported">%1$d chaînes exportées</string>
-    <string name="wifi">Wi-Fi</string>
-    <string name="mobile_data">Données mobiles</string>
     <string name="ch_post_open_comments">Ouvrir les commentaires de ce post</string>
     <string name="ch_post_like">Aimer ce post</string>
     <string name="ch_post_unlike">Retirer votre J\'aime de ce post</string>
@@ -1746,7 +1631,6 @@
     <string name="lib_hidden_count">%1$d masquées</string>
     <string name="lib_unhide">Afficher</string>
     <string name="lib_hidden_explainer">Elles restent sur votre compte. Koda ne les affiche simplement plus.</string>
-    <string name="lib_playlist_hidden">Masquée dans Koda</string>
     <string name="lib_removed_from_library">Retiré de votre bibliothèque</string>
     <string name="lib_load_failed_title">Impossible de charger les titres</string>
     <string name="lib_load_failed_body">Cette playlist est revenue vide. Vérifiez votre connexion et réessayez.</string>
@@ -1808,22 +1692,11 @@
     <string name="searching_albums">Recherche d\'albums...</string>
     <string name="searching_playlists">Recherche de playlists...</string>
     <string name="searching_videos">Recherche de vidéos...</string>
-    <string name="topic_gaming">Jeux vidéo</string>
-    <string name="topic_music">Musique</string>
-    <string name="topic_news">Actualités</string>
-    <string name="topic_live">En direct</string>
-    <string name="topic_podcasts">Podcasts</string>
-    <string name="topic_movies">Films</string>
-    <string name="topic_tech">Tech</string>
-    <string name="topic_sports">Sport</string>
-    <string name="topic_learning">Apprentissage</string>
-    <string name="search_explore_title">Explorer</string>
     <string name="trending_now">Tendances</string>
     <string name="search_video_idle_hint">Recherchez des vidéos, des chaînes et des playlists</string>
     <string name="browse_your_library">Parcourir votre bibliothèque</string>
     <string name="section_channels">Chaînes</string>
     <string name="section_playlists">Playlists</string>
-    <string name="section_artists">Artistes</string>
     <string name="section_albums">Albums</string>
     <string name="ar_section_popular">Titres populaires</string>
     <string name="ar_section_on_device">Sur cet appareil</string>
@@ -1840,9 +1713,6 @@
     <string name="spin_source_recent">Récents</string>
     <string name="spin_empty">Rien sur la roue pour le moment</string>
     <string name="spin_empty_hint">Écoutez ou aimez quelques titres et ils apparaîtront ici.</string>
-    <string name="source_youtube_videos">Vidéos YouTube</string>
-    <string name="source_youtube_music">YouTube Music</string>
-    <string name="source_local_library">Bibliothèque locale</string>
     <string name="search_no_results">Aucun résultat</string>
     <string name="search_top_result">Meilleur résultat</string>
     <string name="search_no_results_hint">Essayez d\'autres mots-clés ou filtres</string>
@@ -1873,10 +1743,6 @@
     <string name="link_tap_to_play_videos">%1$d vidéos • Touchez pour lire</string>
     <string name="link_error_title">Impossible de charger ce lien</string>
     <string name="link_error_body">Le contenu est peut-être privé, ou vous êtes hors connexion</string>
-    <plurals name="n_results">
-        <item quantity="one">%1$d résultat</item>
-        <item quantity="other">%1$d résultats</item>
-    </plurals>
     <string name="palette_style_title">Style de palette</string>
     <string name="palette_style_description">Choisissez l\'intensité des couleurs de votre thème. Les aperçus se mettent à jour au fil de votre exploration.</string>
     <string name="palette_style_presets_hint">Les styles s\'appliquent aux palettes prédéfinies. Fond d\'écran suit les couleurs du système ; Noir et Blanc gardent leur propre aspect.</string>
@@ -1890,7 +1756,6 @@
     <string name="vl_downloaded_content">Contenu téléchargé</string>
     <string name="vl_downloaded_content_sub">Regardez les vidéos enregistrées et gérez les téléchargements</string>
     <string name="sp_app_icon">Icône de l\'application</string>
-    <string name="sp_app_icon_subtitle">Personnalisez le style et les couleurs de l\'icône du lanceur</string>
     <string name="app_icon_classic">Koda Classic</string>
     <string name="app_icon_classic_desc">Violet profond avec note crème et étincelle vert fluo</string>
     <string name="app_icon_crimson">Crimson Beat</string>
@@ -1922,7 +1787,6 @@
     <string name="app_icon_apply_failed">Android a refusé le changement d\'icône. Rien n\'a été modifié.</string>
     <string name="app_icon_current">Active</string>
     <string name="app_icon_apply_button">Appliquer à l\'écran d\'accueil</string>
-    <string name="app_icon_closest_preset">Correspond au préréglage \"%1$s\"</string>
     <string name="app_icon_reset">Réinitialiser</string>
     <string name="app_icon_shape_squircle">Squircle</string>
     <string name="app_icon_shape_circle">Cercle</string>
@@ -1942,9 +1806,6 @@
     <string name="settings_hold_hint">Appuyez de manière prolongée sur un paramètre pour savoir à quoi il sert</string>
     <string name="si_got_it">Compris</string>
     <string name="sp_touch_feedback">Retour tactile</string>
-    <string name="sp_display_section">Affichage</string>
-    <string name="sp_home_and_navigation">Accueil et navigation</string>
-    <string name="sp_video_section">Vidéo</string>
     <string name="sp_remember_brightness">Mémoriser la luminosité en plein écran</string>
     <string name="sp_pip_buttons">Boutons du mode Picture-in-picture</string>
     <string name="sp_pip_buttons_videos">Vidéo suivante</string>
@@ -1956,26 +1817,19 @@
     <string name="sp_nav_floating">Flottante</string>
     <string name="sp_nav_standard">Standard</string>
     <string name="si_hub_account">Connectez un compte YouTube Music pour récupérer vos playlists, J\'aime, historique et abonnements. Koda fonctionne entièrement sans connexion ; se connecter débloque les fils personnalisés.</string>
-    <string name="si_hub_appearance">Tout ce qui concerne l\'apparence de Koda : thème, couleurs, icône, taille d\'affichage, mise en page de l\'accueil, style de navigation et retour tactile.</string>
     <string name="si_hub_player">Choisissez parmi huit designs de lecture en cours et réglez la façon dont le lecteur utilise les couleurs de la pochette.</string>
     <string name="si_hub_playback">Transitions entre titres, égalisation du volume, comportement de la file et qualité de streaming selon le réseau.</string>
-    <string name="si_hub_content">Passez du mode musique au mode vidéo, passez entièrement hors connexion, et ajustez les Shorts, fils et recommandations.</string>
     <string name="si_hub_subscriptions">Gérez les chaînes suivies, choisissez si elles restent sur cet appareil ou sur votre compte, et comment le fil s\'actualise.</string>
     <string name="si_hub_sponsorblock">Saute automatiquement les placements de sponsors et d\'autres segments dans les vidéos, grâce aux horodatages soumis par la communauté. Désactivé par défaut.</string>
-    <string name="si_hub_storage">Où sont conservés les téléchargements, ce qui est mis en cache pour des relectures instantanées, et l\'espace que Koda peut utiliser.</string>
     <string name="si_hub_notifications">Alertes pour les nouvelles vidéos des chaînes suivies, et progression en direct des téléchargements et de la lecture dans la barre d\'état.</string>
     <string name="si_hub_local_library">Affichez les fichiers musicaux déjà présents sur cet appareil à côté de YouTube Music dans votre bibliothèque.</string>
     <string name="si_hub_backup">Enregistrez paramètres, playlists, historique et statistiques dans un seul fichier à restaurer sur n\'importe quel appareil.</string>
-    <string name="si_hub_advanced">Corrections pour les économiseurs de batterie agressifs, aide Android Auto, limite de temps quotidienne et signalement de bugs.</string>
     <string name="si_amoled">Utilise un noir pur au lieu d\'un gris foncé dans le thème sombre. Sur les écrans OLED, les pixels noirs s\'éteignent complètement, ce qui renforce le contraste et économise la batterie.</string>
     <string name="si_ambient">Teinte l\'arrière-plan de l\'application avec des couleurs douces tirées de la pochette du titre en cours.</string>
     <string name="si_app_icon">Choisissez un autre look pour l\'icône de Koda sur votre écran d\'accueil parmi des préréglages de formes et de couleurs.</string>
-    <string name="si_display_size">Agrandit ou réduit toute l\'interface sans modifier la taille de police du système. Vous prévisualisez le changement avant de l\'appliquer.</string>
     <string name="si_rotate_with_device">Permet à Koda de pivoter avec votre téléphone, avec une mise en page conçue pour le paysage : navigation sur le côté et lecteur qui place la pochette à côté des commandes. Le verrouillage de rotation du système s\'applique toujours. Les tablettes et les pliables ouverts pivotent toujours.</string>
     <string name="si_spotlight">Deux designs d\'accueil avec le même contenu. Classique commence par une grande vedette et des carrousels ; Spotlight est une grille plus dense de raccourcis, sélections rapides et étagères de pochettes.</string>
     <string name="si_nav_bar">La barre d\'outils flottante se masque quand vous faites défiler vers le bas et revient quand vous remontez. La barre standard est une barre de navigation Material 3 fixe avec libellés.</string>
-    <string name="si_haptics">Intensité des vibrations de Koda au toucher : glissements, interrupteurs, sauts et appuis. Riche utilise toute la palette ; Subtil ne garde que les moments importants.</string>
-    <string name="si_artwork_colors">Teinte les commandes et l\'arrière-plan du lecteur, ainsi que les pages de playlist ou d\'album, avec des couleurs tirées de la pochette au lieu du thème de l\'application.</string>
     <string name="si_crossfade">Comment un titre passe au suivant. AutoMix analyse le tempo et les silences pour enchaîner les titres compatibles ; Manuel les superpose toujours pendant une durée fixe ; Désactivé change de titre sans transition.</string>
     <string name="si_normalize">Égalise le volume entre les titres, pour qu\'un morceau acoustique calme et un titre masterisé très fort soient joués à un niveau similaire.</string>
     <string name="si_discord">Affiche le titre en cours dans Koda sur votre profil Discord, avec sa pochette et une barre de progression. Nécessite l\'application Discord installée et connectée, et aucun compte Koda. Il disparaît une minute après la pause et ne s\'affiche jamais en navigation privée. Les vidéos ne sont jamais affichées.</string>
@@ -1983,7 +1837,6 @@
     <string name="si_music_history">Conserve sur cet appareil un journal des titres que vous écoutez. Il alimente vos statistiques et vos écoutes récentes. Distinct de l\'historique de votre compte YouTube.</string>
     <string name="si_frame_interpolation">Interpolation d\'images vidéo. Pour chaque paire d\'images, Koda calcule le mouvement et dessine les images intermédiaires sur le GPU, pour qu\'une vidéo à 24, 30 ou 60 fps s\'affiche à 60, 90 ou 120 fps stables. Quand il ne trouve pas de bonne correspondance, par exemple lors d\'un changement de plan, il répète l\'image réelle la plus proche plutôt que d\'en inventer une. L\'activer ici ajoute un interrupteur Mouvement fluide dans les paramètres du lecteur vidéo, activé au départ et qui mémorise votre dernier choix.</string>
     <string name="si_hdr">Quand une vidéo existe en HDR et que votre écran le prend en charge, Koda lit la version HDR. Couleurs plus riches, mais plus de données et de batterie.</string>
-    <string name="si_pip_buttons">Android affiche trois boutons dans la fenêtre Picture-in-picture ; ce réglage choisit ce qui entoure lecture et pause.</string>
     <string name="si_brightness">Koda mémorise la luminosité que vous réglez en vidéo plein écran et la réapplique la fois suivante, au lieu de revenir au niveau du système.</string>
     <string name="si_local_only">Coupe tout usage d\'Internet. Seuls les téléchargements et fichiers de cet appareil sont lus ; la recherche, le streaming et toutes les sections YouTube restent désactivés jusqu\'à ce que vous le désactiviez.</string>
     <string name="si_home_mode_toggle">Affiche un interrupteur musique/vidéo dans l\'en-tête de l\'accueil pour changer de mode sans ouvrir les paramètres.</string>
@@ -1991,7 +1844,6 @@
     <string name="si_shorts_hard_block">Va plus loin que la désactivation des Shorts : l\'onglet et les étagères Shorts disparaissent des pages de chaîne, et les Shorts sont exclus de la recherche de vidéos. Réactivez les Shorts pour annuler.</string>
     <string name="si_shorts">Affiche ou masque les Shorts dans toute l\'application. Les Shorts masqués ne sont pas simplement cachés - ils ne sont plus du tout récupérés.</string>
     <string name="si_recent_searches">Affiche vos recherches passées quand vous touchez le champ de recherche. Désactiver cette option les masque sans les supprimer.</string>
-    <string name="si_compact_video_home">Cartes vidéo plus petites dans le fil d\'accueil vidéo, pour en afficher davantage à l\'écran.</string>
     <string name="si_related_videos">Les suggestions sous une vidéo en cours. Les désactiver supprime la distraction ; les playlists et les files continuent de fonctionner.</string>
     <string name="si_inline_previews">Une carte sur laquelle vous vous arrêtez se lance sur place, sans son et sans l\'ouvrir. Un aperçu à la fois, jamais en données mobiles ni avec l\'économiseur de données activé. Désactivé par défaut, car un fil qui bouge tout seul consomme de la batterie et des données sans que vous l\'ayez demandé.</string>
     <string name="si_not_interested">Tout ce que vous avez demandé à Koda de ne plus recommander - vidéos masquées et chaînes bloquées. Tout peut être réaffiché ici.</string>
@@ -2041,27 +1893,19 @@
     <string name="si_visualizer">Affiche une bande animée sous la ligne de progression dans tous les styles de lecteur étendu. Il lit l\'audio que Koda joue déjà : aucune autorisation micro n\'est nécessaire et rien n\'est enregistré. Il danse pendant la lecture, se calme en pause, suit les couleurs de l\'application et reste immobile avec les animations réduites ou l\'économiseur de batterie.</string>
     <string name="cd_visualizer">Visualiseur audio</string>
     <string name="lyrics_settings_title">Paroles</string>
-    <string name="lyrics_hero_title">Vos paroles, vos sources</string>
     <string name="lyrics_settings_intro">Choisissez les services de confiance et placez vos favoris en premier.</string>
-    <string name="lyrics_local_note">Les paroles enregistrées avec un titre passent toujours en premier.</string>
     <string name="lyrics_remote">Paroles en ligne</string>
     <string name="lyrics_remote_sub">Rechercher les paroles manquantes avec vos fournisseurs activés.</string>
     <string name="lyrics_matching">Trouver les bonnes paroles</string>
-    <string name="lyrics_prefer_synced">Préférer les paroles synchronisées</string>
     <string name="lyrics_prefer_synced_sub">Privilégier la synchro au mot, puis à la ligne. Votre ordre départage les égalités.</string>
     <string name="lyrics_strict_order_sub">Utiliser la première correspondance selon votre ordre, même si une source suivante a une meilleure synchro.</string>
     <string name="lyrics_plain">Autoriser le texte brut</string>
-    <string name="lyrics_plain_sub">Afficher des paroles sans synchro si aucune version synchronisée n\'est trouvée. Sans préférence de synchro, l\'ordre des fournisseurs l\'emporte.</string>
     <string name="lyrics_provider_order">Priorité des fournisseurs</string>
-    <string name="lyrics_order_sub">Plus haut signifie préféré. Utilisez les flèches pour réorganiser et les interrupteurs pour exclure des sources. Vos choix sont enregistrés automatiquement.</string>
     <string name="lyrics_local_only">Paroles locales uniquement</string>
     <string name="lyrics_local_only_note">La recherche en ligne est désactivée. Seules les paroles enregistrées avec vos titres seront utilisées ; vous pouvez toujours ordonner vos fournisseurs ci-dessous.</string>
-    <string name="lyrics_provider_on">Inclus dans la recherche en ligne</string>
-    <string name="lyrics_provider_off">Exclu de la recherche en ligne</string>
     <string name="lyrics_move_up">Déplacer %1$s vers le haut</string>
     <string name="lyrics_move_down">Déplacer %1$s vers le bas</string>
     <string name="lyrics_reset">Rétablir les paramètres par défaut des paroles</string>
-    <string name="lyrics_apply_note">Les changements s\'appliquent à la prochaine recherche de paroles, y compris pour les nouveaux téléchargements. Le mode Local uniquement bloque aussi la recherche en ligne.</string>
     <string name="lyrics_provider_summary">%1$d activés · %2$s en premier</string>
     <string name="lyrics_drag_hint">Faites glisser pour réorganiser. Désactivez une source pour l\'ignorer.</string>
     <string name="lyrics_reorder_provider">Réorganiser %1$s</string>
@@ -2082,28 +1926,21 @@
     <string name="lastfm_enable">Utiliser Last.fm</string>
     <string name="lastfm_fill_album">Compléter l\'album manquant</string>
     <string name="lastfm_fill_album_sub">Si un titre n\'a pas d\'album, le rechercher sur Last.fm pour que le scrobble soit complet</string>
-    <string name="lastfm_switch_detail">Synchronise les écoutes musicales tant que c\'est activé. Désactiver arrête les requêtes et efface les écoutes non envoyées.</string>
-    <string name="lastfm_off_hero">Votre musique, votre choix</string>
-    <string name="lastfm_off_detail">Désactivé par défaut. Koda fonctionne entièrement sans compte Last.fm. La navigation privée et le mode Local uniquement mettent aussi Last.fm en pause.</string>
     <string name="lastfm_connect">Connecter votre compte</string>
     <string name="lastfm_login_detail">Connectez-vous en toute sécurité dans votre navigateur, autorisez l\'accès, puis revenez dans Koda. Votre mot de passe Last.fm reste dans le navigateur.</string>
     <string name="lastfm_key">Clé API</string>
     <string name="lastfm_secret">Secret partagé</string>
-    <string name="lastfm_secret_detail">Le scrobbling nécessite votre clé API et votre secret partagé, puis l\'autorisation du compte. Les identifiants sont stockés chiffrés sur cet appareil.</string>
     <string name="lastfm_get_key">Obtenir des identifiants API Last.fm</string>
     <string name="lastfm_sign_in">Se connecter avec Last.fm</string>
     <string name="lastfm_finish">Terminer la connexion</string>
     <string name="lastfm_finish_detail">Après avoir autorisé l\'accès dans votre navigateur, revenez ici et terminez la connexion dans l\'heure.</string>
     <string name="lastfm_disconnect">Déconnecter et oublier le compte</string>
     <string name="lastfm_paused">Last.fm est en pause tant que la navigation privée ou le mode Local uniquement est activé. Aucune nouvelle écoute n\'est enregistrée ni synchronisée.</string>
-    <string name="lastfm_play_count">%1$s scrobbles sur Last.fm</string>
     <string name="lastfm_queue">%1$d écoutes en attente de synchronisation</string>
     <string name="lastfm_refreshed">Mis à jour %1$s</string>
     <string name="lastfm_sync">Synchroniser</string>
     <string name="lastfm_recent">Écoutes récentes</string>
-    <string name="lastfm_empty">Aucune écoute récente chargée pour le moment. Synchronisez pour consulter votre historique Last.fm.</string>
     <string name="lastfm_now_playing">Lecture en cours</string>
-    <string name="lastfm_scope">Les écoutes sont envoyées après la moitié du titre ou quatre minutes d\'écoute, selon ce qui arrive en premier. Les titres doivent durer plus de 30 secondes. Les vidéos ne sont pas scrobblées. Les écoutes en attente sont renvoyées pendant l\'activité du service musical ; Synchroniser les envoie aussi.</string>
     <string name="lastfm_error_browser">Aucun navigateur n\'a pu ouvrir Last.fm. Réessayez après avoir installé un navigateur.</string>
     <string name="lastfm_error_credentials">Saisissez une clé API et un secret partagé valides de 32 caractères.</string>
     <string name="lastfm_error_start">Relancez la connexion à Last.fm.</string>
@@ -2286,10 +2123,6 @@
         <item quantity="one">Ajouter %1$d titre</item>
         <item quantity="other">Ajouter %1$d titres</item>
     </plurals>
-    <plurals name="import_added_n_songs">
-        <item quantity="one">%1$d titre ajouté</item>
-        <item quantity="other">%1$d titres ajoutés</item>
-    </plurals>
     <string name="import_no_source_playlists">Rien à copier pour le moment. Les playlists et les titres aimés apparaîtront ici.</string>
     <string name="import_source_empty">Cette playlist ne contient aucun titre à ajouter</string>
     <string name="import_all_added">Tout est déjà dans cette playlist</string>
@@ -2463,13 +2296,11 @@
     <string name="lyrics_look_high">Haut</string>
     <string name="lyrics_look_third">Tiers supérieur</string>
     <string name="lyrics_look_center">Centre</string>
-    <string name="sp_music_player_gestures">Lecteur de musique</string>
     <string name="sp_cover_double_tap_seek">Toucher deux fois la pochette pour avancer/reculer</string>
     <string name="sp_cover_double_tap_seek_sub">À gauche, recule de 10 secondes ; à droite, avance</string>
     <string name="vpc_load_subtitle_file">Charger un fichier de sous-titres</string>
     <string name="vpc_load_subtitle_file_sub">Un fichier .srt ou .vtt de votre téléphone</string>
     <string name="vpc_subtitle_file_unreadable">Aucun sous-titre n\'a pu être lu dans ce fichier</string>
-    <string name="cz_feed_section_explore">Explorer</string>
     <string name="cz_feed_explore">Explorer les thèmes</string>
     <string name="cz_feed_explore_sub">Une rangée de thèmes dans l\'accueil : Hype, Musique, Jeux vidéo, Actualités et plus</string>
     <string name="explore_for_you">Pour vous</string>
@@ -2490,9 +2321,7 @@
     <string name="home_section_speed_dial">Accès rapide</string>
     <string name="cz_section_home_sections">Sections de l\'accueil musique</string>
     <string name="cz_home_section_artists">Artistes</string>
-    <string name="cz_home_section_sub">Afficher cette section dans l\'accueil musique</string>
     <string name="cz_section_library_tabs">Onglets de la bibliothèque</string>
-    <string name="cz_library_tab_sub">Afficher cet onglet dans votre bibliothèque</string>
     <string name="library_tab_all">Tout</string>
     <string name="library_tab_playlists">Playlists</string>
     <string name="library_tab_artists">Artistes</string>

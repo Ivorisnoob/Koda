@@ -77,7 +77,6 @@ import com.ivor.ivormusic.R
 internal object WidgetShape {
     @DrawableRes val Full = R.drawable.widget_shape_full
     @DrawableRes val ExtraLarge = R.drawable.widget_shape_xlarge
-    @DrawableRes val LargeIncreased = R.drawable.widget_shape_large_increased
     @DrawableRes val Large = R.drawable.widget_shape_large
     @DrawableRes val Medium = R.drawable.widget_shape_medium
     @DrawableRes val Small = R.drawable.widget_shape_small

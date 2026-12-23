@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Видеорежиму нужен интернет. Отключите режим «Только локально» в настройках, чтобы смотреть видео.</string>
     <string name="local_only_video_search_subtitle">Поиску видео нужен интернет. Отключите режим «Только локально» в настройках, чтобы искать видео.</string>
     <string name="local_only_subscriptions_subtitle">Подпискам нужен интернет. Отключите режим «Только локально» в настройках, чтобы увидеть их.</string>
-    <string name="local_only_video_library_subtitle">Видеомедиатеке нужен интернет. Отключите режим «Только локально» в настройках, чтобы увидеть её.</string>
     <string name="local_only_update_subtitle">Проверке обновлений нужен интернет. Отключите режим «Только локально» в настройках, чтобы проверить обновления.</string>
 
     <string name="crash_dialog_title">В прошлый раз Koda аварийно завершился</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Недавние альбомы</string>
     <string name="home_section_jump_back_in">Продолжить</string>
-    <string name="your_mix_line1">Ваша</string>
-    <string name="your_mix_line2">подборка</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Профиль</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Быстрый выбор</string>
     <string name="spotlight_your_playlists">Ваши плейлисты</string>
-    <string name="spotlight_from_your_library">Из вашей медиатеки</string>
     <string name="spotlight_caption_liked">Из треков, которые вам понравились</string>
     <string name="spotlight_caption_recent">Из того, что вы недавно слушали</string>
     <string name="shortcut_liked_songs">Понравившиеся</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Переключить в музыкальный режим</string>
     <string name="cd_switch_to_video">Переключить в видеорежим</string>
-    <string name="cd_drag_to_reorder">Потяните, чтобы изменить порядок</string>
     <string name="cd_favorite">Избранное</string>
     <string name="cd_clear_search">Очистить поиск</string>
     <string name="queue_removed_snackbar">%1$s удалён</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Не удалось сохранить</string>
     <string name="cd_in_this_playlist">Уже в этом плейлисте</string>
 
-    <string name="settings_section_you">Профиль</string>
-    <string name="settings_section_look_and_feel">Оформление</string>
-    <string name="settings_section_playback_and_content">Воспроизведение и контент</string>
-    <string name="settings_section_system">Система</string>
     <string name="settings_section_about">О приложении</string>
     <string name="settings_account">Аккаунт</string>
     <string name="settings_appearance">Оформление</string>
     <string name="settings_player">Плеер</string>
     <string name="settings_playback_and_quality">Воспроизведение и качество</string>
-    <string name="settings_content_and_feeds">Контент и ленты</string>
     <string name="settings_subscriptions">Подписки</string>
-    <string name="settings_storage_and_cache">Хранилище и кеш</string>
     <string name="settings_notifications">Уведомления</string>
-    <string name="settings_local_library">Локальная медиатека</string>
     <string name="settings_backup_and_restore">Резервная копия и восстановление</string>
-    <string name="settings_advanced">Расширенные</string>
-    <string name="settings_advanced_value_xiaomi">Рекомендуется на этом устройстве</string>
-    <string name="settings_advanced_value_other">Исправления сканирования и батареи</string>
     <string name="settings_version_subtitle">Версия %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Предпочитать HDR-видео</string>
     <string name="sp_prefer_hdr_sub">Использовать HDR, только если экран и декодер его поддерживают</string>
@@ -203,7 +188,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube ограничивает количество запросов с этой сети. Повторите попытку через мгновение.</string>
 
     <string name="vhc_title">Главная страница видео</string>
-    <string name="vhc_summary">Лента, разделы и их порядок</string>
     <string name="vhc_feed_section">Лента на главной</string>
     <string name="vhc_recommendations">Рекомендации и предложения</string>
     <string name="vhc_recommendations_sub">Загружать рекомендуемые видео на главной</string>
@@ -211,11 +195,8 @@
     <string name="vhc_navigation_hint">Скройте любой раздел, которым вы не пользуетесь. Хотя бы один останется видимым.</string>
     <string name="vhc_move_up">Переместить %1$s вверх</string>
     <string name="vhc_move_down">Переместить %1$s вниз</string>
-    <string name="vh_recommendations_off">Рекомендации отключены</string>
-    <string name="vh_recommendations_off_sub">Shorts всё ещё могут появляться здесь, если они включены.</string>
     <string name="vp_resumed_from">Продолжено с %1$s</string>
     <string name="vp_play_from_start">Воспроизвести сначала</string>
-    <string name="section_releases">Релизы</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Нажмите, чтобы слушать</string>
@@ -230,10 +211,6 @@
     <string name="widget_action_pause">Пауза</string>
     <string name="widget_action_next">Далее</string>
     <string name="widget_action_previous">Назад</string>
-    <string name="widget_action_shuffle">Перемешать</string>
-    <string name="widget_action_repeat">Повтор</string>
-    <string name="widget_action_repeat_one">Повтор одного</string>
-    <string name="widget_action_repeat_all">Повтор всех</string>
     <string name="widget_nothing_up_next">Дальше ничего нет</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -248,7 +225,6 @@
     <string name="action_check_updates">Проверить обновления</string>
     <string name="action_got_it">Понятно</string>
     <string name="action_like">Нравится</string>
-    <string name="action_refresh">Обновить</string>
     <string name="spotlight_new_for_you">Новое для вас</string>
     <string name="spotlight_new_for_you_caption">Песни, которые вы ещё не слушали, от исполнителей, которых слушаете</string>
     <string name="spotlight_discovery_empty">Пока нечего предложить</string>
@@ -266,7 +242,6 @@
     <string name="song_options_block_artist">Не рекомендовать: %1$s</string>
     <string name="song_options_speed">Скорость воспроизведения</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Обычная скорость</string>
     <string name="cd_speed_reset">Сбросить скорость</string>
     <string name="np_tile_radio">Радио</string>
     <string name="np_tile_playlist">Плейлист</string>
@@ -284,7 +259,6 @@
     <string name="ps_lyrics">Текст песни</string>
     <string name="ps_up_next">Далее</string>
     <string name="ps_queue_empty">Очередь пуста</string>
-    <string name="ps_queue">ОЧЕРЕДЬ</string>
     <string name="queue_save_as_playlist">Сохранить очередь как плейлист</string>
     <string name="queue_save_default_name">Очередь · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -315,7 +289,6 @@
     <string name="vh_available_offline">Доступно офлайн</string>
     <string name="vh_recommended_for_you">Рекомендовано вам</string>
     <string name="vh_trending_videos">Популярные видео</string>
-    <string name="vh_from_subscriptions">Из ваших подписок</string>
     <string name="vh_no_subscriptions">Пока нет подписок</string>
     <string name="vh_no_subscriptions_sub">Подпишитесь на каналы, чтобы видеть их новые видео на главной</string>
     <string name="vh_youre_offline">Вы офлайн</string>

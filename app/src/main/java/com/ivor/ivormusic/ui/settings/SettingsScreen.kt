@@ -63,7 +63,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -1687,84 +1686,6 @@ fun SettingsScreen(
             },
             onDismiss = { showFrameInterpolationWarning = false }
         )
-    }
-}
-
-@Composable
-internal fun ExpressiveAccountItem(
-    sessionManager: SessionManager,
-    textColor: Color,
-    secondaryTextColor: Color
-) {
-    val userAvatar = sessionManager.getUserAvatar()
-    val userName = sessionManager.getUserName()
-    val connectedColor = MaterialTheme.colorScheme.primary
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Profile Picture
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(CircleShape)
-                .background(connectedColor.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (!userAvatar.isNullOrEmpty()) {
-                AsyncImage(
-                    model = userAvatar,
-                    contentDescription = stringResource(R.string.cd_profile_picture),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.AccountCircle,
-                    contentDescription = null,
-                    tint = connectedColor,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        // User Info
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = userName ?: "YouTube Account",
-                color = textColor,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = connectedColor,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = stringResource(R.string.sp_connected),
-                    color = connectedColor,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
     }
 }
 

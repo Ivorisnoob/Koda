@@ -1097,23 +1097,6 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         }
     }
 
-    /**
-     * Jump to a song that is already in the queue without rebuilding the
-     * player's timeline, so buffered and prefetched data is kept.
-     * Falls back to [playQueue] if the song isn't in the queue.
-     */
-    fun skipToSong(song: Song) {
-        val queue = _currentQueue.value
-        val index = queue.indexOfFirst { it.song === song }
-            .takeIf { it >= 0 }
-            ?: queue.indexOfFirst { it.song.id == song.id }
-        if (index < 0) {
-            playQueue(listOf(song), song)
-            return
-        }
-        skipToQueueItem(index)
-    }
-
     /** Jump to one exact queue occurrence, even when its song appears twice. */
     fun skipToQueueItem(queueItemId: String) {
         val index = _currentQueue.value.indexOfFirst { it.id == queueItemId }
@@ -1737,13 +1720,6 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     }
 
     /**
-     * Check if a specific song is liked.
-     */
-    fun isSongLiked(songId: String): Boolean {
-        return likedSongsRepository.isLiked(songId)
-    }
-
-    /**
      * Toggle the like status of any song, not only the playing one.
      *
      * [toggleCurrentSongLike] reads the player; the song options sheet acts on
@@ -2085,18 +2061,6 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         }
     }
 
-    fun addToPlaylist(playlistId: String, song: Song? = _currentSong.value) {
-        if (song == null) return
-        viewModelScope.launch {
-            val isLocal = playlistRepository.userPlaylists.value.any { it.id == playlistId }
-            if (isLocal) {
-                playlistRepository.addSongToPlaylist(playlistId, song)
-            } else if (song.source == com.ivor.ivormusic.data.SongSource.YOUTUBE) {
-                // YouTube playlist target: the song id is the videoId
-                youTubeRepository.addToYouTubePlaylist(playlistId, song.id, music = true)
-            }
-        }
-    }
     
     /**
      * Clear the current player state, stop playback, and dismiss the mini player.
@@ -2159,9 +2123,6 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         themePreferences.setMaxCacheSizeMb(sizeMb)
     }
     
-    fun toggleCrossfade() {
-        themePreferences.toggleCrossfadeEnabled()
-    }
     
     fun setCrossfadeDuration(durationMs: Int) {
         themePreferences.setCrossfadeDuration(durationMs)

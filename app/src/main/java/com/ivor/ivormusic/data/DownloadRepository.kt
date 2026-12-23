@@ -2141,10 +2141,4 @@ class DownloadRepository private constructor(private val context: Context) {
     fun isLocalOriginal(song: Song): Boolean {
         return song.source == SongSource.LOCAL && !isDownloaded(song.id)
     }
-
-    fun clearFailedDownloads() {
-        val current = _downloadProgress.value.toMutableMap()
-        current.entries.removeAll { it.value.status == DownloadStatus.FAILED }
-        _downloadProgress.value = current
-    }
 }

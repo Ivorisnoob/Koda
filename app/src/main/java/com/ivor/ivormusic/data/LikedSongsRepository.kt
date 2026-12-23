@@ -236,11 +236,4 @@ class LikedSongsRepository(context: Context, private val profileId: String? = nu
     fun getAllLikedSongIds(): Set<String> {
         return likedSongIds.value
     }
-
-    /**
-     * Get the count of liked songs.
-     */
-    fun getLikedCount(): Int {
-        return likedSongIds.value.size
-    }
 }

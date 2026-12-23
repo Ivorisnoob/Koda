@@ -234,9 +234,6 @@ class ThemePreferences(context: Context) {
     private val _captionsEnabled = MutableStateFlow(prefs.getBoolean(KEY_CAPTIONS_ENABLED, false))
     val captionsEnabled: StateFlow<Boolean> = _captionsEnabled.asStateFlow()
 
-    private val _captionLanguageCode =
-        MutableStateFlow(prefs.getString(KEY_CAPTION_LANGUAGE_CODE, null))
-    val captionLanguageCode: StateFlow<String?> = _captionLanguageCode.asStateFlow()
 
     private val _musicQualityWifi = MutableStateFlow(getMusicQualityWifiPreference())
     val musicQualityWifi: StateFlow<String> = _musicQualityWifi.asStateFlow()
@@ -2358,7 +2355,6 @@ class ThemePreferences(context: Context) {
         } else {
             prefs.edit().putString(KEY_CAPTION_LANGUAGE_CODE, languageCode).apply()
         }
-        _captionLanguageCode.value = languageCode
     }
 
     // ---------------- Subscriptions ----------------
@@ -2525,8 +2521,6 @@ class ThemePreferences(context: Context) {
 
     fun sponsorBlockActionsNow(): Map<SponsorCategory, SegmentAction> =
         getSponsorBlockActionsPreference()
-
-    fun sponsorBlockMinDurationNow(): Long = getSponsorBlockMinDurationPreference()
 
     /**
      * Save the interface scale and update the flow.
@@ -3298,11 +3292,6 @@ class ThemePreferences(context: Context) {
             .putBoolean(KEY_FESTIVE_ICON_AUTO, true)
             .putBoolean(KEY_FESTIVE_ICON_NOTICE, true)
             .commit()
-    }
-
-    /** Koda dressed its icon while away; the next time it is opened, it says so. */
-    fun setFestiveIconNotice(pending: Boolean) {
-        prefs.edit().putBoolean(KEY_FESTIVE_ICON_NOTICE, pending).apply()
     }
 
     /** Whether the notice is owed, clearing it in the same breath so it is shown once. */

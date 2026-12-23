@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Videoläget kräver internet. Stäng av Endast lokalt i inställningarna för att titta på videor.</string>
     <string name="local_only_video_search_subtitle">Videosökning kräver internet. Stäng av Endast lokalt i inställningarna för att söka videor.</string>
     <string name="local_only_subscriptions_subtitle">Prenumerationer kräver internet. Stäng av Endast lokalt i inställningarna för att se dem.</string>
-    <string name="local_only_video_library_subtitle">Videobiblioteket kräver internet. Stäng av Endast lokalt i inställningarna för att se det.</string>
     <string name="local_only_update_subtitle">Att söka efter uppdateringar kräver internet. Stäng av Endast lokalt i inställningarna för att söka efter uppdateringar.</string>
 
     <string name="crash_dialog_title">Koda kraschade förra gången</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Senaste albumen</string>
     <string name="home_section_jump_back_in">Fortsätt lyssna</string>
-    <string name="your_mix_line1">Din</string>
-    <string name="your_mix_line2">mix</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profil</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Snabbval</string>
     <string name="spotlight_your_playlists">Dina spellistor</string>
-    <string name="spotlight_from_your_library">Från ditt bibliotek</string>
     <string name="spotlight_caption_liked">Från låtar du gillar</string>
     <string name="spotlight_caption_recent">Från vad du nyligen lyssnade på</string>
     <string name="shortcut_liked_songs">Gillade låtar</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Växla till musikläge</string>
     <string name="cd_switch_to_video">Växla till videoläge</string>
-    <string name="cd_drag_to_reorder">Dra för att ordna om</string>
     <string name="cd_favorite">Favorit</string>
     <string name="cd_clear_search">Rensa sökningen</string>
     <string name="queue_removed_snackbar">Tog bort %1$s</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Kunde inte spara</string>
     <string name="cd_in_this_playlist">Finns i den här listan</string>
 
-    <string name="settings_section_you">Du</string>
-    <string name="settings_section_look_and_feel">Utseende</string>
-    <string name="settings_section_playback_and_content">Uppspelning och innehåll</string>
-    <string name="settings_section_system">System</string>
     <string name="settings_section_about">Om</string>
     <string name="settings_account">Konto</string>
     <string name="settings_appearance">Utseende</string>
     <string name="settings_player">Spelare</string>
     <string name="settings_playback_and_quality">Uppspelning och kvalitet</string>
-    <string name="settings_content_and_feeds">Innehåll och flöden</string>
     <string name="settings_subscriptions">Prenumerationer</string>
-    <string name="settings_storage_and_cache">Lagring och cache</string>
     <string name="settings_notifications">Aviseringar</string>
-    <string name="settings_local_library">Lokalt bibliotek</string>
     <string name="settings_backup_and_restore">Säkerhetskopiering och återställning</string>
-    <string name="settings_advanced">Avancerat</string>
-    <string name="settings_advanced_value_xiaomi">Rekommenderas på den här enheten</string>
-    <string name="settings_advanced_value_other">Skannings- och batterifix</string>
     <string name="settings_version_subtitle">Version %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Föredra HDR-video</string>
     <string name="sp_prefer_hdr_sub">Använd HDR endast när skärmen och avkodaren stöder det</string>
@@ -197,7 +182,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube begränsar förfrågningar från det här nätverket. Försök igen om en liten stund.</string>
 
     <string name="vhc_title">Videostart</string>
-    <string name="vhc_summary">Flödet, målen och deras ordning</string>
     <string name="vhc_feed_section">Startflöde</string>
     <string name="vhc_recommendations">Rekommendationer och förslag</string>
     <string name="vhc_recommendations_sub">Läs in föreslagna videor på Hem</string>
@@ -205,11 +189,8 @@
     <string name="vhc_navigation_hint">Dölj alla mål du inte använder. Minst ett förblir synligt.</string>
     <string name="vhc_move_up">Flytta %1$s uppåt</string>
     <string name="vhc_move_down">Flytta %1$s nedåt</string>
-    <string name="vh_recommendations_off">Rekommendationer är avstängda</string>
-    <string name="vh_recommendations_off_sub">Shorts kan fortfarande visas här när det är aktiverat.</string>
     <string name="vp_resumed_from">Återupptogs från %1$s</string>
     <string name="vp_play_from_start">Spela från början</string>
-    <string name="section_releases">Utgivningar</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Tryck för att lyssna</string>
@@ -224,10 +205,6 @@
     <string name="widget_action_pause">Pausa</string>
     <string name="widget_action_next">Nästa</string>
     <string name="widget_action_previous">Föregående</string>
-    <string name="widget_action_shuffle">Blanda</string>
-    <string name="widget_action_repeat">Repetera</string>
-    <string name="widget_action_repeat_one">Repetera ett</string>
-    <string name="widget_action_repeat_all">Repetera alla</string>
     <string name="widget_nothing_up_next">Inget kommer härnäst</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -242,7 +219,6 @@
     <string name="action_check_updates">Sök efter uppdateringar</string>
     <string name="action_got_it">Uppfattat</string>
     <string name="action_like">Gilla</string>
-    <string name="action_refresh">Uppdatera</string>
     <string name="spotlight_new_for_you">Nytt för dig</string>
     <string name="spotlight_new_for_you_caption">Låtar du inte har spelat, från artister du lyssnar på</string>
     <string name="spotlight_discovery_empty">Inget nytt att föreslå ännu</string>
@@ -260,7 +236,6 @@
     <string name="song_options_block_artist">Rekommendera inte %1$s</string>
     <string name="song_options_speed">Uppspelningshastighet</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Normal hastighet</string>
     <string name="cd_speed_reset">Återställ till normal hastighet</string>
     <string name="np_tile_radio">Radio</string>
     <string name="np_tile_playlist">Spellista</string>
@@ -278,7 +253,6 @@
     <string name="ps_lyrics">Låttext</string>
     <string name="ps_up_next">Kommer härnäst</string>
     <string name="ps_queue_empty">Kön är tom</string>
-    <string name="ps_queue">KÖ</string>
     <string name="queue_save_as_playlist">Spara kön som spellista</string>
     <string name="queue_save_default_name">Kö · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -309,7 +283,6 @@
     <string name="vh_available_offline">Tillgänglig offline</string>
     <string name="vh_recommended_for_you">Rekommenderat för dig</string>
     <string name="vh_trending_videos">Trendvideor</string>
-    <string name="vh_from_subscriptions">Från dina prenumerationer</string>
     <string name="vh_no_subscriptions">Inga prenumerationer ännu</string>
     <string name="vh_no_subscriptions_sub">Prenumerera på kanaler för att se deras senaste videor på Hem</string>
     <string name="vh_youre_offline">Du är offline</string>

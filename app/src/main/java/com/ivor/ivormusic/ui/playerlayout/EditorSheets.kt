@@ -68,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.playerlayout.BlockShape
-import com.ivor.ivormusic.data.playerlayout.ButtonLook
 import com.ivor.ivormusic.data.playerlayout.LayoutAction
 import com.ivor.ivormusic.data.playerlayout.LayoutBackground
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
@@ -259,27 +258,6 @@ internal fun <T> ChoiceChips(
                 }
             )
         }
-    }
-}
-
-@Composable
-internal fun LookSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) {
-    ConfigSection(stringResource(R.string.cpl_cfg_look)) {
-        ChoiceChips(
-            options = ButtonLook.entries,
-            selected = block.look,
-            label = {
-                stringResource(
-                    when (it) {
-                        ButtonLook.FILLED -> R.string.cpl_look_filled
-                        ButtonLook.TONAL -> R.string.cpl_look_tonal
-                        ButtonLook.OUTLINED -> R.string.cpl_look_outlined
-                        ButtonLook.PLAIN -> R.string.cpl_look_plain
-                    }
-                )
-            },
-            onSelect = { onChange(block.copy(look = it)) }
-        )
     }
 }
 

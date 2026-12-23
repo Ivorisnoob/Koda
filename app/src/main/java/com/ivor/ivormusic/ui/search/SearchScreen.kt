@@ -2581,8 +2581,6 @@ fun SearchFilterChips(
     }
 }
 
-private fun String.capitalize() = replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }
-
 @Composable
 fun VideoFilterChipRow(
     labels: List<String>,

@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">La modalità video richiede Internet. Disattiva la modalità Solo locale nelle Impostazioni per guardare i video.</string>
     <string name="local_only_video_search_subtitle">La ricerca dei video richiede Internet. Disattiva la modalità Solo locale nelle Impostazioni per cercare i video.</string>
     <string name="local_only_subscriptions_subtitle">Le iscrizioni richiedono Internet. Disattiva la modalità Solo locale nelle Impostazioni per vederle.</string>
-    <string name="local_only_video_library_subtitle">La videoteca richiede Internet. Disattiva la modalità Solo locale nelle Impostazioni per vederla.</string>
     <string name="local_only_update_subtitle">Il controllo degli aggiornamenti richiede Internet. Disattiva la modalità Solo locale nelle Impostazioni per verificare gli aggiornamenti.</string>
 
     <string name="crash_dialog_title">Koda si è bloccato l\'ultima volta</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Album recenti</string>
     <string name="home_section_jump_back_in">Riprendi</string>
-    <string name="your_mix_line1">Il tuo</string>
-    <string name="your_mix_line2">mix</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profilo</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Scelte rapide</string>
     <string name="spotlight_your_playlists">Le tue playlist</string>
-    <string name="spotlight_from_your_library">Dalla tua libreria</string>
     <string name="spotlight_caption_liked">Dai brani che ti sono piaciuti</string>
     <string name="spotlight_caption_recent">Da quello che hai ascoltato di recente</string>
     <string name="shortcut_liked_songs">Brani che ti piacciono</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Passa alla modalità musica</string>
     <string name="cd_switch_to_video">Passa alla modalità video</string>
-    <string name="cd_drag_to_reorder">Trascina per riordinare</string>
     <string name="cd_favorite">Preferito</string>
     <string name="cd_clear_search">Cancella ricerca</string>
     <string name="queue_removed_snackbar">%1$s rimosso</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Impossibile salvare</string>
     <string name="cd_in_this_playlist">In questa playlist</string>
 
-    <string name="settings_section_you">Tu</string>
-    <string name="settings_section_look_and_feel">Aspetto</string>
-    <string name="settings_section_playback_and_content">Riproduzione e contenuti</string>
-    <string name="settings_section_system">Sistema</string>
     <string name="settings_section_about">Info</string>
     <string name="settings_account">Account</string>
     <string name="settings_appearance">Aspetto</string>
     <string name="settings_player">Player</string>
     <string name="settings_playback_and_quality">Riproduzione e qualità</string>
-    <string name="settings_content_and_feeds">Contenuti e feed</string>
     <string name="settings_subscriptions">Iscrizioni</string>
-    <string name="settings_storage_and_cache">Archiviazione e cache</string>
     <string name="settings_notifications">Notifiche</string>
-    <string name="settings_local_library">Libreria locale</string>
     <string name="settings_backup_and_restore">Backup e ripristino</string>
-    <string name="settings_advanced">Avanzate</string>
-    <string name="settings_advanced_value_xiaomi">Consigliato su questo dispositivo</string>
-    <string name="settings_advanced_value_other">Correzioni scansione e batteria</string>
     <string name="settings_version_subtitle">Versione %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Preferisci i video HDR</string>
     <string name="sp_prefer_hdr_sub">Usa HDR solo quando lo schermo e il decoder lo supportano</string>
@@ -197,7 +182,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube sta limitando le richieste da questa rete. Riprova tra un momento.</string>
 
     <string name="vhc_title">Home video</string>
-    <string name="vhc_summary">Il feed, le destinazioni e il loro ordine</string>
     <string name="vhc_feed_section">Feed della home</string>
     <string name="vhc_recommendations">Consigli e suggerimenti</string>
     <string name="vhc_recommendations_sub">Carica i video suggeriti nella home</string>
@@ -205,11 +189,8 @@
     <string name="vhc_navigation_hint">Nascondi qualsiasi destinazione che non usi. Ne resterà visibile almeno una.</string>
     <string name="vhc_move_up">Sposta %1$s in alto</string>
     <string name="vhc_move_down">Sposta %1$s in basso</string>
-    <string name="vh_recommendations_off">I consigli sono disattivati</string>
-    <string name="vh_recommendations_off_sub">Gli Shorts possono comunque apparire qui, se attivati.</string>
     <string name="vp_resumed_from">Ripreso da %1$s</string>
     <string name="vp_play_from_start">Riproduci dall\'inizio</string>
-    <string name="section_releases">Pubblicazioni</string>
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Tocca per ascoltare</string>
     <string name="widget_pulse_label">Pulse</string>
@@ -223,10 +204,6 @@
     <string name="widget_action_pause">Pausa</string>
     <string name="widget_action_next">Avanti</string>
     <string name="widget_action_previous">Indietro</string>
-    <string name="widget_action_shuffle">Casuale</string>
-    <string name="widget_action_repeat">Ripeti</string>
-    <string name="widget_action_repeat_one">Ripeti uno</string>
-    <string name="widget_action_repeat_all">Ripeti tutto</string>
     <string name="widget_nothing_up_next">Niente in arrivo</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -241,7 +218,6 @@
     <string name="action_check_updates">Verifica aggiornamenti</string>
     <string name="action_got_it">Capito</string>
     <string name="action_like">Mi piace</string>
-    <string name="action_refresh">Aggiorna</string>
     <string name="spotlight_new_for_you">Nuovo per te</string>
     <string name="spotlight_new_for_you_caption">Brani che non hai ancora ascoltato, di artisti che segui</string>
     <string name="spotlight_discovery_empty">Niente di nuovo da suggerire per ora</string>
@@ -259,7 +235,6 @@
     <string name="song_options_block_artist">Non consigliare %1$s</string>
     <string name="song_options_speed">Velocità di riproduzione</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Velocità normale</string>
     <string name="cd_speed_reset">Ripristina la velocità normale</string>
     <string name="np_tile_radio">Radio</string>
     <string name="np_tile_playlist">Playlist</string>
@@ -277,7 +252,6 @@
     <string name="ps_lyrics">Testo</string>
     <string name="ps_up_next">In arrivo</string>
     <string name="ps_queue_empty">La coda è vuota</string>
-    <string name="ps_queue">CODA</string>
     <string name="queue_save_as_playlist">Salva la coda come playlist</string>
     <string name="queue_save_default_name">Coda · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -308,7 +282,6 @@
     <string name="vh_available_offline">Disponibile offline</string>
     <string name="vh_recommended_for_you">Consigliati per te</string>
     <string name="vh_trending_videos">Video di tendenza</string>
-    <string name="vh_from_subscriptions">Dalle tue iscrizioni</string>
     <string name="vh_no_subscriptions">Ancora nessuna iscrizione</string>
     <string name="vh_no_subscriptions_sub">Iscriviti ai canali per vedere i loro ultimi video in Home</string>
     <string name="vh_youre_offline">Sei offline</string>

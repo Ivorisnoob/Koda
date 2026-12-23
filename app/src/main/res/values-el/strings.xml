@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Η λειτουργία βίντεο απαιτεί internet. Απενεργοποιήστε τη λειτουργία Μόνο τοπικά στις Ρυθμίσεις για να δείτε βίντεο.</string>
     <string name="local_only_video_search_subtitle">Η αναζήτηση βίντεο απαιτεί internet. Απενεργοποιήστε τη λειτουργία Μόνο τοπικά στις Ρυθμίσεις για αναζήτηση.</string>
     <string name="local_only_subscriptions_subtitle">Οι συνδρομές απαιτούν internet. Απενεργοποιήστε τη λειτουργία Μόνο τοπικά στις Ρυθμίσεις για να τις δείτε.</string>
-    <string name="local_only_video_library_subtitle">Η βιβλιοθήκη βίντεο απαιτεί internet. Απενεργοποιήστε τη λειτουργία Μόνο τοπικά στις Ρυθμίσεις για να τη δείτε.</string>
     <string name="local_only_update_subtitle">Ο έλεγχος ενημερώσεων απαιτεί internet. Απενεργοποιήστε τη λειτουργία Μόνο τοπικά στις Ρυθμίσεις.</string>
 
     <string name="crash_dialog_title">Το Koda κράσαρε την προηγούμενη φορά</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Πρόσφατα άλμπουμ</string>
     <string name="home_section_jump_back_in">Συνεχίστε την ακρόαση</string>
-    <string name="your_mix_line1">Το</string>
-    <string name="your_mix_line2">μιξ σας</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Προφίλ</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Γρήγορες επιλογές</string>
     <string name="spotlight_your_playlists">Οι λίστες σας</string>
-    <string name="spotlight_from_your_library">Από τη βιβλιοθήκη σας</string>
     <string name="spotlight_caption_liked">Από τραγούδια που σας άρεσαν</string>
     <string name="spotlight_caption_recent">Από όσα ακούσατε πρόσφατα</string>
     <string name="shortcut_liked_songs">Αγαπημένα τραγούδια</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Μετάβαση σε λειτουργία μουσικής</string>
     <string name="cd_switch_to_video">Μετάβαση σε λειτουργία βίντεο</string>
-    <string name="cd_drag_to_reorder">Σύρετε για αναδιάταξη</string>
     <string name="cd_favorite">Αγαπημένο</string>
     <string name="cd_clear_search">Διαγραφή αναζήτησης</string>
     <string name="queue_removed_snackbar">Αφαιρέθηκε το %1$s</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Δεν ήταν δυνατή η αποθήκευση</string>
     <string name="cd_in_this_playlist">Βρίσκεται ήδη σε αυτή τη λίστα</string>
 
-    <string name="settings_section_you">Εσείς</string>
-    <string name="settings_section_look_and_feel">Εμφάνιση</string>
-    <string name="settings_section_playback_and_content">Αναπαραγωγή και περιεχόμενο</string>
-    <string name="settings_section_system">Σύστημα</string>
     <string name="settings_section_about">Σχετικά</string>
     <string name="settings_account">Λογαριασμός</string>
     <string name="settings_appearance">Εμφάνιση</string>
     <string name="settings_player">Αναπαραγωγέας</string>
     <string name="settings_playback_and_quality">Αναπαραγωγή και ποιότητα</string>
-    <string name="settings_content_and_feeds">Περιεχόμενο και ροές</string>
     <string name="settings_subscriptions">Συνδρομές</string>
-    <string name="settings_storage_and_cache">Αποθήκευση και cache</string>
     <string name="settings_notifications">Ειδοποιήσεις</string>
-    <string name="settings_local_library">Τοπική βιβλιοθήκη</string>
     <string name="settings_backup_and_restore">Αντίγραφο ασφαλείας και επαναφορά</string>
-    <string name="settings_advanced">Για προχωρημένους</string>
-    <string name="settings_advanced_value_xiaomi">Προτεινόμενο σε αυτή τη συσκευή</string>
-    <string name="settings_advanced_value_other">Διορθώσεις σάρωσης και μπαταρίας</string>
     <string name="settings_version_subtitle">Έκδοση %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Προτίμηση βίντεο HDR</string>
     <string name="sp_prefer_hdr_sub">Χρήση HDR μόνο όταν υποστηρίζεται από την οθόνη και τον αποκωδικοποιητή</string>
@@ -197,7 +182,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">Το YouTube περιορίζει τα αιτήματα από αυτό το δίκτυο. Δοκίμασε ξανά σε λίγο.</string>
 
     <string name="vhc_title">Αρχική βίντεο</string>
-    <string name="vhc_summary">Η ροή, οι προορισμοί και η σειρά τους</string>
     <string name="vhc_feed_section">Ροή αρχικής</string>
     <string name="vhc_recommendations">Συστάσεις και προτάσεις</string>
     <string name="vhc_recommendations_sub">Φόρτωση προτεινόμενων βίντεο στην Αρχική</string>
@@ -205,11 +189,8 @@
     <string name="vhc_navigation_hint">Απόκρυψε κάθε προορισμό που δεν χρησιμοποιείς. Τουλάχιστον ένας παραμένει ορατός.</string>
     <string name="vhc_move_up">Μετακίνηση %1$s επάνω</string>
     <string name="vhc_move_down">Μετακίνηση %1$s κάτω</string>
-    <string name="vh_recommendations_off">Οι συστάσεις είναι απενεργοποιημένες</string>
-    <string name="vh_recommendations_off_sub">Τα Shorts μπορεί ακόμα να εμφανίζονται εδώ όταν είναι ενεργοποιημένα.</string>
     <string name="vp_resumed_from">Συνέχεια από %1$s</string>
     <string name="vp_play_from_start">Αναπαραγωγή από την αρχή</string>
-    <string name="section_releases">Κυκλοφορίες</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Πατήστε για ακρόαση</string>
@@ -224,10 +205,6 @@
     <string name="widget_action_pause">Παύση</string>
     <string name="widget_action_next">Επόμενο</string>
     <string name="widget_action_previous">Προηγούμενο</string>
-    <string name="widget_action_shuffle">Τυχαία</string>
-    <string name="widget_action_repeat">Επανάληψη</string>
-    <string name="widget_action_repeat_one">Επανάληψη ενός</string>
-    <string name="widget_action_repeat_all">Επανάληψη όλων</string>
     <string name="widget_nothing_up_next">Τίποτα στη συνέχεια</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -242,7 +219,6 @@
     <string name="action_check_updates">Έλεγχος ενημερώσεων</string>
     <string name="action_got_it">Εντάξει</string>
     <string name="action_like">Μου αρέσει</string>
-    <string name="action_refresh">Ανανέωση</string>
     <string name="spotlight_new_for_you">Νέο για εσάς</string>
     <string name="spotlight_new_for_you_caption">Τραγούδια που δεν έχετε παίξει, από καλλιτέχνες που ακούτε</string>
     <string name="spotlight_discovery_empty">Τίποτα νέο για πρόταση ακόμη</string>
@@ -260,7 +236,6 @@
     <string name="song_options_block_artist">Να μη προτείνεται %1$s</string>
     <string name="song_options_speed">Ταχύτητα αναπαραγωγής</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Κανονική ταχύτητα</string>
     <string name="cd_speed_reset">Επαναφορά στην κανονική ταχύτητα</string>
     <string name="np_tile_radio">Ράδιο</string>
     <string name="np_tile_playlist">Λίστα</string>
@@ -278,7 +253,6 @@
     <string name="ps_lyrics">Στίχοι</string>
     <string name="ps_up_next">Επόμενα</string>
     <string name="ps_queue_empty">Η ουρά είναι άδεια</string>
-    <string name="ps_queue">ΟΥΡΑ</string>
     <string name="queue_save_as_playlist">Αποθήκευση ουράς ως λίστα</string>
     <string name="queue_save_default_name">Ουρά · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -309,7 +283,6 @@
     <string name="vh_available_offline">Διαθέσιμο εκτός σύνδεσης</string>
     <string name="vh_recommended_for_you">Προτεινόμενα για εσάς</string>
     <string name="vh_trending_videos">Δημοφιλή βίντεο</string>
-    <string name="vh_from_subscriptions">Από τις συνδρομές σας</string>
     <string name="vh_no_subscriptions">Καμία συνδρομή ακόμη</string>
     <string name="vh_no_subscriptions_sub">Εγγραφείτε σε κανάλια για να βλέπετε τα νεότερα βίντεο στην Αρχική</string>
     <string name="vh_youre_offline">Είστε εκτός σύνδεσης</string>
