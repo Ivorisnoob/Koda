@@ -399,6 +399,10 @@ internal fun buildSettingsSearchIndex(
         listOf("library tabs", "hide artists", "hide albums", "only playlists", "library sections")
     ) { onOpenPage(SettingsPage.NAVIGATION) }
     entry(
+        "mix_names", stringResource(R.string.cz_mix_names), stringResource(R.string.st_home_screen), Icons.Rounded.Dashboard,
+        listOf("your mix", "text", "song name", "cover", "artwork", "collage", "ring", "home")
+    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    entry(
         "top_bar_greeting", stringResource(R.string.cz_top_bar_greeting), stringResource(R.string.st_home_screen), Icons.Rounded.Dashboard,
         listOf("greeting", "good morning", "hello", "top bar", "header", "home bar")
     ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }

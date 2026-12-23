@@ -540,7 +540,7 @@ class ThemePreferences(context: Context) {
                 _videoFeed.value = readVideoFeed()
             KEY_START_TAB, KEY_START_MODE, KEY_NAV_TAB_LABELS, KEY_NAV_BAR_HIDES_ON_SCROLL,
             KEY_HOME_GREETING, KEY_HOME_ALWAYS_DOWNLOADS, KEY_SEARCH_OPENS_KEYBOARD,
-            KEY_HOME_HIDDEN_SECTIONS, KEY_LIBRARY_HIDDEN_TABS ->
+            KEY_HOME_HIDDEN_SECTIONS, KEY_LIBRARY_HIDDEN_TABS, KEY_HOME_MIX_NAMES ->
                 _homeNavigation.value = readHomeNavigation()
             KEY_VIDEO_MODE -> _videoMode.value = getVideoModePreference()
             KEY_HOME_MODE_TOGGLE_ENABLED -> _homeModeToggleEnabled.value = getHomeModeToggleEnabledPreference()
@@ -1226,6 +1226,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_PITCH_CONTROL = "pitch_control_enabled"
         private const val KEY_PLAYER_MENU_ORDER = "player_menu_order"
         private const val KEY_PLAYER_MENU_HIDDEN = "player_menu_hidden"
+        private const val KEY_HOME_MIX_NAMES = "home_mix_names"
         private const val KEY_PLAYBACK_PITCH = "playback_pitch_semitones"
 
         /** An octave either way: past that a voice is a cartoon, not a key change. */
@@ -1841,6 +1842,7 @@ class ThemePreferences(context: Context) {
         tabLabels = NavTabLabels.fromId(prefs.getString(KEY_NAV_TAB_LABELS, null)),
         barHidesOnScroll = prefs.getBoolean(KEY_NAV_BAR_HIDES_ON_SCROLL, true),
         showGreeting = prefs.getBoolean(KEY_HOME_GREETING, true),
+        mixNames = prefs.getBoolean(KEY_HOME_MIX_NAMES, true),
         alwaysShowDownloads = prefs.getBoolean(KEY_HOME_ALWAYS_DOWNLOADS, false),
         searchOpensKeyboard = prefs.getBoolean(KEY_SEARCH_OPENS_KEYBOARD, true),
         hiddenHomeSections = HomeSection.fromIds(prefs.getString(KEY_HOME_HIDDEN_SECTIONS, null)),
@@ -1855,6 +1857,7 @@ class ThemePreferences(context: Context) {
             .putString(KEY_NAV_TAB_LABELS, customization.tabLabels.id)
             .putBoolean(KEY_NAV_BAR_HIDES_ON_SCROLL, customization.barHidesOnScroll)
             .putBoolean(KEY_HOME_GREETING, customization.showGreeting)
+            .putBoolean(KEY_HOME_MIX_NAMES, customization.mixNames)
             .putBoolean(KEY_HOME_ALWAYS_DOWNLOADS, customization.alwaysShowDownloads)
             .putBoolean(KEY_SEARCH_OPENS_KEYBOARD, customization.searchOpensKeyboard)
             .putString(KEY_HOME_HIDDEN_SECTIONS, customization.hiddenHomeSections.joinToString(",") { it.id })

@@ -532,6 +532,7 @@ internal fun ShapesCollage(
                     ),
                     label = "collageNamesTurn",
                 )
+            val names = com.ivor.ivormusic.ui.components.rememberHomeTopBarOptions().mixNames
             COLLAGE_PIECES.zip(songs).forEachIndexed { index, (piece, song) ->
                 // Neighbours turn opposite ways, like gears.
                 val phase: () -> Float = if (index % 2 == 0) {
@@ -539,7 +540,7 @@ internal fun ShapesCollage(
                 } else {
                     { 1f - turn.value }
                 }
-                CollageCover(piece, song, scale, rememberEntrance(index, animateIntro), phase, onSongClick, onSongLongPress)
+                CollageCover(piece, song, scale, rememberEntrance(index, animateIntro), phase.takeIf { names }, onSongClick, onSongLongPress)
             }
             COLLAGE_ACCENTS.forEachIndexed { index, piece ->
                 val entrance = rememberEntrance(COLLAGE_PIECES.size + index, animateIntro)
@@ -574,7 +575,8 @@ private fun CollageCover(
     song: Song,
     scale: Float,
     entrance: Animatable<Float, AnimationVector1D>,
-    ringPhase: () -> Float,
+    /** Null leaves the cover bare. */
+    ringPhase: (() -> Float)?,
     onSongClick: (Song) -> Unit,
     onSongLongPress: ((Song) -> Unit)?,
 ) {
@@ -600,7 +602,7 @@ private fun CollageCover(
                 onLongClick = onSongLongPress?.let { press -> { press(song) } },
             )
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .nameRing(ringText, shape, band, ringPhase),
+            .then(ringPhase?.let { Modifier.nameRing(ringText, shape, band, it) } ?: Modifier),
     ) {
         SongArtwork(song = song, contentDescription = song.title, modifier = Modifier.fillMaxSize())
         NowPlayingMark(song.id, Modifier.fillMaxSize(), barSize = (piece.w * scale * 0.22f).dp)

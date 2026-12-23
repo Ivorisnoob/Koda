@@ -52,6 +52,8 @@ data class HomeNavigationCustomization(
     val barHidesOnScroll: Boolean = true,
     /** The greeting beside the profile picture on the Home top bar. */
     val showGreeting: Boolean = true,
+    /** The song names circling the Your Mix covers on Classic Home. */
+    val mixNames: Boolean = true,
     /**
      * Keep the downloads button on the Home top bar. Off, it appears only
      * while something is downloading.

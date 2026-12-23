@@ -4149,4 +4149,7 @@
         <item quantity="one">%1$d hidden</item>
         <item quantity="other">%1$d hidden</item>
     </plurals>
+
+    <string name="cz_mix_names">Names on Your Mix covers</string>
+    <string name="cz_mix_names_sub">The song names circling the covers</string>
 </resources>

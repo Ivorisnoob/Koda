@@ -272,6 +272,16 @@ internal fun HomeNavigationSettingsPage(
                         prefs.setHomeNavigation(navigation.copy(hiddenHomeSections = hidden))
                     }
                 )
+                // Only Classic draws the covers with names round them.
+                SettingsReveal(visible = !spotlightHome) {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.TextFields,
+                        title = stringResource(R.string.cz_mix_names),
+                        subtitle = stringResource(R.string.cz_mix_names_sub),
+                        enabled = navigation.mixNames,
+                        onToggle = { prefs.setHomeNavigation(navigation.copy(mixNames = it)) }
+                    )
+                }
             }
         }
 
