@@ -322,11 +322,14 @@ class ThemePreferences(context: Context) {
     private val _maxCacheSizeMb = MutableStateFlow(getMaxCacheSizeMbPreference())
     val maxCacheSizeMb: StateFlow<Long> = _maxCacheSizeMb.asStateFlow()
     
-    // Pitch: a control offered in the player's menu only when this is on.
+    private val _stopWhenCleared = MutableStateFlow(prefs.getBoolean(KEY_STOP_WHEN_CLEARED, false))
+    val stopWhenCleared: StateFlow<Boolean> = _stopWhenCleared.asStateFlow()
+
     /** What the player's menu holds and in what order; the menu and its editor each hold an instance. */
     private val _playerMenu = MutableStateFlow(readPlayerMenu())
     val playerMenu: StateFlow<PlayerMenuCustomization> = _playerMenu.asStateFlow()
 
+    // Pitch: a control offered in the player's menu only when this is on.
     private val _pitchControlEnabled = MutableStateFlow(prefs.getBoolean(KEY_PITCH_CONTROL, false))
     val pitchControlEnabled: StateFlow<Boolean> = _pitchControlEnabled.asStateFlow()
 
@@ -601,6 +604,7 @@ class ThemePreferences(context: Context) {
             KEY_MAX_CACHE_SIZE_MB -> _maxCacheSizeMb.value = getMaxCacheSizeMbPreference()
             KEY_AUTO_LOAD_QUEUE -> _autoLoadQueue.value = getAutoLoadQueuePreference()
             KEY_QUEUE_SKIP_RECENT -> _queueSkipRecent.value = prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false)
+            KEY_STOP_WHEN_CLEARED -> _stopWhenCleared.value = prefs.getBoolean(KEY_STOP_WHEN_CLEARED, false)
             KEY_PLAYER_MENU_ORDER, KEY_PLAYER_MENU_HIDDEN -> _playerMenu.value = readPlayerMenu()
             KEY_PITCH_CONTROL -> _pitchControlEnabled.value = prefs.getBoolean(KEY_PITCH_CONTROL, false)
             KEY_CROSSFADE_ENABLED -> _crossfadeEnabled.value = getCrossfadeEnabledPreference()
@@ -1224,6 +1228,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_PLAYBACK_REPEAT_MODE = "playback_repeat_mode"
         private const val KEY_PLAYBACK_SPEED = "playback_speed"
         private const val KEY_PITCH_CONTROL = "pitch_control_enabled"
+        private const val KEY_STOP_WHEN_CLEARED = "stop_when_cleared"
         private const val KEY_PLAYER_MENU_ORDER = "player_menu_order"
         private const val KEY_PLAYER_MENU_HIDDEN = "player_menu_hidden"
         private const val KEY_HOME_MIX_NAMES = "home_mix_names"
@@ -2801,6 +2806,14 @@ class ThemePreferences(context: Context) {
             .putString(KEY_PLAYER_MENU_HIDDEN, menu.hidden.joinToString(",") { it.id })
             .apply()
         _playerMenu.value = menu
+    }
+
+    /** Read fresh by the service at the moment the app is swiped away. */
+    fun isStopWhenCleared(): Boolean = prefs.getBoolean(KEY_STOP_WHEN_CLEARED, false)
+
+    fun setStopWhenCleared(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_STOP_WHEN_CLEARED, enabled).apply()
+        _stopWhenCleared.value = enabled
     }
 
     fun isPitchControlEnabled(): Boolean = prefs.getBoolean(KEY_PITCH_CONTROL, false)

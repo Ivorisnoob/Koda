@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.HdrOn
+import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Album
@@ -1246,6 +1247,22 @@ internal fun PlaybackSettingsPage(
                         subtitle = stringResource(R.string.sp_queue_skip_recent_sub),
                         enabled = skipRecent,
                         onToggle = prefs::setQueueSkipRecent
+                    )
+                }
+            }
+        }
+
+        item {
+            SettingsSection(title = stringResource(R.string.st_section_closing)) {
+                SettingsCard {
+                    val stopWhenCleared by prefs.stopWhenCleared.collectAsState()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.ClearAll,
+                        title = stringResource(R.string.sp_stop_when_cleared),
+                        subtitle = stringResource(R.string.sp_stop_when_cleared_sub),
+                        enabled = stopWhenCleared,
+                        onToggle = prefs::setStopWhenCleared,
+                        explanation = stringResource(R.string.si_stop_when_cleared)
                     )
                 }
             }

@@ -4152,4 +4152,9 @@
 
     <string name="cz_mix_names">Names on Your Mix covers</string>
     <string name="cz_mix_names_sub">The song names circling the covers</string>
+
+    <string name="st_section_closing">Closing Koda</string>
+    <string name="sp_stop_when_cleared">Stop when cleared</string>
+    <string name="sp_stop_when_cleared_sub">Clearing Koda from recent apps stops the music</string>
+    <string name="si_stop_when_cleared">Normally music keeps playing after you clear Koda from your recent apps. With this on, it stops, and your queue and place in the song are kept for next time. Going to the home screen or another app never stops it.</string>
 </resources>

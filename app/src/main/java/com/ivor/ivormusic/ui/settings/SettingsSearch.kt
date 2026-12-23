@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreVert
@@ -614,6 +615,11 @@ internal fun buildSettingsSearchIndex(
         "queue_skip_recent", stringResource(R.string.sp_queue_skip_recent), stringResource(R.string.settings_playback_and_quality),
         Icons.AutoMirrored.Rounded.QueueMusic,
         listOf("repeat", "repeating", "same songs", "already played", "heard", "duplicates", "radio", "autoplay", "queue")
+    ) { onOpenPage(SettingsPage.PLAYBACK) }
+    entry(
+        "stop_when_cleared", stringResource(R.string.sp_stop_when_cleared), stringResource(R.string.settings_playback_and_quality),
+        Icons.Rounded.ClearAll,
+        listOf("recents", "recent apps", "swipe away", "close app", "exit", "background", "keep playing", "stop music", "kill")
     ) { onOpenPage(SettingsPage.PLAYBACK) }
     entry(
         "pitch_control", stringResource(R.string.sp_pitch_control), stringResource(R.string.settings_playback_and_quality),

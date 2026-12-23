@@ -567,7 +567,8 @@ class MusicService : MediaLibraryService() {
      *
      * Music that is meant to be playing keeps playing - swiping away the screen
      * is not a request to stop the music, and every other player treats it
-     * that way. Only an idle service stops, which is also the one case the old
+     * that way, unless the listener chose otherwise in Settings, Playback.
+     * Without that choice only an idle service stops, which is also the one case the old
      * reason for always stopping applied to: a paused foreground notification
      * cannot be swiped away by the user.
      *
@@ -582,7 +583,7 @@ class MusicService : MediaLibraryService() {
             current.mediaItemCount > 0 &&
             current.playbackState != Player.STATE_ENDED &&
             current.playbackState != Player.STATE_IDLE
-        if (!meantToPlay) pauseAllPlayersAndStopSelf()
+        if (!meantToPlay || themePreferences.isStopWhenCleared()) pauseAllPlayersAndStopSelf()
     }
 
     override fun onDestroy() {
