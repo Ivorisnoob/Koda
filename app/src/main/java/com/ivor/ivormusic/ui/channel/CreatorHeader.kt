@@ -1,4 +1,5 @@
 package com.ivor.ivormusic.ui.channel
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
@@ -39,8 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -106,95 +105,151 @@ fun CreatorHeader(
             scrollOffsetPx = scrollOffsetPx
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = CHANNEL_GUTTER)
-                // Lifts the avatar into the banner so the two read as one
-                // block. Negative padding rather than a Box overlay, so the
-                // text below reflows correctly when the name wraps to two
-                // lines.
-                .padding(top = if (bannerUrl != null) 0.dp else 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        val identity: @Composable (Modifier) -> Unit = { identityModifier ->
+            CreatorIdentity(name, isVerified, metadata, identityModifier)
+        }
+        if (actionsBeside) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CHANNEL_GUTTER),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                CreatorAvatar(
+                    avatarUrl = avatarUrl,
+                    name = name,
+                    modifier = Modifier.riseInto(AVATAR_OVERLAP).size(AVATAR_SIZE)
+                )
+                identity(Modifier.weight(1f))
+                Box(modifier = Modifier.width(280.dp)) { actions() }
+            }
+        } else {
+            // The name gets the full width under the avatar rather than what is
+            // left beside it, so a long one is not squeezed onto two lines.
             CreatorAvatar(
                 avatarUrl = avatarUrl,
                 name = name,
                 modifier = Modifier
-                    .size(84.dp)
-                    .graphicsLayer { translationY = -28.dp.toPx() }
+                    .padding(start = CHANNEL_GUTTER)
+                    .riseInto(AVATAR_OVERLAP)
+                    .size(AVATAR_SIZE)
             )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .graphicsLayer { translationY = -8.dp.toPx() }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (isVerified) {
-                        Spacer(Modifier.size(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = stringResource(R.string.cd_verified),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                if (metadata.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = metadata.joinToString("  •  "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (actionsBeside) {
-                Box(modifier = Modifier.width(380.dp)) { actions() }
-            }
+            Spacer(Modifier.height(10.dp))
+            identity(Modifier.fillMaxWidth().padding(horizontal = CHANNEL_GUTTER))
+            Spacer(Modifier.height(16.dp))
+            Box(modifier = Modifier.padding(horizontal = CHANNEL_GUTTER)) { actions() }
         }
 
         if (!description.isNullOrBlank()) {
-            Text(
+            Spacer(Modifier.height(12.dp))
+            CreatorDescription(
                 text = description,
+                onClick = onDescriptionClick,
+                modifier = Modifier.padding(horizontal = CHANNEL_GUTTER)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun CreatorIdentity(
+    name: String,
+    isVerified: Boolean,
+    metadata: List<String>,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (isVerified) {
+                Spacer(Modifier.size(8.dp))
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = stringResource(R.string.cd_verified),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        if (metadata.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = metadata.joinToString("  •  "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Two lines of the bio on a card of their own; the whole card opens About. */
+@Composable
+private fun CreatorDescription(
+    text: String,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CHANNEL_GUTTER)
-                    .then(
-                        if (onDescriptionClick != null) {
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onDescriptionClick)
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .padding(vertical = 2.dp)
+                modifier = Modifier.weight(1f)
             )
+            if (onClick != null) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
+    }
+}
 
-        if (actionsBeside) {
-            Spacer(Modifier.height(8.dp))
-        } else {
-            Spacer(Modifier.height(14.dp))
-            Box(modifier = Modifier.padding(horizontal = CHANNEL_GUTTER)) { actions() }
-        }
+private val AVATAR_SIZE = 96.dp
+
+/** How much of the avatar sits on the banner. */
+private val AVATAR_OVERLAP = 44.dp
+
+/**
+ * Draws a child [amount] higher and gives the space back, so what follows
+ * closes up under it. `graphicsLayer` alone moved the picture and left its
+ * empty slot behind.
+ */
+private fun Modifier.riseInto(amount: Dp): Modifier = this.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val lift = amount.roundToPx()
+    layout(placeable.width, (placeable.height - lift).coerceAtLeast(0)) {
+        placeable.place(0, -lift)
     }
 }
 
@@ -204,7 +259,7 @@ fun CreatorHeader(
  * A missing banner is common enough that treating it as an empty box would
  * make a large share of channels open onto a blank rectangle. The fallback
  * builds a backdrop out of what the channel does have - its avatar, scaled up
- * behind a theme gradient and cut into an Expressive shape - so the page still
+ * on the theme's container colour and cut into an Expressive shape - so the page still
  * has a top, and it is the creator's own artwork rather than a generic
  * placeholder.
  */
@@ -217,12 +272,12 @@ private fun CreatorBanner(
     // Not shortened for a phone on its side, tempting as it is: the avatar
     // lifts into the banner, and under about 130dp it meets the back button
     // and the status bar drawn over the banner's top.
-    val height = if (bannerUrl != null) 156.dp else 128.dp
+    val height = if (bannerUrl != null) 176.dp else 148.dp
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(0.dp))
+            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
     ) {
         Box(
             modifier = Modifier
@@ -249,12 +304,7 @@ private fun CreatorBanner(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                )
-                            )
+                            MaterialTheme.colorScheme.primaryContainer
                         )
                 )
                 if (!avatarUrl.isNullOrBlank()) {
@@ -277,21 +327,6 @@ private fun CreatorBanner(
                 }
             }
         }
-
-        // Hands the banner off to the page rather than ending on a hard edge,
-        // and guarantees the avatar and name below have something to sit on
-        // whatever the artwork happens to be.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, MaterialTheme.colorScheme.surface)
-                    )
-                )
-        )
     }
 }
 
@@ -306,9 +341,8 @@ fun CreatorAvatar(
         modifier = modifier,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shadowElevation = 6.dp,
         border = androidx.compose.foundation.BorderStroke(
-            3.dp,
+            4.dp,
             MaterialTheme.colorScheme.surface
         )
     ) {

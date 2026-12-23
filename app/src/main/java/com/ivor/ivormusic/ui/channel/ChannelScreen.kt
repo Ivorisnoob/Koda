@@ -1,4 +1,8 @@
 package com.ivor.ivormusic.ui.channel
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
@@ -256,8 +260,10 @@ private fun ChannelRoot(
             else gridState.firstVisibleItemScrollOffset.toFloat()
         }
     }
-    val titleCollapsed by remember {
-        derivedStateOf { gridState.firstVisibleItemIndex > 0 || headerOffsetPx > 220f }
+    // The banner and avatar have gone by the time the name is due in the bar.
+    val titleThresholdPx = with(density) { 200.dp.toPx() }
+    val titleCollapsed by remember(titleThresholdPx) {
+        derivedStateOf { gridState.firstVisibleItemIndex > 0 || headerOffsetPx > titleThresholdPx }
     }
 
     // Endless paging: ask for the next page while there is still a screenful to
@@ -504,8 +510,6 @@ private fun ChannelRoot(
                             actions = {
                                 ChannelHeaderActions(
                                     isSubscribed = isSubscribed,
-                                    isBlocked = isBlocked,
-                                    canSearch = tabs.any { it.kind == ChannelTabKind.SEARCH },
                                     onSubscribeClick = {
                                         if (viewModel.subscribeNeedsLogin()) onLoginClick()
                                         else viewModel.toggleSubscribe()
@@ -513,16 +517,7 @@ private fun ChannelRoot(
                                     bell = bell,
                                     bellBusy = bellBusy,
                                     channelName = currentHeader.name,
-                                    onBellChosen = viewModel::setBell,
-                                    onShareClick = { shareChannel(context, currentHeader.shareUrl) },
-                                    onSearchClick = { searchMode = true },
-                                    onBlockClick = { viewModel.toggleBlocked() },
-                                    onOpenMusicArtist = onOpenMusicArtist?.let { open ->
-                                        { open(currentHeader.channelId, currentHeader.name) }
-                                    },
-                                    onSendToDevice = if (canSendToDevice && currentHeader.channelId.startsWith("UC")) {
-                                        { sendingChannel = currentHeader }
-                                    } else null
+                                    onBellChosen = viewModel::setBell
                                 )
                             }
                         )
@@ -577,7 +572,18 @@ private fun ChannelRoot(
                 ChannelTopBar(
                     title = currentHeader.name,
                     showTitle = titleCollapsed,
-                    onBack = onBack
+                    onBack = onBack,
+                    isBlocked = isBlocked,
+                    canSearch = tabs.any { it.kind == ChannelTabKind.SEARCH },
+                    onShareClick = { shareChannel(context, currentHeader.shareUrl) },
+                    onSearchClick = { searchMode = true },
+                    onBlockClick = { viewModel.toggleBlocked() },
+                    onOpenMusicArtist = onOpenMusicArtist?.let { open ->
+                        { open(currentHeader.channelId, currentHeader.name) }
+                    },
+                    onSendToDevice = if (canSendToDevice && currentHeader.channelId.startsWith("UC")) {
+                        { sendingChannel = currentHeader }
+                    } else null
                 )
 
                 // Search takes the whole surface. It is a mode rather than a
@@ -615,14 +621,12 @@ private fun ChannelRoot(
 }
 
 /**
- * The scrollable tab row.
+ * The scrollable tab row, in the pills video Home's Explore row uses.
  *
- * A connected [ToggleButton] group like the app's other tab strips, but
- * horizontally scrollable rather than weighted, because the number of tabs is
- * whatever the channel has - eight on a large one - and weighting eight buttons
- * across a phone leaves eight unreadable slivers.
+ * Scrollable rather than weighted, because the number of tabs is whatever the
+ * channel has - eight on a large one - and weighting eight buttons across a
+ * phone leaves eight unreadable slivers.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChannelTabRow(
     tabs: List<com.ivor.ivormusic.data.ChannelTab>,
@@ -631,6 +635,7 @@ private fun ChannelTabRow(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    val scheme = MaterialTheme.colorScheme
     // About is not one of YouTube's tabs - it is a panel behind the header's
     // description - but it belongs in the row, because as far as the reader is
     // concerned it is another thing this channel has.
@@ -639,19 +644,25 @@ private fun ChannelTabRow(
 
     // The strip follows the selection, so a gesture switch onto a hidden tab
     // (About lives off the right edge) never leaves the active button out of
-    // sight. A LazyRow rather than a scrolled Row for exactly this: the
-    // selected index scrolls itself into view.
-    androidx.compose.runtime.LaunchedEffect(selected, entries) {
+    // sight. It moves only when the tab is not already whole on screen, and
+    // then keeps the one before it in view to show there is more that way.
+    LaunchedEffect(selected, entries) {
         val index = entries.indexOfFirst { it.kind == selected }
-        if (index >= 0) listState.animateScrollToItem(index)
+        if (index < 0) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+        if (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset) {
+            listState.animateScrollToItem((index - 1).coerceAtLeast(0))
+        }
     }
 
     LazyRow(
         state = listState,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = CHANNEL_GUTTER, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+            .padding(vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = CHANNEL_GUTTER),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(
             count = entries.size,
@@ -670,18 +681,20 @@ private fun ChannelTabRow(
                         onSelect(tab.kind)
                     }
                 },
-                modifier = Modifier.height(42.dp),
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                contentPadding = PaddingValues(horizontal = 16.dp)
+                modifier = Modifier
+                    .height(44.dp)
+                    .semantics { role = Role.Tab },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = scheme.surfaceContainer,
+                    contentColor = scheme.onSurfaceVariant,
+                    checkedContainerColor = scheme.primary,
+                    checkedContentColor = scheme.onPrimary
+                ),
+                contentPadding = PaddingValues(horizontal = 18.dp)
             ) {
                 Text(
                     text = tab.title,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1
                 )
             }
@@ -690,53 +703,64 @@ private fun ChannelTabRow(
 }
 
 /**
- * The row of actions under the identity: Subscribe, Share, Search and the
- * overflow.
- *
- * Subscribe is the only one that gets the full width it needs, because it is
- * the decision the page exists to support. Everything else is an icon.
+ * Subscribe and its bell, the one decision the page exists to support. Search,
+ * Share and the overflow are in the top bar, where they stay in reach once the
+ * header has scrolled away.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChannelHeaderActions(
     isSubscribed: Boolean,
-    isBlocked: Boolean,
-    canSearch: Boolean,
     onSubscribeClick: () -> Unit,
     /** The account bell; null hides it (signed out, device-only follow, or none served). */
     bell: com.ivor.ivormusic.data.ChannelBell?,
     bellBusy: Boolean,
     channelName: String,
-    onBellChosen: (com.ivor.ivormusic.data.BellLevel) -> Unit,
-    onShareClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    onBlockClick: () -> Unit,
-    onOpenMusicArtist: (() -> Unit)?,
-    /** Koda Cloud's Send to device; null hides the row. */
-    onSendToDevice: (() -> Unit)? = null,
+    onBellChosen: (com.ivor.ivormusic.data.BellLevel) -> Unit
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         SubscribeButton(
             isSubscribed = isSubscribed,
             onClick = onSubscribeClick,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).height(52.dp)
         )
-        // Beside Subscribe rather than among the icons: it is the second half
-        // of the subscribed state, and arrives and leaves with it.
+        // Beside Subscribe: it is the second half of the subscribed state, and
+        // arrives and leaves with it.
         if (bell != null) {
             ChannelBellButton(
                 bell = bell,
                 channelName = channelName,
                 onLevelChosen = onBellChosen,
-                busy = bellBusy
+                busy = bellBusy,
+                size = 52.dp
             )
         }
+    }
+}
+
+/** Search, Share and the overflow, at the end of the top bar. */
+@Composable
+private fun ChannelBarActions(
+    isBlocked: Boolean,
+    canSearch: Boolean,
+    onShareClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onBlockClick: () -> Unit,
+    onOpenMusicArtist: (() -> Unit)?,
+    /** Koda Cloud's Send to device; null hides the row. */
+    onSendToDevice: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         if (canSearch) {
             ChannelIconAction(
                 icon = Icons.Rounded.Search,
@@ -806,8 +830,9 @@ private fun ChannelIconAction(
         modifier = Modifier.size(44.dp),
         shape = CircleShape,
         colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            // Close to solid: these sit on the banner, whatever it shows.
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+            contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
         Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(20.dp))
@@ -815,7 +840,7 @@ private fun ChannelIconAction(
 }
 
 /**
- * Back button always, channel name only once the header has scrolled past.
+ * Back and the page's actions always, channel name only once the header has scrolled past.
  *
  * The bar itself stays transparent over the banner and gains a surface as the
  * title arrives, so the artwork is never covered by a strip of solid colour it
@@ -825,7 +850,14 @@ private fun ChannelIconAction(
 private fun ChannelTopBar(
     title: String,
     showTitle: Boolean,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isBlocked: Boolean,
+    canSearch: Boolean,
+    onShareClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onBlockClick: () -> Unit,
+    onOpenMusicArtist: (() -> Unit)?,
+    onSendToDevice: (() -> Unit)?
 ) {
     val barAlpha by animateFloatAsState(
         targetValue = if (showTitle) 1f else 0f,
@@ -843,21 +875,12 @@ private fun ChannelTopBar(
             .height(60.dp)
             .padding(horizontal = 12.dp)
     ) {
-        FilledIconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(44.dp),
-            shape = CircleShape,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                // Legible over artwork while the bar is clear, and settling
-                // into the ordinary surface treatment once it is not.
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    .copy(alpha = 0.4f + 0.5f * (1f - barAlpha)),
-                contentColor = MaterialTheme.colorScheme.onSurface
+        Box(Modifier.align(Alignment.CenterStart)) {
+            ChannelIconAction(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.cd_back),
+                onClick = onBack
             )
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
         }
         Text(
             text = title,
@@ -868,7 +891,17 @@ private fun ChannelTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 56.dp, end = 16.dp)
+                .padding(start = 56.dp, end = if (canSearch) 160.dp else 108.dp)
+        )
+        ChannelBarActions(
+            isBlocked = isBlocked,
+            canSearch = canSearch,
+            onShareClick = onShareClick,
+            onSearchClick = onSearchClick,
+            onBlockClick = onBlockClick,
+            onOpenMusicArtist = onOpenMusicArtist,
+            onSendToDevice = onSendToDevice,
+            modifier = Modifier.align(Alignment.CenterEnd)
         )
     }
 }

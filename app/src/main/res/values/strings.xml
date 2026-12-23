@@ -1425,6 +1425,7 @@
 
     <!-- Channel / artist / album -->
     <string name="ch_search_channel">Search this channel</string>
+    <string name="ch_featured">Featured</string>
     <string name="ch_share_channel">Share channel</string>
     <string name="ch_share_chooser">Share channel</string>
     <string name="cd_more_options">More options</string>
