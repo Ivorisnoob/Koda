@@ -1,7 +1,7 @@
 package com.ivor.ivormusic.ui.player
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
@@ -304,8 +303,11 @@ private class StyleMiniature(private val scope: DrawScope, private val scheme: C
     private val ink = scheme.onSurface.copy(alpha = 0.75f)
     private val faint = scheme.onSurface.copy(alpha = 0.28f)
 
-    /** Whichever of the pair is the light one, for marks drawn over a cover. */
-    private val light = if (scheme.surface.luminance() > 0.5f) scheme.surface else scheme.onSurface
+    /** The cover's flat colours, and the ink for marks drawn over it. */
+    private val sky = lerp(scheme.tertiaryContainer, scheme.tertiary, 0.12f)
+    private val farHill = lerp(scheme.tertiaryContainer, scheme.tertiary, 0.28f)
+    private val nearHill = lerp(scheme.tertiaryContainer, scheme.tertiary, 0.42f)
+    private val onCover = scheme.onTertiaryContainer
 
     fun draw(style: PlayerStyle) = when (style) {
         PlayerStyle.CLASSIC -> {
@@ -336,14 +338,13 @@ private class StyleMiniature(private val scope: DrawScope, private val scheme: C
         }
         PlayerStyle.POSTER -> {
             cover(box(0f, 0f, 100f, 164f, 0f), 0f, 0f, 164f)
-            shade(70f, 164f)
-            bar(10f, 108f, 58f, 6f, light)
-            bar(10f, 118f, 34f, 4f, light.copy(alpha = 0.65f))
-            bar(10f, 129f, 80f, 2.5f, light.copy(alpha = 0.4f))
-            bar(10f, 129f, 34f, 2.5f, light)
-            play(50f, 147f, 9f, light, scheme.scrim)
-            skip(24f, 147f, forward = false, light)
-            skip(76f, 147f, forward = true, light)
+            bar(10f, 108f, 58f, 6f, onCover)
+            bar(10f, 118f, 34f, 4f, onCover.copy(alpha = 0.65f))
+            bar(10f, 129f, 80f, 2.5f, onCover.copy(alpha = 0.4f))
+            bar(10f, 129f, 34f, 2.5f, onCover)
+            play(50f, 147f, 9f, onCover, scheme.tertiaryContainer)
+            skip(24f, 147f, forward = false, onCover)
+            skip(76f, 147f, forward = true, onCover)
         }
         PlayerStyle.BENTO -> {
             cover(box(8f, 12f, 84f, 62f, 11f), 8f, 12f, 84f)
@@ -393,9 +394,8 @@ private class StyleMiniature(private val scope: DrawScope, private val scheme: C
         }
         PlayerStyle.HERO -> {
             cover(box(0f, 0f, 100f, 100f, 0f), 0f, 0f, 100f)
-            shade(48f, 100f)
-            bar(10f, 78f, 56f, 6f, light)
-            bar(10f, 88f, 32f, 4f, light.copy(alpha = 0.65f))
+            bar(10f, 78f, 56f, 6f, onCover)
+            bar(10f, 88f, 32f, 4f, onCover.copy(alpha = 0.65f))
             play(30f, 131f, 21f)
             bar(57f, 110f, 15f, 42f, quiet, 7.5f)
             skip(64.5f, 131f, forward = false, scheme.onSecondaryContainer)
@@ -426,26 +426,14 @@ private class StyleMiniature(private val scope: DrawScope, private val scheme: C
         return Path().apply { addPath((outline as Outline.Generic).path, Offset(x, y)) }
     }
 
-    /** A cover with something on it: a sun over two hills, in the palette's own colours. */
+    /** A cover with something on it: a sun over two hills, in flat colours from the palette. */
     private fun cover(shape: Path, x: Float, y: Float, side: Float) = scope.clipPath(shape) {
-        drawRect(
-            Brush.linearGradient(
-                listOf(scheme.tertiary, scheme.primary), Offset(x, y), Offset(x + side * 0.6f, y + side)
-            ),
-            topLeft = Offset(x, y), size = Size(maxOf(side, 100f), side)
-        )
+        drawRect(sky, topLeft = Offset(x, y), size = Size(maxOf(side, 100f), side))
         val wide = maxOf(side * 0.62f, 50f)
-        drawCircle(light.copy(alpha = 0.85f), side * 0.11f, Offset(x + wide, y + side * 0.32f))
-        drawCircle(light.copy(alpha = 0.22f), side * 0.5f, Offset(x + side * 0.22f, y + side * 1.08f))
-        drawCircle(light.copy(alpha = 0.3f), side * 0.42f, Offset(x + wide * 1.25f, y + side * 1.12f))
+        drawCircle(scheme.tertiary, side * 0.11f, Offset(x + wide, y + side * 0.32f))
+        drawCircle(farHill, side * 0.42f, Offset(x + wide * 1.25f, y + side * 1.12f))
+        drawCircle(nearHill, side * 0.5f, Offset(x + side * 0.22f, y + side * 1.08f))
     }
-
-    private fun shade(from: Float, to: Float) = scope.drawRect(
-        Brush.verticalGradient(
-            listOf(scheme.scrim.copy(alpha = 0f), scheme.scrim.copy(alpha = 0.6f)), startY = from, endY = to
-        ),
-        topLeft = Offset(0f, from), size = Size(100f, to - from)
-    )
 
     private fun bar(
         x: Float, y: Float, width: Float, height: Float, color: Color, corner: Float = height / 2f

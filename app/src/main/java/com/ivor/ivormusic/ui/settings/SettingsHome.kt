@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -267,7 +268,7 @@ internal fun SettingsFrontPage(
             SettingsSearchField(query = searchQuery, onQueryChange = onSearchQueryChange)
             if (searchQuery.isBlank()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                    listOf(R.string.st_basics to Icons.Rounded.AutoAwesome, R.string.st_all to Icons.Rounded.Tune)
+                    listOf(R.string.st_basics to Icons.Rounded.ToggleOn, R.string.st_all to Icons.Rounded.Tune)
                         .forEachIndexed { index, (label, icon) ->
                             val selected = showAll == (index == 1)
                             ToggleButton(
@@ -400,7 +401,7 @@ internal fun SettingsSidebar(
                 }
                 item {
                     SidebarItem(
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = Icons.Rounded.ToggleOn,
                         label = stringResource(R.string.st_basics),
                         selected = section == SettingsPage.HUB,
                         onClick = { onOpenPage(SettingsPage.HUB) }
