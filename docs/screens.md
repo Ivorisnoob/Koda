@@ -149,7 +149,7 @@ Every screen stack and overlay uses `PredictiveBackHandler`; in-place steps (clo
 
 **A handover is not a mode switch.** [scar September 2026] Listen as music first called the ordinary mode switch, which pauses the other mode's player - and `PlayerViewModel.pause()` also drops a pending playWhenReady so a resolving song cannot start over a video - so the music received `play()` and then that switch's `pause()` a line later, and sat silent at the right position. `changePlaybackMode(videoMode, pauseMusic)` separates the two, and the switch completes before the music play is issued. A correct call cancelled by another call in the same frame is invisible to the compiler and to a log.
 
-**What travels.** An open `VideoQueue` migrates whole into music (it is an explicit list the user chose); a lone video migrates alone, and related videos are not inherited. Watch video (`Song.hasWatchableVideo`: an 11-character YouTube id, refused in Local Only) moves the song alone, because a music queue is often a generated radio and would present a feed as a playlist. Listen as music currently pauses first, so there is a short silence while music buffers; the warm-then-swap follow-up is in `ROADMAP.md`. [judgement]
+**What travels.** An open `VideoQueue` migrates whole into music (it is an explicit list the user chose); a lone video migrates alone, and related videos are not inherited. Watch video (`Song.hasWatchableVideo`: an 11-character YouTube id, refused in Local Only) moves the song alone, because a music queue is often a generated radio and would present a feed as a playlist. Listen as music currently pauses first, so there is a short silence while music buffers. [judgement]
 
 ## Playlist storage and synthetic lists
 

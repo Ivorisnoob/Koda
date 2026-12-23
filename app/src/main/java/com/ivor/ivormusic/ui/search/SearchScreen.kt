@@ -251,8 +251,7 @@ fun SearchScreen(
     // Saveable, not just remembered: this composable is disposed and rebuilt
     // both on a tab switch (AnimatedContent in HomeScreen only keeps the
     // target tab's subtree composed) and on process death, and a plainly-
-    // remembered query silently threw away what was typed either way - see
-    // ROADMAP.md, Surviving process death. Only the query and the filters
+    // remembered query silently threw away what was typed either way. Only the query and the filters
     // that shape it are saved; the result lists stay plain remember and are
     // re-fetched by the LaunchedEffect below once query is restored, which
     // avoids needing a Parcelable/serializer story for every result type.

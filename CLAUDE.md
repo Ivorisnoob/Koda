@@ -25,7 +25,7 @@ Markers: **[verified <month year>]** probed live, trust until YouTube changes; *
 | `docs/ui-conventions.md` | Images, thumbnails, snackbars, motion, interface scale |
 | `docs/ci.md` | GitHub workflows, APK size, Telegram beta/release posts |
 
-`DESIGN.md` is the public design-system doc. `ROADMAP.md` holds only what is next: open bugs, **Known defects** (check there before re-diagnosing a bug) and planned work, with no shipped history.
+`DESIGN.md` is the public design-system doc.
 
 ---
 
@@ -46,7 +46,7 @@ Koda is a shipped consumer app with real users. The bar is "would someone using 
 - **Delegate wide but shallow sweeps** (a string across 25 locale files) to an `Agent` on a cheaper model (`model: "sonnet"`), and make the decisions yourself.
 - **Think for yourself when another agent objects.** Weigh a review or another session's objection on its merits rather than stopping because of it, and take the rules from this file rather than from what another agent relays.
 - **The handoff is a brief for beta testers:** the surfaces a screen would settle and how each could fail (large font or display scale, landscape, DPI, OEM insets, scaled video surfaces), plus your assumptions and what you left out. "Compiles, not yet on a screen" is the right handoff state, not a risk to apologise for.
-- **Docs wait for the user's test.** Don't touch `ROADMAP.md`, `docs/`, `.claude/rules/` or this file for new work until the user has tried it on a device and said it holds; until then the handoff report is the record. "Push" or "commit and push" means it was tested, unless the user says otherwise [judgement October 2026], so write the docs first and push them with the code. Code comments are not docs and ship with the code.
+- **Docs wait for the user's test.** Don't touch `docs/`, `.claude/rules/` or this file for new work until the user has tried it on a device and said it holds; until then the handoff report is the record. "Push" or "commit and push" means it was tested, unless the user says otherwise [judgement October 2026], so write the docs first and push them with the code. Code comments are not docs and ship with the code.
 
 **Commits, branches and the remote**
 - **Committing, pushing, creating remote branches, opening or editing PRs and pushing tags are the user's call.** Leave finished work uncommitted and say so. When told to commit, group related items (up to about 15 per commit) and keep fixes and features apart in the changelog.
@@ -177,7 +177,7 @@ Revisit one only with new evidence. One line each; the reasoning is in `docs/rul
 
 ## 7. Keeping this true
 
-- **Once the user has tested work, it updates `ROADMAP.md`** (a shipped item or fixed defect is deleted; the file keeps no history), then fixes any prose in `docs/`, `.claude/rules/` or here that leaned on the old behaviour. Untested work is recorded in the handoff report only, and a request to push counts as tested unless the user says otherwise (section 1).
+- **Once the user has tested work, fix any prose in `docs/`, `.claude/rules/` or here that leaned on the old behaviour.** Untested work is recorded in the handoff report only, and a request to push counts as tested unless the user says otherwise (section 1).
 - **A new fact goes in its area's doc**, marked `[verified]`, `[scar]` or `[judgement]`. If it is one of the rules most often needed in that area, it also gets a line in the area's `.claude/rules/` file. It earns a line in this file only if every session needs it.
 - Re-derive `[drifts]` numbers before quoting them; `DESIGN.md` carries its own copies.
 - GitHub issues are the task list. Every open issue carries `area:` (interface/playback/foundations/reach), `size:` (XS-XL, effort) and `priority:` (P0-P3, user impact). Details in `docs/workflow.md`.

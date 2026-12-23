@@ -1076,9 +1076,7 @@ fun MusicApp(
     //
     // Pause-first rather than warm-then-swap: the music resolve buffers
     // before it plays, and overlapping the two pipelines would echo the same
-    // audio twice. The cost is a short silence at the switch; the staged
-    // overlap from ROADMAP ("Switching modes without stopping the audio")
-    // remains the follow-up that removes it.
+    // audio twice. The cost is a short silence at the switch.
     val moveVideoToMusic: () -> Unit = move@{
         val video = videoPlayerViewModel.currentVideo.value ?: return@move
         if (LocalVideo.isDeviceVideoId(video.videoId)) return@move

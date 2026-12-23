@@ -403,8 +403,7 @@ private fun crashPreviewLine(crashText: String): String =
  * `heightIn(max = ...)` is load-bearing, not cosmetic: several call sites
  * hand this no height of its own, and a vertically scrollable Text measured
  * with unbounded max height crashes outright ("infinity maximum height
- * constraints") - the exact failure mode documented in ROADMAP's notes on
- * sheets and nested scrollers. Callers may still pin an exact height; the
+ * constraints"). Callers may still pin an exact height; the
  * cap then simply passes through.
  */
 @Composable
