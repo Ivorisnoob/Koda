@@ -23,6 +23,9 @@ internal fun parseSongsFromInternalJson(
         // OPTIMIZED: Direct traversal instead of recursive search
         // Find the SectionListRenderer which contains the shelves
         val contentsArray = findRootContents(root) ?: return emptyList()
+        val pageTitle by lazy {
+            getRunText(MusicMetadata.objects(root, "musicResponsiveHeaderRenderer").firstOrNull()?.optJSONObject("title")).orEmpty()
+        }
 
         // Iterate over shelves (musicCarouselShelfRenderer, musicShelfRenderer, etc.)
         for (i in 0 until contentsArray.length()) {
@@ -45,6 +48,10 @@ internal fun parseSongsFromInternalJson(
                     if (twoRowItem != null) {
                          parseTwoRowItem(twoRowItem)?.let { songs.add(it) }
                     }
+
+                    // Strategy 3: musicMultiRowListItemRenderer - podcast episodes
+                    item.optJSONObject("musicMultiRowListItemRenderer")
+                        ?.let { MusicMetadata.episode(it, pageTitle) }?.let { songs.add(it) }
                 } catch (e: Exception) {
                     // Skip malformed item
                 }
@@ -128,7 +135,7 @@ internal fun parsePlaylistsFromInternalJson(json: String): List<PlaylistDisplayI
                          val browseId = navigationEndpoint?.optJSONObject("browseEndpoint")?.optString("browseId")
 
                          // Ensure it's a playlist
-                         if (browseId != null && (browseId.startsWith("VL") || browseId.startsWith("PL"))) {
+                         if (browseId != null && (browseId.startsWith("VL") || browseId.startsWith("PL") || browseId.startsWith("MPSP"))) {
                              val cleanId = browseId.removePrefix("VL")
 
                              // Extract Title
@@ -309,7 +316,9 @@ internal fun parseItemsFromShelf(shelfWrapper: JSONObject): List<JSONObject> {
     }
 
     // 6. Direct Item (if the "shelf" is actually just an item in a continuation list)
-    if (shelfWrapper.has("musicResponsiveListItemRenderer") || shelfWrapper.has("musicTwoRowItemRenderer")) {
+    if (shelfWrapper.has("musicResponsiveListItemRenderer") || shelfWrapper.has("musicTwoRowItemRenderer") ||
+        shelfWrapper.has("musicMultiRowListItemRenderer")
+    ) {
         items.add(shelfWrapper)
     }
 

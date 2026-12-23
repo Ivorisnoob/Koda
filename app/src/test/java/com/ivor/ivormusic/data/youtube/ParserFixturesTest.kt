@@ -348,4 +348,16 @@ class ParserFixturesTest {
         assertEquals(listOf("notification-8"), last.items.map { it.id })
         assertEquals(null, last.continuation)
     }
+
+    @Test
+    fun `a podcast's episodes read the same from its page and its playlist`() {
+        val cards = parseSongsFromInternalJson(text("podcast_show"))
+        val rows = parseSongsFromInternalJson(text("podcast_playlist"))
+        assertEquals(3, cards.size)
+        assertEquals(cards.map { it.id }, rows.map { it.id })
+        assertEquals(setOf("Huberman Lab"), (cards + rows).map { it.artist }.toSet())
+        // The page rounds to the minute; the playlist says it exactly.
+        assertEquals(9_420_000L, cards.first().duration)
+        assertEquals(9_423_000L, rows.first().duration)
+    }
 }

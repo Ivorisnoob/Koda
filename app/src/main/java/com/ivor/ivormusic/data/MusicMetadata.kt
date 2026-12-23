@@ -63,6 +63,16 @@ internal object MusicMetadata {
         setOf("MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_USER_CHANNEL") ||
         (pageType(endpoint).isBlank() && endpoint?.optString("browseId")?.startsWith("UC") == true)
 
+    /**
+     * A podcast show. Its browse id is `MPSP` and then an ordinary playlist id
+     * holding every episode, verified December 2026. The prefix is kept in
+     * [PlaylistDisplayItem.id]: it is what says this is not one of the
+     * account's own playlists, so nothing offers to edit it.
+     */
+    private fun isPodcast(endpoint: JSONObject?): Boolean =
+        pageType(endpoint) == "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" ||
+            endpoint?.optString("browseId")?.startsWith("MPSP") == true
+
     private fun columns(row: JSONObject): List<JSONObject?> {
         val columns = row.optJSONArray("flexColumns") ?: return emptyList()
         // Keep empty slots: dropping a missing title column would promote the
@@ -142,7 +152,9 @@ internal object MusicMetadata {
         // Plain creator text is supplied by /next shortBylineText, or by the
         // first subtitle segment on cards whose creator has no link. Never
         // use that fallback for an album, a year, or a count.
-        val artist = artists(metadata).ifBlank {
+        // An episode's row names its show where a song's names the artist.
+        val show = metadata.firstOrNull { isPodcast(endpoint(it)) }?.optString("text")?.trim().orEmpty()
+        val artist = artists(metadata).ifBlank { show }.ifBlank {
             text(row.optJSONObject("shortBylineText")).ifBlank {
                 val first = metadata.firstOrNull()
                 first?.optString("text")?.trim()?.takeIf {
@@ -170,6 +182,34 @@ internal object MusicMetadata {
             releaseYear = year(metadata),
             artistCredits = artistCredits(metadata),
         )
+    }
+
+    /**
+     * A row of a podcast's own page or of New episodes, which are cards with a
+     * description rather than song rows. They say how long ago rather than who,
+     * so [show] is the page's title. Verified December 2026, signed out.
+     */
+    fun episode(row: JSONObject, show: String): Song? {
+        val title = text(row.optJSONObject("title")).takeIf(String::isNotBlank) ?: return null
+        val videoId = (row.optJSONObject("onTap")?.optJSONObject("watchEndpoint")
+            ?: objects(row.optJSONObject("overlay"), "watchEndpoint").firstOrNull())
+            ?.optString("videoId")?.takeIf(String::isNotBlank) ?: return null
+        val length = objects(row.optJSONObject("playbackProgress"), "durationText").firstOrNull()
+        return Song(
+            id = videoId,
+            title = title,
+            artist = show.ifBlank { UNKNOWN_ARTIST },
+            album = UNKNOWN_ALBUM,
+            duration = spokenDuration(text(length)),
+            thumbnailUrl = thumbnail(row),
+            source = SongSource.YOUTUBE,
+        )
+    }
+
+    /** "2 hr 37 min", in milliseconds; 0 when it says neither. */
+    private fun spokenDuration(text: String): Long {
+        fun part(unit: String) = Regex("(\\d+)\\s*$unit").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        return (part("hr") * 3600 + part("min") * 60 + part("sec")) * 1000
     }
 
     fun release(row: JSONObject, defaultType: MusicReleaseType? = null, artist: String = ""): PlaylistDisplayItem? {

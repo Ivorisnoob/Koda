@@ -45,8 +45,9 @@ internal class MusicPlaylists(
             return@withContext getAlbumSongs(playlistId)
         }
 
-        // For other playlists, use internal method
-        getPlaylistInternal(playlistId)
+        // A podcast show is `MPSP` and the id of the playlist with its episodes.
+        // Everything else goes in as it is.
+        getPlaylistInternal(playlistId.removePrefix("MPSP"))
     }
 
     /**
@@ -179,6 +180,13 @@ internal class MusicPlaylists(
                 val token = extractContinuationToken(json) ?: break
                 json = musicApi.fetchContinuation(token)
             }
+
+            // Followed podcasts are on a library page of their own. An account
+            // with none, or a page that fails, only leaves them out.
+            val podcasts = runCatching {
+                parsePlaylistsFromInternalJson(musicApi.fetchInternalApi("FEmusic_library_non_music_audio_list"))
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+            playlists.addAll(podcasts)
 
             // The library grid can include "Your Likes" (VLLM) which we already synthesized
             playlists.distinctBy { it.id }

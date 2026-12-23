@@ -5263,7 +5263,8 @@ fun PlaylistDetailScreen(
                                                     val shareUrl = if (isAlbum && resolvedPlaylist.id.startsWith("MPRE")) {
                                                         "https://music.youtube.com/browse/${resolvedPlaylist.id}"
                                                     } else {
-                                                        "https://music.youtube.com/playlist?list=${resolvedPlaylist.id}"
+                                                        // A podcast's own id only works inside YouTube Music's pages.
+                                                        "https://music.youtube.com/playlist?list=${resolvedPlaylist.id.removePrefix("MPSP")}"
                                                     }
                                                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                                         type = "text/plain"
