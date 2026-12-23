@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -185,7 +186,7 @@ internal enum class SettingsGroup(
     SOUND(
         SettingsPage.GROUP_SOUND, R.string.st_group_sound, R.string.st_group_sound_sub, Icons.Rounded.GraphicEq,
         listOf(
-            SettingsGroupSection(null, listOf(SettingsPage.PLAYBACK, SettingsPage.LOSSLESS))
+            SettingsGroupSection(null, listOf(SettingsPage.EQUALIZER, SettingsPage.PLAYBACK, SettingsPage.LOSSLESS))
         )
     ),
     DOWNLOADS(
@@ -537,6 +538,11 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
         SettingsPage.PLAYER -> SettingsHubRow(
             Icons.Rounded.PlayCircle, stringResource(R.string.settings_player), value, onClick,
             scheme.primary, MaterialShapes.Clover4Leaf.toShape(), stringResource(R.string.si_hub_player)
+        )
+        SettingsPage.EQUALIZER -> SettingsHubRow(
+            Icons.Rounded.Equalizer, stringResource(R.string.eq_title),
+            com.ivor.ivormusic.ui.equalizer.equalizerSummary(), onClick,
+            scheme.primary, MaterialShapes.Cookie12Sided.toShape(), stringResource(R.string.eq_info)
         )
         SettingsPage.MINI_PLAYER -> SettingsHubRow(
             Icons.Rounded.PictureInPictureAlt, stringResource(R.string.sp_mini_player), miniPlayerSummary(), onClick,

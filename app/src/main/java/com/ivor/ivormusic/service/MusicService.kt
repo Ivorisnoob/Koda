@@ -778,27 +778,31 @@ class MusicService : MediaLibraryService() {
         // AUDIOFOCUS_LOSS and pause itself - which during a crossfade is the
         // outgoing track dying exactly when the incoming one starts. Focus is
         // owned by [audioFocus] instead.
+        EqualizerControl.start(this)
         val buildPlayer: () -> ExoPlayer = {
             val transitionFilter = TransitionFilterAudioProcessor()
             // After the filter, so the strip shows what is actually heard
             // during an overlap. This is why the visualizer needs no
             // permission: the PCM is already ours on its way to the sink.
             val visualizerTap = VisualizerAudioProcessor()
+            // After the tap: the waveform and the quality check measure the
+            // recording, not the listener's taste.
+            val equalizer = EqualizerAudioProcessor { EqualizerControl.music }
             val renderersFactory = object : DefaultRenderersFactory(this) {
                 override fun buildAudioSink(
                     context: android.content.Context,
                     enableFloatOutput: Boolean,
                     enableAudioTrackPlaybackParams: Boolean,
-                ): AudioSink = DefaultAudioSink.Builder(context)
+                ): AudioSink = SpectrumAudioSink(DefaultAudioSink.Builder(context)
                     // Koda's own chain, for its tempo change: a stretcher
                     // made for music does the small corrections AutoMix
                     // asks for, in place of the speech-tuned default.
                     .setAudioProcessorChain(
-                        MusicAudioProcessorChain(arrayOf(transitionFilter, visualizerTap))
+                        MusicAudioProcessorChain(arrayOf(transitionFilter, visualizerTap, equalizer))
                     )
                     .setEnableFloatOutput(false)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .build()
+                    .build())
             }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             ExoPlayer.Builder(this)
                 .setRenderersFactory(renderersFactory)

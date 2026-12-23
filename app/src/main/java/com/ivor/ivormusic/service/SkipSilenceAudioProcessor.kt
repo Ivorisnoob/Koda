@@ -100,8 +100,10 @@ class SkipSilenceAudioProcessor : BaseAudioProcessor() {
 class VideoAudioProcessorChain : AudioProcessorChain {
 
     private val skipSilence = SkipSilenceAudioProcessor()
+    // After the silence check, which listens to the recording as it is.
+    private val equalizer = EqualizerAudioProcessor { EqualizerControl.video }
     private val sonic = SonicAudioProcessor()
-    private val all: Array<AudioProcessor> = arrayOf(skipSilence, sonic)
+    private val all: Array<AudioProcessor> = arrayOf(skipSilence, equalizer, sonic)
 
     override fun getAudioProcessors(): Array<AudioProcessor> = all
 
@@ -131,9 +133,10 @@ fun videoRenderersFactory(context: Context): DefaultRenderersFactory =
             context: Context,
             enableFloatOutput: Boolean,
             enableAudioTrackPlaybackParams: Boolean,
-        ): AudioSink = DefaultAudioSink.Builder(context)
+        ): AudioSink = SpectrumAudioSink(DefaultAudioSink.Builder(context)
+            .also { EqualizerControl.start(context) }
             .setAudioProcessorChain(VideoAudioProcessorChain())
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .build()
+            .build())
     }

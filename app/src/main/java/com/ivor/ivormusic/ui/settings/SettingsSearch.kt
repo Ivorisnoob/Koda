@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MusicNote
@@ -553,6 +554,28 @@ internal fun buildSettingsSearchIndex(
             "dance", "animated", "reactive", "equalizer", "eq"
         )
     ) { onOpenPage(SettingsPage.PLAYER) }
+
+    // Equalizer
+    entry(
+        "equalizer", stringResource(R.string.eq_title), stringResource(R.string.st_group_sound), Icons.Rounded.Equalizer,
+        listOf("eq", "equaliser", "bass", "treble", "sound", "preset", "boost", "vocal", "tone", "frequency")
+    ) { onOpenPage(SettingsPage.EQUALIZER) }
+    entry(
+        "eq_headphones", stringResource(R.string.eq_section_headphones), stringResource(R.string.eq_title), Icons.Rounded.Headphones,
+        listOf("autoeq", "headphone", "earbuds", "correction", "harman", "profile")
+    ) { onOpenPage(SettingsPage.EQUALIZER) }
+    entry(
+        "eq_auto_level", stringResource(R.string.eq_auto_level), stringResource(R.string.eq_title), Icons.Rounded.Equalizer,
+        listOf("preamp", "clipping", "distortion", "gain", "level")
+    ) { onOpenPage(SettingsPage.EQUALIZER) }
+    entry(
+        "eq_per_output", stringResource(R.string.eq_per_output), stringResource(R.string.eq_title), Icons.Rounded.Headphones,
+        listOf("bluetooth", "speaker", "device", "output", "wired", "car")
+    ) { onOpenPage(SettingsPage.EQUALIZER) }
+    entry(
+        "eq_videos", stringResource(R.string.eq_videos), stringResource(R.string.eq_title), Icons.Rounded.Equalizer,
+        listOf("video", "youtube", "equalizer")
+    ) { onOpenPage(SettingsPage.EQUALIZER) }
 
     // Playback and quality
     entry(

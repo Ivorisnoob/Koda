@@ -249,6 +249,7 @@ internal enum class SettingsPage {
     LOSSLESS,
     PROXY,
     FESTIVE_SNOW,
+    EQUALIZER,
 
     // The eight groups behind All settings; what each holds is in SettingsGroup.
     GROUP_LOOK,
@@ -1095,6 +1096,10 @@ fun SettingsScreen(
         )
 
         SettingsPage.VIDEO_SHADERS -> VideoShaderSettingsPage(
+            onBack = back
+        )
+
+        SettingsPage.EQUALIZER -> com.ivor.ivormusic.ui.equalizer.EqualizerSettingsPage(
             onBack = back
         )
 
