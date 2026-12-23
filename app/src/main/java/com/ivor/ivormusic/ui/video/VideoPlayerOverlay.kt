@@ -477,18 +477,14 @@ fun VideoPlayerOverlay(
         // starts from and lands on. Rounded to whole pixels the way the resting
         // bar's own padding and height are, so the hand-off at rest is exact.
         //
-        // On a wide window it is a card in the bottom corner rather than a bar
-        // (MINI_VIDEO_FLOATING_WIDTH), kept clear of whatever is at that side:
-        // the camera cutout, or a three-button navigation bar.
-        val floatingMini = com.ivor.ivormusic.ui.theme.currentWindowLayout().usesNavigationRail
-        val miniHeight = if (floatingMini) MINI_VIDEO_FLOATING_HEIGHT else MINI_VIDEO_HEIGHT
-        val miniSideInset = if (floatingMini) {
-            MINI_VIDEO_MARGIN + com.ivor.ivormusic.ui.theme.safeHorizontalInsets()
-                .asPaddingValues()
-                .calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
-        } else {
-            MINI_VIDEO_MARGIN
-        }
+        // It is a card in the bottom corner (miniVideoCardSize), kept clear of
+        // whatever is at that side: the camera cutout, or a three-button
+        // navigation bar.
+        val miniCard = miniVideoCardSize()
+        val miniHeight = miniCard.height
+        val miniSideInset = MINI_VIDEO_MARGIN + com.ivor.ivormusic.ui.theme.safeHorizontalInsets()
+            .asPaddingValues()
+            .calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
         val barHeightPx = with(density) { miniHeight.roundToPx() }.toFloat()
         val barSideInsetPx = with(density) { miniSideInset.roundToPx() }.toFloat()
         val barBottomInsetPx = with(density) {
@@ -590,7 +586,6 @@ fun VideoPlayerOverlay(
         // Minimized resting position clears the system navigation inset plus
         // whatever bottom chrome the host says it is drawing, which is nothing
         // on most routes.
-        val widthPadding = if (showExpandedSurface) 0.dp else 16.dp
         val bottomPadding = if (showExpandedSurface) {
             0.dp
         } else {
@@ -599,8 +594,7 @@ fun VideoPlayerOverlay(
         val height = if (showExpandedSurface) fullHeight else miniHeight
         val cornerRadius = when {
             showExpandedSurface -> 0.dp
-            floatingMini -> MINI_VIDEO_FLOATING_CORNER
-            else -> 28.dp
+            else -> MINI_VIDEO_FLOATING_CORNER
         }
         val miniMotionModifier = if (showExpandedSurface) {
             Modifier
@@ -856,16 +850,15 @@ fun VideoPlayerOverlay(
         Box(
             modifier = Modifier
                 .then(
-                    if (floatingMini && !showExpandedSurface) {
+                    if (!showExpandedSurface) {
                         Modifier
                             .align(Alignment.BottomEnd)
                             .padding(bottom = bottomPadding.coerceAtLeast(0.dp), end = miniSideInset)
                             .then(miniMotionModifier)
-                            .width(MINI_VIDEO_FLOATING_WIDTH)
+                            .width(miniCard.width)
                     } else {
                         Modifier
                             .padding(bottom = bottomPadding.coerceAtLeast(0.dp))
-                            .padding(horizontal = widthPadding.coerceAtLeast(0.dp))
                             .then(miniMotionModifier)
                             .fillMaxWidth()
                     }
@@ -894,7 +887,7 @@ fun VideoPlayerOverlay(
                  // Mini Player Content. Tap and both drags are handled by the
                  // Surface above, so the bar itself only draws and offers its
                  // two controls.
-                 MiniVideoPlayerContent(viewModel = viewModel, skipState = miniSkip, floating = floatingMini)
+                 MiniVideoPlayerContent(viewModel = viewModel, skipState = miniSkip)
              }
         }
         if (showExpandedSurface) {
@@ -924,13 +917,9 @@ fun VideoPlayerOverlay(
 
         if (animatedHost) {
             val barCornerPx = with(density) {
-                (if (floatingMini) MINI_VIDEO_FLOATING_CORNER else MINI_VIDEO_BAR_CORNER).toPx()
+                MINI_VIDEO_FLOATING_CORNER.toPx()
             }
-            val floatingWidthPx = if (floatingMini) {
-                with(density) { MINI_VIDEO_FLOATING_WIDTH.roundToPx() }.toFloat()
-            } else {
-                Float.NaN
-            }
+            val cardWidthPx = with(density) { miniCard.width.roundToPx() }.toFloat()
             val barShadowPx = with(density) { MINI_VIDEO_BAR_SHADOW.toPx() }
             val windowWidthPx = constraints.maxWidth.toFloat()
             // The watch page has no background of its own - it stands on this
@@ -947,7 +936,7 @@ fun VideoPlayerOverlay(
                     collapsedSideInset = barSideInsetPx,
                     collapsedBottomInset = barBottomInsetPx,
                     collapsedCornerRadius = barCornerPx,
-                    collapsedWidth = floatingWidthPx,
+                    collapsedWidth = cardWidthPx,
                 )
             }
 
@@ -1016,9 +1005,8 @@ fun VideoPlayerOverlay(
                     ContainerMiniLayer(
                         viewModel = viewModel,
                         skipState = miniSkip,
-                        width = if (floatingMini) MINI_VIDEO_FLOATING_WIDTH else fullWidth - MINI_VIDEO_MARGIN * 2,
+                        width = miniCard.width,
                         height = miniHeight,
-                        floating = floatingMini,
                         progress = transformProgress,
                         holdsSurface = barHoldsSurfaceNow,
                     )
@@ -1061,7 +1049,6 @@ private fun BoxScope.ContainerMiniLayer(
     skipState: com.ivor.ivormusic.ui.components.MiniSkipState,
     width: Dp,
     height: Dp,
-    floating: Boolean,
     progress: () -> Float,
     holdsSurface: () -> Boolean,
 ) {
@@ -1072,8 +1059,8 @@ private fun BoxScope.ContainerMiniLayer(
     Box(
         modifier = Modifier
             // The floating card keeps its right edge as the container grows
-            // leftward out of it; the bar grows evenly from the middle.
-            .align(if (floating) Alignment.BottomEnd else Alignment.BottomCenter)
+            // leftward out of it.
+            .align(Alignment.BottomEnd)
             // Measured once at the bar's width rather than re-laid-out against
             // the container on every frame.
             .requiredWidth(width)
@@ -1083,8 +1070,7 @@ private fun BoxScope.ContainerMiniLayer(
         MiniVideoPlayerContent(
             viewModel = viewModel,
             holdsSurface = holdsSurface,
-            skipState = skipState,
-            floating = floating
+            skipState = skipState
         )
     }
 }

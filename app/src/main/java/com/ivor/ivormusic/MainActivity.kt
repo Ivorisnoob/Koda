@@ -1020,7 +1020,7 @@ fun MusicApp(
     //
     // Both mini players surviving at once is the case the layout was already
     // built for - `videoMiniBottomChrome` stacks the video bar above the music
-    // pill, and `bottomOverlayInset` reserves 196dp for the pair - it simply
+    // pill, and `bottomOverlayInset` reserves room for the pair - it simply
     // could not be reached through this toggle while the switch was closing
     // one of them. Video collapses through `setExpanded(false)` rather than by
     // writing the flag, because that is the path that swaps an HDR rendition

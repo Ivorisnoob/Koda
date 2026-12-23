@@ -1068,10 +1068,12 @@ fun HomeScreen(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "miniBubbleFraction"
     )
+    // The video card's height and the gap under it, with a little air above.
+    val videoMiniReserve = com.ivor.ivormusic.ui.video.miniVideoCardSize().height + 20.dp
     val bottomOverlayInset by androidx.compose.animation.core.animateDpAsState(
         targetValue = when {
-            musicPillVisible && hasVideoMiniPlayer -> navigationOverlayInset + 196.dp
-            hasVideoMiniPlayer -> navigationOverlayInset + 108.dp
+            musicPillVisible && hasVideoMiniPlayer -> navigationOverlayInset + 88.dp + videoMiniReserve
+            hasVideoMiniPlayer -> navigationOverlayInset + videoMiniReserve
             musicPillVisible -> navigationOverlayInset + 100.dp
             else -> navigationOverlayInset
         },
