@@ -2951,7 +2951,8 @@ private fun CaptionsDeck(
 ) {
     // The languages Auto-translate offers are over a hundred, so they open in
     // place of this deck and never join the video's own list.
-    var choosingTranslation by remember { mutableStateOf(false) }
+    // Keyed, so a list left open does not come back by itself on the next video.
+    var choosingTranslation by remember(state.translationSource == null) { mutableStateOf(false) }
     if (choosingTranslation && state.translationSource != null) {
         CaptionTranslationLanguages(
             source = state.translationSource,

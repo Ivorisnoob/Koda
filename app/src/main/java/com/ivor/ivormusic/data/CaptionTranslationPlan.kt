@@ -245,9 +245,13 @@ object CaptionLanguages {
     private fun sameLanguage(a: String, b: String): Boolean {
         val first = Locale.forLanguageTag(a)
         val second = Locale.forLanguageTag(b)
-        if (first.language != second.language) return false
+        if (spokenIn(first) != spokenIn(second)) return false
         return first.language != "zh" || writtenIn(first) == writtenIn(second)
     }
+
+    /** Phones say Bokmål or Nynorsk where YouTube says Norwegian. */
+    private fun spokenIn(locale: Locale): String =
+        if (locale.language == "nb" || locale.language == "nn") "no" else locale.language
 
     private fun writtenIn(chinese: Locale): String = chinese.script.ifEmpty {
         if (chinese.country in setOf("TW", "HK", "MO")) "Hant" else "Hans"

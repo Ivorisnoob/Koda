@@ -4,6 +4,7 @@ import com.ivor.ivormusic.data.CaptionTrack
 import com.ivor.ivormusic.data.SessionManager
 import com.ivor.ivormusic.data.VttCue
 import com.ivor.ivormusic.data.WebVttParser
+import com.ivor.ivormusic.data.YouTubeRateLimit
 import com.ivor.ivormusic.data.oneAtATime
 import com.ivor.ivormusic.util.KLog
 import java.io.ByteArrayOutputStream
@@ -101,8 +102,9 @@ internal class CaptionTranslator(
      */
     suspend fun translate(text: String, language: String): String? = withContext(Dispatchers.IO) {
         request(text, language) ?: withoutSymbols(text)
-            // The service refuses emoji and some symbols with HTTP 400.
-            .takeIf { it != text && it.isNotBlank() }
+            // The service refuses emoji and some symbols with HTTP 400. A 429
+            // is about how often it was asked, so asking again makes it worse.
+            .takeIf { it != text && it.isNotBlank() && !YouTubeRateLimit.isHeld() }
             ?.let { request(it, language) }
     }
 

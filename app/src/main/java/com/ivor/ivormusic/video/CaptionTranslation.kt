@@ -4,9 +4,11 @@ import com.ivor.ivormusic.data.CaptionTrack
 import com.ivor.ivormusic.data.CaptionTranslationPlan
 import com.ivor.ivormusic.data.VttCue
 import com.ivor.ivormusic.data.YouTubeRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 
 /** What the Auto-translate row says beside its language. */
 enum class CaptionTranslationState { IDLE, WORKING, FAILED }
@@ -34,23 +36,33 @@ class CaptionTranslation(private val repository: YouTubeRepository) {
             emit(it)
             return@flow
         }
-        val plan = CaptionTranslationPlan(repository.getOriginalCaptionCues(track))
+        val original = repository.getOriginalCaptionCues(track)
+        val plan = withContext(Dispatchers.Default) { CaptionTranslationPlan(original) }
         if (plan.isEmpty) throw CaptionTranslationException()
         var failures = 0
+        var started = false
         while (!plan.isComplete) {
             val passage = plan.nextPassage(positionMs(), LOOK_AHEAD_MS)
             if (passage == null) {
+                // Nothing is said for the next minute: that is an answer too,
+                // not something still being worked on.
+                if (!started) emit(plan.cues)
+                started = true
                 delay(POSITION_POLL_MS)
                 continue
             }
             val translation = repository.translateCaptionText(plan.textOf(passage), language)
             if (translation == null) {
                 failures++
-                if (failures == MAX_FAILURES) throw CaptionTranslationException()
-                delay(RETRY_DELAY_MS * failures)
+                // A dropped connection is not the end of it while the words
+                // being said are still covered; only running dry is.
+                val runDry = !started || plan.nextPassage(positionMs(), 0) != null
+                if (failures >= MAX_FAILURES && runDry) throw CaptionTranslationException()
+                delay((RETRY_DELAY_MS * failures).coerceAtMost(MAX_RETRY_DELAY_MS))
                 continue
             }
             failures = 0
+            started = true
             plan.fill(passage, translation, language)
             emit(plan.cues)
         }
@@ -62,5 +74,6 @@ class CaptionTranslation(private val repository: YouTubeRepository) {
         const val POSITION_POLL_MS = 500L
         const val MAX_FAILURES = 3
         const val RETRY_DELAY_MS = 1_500L
+        const val MAX_RETRY_DELAY_MS = 10_000L
     }
 }

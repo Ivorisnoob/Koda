@@ -3409,7 +3409,11 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * no matter how many times it is pressed, including when disk caching is off.
      */
     fun setCaptionTrack(track: CaptionTrack?) {
-        if (_selectedCaption.value == track) return
+        val previous = _selectedCaption.value
+        if (previous == track) return
+        if (track?.translatedTo != null && previous?.translatedTo == null) {
+            captionsBeforeTranslation = previous to _captionCues.value
+        }
         _selectedCaption.value = track
         // A file picked for one video is not a language to look for on the
         // next, so it leaves the remembered choice as it was.
@@ -3469,6 +3473,12 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     }
 
     /**
+     * What was showing when a translation was picked, for when it fails: the
+     * track with its cues, or null for captions off.
+     */
+    private var captionsBeforeTranslation: Pair<CaptionTrack?, List<VttCue>> = null to emptyList()
+
+    /**
      * The captions already on screen stay until the first translated ones
      * arrive, and come back if none do.
      */
@@ -3481,7 +3491,18 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             }
         } catch (e: com.ivor.ivormusic.video.CaptionTranslationException) {
             if (_selectedCaption.value != track) return
-            setCaptionTrack(track.copy(translatedTo = null))
+            val (before, cues) = captionsBeforeTranslation
+            if (before == null || cues.isEmpty()) {
+                setCaptionTrack(before)
+            } else {
+                // Put back as they were rather than fetched again: whatever
+                // stopped the translation would stop that too.
+                _selectedCaption.value = before
+                _captionCues.value = cues
+                if (before.baseUrl !in externalCaptionCues) {
+                    themePreferences.setCaptionLanguageCode(before.languageCode)
+                }
+            }
             _captionTranslationState.value = CaptionTranslationState.FAILED
         }
     }

@@ -134,6 +134,12 @@ class CaptionTranslationPlanTest {
     }
 
     @Test
+    fun `a Norwegian phone finds Norwegian`() {
+        assertEquals("no", CaptionLanguages.menu("en", null, listOf("nb-NO"), Locale.ENGLISH).first().code)
+        assertTrue(CaptionLanguages.menu("nb", null, emptyList(), Locale.ENGLISH).none { it.code == "no" })
+    }
+
+    @Test
     fun `the two ways of writing Chinese are two languages`() {
         val menu = CaptionLanguages.menu("zh-TW", null, listOf("zh-CN"), Locale.ENGLISH)
         assertEquals("zh-Hans", menu.first().code)
