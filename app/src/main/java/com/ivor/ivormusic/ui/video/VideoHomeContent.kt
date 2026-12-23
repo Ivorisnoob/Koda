@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotInterested
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -100,6 +101,7 @@ import com.ivor.ivormusic.ui.components.MusicVideoToggle
 import com.ivor.ivormusic.ui.components.MusicVideoToggleState
 import com.ivor.ivormusic.ui.components.rememberMusicVideoToggleState
 import com.ivor.ivormusic.ui.home.HomeViewModel
+import kotlinx.coroutines.launch
 
 /**
  * Video Home Screen Content for Video Mode.
@@ -360,7 +362,9 @@ fun VideoHomeContent(
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalInlinePreview provides previewController
             ) {
+            val scrollScope = androidx.compose.runtime.rememberCoroutineScope()
             val topBar: @Composable () -> Unit = {
+                Column {
                 VideoTopBarSection(
                     onProfileClick = onProfileClick,
                     onSettingsClick = onSettingsClick,
@@ -379,6 +383,18 @@ fun VideoHomeContent(
                     showModeToggle = showModeToggle,
                     modeToggleState = modeToggleState
                 )
+                // In the bar rather than the list, so one scroll up brings the
+                // tabs back from anywhere in the feed.
+                if (showExploreRow) ExploreTopicRow(
+                    selected = exploreFeed?.topic,
+                    onSelect = { topic ->
+                        viewModel.selectExploreTopic(topic)
+                        // Another list takes this one's place: start at its top.
+                        scrollScope.launch { listState.scrollToItem(0) }
+                    },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                }
             }
             // The top bar floats over the feed; see FloatingTopBarHost.
             val scrolledPastTop by remember(listState) {
@@ -396,21 +412,16 @@ fun VideoHomeContent(
                     .fillMaxSize()
                     .background(backgroundColor),
                 contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
             ) {
                 // Room for the floating top bar.
                 item(key = "topbar_space") { Spacer(Modifier.height(barHeight)) }
 
-                if (showExploreRow) item(key = "explore_row") {
-                    ExploreTopicRow(
-                        selected = exploreFeed?.topic,
-                        onSelect = { topic -> viewModel.selectExploreTopic(topic) },
-                    )
-                }
-
                 // Section title - changes based on whether user is logged in
                 // or recommendations are disabled (in which case subscriptions are shown).
+                // Under the tabs the feed needs no title: "For you" already says it.
                 if (exploreFeed == null &&
+                    (showOfflineDownloads || !showExploreRow || !recommendationsEnabled) &&
                     (showOfflineDownloads || recommendationsEnabled || videos.isNotEmpty())
                 ) item {
                     AnimatedVisibility(
@@ -967,6 +978,10 @@ fun ShortsShelf(
     }
 }
 
+/** The full video card's corner, and the gap round its picture; its skeleton shares them. */
+internal val VideoCardCorner = 28.dp
+internal val VideoCardFrameGap = 8.dp
+
 /**
  * Video Card component - displays a single video with thumbnail, title, channel, views.
  * [onLongClick] is optional; the home feed uses it for the save-to-playlist sheet.
@@ -990,7 +1005,15 @@ fun VideoCard(
     }
     val textColor = MaterialTheme.colorScheme.onBackground
     val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val cardShape = RoundedCornerShape(16.dp)
+    // The picture sits inside the card, its corner the card's less the gap, so
+    // the two curves run parallel. Grid's narrow cells take a smaller pair.
+    val (cardCorner, frameGap) = when (layout) {
+        com.ivor.ivormusic.data.ThemePreferences.VIDEO_LAYOUT_COMPACT -> 20.dp to 8.dp
+        com.ivor.ivormusic.data.ThemePreferences.VIDEO_LAYOUT_GRID -> 20.dp to 6.dp
+        else -> VideoCardCorner to VideoCardFrameGap
+    }
+    val cardShape = RoundedCornerShape(cardCorner)
+    val frameShape = RoundedCornerShape(cardCorner - frameGap)
     // A collab card opens the list of credited channels rather than guessing
     // one; an ordinary card navigates as before. See videoChannelTap.
     val openChannel = videoChannelTap(video, onOpenChannel)
@@ -1013,9 +1036,10 @@ fun VideoCard(
             Column {
                 Box(
                     modifier = Modifier
+                        .padding(start = frameGap, top = frameGap, end = frameGap)
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                        .clip(frameShape)
                 ) {
                     VideoThumbnail(video = video, modifier = Modifier.fillMaxSize())
                     com.ivor.ivormusic.ui.components.NowPlayingMark(
@@ -1029,7 +1053,7 @@ fun VideoCard(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
                     )
                 }
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
                     Text(
                         text = video.title,
                         style = MaterialTheme.typography.titleSmall,
@@ -1071,9 +1095,10 @@ fun VideoCard(
                 // Thumbnail with duration overlay
                 Box(
                     modifier = Modifier
+                        .padding(start = frameGap, top = frameGap, end = frameGap)
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                        .clip(frameShape)
                         .then(
                             if (preview == null) Modifier
                             else Modifier.onGloballyPositioned {
@@ -1121,19 +1146,6 @@ fun VideoCard(
                         )
                     }
 
-                    // Gradient overlay at bottom for duration
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
-                                )
-                            )
-                    )
-                
                     // Skipped entirely when the duration is unknown, rather
                     // than drawn as "0:00".
                     VideoThumbnailBadge(
@@ -1197,8 +1209,8 @@ fun VideoCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(start = 12.dp, top = 10.dp, end = 4.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Channel avatar
                     Box(
@@ -1242,11 +1254,11 @@ fun VideoCard(
                         }
                     }
                 
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(top = 2.dp)) {
                         // Video title
                         Text(
                             text = video.title,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = com.ivor.ivormusic.ui.components.nowPlayingTitleColor(
                                 video.videoId,
@@ -1259,24 +1271,36 @@ fun VideoCard(
                     
                         Spacer(modifier = Modifier.height(4.dp))
                     
-                        // Channel name, views, date
-                        Text(
-                            text = buildString {
-                                append(video.channelName)
-                                if (video.viewCount.isNotEmpty()) {
-                                    append(" • ")
-                                    append(video.viewCount)
-                                }
-                                if (!video.uploadedDate.isNullOrEmpty()) {
-                                    append(" • ")
-                                    append(video.uploadedDate)
-                                }
-                            },
+                        // The channel on its own line, so a long name never
+                        // pushes the views and date off the end.
+                        if (video.channelName.isNotBlank()) Text(
+                            text = video.channelName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = secondaryTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val metadata = listOfNotNull(video.viewCount, video.uploadedDate)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • ")
+                        if (metadata.isNotEmpty()) Text(
+                            text = metadata,
                             style = MaterialTheme.typography.bodySmall,
                             color = secondaryTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    // What a long press opens, where it can be seen.
+                    if (onLongClick != null) IconButton(onClick = onLongClick) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.cd_more_options),
+                            tint = secondaryTextColor
+                        )
+                    } else {
+                        Spacer(Modifier.width(4.dp))
                     }
                 }
             }
