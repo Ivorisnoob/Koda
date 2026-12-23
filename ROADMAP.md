@@ -27,7 +27,6 @@ Traced but not fixed.
 - **Customization, the rest.** Song list tap and swipe actions, Library layout, and the full player's action row (it touches every style). Music tab reordering waits on the Library hand-offs no longer assuming a fixed tab number.
 - **Standby, the rest.** Choosing which widgets a stack holds, saving several versions of one face, brightness and volume swipes, the visualizer, night mode, the screensaver (`DreamService`), and the cover flying out of each player style.
 - **Word-by-word lyrics** ([#369](https://github.com/Ivorisnoob/Koda/issues/369)): background vocals and syllable timing.
-- **Animated covers from local files** ([#385](https://github.com/Ivorisnoob/Koda/issues/385)): an animated `cover.webp` beside the song, for people in Local Only mode.
 - **Spotlight leftovers.** Sort and filter the shelves, long-press actions on shortcut tiles and shelf cards. Spotlight arranges `HomeViewModel` flows and never owns data Classic Home lacks.
 - **Predictive back on the panels.** The video player's comments and live chat, its fullscreen quality sheet, and the player style wheel. Everything else is done.
 - **Tablets, the polish.** The video mini bar beside the rail, and the styles that still draw their own lyrics and queue buttons beside the companion panel.
@@ -37,7 +36,6 @@ Traced but not fixed.
 ### Playback
 
 - **Ideas from other FOSS players** ([#375](https://github.com/Ivorisnoob/Koda/issues/375)): the codec and bitrate actually playing, several saved queues, and translated lines under synced lyrics.
-- **Stop when cleared from recents.** An option, off by default; music carries on today and video always stops.
 - **Listen as music without the gap.** It pauses first today. Have `MusicService` buffer the same id at the current position and swap only when it is ready, tearing down one media session as the other comes up.
 
 ### Foundations
