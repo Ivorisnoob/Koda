@@ -540,6 +540,13 @@ fun HomeScreen(
     var spotlightFilter by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(SpotlightFilter.All)
     }
+    // The shelf page open over music Home, and where it is scrolled to. Up here
+    // like the two above: an album opened from the page is shown by the
+    // Library, and back from it must find the page as it was left.
+    var homeShelf by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf<HomeShelf?>(null)
+    }
+    val homeShelfGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     // Search is one screen in both modes, but a mode switch on it has the
     // outgoing and the incoming copy composed together for the length of the
     // cross-fade, and a LazyListState can drive only one list (see the tab
@@ -711,6 +718,8 @@ fun HomeScreen(
     // per screen: the sheet acts on the PlayerViewModel, which lives at this
     // level, and the Library's sub-routes would each otherwise need their own.
     var songOptionsTarget by remember { mutableStateOf<Song?>(null) }
+    // The same for a playlist, an album or an artist on a Home shelf.
+    var heldCollection by remember { mutableStateOf<HeldCollection?>(null) }
 
     // Songs picked to act on together. It belongs to the page it was started
     // on, so another tab, the other mode or the full player ends it; and while
@@ -954,6 +963,29 @@ fun HomeScreen(
                     playerViewModel.playQueue(queue)
                     showPlayerSheet = true
                 }
+            }
+        }
+    }
+    // Opened by a shelf header's arrow on either music Home. The listening
+    // history and the user's playlists already have a fuller page in the
+    // Library, so those go there; the rest open over Home.
+    var historyFromHome by remember { mutableStateOf(false) }
+    fun openHomeShelf(shelf: HomeShelf) {
+        val playlistsTab = com.ivor.ivormusic.ui.library.LibraryTab.Playlists.name
+        when {
+            shelf == HomeShelf.Recent -> {
+                noteLibraryReturn()
+                historyFromHome = true
+                selectedTab = 2
+            }
+            // A Playlists tab switched off in settings cannot be landed on.
+            shelf == HomeShelf.Playlists && playlistsTab !in homeNavigation.hiddenLibraryTabs -> {
+                homePreferences.setLibraryTab(playlistsTab)
+                selectedTab = 2
+            }
+            else -> {
+                homeShelfGridState.requestScrollToItem(0)
+                homeShelf = shelf
             }
         }
     }
@@ -1397,8 +1429,8 @@ fun HomeScreen(
                                 var spinOpen by remember { mutableStateOf(false) }
                                 var spinSource by remember { mutableStateOf(SpinSource.Mix) }
                                 com.ivor.ivormusic.ui.components.PredictiveBackStack(
-                                    childOpen = spinOpen,
-                                    onBack = { spinOpen = false },
+                                    childOpen = spinOpen || homeShelf != null,
+                                    onBack = { if (spinOpen) spinOpen = false else homeShelf = null },
                                     background = {
                                         // Music Mode, Spotlight: the shortcut-grid and
                                         // shelves alternative. Same flows, same overlays,
@@ -1459,10 +1491,9 @@ fun HomeScreen(
                                                     )
                                                     selectedTab = 2
                                                 },
-                                                onShowAllInLibrary = {
-                                                    noteLibraryReturn()
-                                                    selectedTab = 2
-                                                },
+                                                onOpenShelf = ::openHomeShelf,
+                                                onHoldCollection = { heldCollection = it },
+                                                handlesBack = !spinOpen && homeShelf == null,
                                                 onSpinClick = { source ->
                                                     spinSource = source
                                                     spinOpen = true
@@ -1545,7 +1576,8 @@ fun HomeScreen(
                                                     showPlayerSheet = true
                                                 },
                                                 hiddenSections = homeNavigation.hiddenHomeSections,
-                                                onShowAllInLibrary = { selectedTab = 2 },
+                                                onOpenShelf = ::openHomeShelf,
+                                                onHoldCollection = { heldCollection = it },
                                                 onSpinClick = {
                                                     spinSource = SpinSource.Mix
                                                     spinOpen = true
@@ -1592,6 +1624,36 @@ fun HomeScreen(
                                         },
                                         onSongLongPress = { song -> songOptionsTarget = song },
                                         onBack = { spinOpen = false }
+                                    )
+                                    val shelfDownloads by viewModel.downloadedSongs.collectAsState()
+                                    val shelfReadyOffline by viewModel.readyOffline.collectAsState()
+                                    HomeShelfOverlay(
+                                        shelf = homeShelf,
+                                        committedByGesture = committedByGesture,
+                                        mix = songs,
+                                        offlineSongs = remember(shelfDownloads, shelfReadyOffline) {
+                                            (shelfDownloads + shelfReadyOffline.songs).distinctBy { it.id }
+                                        },
+                                        viewModel = viewModel,
+                                        gridState = homeShelfGridState,
+                                        contentPadding = listContentPadding,
+                                        onPlay = { queue, start ->
+                                            playerViewModel.playQueue(queue, start)
+                                            showPlayerSheet = true
+                                        },
+                                        onShuffle = { queue ->
+                                            playerViewModel.playQueueShuffled(queue)
+                                            showPlayerSheet = true
+                                        },
+                                        onSongLongPress = { song -> songOptionsTarget = song },
+                                        onPlaylistClick = { playlist ->
+                                            noteLibraryReturn()
+                                            viewedPlaylistFromHome = playlist
+                                            selectedTab = 2
+                                        },
+                                        onRecentAlbumClick = { album -> openRecentAlbum(album) },
+                                        onHoldCollection = { heldCollection = it },
+                                        onBack = { homeShelf = null }
                                     )
                                 }
                             }
@@ -1709,6 +1771,8 @@ fun HomeScreen(
                                 },
                                 initialPlaylist = viewedPlaylistFromHome,
                                 onInitialPlaylistConsumed = { viewedPlaylistFromHome = null },
+                                initialHistory = historyFromHome,
+                                onInitialHistoryConsumed = { historyFromHome = false },
                                 initialAlbum = viewedAlbumFromPlayer,
                                 onInitialAlbumConsumed = { viewedAlbumFromPlayer = null },
                                 onStatsClick = onNavigateToStats,
@@ -1923,7 +1987,11 @@ fun HomeScreen(
             if (selectedTab == index) {
                 if (currentTabScrollState.canScrollBackward) {
                     navBarHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    scope.launch { currentTabScrollState.scrollToTop() }
+                    if (selectedTab == 0 && !videoMode && homeShelf != null) {
+                        homeShelf = null
+                    } else {
+                        scope.launch { currentTabScrollState.scrollToTop() }
+                    }
                 }
             } else {
                 navBarHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -2423,6 +2491,16 @@ fun HomeScreen(
         )
     }
 
+    heldCollection?.let { held ->
+        CollectionOptionsSheet(
+            held = held,
+            viewModel = viewModel,
+            playerViewModel = playerViewModel,
+            onPlaybackStarted = { showPlayerSheet = true },
+            onDismiss = { heldCollection = null },
+        )
+    }
+
     artistChoice?.let { credits ->
         com.ivor.ivormusic.ui.artist.ArtistChooserSheet(
             credits = credits,
@@ -2553,12 +2631,12 @@ fun YourMixContent(
     offlineSongs: List<Song>,
     onOfflineSongClick: (Song) -> Unit,
     /**
-     * Carousels on a vertically-scrolling page need a way to reach every item
-     * without scrolling sideways; this backs the arrow button in each header.
-     * The Library tab is that page - it renders the same [songs] list
-     * vertically, plus its own recently-played rail.
+     * The arrow in each shelf's header: opens that shelf's own screen.
+     * Required: a shelf arrow left unwired is a dead button.
      */
-    onShowAllInLibrary: () -> Unit = {},
+    onOpenShelf: (HomeShelf) -> Unit,
+    /** Hold a playlist, an album or an artist. Required: a card without it ignores the hold. */
+    onHoldCollection: (HeldCollection) -> Unit,
     onSongClick: (Song) -> Unit,
     onSongLongPress: ((Song) -> Unit)? = null,
     onPlayClick: () -> Unit,
@@ -2691,7 +2769,7 @@ fun YourMixContent(
                             songs = offlineSongs,
                             onSongClick = onOfflineSongClick,
                             onSongLongPress = onSongLongPress,
-                            onShowAll = onShowAllInLibrary,
+                            onShowAll = { onOpenShelf(HomeShelf.Offline) },
                             title = stringResource(R.string.ready_offline),
                             subtitle = stringResource(R.string.home_offline_subtitle)
                         )
@@ -2724,6 +2802,7 @@ fun YourMixContent(
                         songs = speedDial,
                         onSongClick = onSpeedDialClick,
                         onSongLongPress = onSongLongPress,
+                        onShowAll = { onOpenShelf(HomeShelf.SpeedDial) },
                     )
                 }
             }
@@ -2751,7 +2830,8 @@ fun YourMixContent(
                         ShapesRecentAlbums(
                             albums = recentAlbums,
                             onAlbumClick = onRecentAlbumClick,
-                            onShowAll = onShowAllInLibrary
+                            onAlbumHold = { onHoldCollection(HeldCollection.Album(it)) },
+                            onShowAll = { onOpenShelf(HomeShelf.RecentAlbums) }
                         )
                     }
                 }
@@ -2768,7 +2848,8 @@ fun YourMixContent(
                             title = stringResource(R.string.spotlight_your_playlists),
                             playlists = ownPlaylists,
                             onPlaylistClick = onPlaylistClick,
-                            onShowAll = onShowAllInLibrary,
+                            onHold = onHoldCollection,
+                            onShowAll = { onOpenShelf(HomeShelf.Playlists) },
                             likedCount = likedCount,
                             onLikedClick = onLikedClick
                         )
@@ -2783,7 +2864,9 @@ fun YourMixContent(
                         ShapesArtists(
                             artists = topArtists,
                             photos = artistPhotos,
-                            onArtistClick = onArtistClick
+                            onArtistClick = onArtistClick,
+                            onArtistHold = { onHoldCollection(HeldCollection.Artist(it.name, null, artistPhotos[it.name])) },
+                            onShowAll = { onOpenShelf(HomeShelf.TopArtists) }
                         )
                     }
                 }
@@ -2801,7 +2884,8 @@ fun YourMixContent(
                             title = stringResource(R.string.home_section_mixes),
                             playlists = mixes,
                             onPlaylistClick = onPlaylistClick,
-                            onShowAll = null,
+                            onHold = onHoldCollection,
+                            onShowAll = { onOpenShelf(HomeShelf.Mixes) },
                             mixes = true
                         )
                     }
@@ -2831,7 +2915,7 @@ fun YourMixContent(
                             songs = recentlyPlayed,
                             onSongClick = onRecentClick,
                             onSongLongPress = onSongLongPress,
-                            onShowAll = onShowAllInLibrary
+                            onShowAll = { onOpenShelf(HomeShelf.Recent) }
                         )
                     }
                 }
@@ -3368,19 +3452,26 @@ internal fun HomeSectionHeader(
             }
         }
         if (onShowAll != null) {
-            // Default size on purpose: M3's own 40dp container carries a 48dp
-            // touch target, and pinning it smaller would break that.
-            FilledTonalIconButton(
-                onClick = onShowAll,
-                shapes = IconButtonDefaults.shapes()
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = stringResource(R.string.cd_show_all, title),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            ShelfArrowButton(title, onShowAll)
         }
+    }
+}
+
+/** Opens the screen of the shelf called [title]; the same button on both music Homes. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ShelfArrowButton(title: String, onClick: () -> Unit) {
+    // Default size on purpose: M3's own 40dp container carries a 48dp
+    // touch target, and pinning it smaller would break that.
+    FilledTonalIconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes()
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = stringResource(R.string.cd_show_all, title),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 

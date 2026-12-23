@@ -764,10 +764,11 @@ internal fun ShapesSpeedDial(
     songs: List<Song>,
     onSongClick: (Song) -> Unit,
     onSongLongPress: ((Song) -> Unit)?,
+    onShowAll: () -> Unit,
 ) {
     if (songs.size < SPEED_DIAL_MIN) return
     Column(Modifier.fillMaxWidth()) {
-        HomeSectionHeader(title = stringResource(R.string.home_section_speed_dial))
+        HomeSectionHeader(title = stringResource(R.string.home_section_speed_dial), onShowAll = onShowAll)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columnWidth = ((maxWidth - 32.dp) * 0.84f).coerceAtMost(SPEED_DIAL_COLUMN_MAX)
             val columns = songs.chunked(3)
@@ -881,6 +882,7 @@ private fun ShelfImage(url: String?, sizePx: Int, emptyIcon: androidx.compose.ui
 internal fun ShapesRecentAlbums(
     albums: List<RecentAlbum>,
     onAlbumClick: (RecentAlbum) -> Unit,
+    onAlbumHold: (RecentAlbum) -> Unit,
     onShowAll: (() -> Unit)?,
 ) {
     if (albums.isEmpty()) return
@@ -900,6 +902,7 @@ internal fun ShapesRecentAlbums(
                                 bottomEnd = 28.dp, bottomStart = 28.dp,
                             ),
                             onClick = { onAlbumClick(album) },
+                            onLongClick = { onAlbumHold(album) },
                         )
                         .padding(bottom = CAPTION_BOTTOM_INSET),
                 ) {
@@ -947,6 +950,7 @@ internal fun ShapesPlaylistShelf(
     title: String,
     playlists: List<PlaylistDisplayItem>,
     onPlaylistClick: (PlaylistDisplayItem) -> Unit,
+    onHold: (HeldCollection) -> Unit,
     onShowAll: (() -> Unit)?,
     likedCount: Int = 0,
     onLikedClick: () -> Unit = {},
@@ -955,6 +959,7 @@ internal fun ShapesPlaylistShelf(
     // distinctBy: a LazyRow key seen twice throws, and three sources merge here.
     val shown = remember(playlists) { playlists.distinctBy { it.id }.take(20) }
     if (shown.isEmpty() && likedCount <= 0) return
+    val likedName = stringResource(R.string.liked_songs)
     val artShape = if (mixes) MIX_ART_SHAPE else PLAYLIST_ART_SHAPE
     Column(Modifier.fillMaxWidth()) {
         HomeSectionHeader(title = title, onShowAll = onShowAll)
@@ -967,6 +972,7 @@ internal fun ShapesPlaylistShelf(
                     title = stringResource(R.string.shortcut_liked_songs),
                     subtitle = pluralStringResource(R.plurals.n_songs, likedCount, likedCount),
                     onClick = onLikedClick,
+                    onLongClick = { onHold(likedCollection(likedName, likedCount)) },
                 ) {
                     Box(
                         Modifier
@@ -985,7 +991,12 @@ internal fun ShapesPlaylistShelf(
                     playlist.itemCount >= 0 -> pluralStringResource(R.plurals.n_songs, playlist.itemCount, playlist.itemCount)
                     else -> playlist.uploaderName
                 }
-                ShelfCard(title = playlist.name, subtitle = subtitle, onClick = { onPlaylistClick(playlist) }) {
+                ShelfCard(
+                    title = playlist.name,
+                    subtitle = subtitle,
+                    onClick = { onPlaylistClick(playlist) },
+                    onLongClick = { onHold(HeldCollection.Playlist(playlist)) },
+                ) {
                     Box(
                         Modifier
                             .size(PLAYLIST_ART_SIZE)
@@ -1022,12 +1033,13 @@ private fun ShelfCard(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     art: @Composable () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .width(PLAYLIST_ART_SIZE)
-            .homeCardClickable(HOME_CARD_SHAPE, onClick = onClick)
+            .homeCardClickable(HOME_CARD_SHAPE, onClick = onClick, onLongClick = onLongClick)
             .padding(bottom = CAPTION_BOTTOM_INSET),
     ) {
         art()
@@ -1064,11 +1076,13 @@ internal fun ShapesArtists(
     artists: List<TopArtist>,
     photos: Map<String, String>,
     onArtistClick: (TopArtist) -> Unit,
+    onArtistHold: (TopArtist) -> Unit,
+    onShowAll: () -> Unit,
 ) {
     if (artists.isEmpty()) return
     val shape = MaterialShapes.Cookie9Sided.toShape()
     Column(Modifier.fillMaxWidth()) {
-        HomeSectionHeader(title = stringResource(R.string.home_section_top_artists))
+        HomeSectionHeader(title = stringResource(R.string.home_section_top_artists), onShowAll = onShowAll)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1077,7 +1091,11 @@ internal fun ShapesArtists(
                 Column(
                     modifier = Modifier
                         .width(ARTIST_ART_SIZE + 16.dp)
-                        .homeCardClickable(HOME_CARD_SHAPE, onClick = { onArtistClick(artist) })
+                        .homeCardClickable(
+                            HOME_CARD_SHAPE,
+                            onClick = { onArtistClick(artist) },
+                            onLongClick = { onArtistHold(artist) },
+                        )
                         .padding(top = 8.dp, bottom = CAPTION_BOTTOM_INSET),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

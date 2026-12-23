@@ -1031,11 +1031,45 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The play history, newest first, with covers for songs the folder scan found. */
+    private suspend fun historyWithCovers(): List<com.ivor.ivormusic.data.PlayHistoryEntry> =
+        statsRepository.loadHistory()
+            .withLibraryCovers(com.ivor.ivormusic.data.libraryCovers(_songs.value))
+
+    /** Null for a device file that is no longer in the library: it has nothing to play. */
+    private fun mostPlayedSongs(
+        entries: List<com.ivor.ivormusic.data.PlayHistoryEntry>,
+    ): List<Song> {
+        val localSongs = (_songs.value + downloadedSongs.value).associateBy { it.id }
+        return entries.mapNotNull { entry ->
+            if (entry.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
+                localSongs[entry.songId]
+            } else {
+                Song.fromYouTube(
+                    videoId = entry.songId,
+                    title = entry.title,
+                    artist = entry.artist,
+                    album = entry.album,
+                    duration = entry.duration,
+                    thumbnailUrl = entry.thumbnailUrl
+                ).copy(albumId = entry.albumId)
+            }
+        }
+    }
+
+    // The Home shelves cut from the history, at the length their own pages show.
+    suspend fun allMostPlayed(): List<Song> =
+        mostPlayedSongs(speedDialFrom(historyWithCovers(), System.currentTimeMillis(), limit = SHELF_PAGE_ITEMS))
+
+    suspend fun allRecentAlbums(): List<RecentAlbum> =
+        recentAlbumsFrom(historyWithCovers(), limit = SHELF_PAGE_ITEMS)
+
+    suspend fun allTopArtists(): List<TopArtist> =
+        topArtistsFrom(historyWithCovers(), System.currentTimeMillis(), limit = SHELF_PAGE_ITEMS)
+
     fun refreshRecentlyPlayed(limit: Int = 15): kotlinx.coroutines.Job =
         viewModelScope.launch {
-            // Songs found by the folder scan keep no cover in history, so it comes from the library.
-            val history = statsRepository.loadHistory() // newest first
-                .withLibraryCovers(com.ivor.ivormusic.data.libraryCovers(_songs.value))
+            val history = historyWithCovers()
             _playCounts.value = history.groupingBy { it.songId }.eachCount()
             _recentAlbums.value = recentAlbumsFrom(history)
             _weekListening.value = weekListeningFrom(history, System.currentTimeMillis())
@@ -1045,20 +1079,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 loadArtistPhotos(artists)
             }
             val localSongs = _songs.value + downloadedSongs.value
-            _speedDial.value = speedDialFrom(history, System.currentTimeMillis()).mapNotNull { entry ->
-                if (entry.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
-                    localSongs.find { it.id == entry.songId }
-                } else {
-                    Song.fromYouTube(
-                        videoId = entry.songId,
-                        title = entry.title,
-                        artist = entry.artist,
-                        album = entry.album,
-                        duration = entry.duration,
-                        thumbnailUrl = entry.thumbnailUrl
-                    ).copy(albumId = entry.albumId)
-                }
-            }
+            _speedDial.value = mostPlayedSongs(speedDialFrom(history, System.currentTimeMillis()))
             val seen = mutableSetOf<String>()
             val recents = mutableListOf<Song>()
             for (entry in history) {

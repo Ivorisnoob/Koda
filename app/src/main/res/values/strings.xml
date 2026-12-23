@@ -133,6 +133,7 @@
     <string name="cd_pause">Pause</string>
     <string name="cd_next">Next</string>
     <string name="cd_album_art">Album Art</string>
+    <string name="hold_no_songs">Couldn\'t load any songs from this</string>
     <string name="cd_show_all">Show all %1$s</string>
 
     <!-- Spotlight home -->

@@ -135,7 +135,7 @@ import kotlin.math.roundToInt
  * and "LL" are assembled locally, "RTM" is the generated Supermix, and Watch
  * Later is the account's own list, already in the library by definition.
  */
-private val NON_SAVABLE_PLAYLIST_IDS =
+internal val NON_SAVABLE_PLAYLIST_IDS =
     setOf("LM", "VLLM", "LL", "VLLL", "RTM", "WL", "VLWL", READY_OFFLINE_ID)
 
 /**
@@ -211,6 +211,9 @@ fun LibraryContent(
      */
     initialPlaylist: PlaylistDisplayItem? = null,
     onInitialPlaylistConsumed: () -> Unit = {},
+    /** Open straight onto the listening history: Home's Jump back in shelf. */
+    initialHistory: Boolean,
+    onInitialHistoryConsumed: () -> Unit,
     /**
      * Open straight onto a device album, named rather than passed whole: the
      * album route is built from a name plus that album's songs, and the player
@@ -416,6 +419,16 @@ fun LibraryContent(
             returnsToCaller = initialReturnToCaller
             currentRoute = LibraryRoute.Playlist
             onInitialPlaylistConsumed()
+        }
+    }
+
+    // Handle initial deep link to the listening history
+    LaunchedEffect(initialHistory) {
+        if (initialHistory) {
+            startFresh()
+            returnsToCaller = initialReturnToCaller
+            currentRoute = LibraryRoute.History
+            onInitialHistoryConsumed()
         }
     }
 
