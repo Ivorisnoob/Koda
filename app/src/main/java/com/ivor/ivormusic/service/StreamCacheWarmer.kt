@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
+import com.ivor.ivormusic.data.CacheChoices
 import com.ivor.ivormusic.data.CacheManager
 import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.util.KLog
@@ -67,17 +68,22 @@ internal class StreamCacheWarmer(
         ioScope.launch {
             semaphore.acquire()
             try {
+                // The whole song when that was asked for, unless it would be
+                // deleted again as soon as it is over.
+                val totalBytes = uri.getQueryParameter("clen")?.toLongOrNull() ?: 0L
+                val whole = totalBytes > 0L && CacheChoices.read(context).preloadWhole &&
+                    CacheManager.keepsSong(context, videoId, url)
                 val dataSpec = DataSpec.Builder()
                     .setUri(uri)
                     .setPosition(0)
-                    .setLength(HEAD_BYTES)
+                    .setLength(if (whole) totalBytes else HEAD_BYTES)
                     // Playback reads the cache under the song id (see
                     // MusicStreamResolver's setCustomCacheKey), so the warm
                     // must write under the same key.
                     .setKey(videoId)
                     .build()
                 CacheWriter(factory.createDataSource(), dataSpec, null, null).cache()
-                KLog.d(TAG, "Warm: cached stream head for $videoId")
+                KLog.d(TAG, "Warm: cached ${if (whole) "all" else "stream head"} of $videoId")
 
                 // The tail matters as much as the head, for a different
                 // reason: AutoMix reads the last twenty seconds to decide how
@@ -89,8 +95,7 @@ internal class StreamCacheWarmer(
                 // from. Metered networks skip it, matching the profiler's own
                 // guard, so warming never spends data AutoMix would refuse to
                 // use anyway.
-                val totalBytes = uri.getQueryParameter("clen")?.toLongOrNull() ?: 0L
-                val canWarmTail = totalBytes > HEAD_BYTES + TAIL_BYTES &&
+                val canWarmTail = !whole && totalBytes > HEAD_BYTES + TAIL_BYTES &&
                     !CacheManager.isFullyCached(videoId) &&
                     !ThemePreferences.isNetworkMetered(context)
                 if (canWarmTail) {

@@ -685,7 +685,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_LYRICS_REMOTE_ENABLED = "lyrics_remote_enabled"
         private const val KEY_LYRICS_PREFER_SYNCED = "lyrics_prefer_synced"
         private const val KEY_LYRICS_ALLOW_PLAIN_TEXT = "lyrics_allow_plain_text"
-        private const val PREFS_NAME = "ivor_music_theme_prefs"
+        internal const val PREFS_NAME = "ivor_music_theme_prefs"
         private const val KEY_THEME_MODE = "theme_mode_enum"
         private const val KEY_OLD_DARK_MODE = "dark_mode" // For migration
         private const val KEY_AMOLED_THEME = "amoled_theme"
@@ -1172,11 +1172,11 @@ class ThemePreferences(context: Context) {
         const val VIDEO_BRIGHTNESS_UNSET = -1f
 
         private const val KEY_EXCLUDED_FOLDERS = "excluded_folders"
-        private const val KEY_CACHE_ENABLED = "cache_enabled"
+        internal const val KEY_CACHE_ENABLED = "cache_enabled"
         private const val KEY_VIDEO_CACHE_ENABLED = "video_cache_enabled"
         private const val KEY_SHORTS_CACHE_ENABLED = "shorts_cache_enabled"
         private const val KEY_SHORTS_AUTO_ADVANCE = "shorts_auto_advance"
-        private const val KEY_PLAYBACK_PRELOAD_ENABLED = "playback_preload_enabled"
+        internal const val KEY_PLAYBACK_PRELOAD_ENABLED = "playback_preload_enabled"
 
         /**
          * Read a switch without holding an instance.
@@ -1199,7 +1199,14 @@ class ThemePreferences(context: Context) {
             switch(context, KEY_SHORTS_CACHE_ENABLED, true)
 
         fun isPlaybackPreloadEnabled(context: Context): Boolean =
-            switch(context, KEY_PLAYBACK_PRELOAD_ENABLED, true)
+            switch(context, KEY_PLAYBACK_PRELOAD_ENABLED, true) && preloadNetworkAllowed(context)
+
+        /** Shorts read ahead on their own switch; see [CacheChoices.preloadShorts]. */
+        fun isShortsPreloadEnabled(context: Context): Boolean =
+            CacheChoices.read(context).preloadShorts && preloadNetworkAllowed(context)
+
+        private fun preloadNetworkAllowed(context: Context): Boolean =
+            !CacheChoices.read(context).preloadWifiOnly || !isNetworkMetered(context)
 
         private const val KEY_MAX_CACHE_SIZE_MB = "max_cache_size_mb"
         private const val KEY_AUTO_LOAD_QUEUE = "auto_load_queue"

@@ -63,7 +63,7 @@ enum class LosslessCacheSize(val id: String, val bytes: Long) {
 @UnstableApi
 object LosslessCache {
     private const val TAG = "LosslessCache"
-    private const val DIR = "lossless_audio"
+    internal const val DIR = "lossless_audio"
     private const val META_URL = "koda_url"
 
     @Volatile

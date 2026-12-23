@@ -17,8 +17,10 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheEvictor
 import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.CacheWriter
-import androidx.media3.datasource.cache.NoOpCacheEvictor
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.SimpleCache
+import coil.imageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,8 +39,10 @@ import java.util.TreeSet
  * Music uses the user's size-bounded LRU because complete songs become the
  * Ready offline library. Video uses a separate transient cache with no
  * configured byte ceiling: a high-bitrate 4K stream must not evict music or
- * stop caching halfway through merely because the music limit is 2 GB. The
- * video cache is cleared five minutes after every video surface closes.
+ * stop caching halfway through merely because the music limit is 2 GB. How
+ * long a video stays once every video surface has closed, and how much room
+ * videos may take, are the listener's ([CacheChoices]); five minutes and no
+ * limit unless they say otherwise.
  */
 @UnstableApi
 object CacheManager {
@@ -46,7 +50,13 @@ object CacheManager {
     private const val TAG = "CacheManager"
     private const val CACHE_DIR_NAME = "ivor_music_cache"
     private const val VIDEO_CACHE_DIR_NAME = "ivor_video_playback_cache"
+    private const val PICTURE_CACHE_DIR_NAME = "image_cache"
+    private const val COVER_CACHE_DIR_NAME = "motion-artwork-media"
     private const val VIDEO_CACHE_IDLE_CLEAR_MS = 5 * 60 * 1000L
+    private const val START_TIDY_DELAY_MS = 8_000L
+
+    /** An AutoMix fade is still reading the outgoing song when the next one takes over. */
+    private const val SWEEP_DELAY_MS = 3_000L
 
     // Default 512MB cache
     const val DEFAULT_CACHE_SIZE_MB = 512L
@@ -66,8 +76,8 @@ object CacheManager {
 
     private var simpleCache: SimpleCache? = null
     private var databaseProvider: StandaloneDatabaseProvider? = null
-    private var evictor: SizeAdjustableLruEvictor? = null
-    private var maxCacheSizeBytes: Long = DEFAULT_CACHE_SIZE_MB * 1024 * 1024
+    private var evictor: WholeFileEvictor? = null
+    @Volatile private var maxCacheSizeBytes: Long = DEFAULT_CACHE_SIZE_MB * 1024 * 1024
 
     private val _currentCacheSizeBytes = MutableStateFlow(0L)
     val currentCacheSizeBytes: StateFlow<Long> = _currentCacheSizeBytes.asStateFlow()
@@ -80,56 +90,83 @@ object CacheManager {
     private val activeVideoOwners = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var videoCleanupJob: Job? = null
+    private var videoEvictor: WholeFileEvictor? = null
+
+    /** What the evictors go by; they run under a cache lock, no place to read preferences. */
+    @Volatile private var choices = CacheChoices()
+    @Volatile private var likedSongs: StateFlow<Set<String>>? = null
+
+    /** The song playing, and with it the one before and those coming up. */
+    @Volatile private var playingId: String? = null
+    @Volatile private var nearbyIds: Set<String> = emptySet()
+    private var sweepJob: Job? = null
+
+    /** Content metadata: which recording a song's bytes are, its length, and that it is not to stay. */
+    private const val META_STREAM = "koda_stream"
+    private const val META_SECONDS = "koda_seconds"
+    private const val META_PASSING = "koda_passing"
+    private val settleLock = Any()
+
+    private fun refreshChoices(context: Context): CacheChoices {
+        if (likedSongs == null) {
+            likedSongs = runCatching { LikedSongsRepository(context).likedSongIds }.getOrNull()
+        }
+        return CacheChoices.read(context).also { choices = it }
+    }
+
+    private fun liked(): Set<String> = likedSongs?.value.orEmpty()
 
     /**
-     * LRU evictor whose size limit can be changed while the cache is live.
+     * Makes room by giving up whole files, least recently used first, against
+     * a limit read live.
      *
-     * Media3's LeastRecentlyUsedCacheEvictor fixes its limit at construction,
-     * which forced a full SimpleCache release+recreate to apply a new size —
-     * invalidating every CacheDataSource.Factory already handed to a player.
-     * This port keeps the same LRU behavior but lets [updateMaxBytes] shrink
-     * or grow the limit in place and trim immediately.
+     * Media3's own evictor drops the oldest piece whichever file it belongs
+     * to. A song is stored in several, so filling up took the beginning off one
+     * song after another, and what was left played nowhere and still took room.
+     * Its limit is also fixed at construction, and rebuilding the cache under a
+     * playing player is not possible.
      *
-     * Locking: Media3 invokes the callbacks while holding the SimpleCache lock,
-     * so the ordering is always cache lock -> [lock]. [evictWhileOverLimit]
-     * never holds [lock] across a removeSpan call, so the external trim path
-     * ([updateMaxBytes]) cannot deadlock against a concurrent cache write.
+     * A file in use ([inUse], or touched in the last two minutes) is spared
+     * while anything else can go. When it alone is over the limit - a mix
+     * longer than the whole cache - its oldest pieces go, so it keeps playing.
+     *
+     * Media3 calls back holding the cache's monitor, and [trim] takes it, so
+     * nothing here needs a lock of its own.
      */
-    private class SizeAdjustableLruEvictor(initialMaxBytes: Long) : CacheEvictor {
-
-        @Volatile private var maxBytes: Long = initialMaxBytes
-        private val lock = Any()
-        private val leastRecentlyUsed = TreeSet<CacheSpan>(::compareSpans)
-        private var currentSize = 0L
+    private class WholeFileEvictor(
+        private val maxBytes: () -> Long,
+        private val rank: (Cache, String) -> Int = { _, _ -> 0 },
+        private val inUse: (String) -> Boolean = { false },
+        private val onSize: (Long) -> Unit = {},
+    ) : CacheEvictor {
+        private val files = HashMap<String, TreeSet<CacheSpan>>()
+        private var size = 0L
+        private var loaded = false
 
         override fun requiresCacheSpanTouches(): Boolean = true
 
+        /** Until every stored piece is reported, a file only looks smaller than it is. */
         override fun onCacheInitialized() {
-            // Existing spans are reported through onSpanAdded during load.
+            loaded = true
         }
 
         override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
-            if (length != C.LENGTH_UNSET.toLong()) {
-                evictWhileOverLimit(cache, length)
-            }
+            if (length != C.LENGTH_UNSET.toLong()) makeRoom(cache, length)
         }
 
         override fun onSpanAdded(cache: Cache, span: CacheSpan) {
-            synchronized(lock) {
-                leastRecentlyUsed.add(span)
-                currentSize += span.length
-                _currentCacheSizeBytes.value = currentSize
-            }
-            evictWhileOverLimit(cache, 0)
+            files.getOrPut(span.key) { TreeSet(::compareSpans) }.add(span)
+            size += span.length
+            onSize(size)
+            makeRoom(cache, 0)
         }
 
         override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
-            synchronized(lock) {
-                if (leastRecentlyUsed.remove(span)) {
-                    currentSize -= span.length
-                    _currentCacheSizeBytes.value = currentSize
-                }
-            }
+            val spans = files[span.key] ?: return
+            if (!spans.remove(span)) return
+            if (spans.isEmpty()) files.remove(span.key)
+            size -= span.length
+            onSize(size)
         }
 
         override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
@@ -137,41 +174,56 @@ object CacheManager {
             onSpanAdded(cache, newSpan)
         }
 
-        /** Apply a new size limit and trim down to it immediately. */
-        fun updateMaxBytes(cache: Cache, newMaxBytes: Long) {
-            maxBytes = newMaxBytes
-            evictWhileOverLimit(cache, 0)
-        }
+        fun trim(cache: Cache) = synchronized(cache) { makeRoom(cache, 0) }
 
-        private fun evictWhileOverLimit(cache: Cache, requiredSpace: Long) {
-            while (true) {
-                val toEvict = synchronized(lock) {
-                    if (currentSize + requiredSpace <= maxBytes) null
-                    else leastRecentlyUsed.firstOrNull()
-                } ?: return
-                cache.removeSpan(toEvict)
-                // onSpanRemoved normally drops the span from our bookkeeping;
-                // this fallback guarantees loop progress even if it didn't fire.
-                synchronized(lock) {
-                    if (leastRecentlyUsed.remove(toEvict)) {
-                        currentSize -= toEvict.length
-                        _currentCacheSizeBytes.value = currentSize
+        private fun makeRoom(cache: Cache, needed: Long) {
+            if (!loaded) return
+            while (size + needed > maxBytes() && files.isNotEmpty()) {
+                val recent = System.currentTimeMillis() - IN_USE_MS
+                val victim = fileToEvict(
+                    files.map { (key, spans) ->
+                        val lastUsed = spans.last().lastTouchTimestamp
+                        StoredFile(key, lastUsed, rank(cache, key), lastUsed > recent || inUse(key))
                     }
+                )
+                if (victim != null) {
+                    files[victim.key].orEmpty().toList().forEach { drop(cache, it) }
+                } else {
+                    drop(cache, files.values.map { it.first() }.minWith(::compareSpans))
                 }
             }
+        }
+
+        private fun drop(cache: Cache, span: CacheSpan) {
+            runCatching { cache.removeSpan(span) }
+            // A piece the cache no longer knew sends no removal back; forget it
+            // here, or the loop above would ask for it forever.
+            onSpanRemoved(cache, span)
         }
 
         private companion object {
+            const val IN_USE_MS = 2 * 60 * 1000L
+
             fun compareSpans(lhs: CacheSpan, rhs: CacheSpan): Int {
-                val delta = lhs.lastTouchTimestamp - rhs.lastTouchTimestamp
-                return when {
-                    delta == 0L -> lhs.compareTo(rhs)
-                    delta < 0L -> -1
-                    else -> 1
-                }
+                val byTouch = lhs.lastTouchTimestamp.compareTo(rhs.lastTouchTimestamp)
+                return if (byTouch != 0) byTouch else lhs.compareTo(rhs)
             }
         }
     }
+
+    /** Songs that are only passing through go first, liked ones last if that was asked for. */
+    private fun newMusicEvictor() = WholeFileEvictor(
+        maxBytes = { maxCacheSizeBytes },
+        rank = { cache, key ->
+            when {
+                isPassing(cache, key) -> 0
+                choices.likedLast && key in liked() -> 2
+                else -> 1
+            }
+        },
+        inUse = { it in nearbyIds },
+        onSize = { _currentCacheSizeBytes.value = it },
+    )
 
     /**
      * Initialize the cache. Call this once from Application or Service.
@@ -185,12 +237,13 @@ object CacheManager {
         }
 
         maxCacheSizeBytes = maxSizeMb * 1024 * 1024
+        refreshChoices(context)
         cacheDir = File(context.cacheDir, CACHE_DIR_NAME)
 
         databaseProvider = StandaloneDatabaseProvider(context)
 
         try {
-            evictor = SizeAdjustableLruEvictor(maxCacheSizeBytes)
+            evictor = newMusicEvictor()
             simpleCache = SimpleCache(
                 cacheDir!!,
                 evictor!!,
@@ -206,7 +259,7 @@ object CacheManager {
                 cacheDir?.deleteRecursively()
                 cacheDir?.mkdirs()
                 databaseProvider = StandaloneDatabaseProvider(context)
-                evictor = SizeAdjustableLruEvictor(maxCacheSizeBytes)
+                evictor = newMusicEvictor()
                 simpleCache = SimpleCache(
                     cacheDir!!,
                     evictor!!,
@@ -222,6 +275,7 @@ object CacheManager {
             }
         }
 
+        simpleCache?.let { evictor?.trim(it) }
         updateCacheSize()
     }
 
@@ -258,7 +312,42 @@ object CacheManager {
             val shouldClear = synchronized(this@CacheManager) {
                 activeVideoOwners.isEmpty()
             }
-            if (shouldClear) clearVideoCache()
+            if (shouldClear) expireVideos()
+        }
+    }
+
+    /** Give up the videos and Shorts that have been left alone longer than they are to be kept. */
+    @Synchronized
+    private fun expireVideos() {
+        val cache = videoCache ?: return
+        val minutes = choices.videoKeepMinutes
+        if (minutes <= CacheChoices.VIDEO_KEEP_SHORTEST) return clearVideoCache()
+        val oldest = System.currentTimeMillis() - minutes * 60_000L
+        runCatching {
+            cache.keys.toList()
+                .filter { key -> cache.getCachedSpans(key).all { it.lastTouchTimestamp < oldest } }
+                .forEach(cache::removeResource)
+        }.onFailure { KLog.w(TAG, "Could not clear old videos", it) }
+    }
+
+    /**
+     * Clear the videos an earlier run left behind.
+     *
+     * [scar] The five minutes are counted by a coroutine, and Koda is usually
+     * gone before they are up, so videos stayed on disk, without a limit and
+     * without appearing anywhere, until another video was opened and closed.
+     */
+    fun tidyAtStart(context: Context) {
+        val app = context.applicationContext
+        cacheScope.launch {
+            delay(START_TIDY_DELAY_MS)
+            val left = File(app.cacheDir, VIDEO_CACHE_DIR_NAME)
+                .walkBottomUp().any { it.isFile && it.extension == "exo" }
+            if (!left) return@launch
+            synchronized(this@CacheManager) {
+                initializeVideoCache(app)
+                if (activeVideoOwners.isEmpty()) expireVideos()
+            }
         }
     }
 
@@ -320,6 +409,7 @@ object CacheManager {
             // playback if our UA doesn't match. createPerClientHttpFactory()
             // inspects each request's URI and sets the right UA dynamically.
             val upstream = upstreamFactory ?: createPerClientHttpFactory(context)
+            val app = context.applicationContext ?: context
 
             return CacheDataSource.Factory()
                 .setCache(cache)
@@ -328,8 +418,12 @@ object CacheManager {
                 // Adaptive manifests and their segments do not; namespace
                 // their URI keys so Ready offline never mistakes one for a
                 // song id while they still remain reusable in this session.
+                // Asked before a byte is read or written, by everything that
+                // goes through this cache, which makes it the one place to see
+                // that a song's bytes are all from the same recording.
                 .setCacheKeyFactory { dataSpec ->
-                    dataSpec.key ?: opaquePlaybackCacheKey(dataSpec.uri.toString())
+                    dataSpec.key?.also { settleSong(app, cache, it, dataSpec.uri.toString()) }
+                        ?: opaquePlaybackCacheKey(dataSpec.uri.toString())
                 }
                 .setFlags(
                     CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR
@@ -342,6 +436,204 @@ object CacheManager {
             return null
         }
     }
+
+    /**
+     * Before [songId] is read from or written to the cache for [url]: make sure
+     * what is already stored is the same recording, and note whether the song
+     * is to stay.
+     *
+     * [scar] The key is the song id alone, and one song has a different file
+     * per quality. A beginning prepared on mobile data and the rest streamed on
+     * Wi-Fi landed in one entry, two files stitched together, which plays as
+     * noise or an error where they meet. Part of a song from another file is
+     * dropped. A whole song is left: it is read to the end without the network,
+     * so nothing can be mixed into it.
+     */
+    private fun settleSong(context: Context, cache: Cache, songId: String, url: String) {
+        if (isNonMusicPlaybackCacheKey(songId)) return
+        val stream = songStreamIdentity(url) ?: return
+        try {
+            if (cache.getContentMetadata(songId).get(META_STREAM, null as String?) == stream) return
+            synchronized(settleLock) {
+                val known = cache.getContentMetadata(songId)
+                val knownStream = known.get(META_STREAM, null as String?)
+                if (knownStream == stream) return
+                var stored = cache.getCachedBytes(songId, 0, Long.MAX_VALUE) > 0
+                if (stored) {
+                    if (isFullyCached(songId)) return
+                    // Stored before recordings were noted: the size settles it.
+                    val sameSize = knownStream == null && songStreamLength(url) > 0 &&
+                        ContentMetadata.getContentLength(known) == songStreamLength(url)
+                    if (!sameSize) {
+                        cache.removeResource(songId)
+                        stored = false
+                    }
+                }
+                val seconds = songStreamSeconds(url)
+                val changes = ContentMetadataMutations().set(META_STREAM, stream).set(META_SECONDS, seconds)
+                if (!stored) {
+                    val stays = refreshChoices(context).keeps(songId, seconds, liked())
+                    changes.set(META_PASSING, if (stays) 0L else 1L)
+                }
+                cache.applyContentMetadataMutations(songId, changes)
+            }
+        } catch (e: Exception) {
+            KLog.w(TAG, "Could not settle the cache for a song", e)
+        }
+    }
+
+    /** Whether [songId]'s stream at [url] would still be here after it has played. */
+    fun keepsSong(context: Context, songId: String, url: String): Boolean =
+        refreshChoices(context).keeps(songId, songStreamSeconds(url), liked())
+
+    private fun isPassing(cache: Cache, songId: String): Boolean =
+        cache.getContentMetadata(songId).get(META_PASSING, 0L) == 1L
+
+    /**
+     * The song playing and the ones after it, on every change. They are safe
+     * from eviction, and whatever was only passing through is let go once it
+     * is no longer among them.
+     *
+     * A song that is not to stay is still written while it is near: replays,
+     * seeks, AutoMix and the waveform all read it, and would otherwise fetch
+     * the same bytes over again.
+     */
+    fun nowPlaying(context: Context, songId: String?, upcoming: List<String>) {
+        val before = playingId
+        playingId = songId
+        nearbyIds = (upcoming + listOfNotNull(songId, before)).toSet()
+        sweep(context)
+    }
+
+    /** Apply changed choices to what is already stored. */
+    fun choicesChanged(context: Context) {
+        sweep(context)
+        val app = context.applicationContext
+        cacheScope.launch {
+            synchronized(this@CacheManager) {
+                refreshChoices(app)
+                videoCache?.let { videoEvictor?.trim(it) }
+                if (activeVideoOwners.isEmpty() && videoCleanupJob?.isActive != true) expireVideos()
+            }
+        }
+    }
+
+    @Synchronized
+    private fun sweep(context: Context) {
+        val app = context.applicationContext ?: return
+        sweepJob?.cancel()
+        sweepJob = cacheScope.launch {
+            delay(SWEEP_DELAY_MS)
+            val cache = simpleCache ?: return@launch
+            val now = refreshChoices(app)
+            try {
+                cache.keys.toList().forEach { key ->
+                    ensureActive()
+                    if (isNonMusicPlaybackCacheKey(key)) return@forEach
+                    if (isPassing(cache, key)) {
+                        val seconds = cache.getContentMetadata(key).get(META_SECONDS, 0L)
+                        if (now.keeps(key, seconds, liked())) {
+                            // Liked while it played, or the choice was changed.
+                            cache.applyContentMetadataMutations(
+                                key, ContentMetadataMutations().set(META_PASSING, 0L)
+                            )
+                        } else if (key !in nearbyIds) {
+                            cache.removeResource(key)
+                            return@forEach
+                        }
+                    }
+                    if (!now.keepUnfinished && key !in nearbyIds && !isFullyCached(key)) {
+                        cache.removeResource(key)
+                    }
+                }
+                updateCacheSize()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KLog.w(TAG, "Could not tidy the music cache", e)
+            }
+        }
+    }
+
+    /** What the caches hold, by kind. */
+    data class Usage(
+        val songs: Long = 0,
+        val wholeSongs: Int = 0,
+        val unfinishedSongs: Int = 0,
+        val lossless: Long = 0,
+        val videos: Long = 0,
+        val shorts: Long = 0,
+        val pictures: Long = 0,
+        val covers: Long = 0,
+    ) {
+        val total: Long get() = songs + lossless + videos + shorts + pictures + covers
+    }
+
+    enum class Kind { SONGS, LOSSLESS, VIDEOS, SHORTS, PICTURES, COVERS }
+
+    /** Counted from what is on disk right now. Blocking. */
+    fun usage(context: Context): Usage {
+        val app = context.applicationContext
+        fun folder(name: String) = File(app.cacheDir, name).walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+        var whole = 0
+        var unfinished = 0
+        simpleCache?.let { cache ->
+            cache.keys.forEach { key ->
+                if (isNonMusicPlaybackCacheKey(key)) return@forEach
+                when {
+                    isFullyCached(key) -> whole++
+                    isCached(key) -> unfinished++
+                }
+            }
+        }
+        val videoBytes = folder(VIDEO_CACHE_DIR_NAME)
+        // Videos and Shorts share a store and are told apart by key, so it is
+        // opened only when there is something in it.
+        val shortsBytes = if (videoBytes < 64 * 1024) 0L else synchronized(this) {
+            initializeVideoCache(app)
+            videoCache?.let { cache ->
+                cache.keys.filter(::isShortsCacheKey).sumOf { key -> cache.getCachedSpans(key).sumOf { it.length } }
+            } ?: 0L
+        }
+        return Usage(
+            songs = simpleCache?.cacheSpace ?: folder(CACHE_DIR_NAME),
+            wholeSongs = whole,
+            unfinishedSongs = unfinished,
+            lossless = folder(com.ivor.ivormusic.data.lossless.LosslessCache.DIR),
+            videos = (videoBytes - shortsBytes).coerceAtLeast(0),
+            shorts = shortsBytes,
+            pictures = folder(PICTURE_CACHE_DIR_NAME),
+            covers = folder(COVER_CACHE_DIR_NAME),
+        )
+    }
+
+    /** Empty one kind of cache. Downloads are not caches and are never touched. Blocking. */
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    fun clear(context: Context, kind: Kind) {
+        val app = context.applicationContext
+        when (kind) {
+            Kind.SONGS -> clearCache()
+            Kind.LOSSLESS -> com.ivor.ivormusic.data.lossless.LosslessCache.clear(app)
+            Kind.VIDEOS, Kind.SHORTS -> synchronized(this) {
+                initializeVideoCache(app)
+                clearVideoCache(shorts = kind == Kind.SHORTS)
+            }
+            Kind.PICTURES -> app.imageLoader.diskCache?.clear()
+            Kind.COVERS -> {
+                // Open while a moving cover is on screen, and not ours to pull away then.
+                val dir = File(app.cacheDir, COVER_CACHE_DIR_NAME)
+                if (!SimpleCache.isCacheFolderLocked(dir)) {
+                    SimpleCache.delete(dir, StandaloneDatabaseProvider(app))
+                }
+            }
+        }
+    }
+
+    /** Coil's own folder, at the size the listener chose. Read once, when Koda starts. */
+    fun pictureDiskCache(context: Context): coil.disk.DiskCache = coil.disk.DiskCache.Builder()
+        .directory(File(context.cacheDir, PICTURE_CACHE_DIR_NAME))
+        .maxSizeBytes(CacheChoices.read(context).pictureLimitMb * 1024L * 1024L)
+        .build()
 
     /**
      * Data source used by a player that can open both device and network URIs.
@@ -403,7 +695,7 @@ object CacheManager {
     /** Blocking, bounded Shorts warm. Call on IO; cancellation stops further reads. */
     suspend fun cacheVideoRange(context: Context, dataSpec: DataSpec) {
         if (!ThemePreferences.isShortsCacheEnabled(context) ||
-            !ThemePreferences.isPlaybackPreloadEnabled(context)) return
+            !ThemePreferences.isShortsPreloadEnabled(context)) return
         val factory = synchronized(this) {
             initializeVideoCache(context.applicationContext)
             createVideoCacheDataSourceFactory(context, shorts = true)
@@ -415,7 +707,7 @@ object CacheManager {
         CacheWriter(factory.createDataSource(), dataSpec, null) { _, _, _ ->
             taskContext.ensureActive()
             if (!ThemePreferences.isShortsCacheEnabled(context) ||
-                !ThemePreferences.isPlaybackPreloadEnabled(context)) {
+                !ThemePreferences.isShortsPreloadEnabled(context)) {
                 throw kotlinx.coroutines.CancellationException("Shorts preload disabled")
             }
         }.cache()
@@ -441,12 +733,18 @@ object CacheManager {
     @Synchronized
     private fun initializeVideoCache(context: Context) {
         if (videoCache != null) return
+        refreshChoices(context)
+        val newEvictor = {
+            WholeFileEvictor(maxBytes = {
+                choices.videoLimitMb.takeIf { it > 0 }?.let { it * 1024L * 1024L } ?: Long.MAX_VALUE / 2
+            }).also { videoEvictor = it }
+        }
         videoCacheDir = File(context.cacheDir, VIDEO_CACHE_DIR_NAME)
         videoDatabaseProvider = StandaloneDatabaseProvider(context)
         try {
             videoCache = SimpleCache(
                 checkNotNull(videoCacheDir),
-                NoOpCacheEvictor(),
+                newEvictor(),
                 checkNotNull(videoDatabaseProvider),
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -458,7 +756,7 @@ object CacheManager {
             videoCache = runCatching {
                 SimpleCache(
                     checkNotNull(videoCacheDir),
-                    NoOpCacheEvictor(),
+                    newEvictor(),
                     checkNotNull(videoDatabaseProvider),
                 )
             }.onFailure {
@@ -500,14 +798,15 @@ object CacheManager {
     }
 
     /**
-     * Clear all cached content.
+     * Clear all cached content but the song playing, whose reader holds what
+     * this would delete.
      */
     @Synchronized
     fun clearCache() {
         try {
             simpleCache?.let { cache ->
                 // Get all cached keys and remove them
-                val keys = cache.keys.toList()
+                val keys = cache.keys.filter { it != playingId }
                 keys.forEach { key ->
                     cache.removeResource(key)
                 }
@@ -562,7 +861,7 @@ object CacheManager {
         }
 
         KLog.d(TAG, "Updating cache size to ${maxSizeMb}MB (live)")
-        currentEvictor.updateMaxBytes(cache, newSizeBytes)
+        currentEvictor.trim(cache)
         updateCacheSize()
     }
 
@@ -676,6 +975,8 @@ object CacheManager {
         return runCatching {
             cache.keys.mapNotNull { key ->
                 if (isNonMusicPlaybackCacheKey(key)) return@mapNotNull null
+                // Whole for now and gone after the next song: not a promise to make.
+                if (isPassing(cache, key)) return@mapNotNull null
                 val length = cache.getContentMetadata(key)
                     .get(androidx.media3.datasource.cache.ContentMetadata.KEY_CONTENT_LENGTH, -1L)
                 if (length > 0 && cache.getCachedBytes(key, 0, length) >= length) {

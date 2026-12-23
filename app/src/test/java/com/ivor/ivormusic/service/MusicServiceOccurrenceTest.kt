@@ -150,7 +150,6 @@ class MusicServiceOccurrenceTest {
                 resolveScope = ownedScope,
                 youtube = { get("youtubeRepository") as YouTubeRepository },
                 downloadedSongs = { emptyList() },
-                cacheEnabled = { false },
                 cachedSong = { null },
                 singleFlight = flight,
             ))

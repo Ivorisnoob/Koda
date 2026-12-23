@@ -31,7 +31,6 @@ internal class MusicStreamResolver(
     resolveScope: CoroutineScope,
     private val youtube: () -> YouTubeRepository,
     private val downloadedSongs: () -> List<Song>,
-    private val cacheEnabled: () -> Boolean,
     private val cachedSong: (videoId: String) -> Song?,
     singleFlight: DeferredSingleFlight<String, MediaItem>? = null,
     /** The listener's lossless server; null where there is none (tests). */
@@ -149,10 +148,10 @@ internal class MusicStreamResolver(
             }
         }
 
-        // 3. Disk Cache (Fully Cached - Instant Playback). Skipped when the
-        // cache setting is off: the data source then bypasses the cache, so a
-        // CACHED_PREFIX URI would hit the network with a fake host and fail.
-        if (cacheEnabled() && CacheManager.isFullyCached(videoId)) {
+        // 3. Disk Cache (Fully Cached - Instant Playback), whether or
+        // not new songs are being kept: with the setting off the player still
+        // reads the cache and only stops writing to it.
+        if (CacheManager.isFullyCached(videoId)) {
             KLog.d(TAG, "Resolution: Found full disk cache for $videoId. Enabling instant playback.")
             return withUri(originalItem, Uri.parse("$CACHED_PREFIX$videoId"))
         }

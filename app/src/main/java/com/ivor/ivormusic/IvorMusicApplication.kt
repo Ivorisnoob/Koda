@@ -48,6 +48,8 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
         // Its live connection (other devices on now, remote control, Play
         // here) runs while Koda is on screen or playing.
         com.ivor.ivormusic.cloud.CloudLive.start(this)
+        // Videos kept for a quick replay when Koda was last closed.
+        com.ivor.ivormusic.data.CacheManager.tidyAtStart(this)
         // A new proxy is a new address to YouTube: stream addresses resolved
         // under the old one may be refused, and an open live connection keeps
         // going the old way until it is replaced.
@@ -99,6 +101,7 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
      */
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
+            .diskCache { com.ivor.ivormusic.data.CacheManager.pictureDiskCache(this) }
             .okHttpClient { OkHttpClient.Builder().buildThroughProxy() }
             .components {
                 add(LocalVideoThumbnailFetcher.Factory(this@IvorMusicApplication))

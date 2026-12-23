@@ -144,7 +144,6 @@ class MusicService : MediaLibraryService() {
             resolveScope = resolveScope,
             youtube = { youtubeRepository },
             downloadedSongs = { downloadRepository.downloadedSongs.value },
-            cacheEnabled = { isCacheEnabled },
             cachedSong = { browseTree.cachedSong(it) },
             lossless = losslessStreams,
         )
@@ -366,7 +365,6 @@ class MusicService : MediaLibraryService() {
          * rather than re-hearing yesterday's first half. [judgement]
          */
         private const val RECENT_PLAY_WINDOW_MS = 3L * 24 * 60 * 60 * 1000
-        private const val PREFETCH_AHEAD_COUNT = 3
 
         private const val PLACEHOLDER_PREFIX = MusicStreamResolver.PLACEHOLDER_PREFIX
         private const val CACHED_PREFIX = MusicStreamResolver.CACHED_PREFIX
@@ -1427,6 +1425,16 @@ class MusicService : MediaLibraryService() {
     // --- Logic 2: Robust Prefetching ---
 
     private fun prefetchUpcomingSongs() {
+        val ahead = com.ivor.ivormusic.data.CacheChoices.read(this).preloadSongs
+        player.currentMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { index ->
+            // One more than is prepared, so AutoMix's next song is always covered.
+            val coming = (index + 1..index + ahead + 1).toMutableSet().apply { add(player.nextMediaItemIndex) }
+            CacheManager.nowPlaying(
+                this,
+                player.currentMediaItem?.mediaId,
+                coming.filter { it in 0 until player.mediaItemCount }.map { player.getMediaItemAt(it).mediaId },
+            )
+        }
         if (!ThemePreferences.isPlaybackPreloadEnabled(this)) return
         // Up to three full resolutions for songs not yet reached, each of which
         // the bot check would refuse the same way. The song the user is on
@@ -1443,13 +1451,13 @@ class MusicService : MediaLibraryService() {
         player.getNextMediaItemIndex()
             .takeIf { it != C.INDEX_UNSET }
             ?.let(targetIndices::add)
-        for (i in 1..PREFETCH_AHEAD_COUNT) {
+        for (i in 1..ahead) {
             val targetIndex = currentIndex + i
             if (targetIndex >= player.mediaItemCount) break
             targetIndices.add(targetIndex)
         }
 
-        targetIndices.take(PREFETCH_AHEAD_COUNT).forEachIndexed { offset, targetIndex ->
+        targetIndices.take(ahead).forEachIndexed { offset, targetIndex ->
             val item = player.getMediaItemAt(targetIndex)
             val uri = item.localConfiguration?.uri
 

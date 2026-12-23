@@ -398,7 +398,7 @@ class ShortsPlayerViewModel(application: android.app.Application) : AndroidViewM
     // A bot-check verdict stands prefetch down for the same reason a 429 does:
     // resolving Shorts nobody has swiped to yet would repeat a refusal.
     private fun canPrefetch(): Boolean =
-        _isActive.value && ThemePreferences.isPlaybackPreloadEnabled(context) &&
+        _isActive.value && ThemePreferences.isShortsPreloadEnabled(context) &&
             !YouTubeRateLimit.isHeld() &&
             !com.ivor.ivormusic.data.YouTubeRepository.isBotCheckVerdictActive()
 
