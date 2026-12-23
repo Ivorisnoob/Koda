@@ -648,7 +648,8 @@ internal fun CanvasArt(
                 contentDescription = "Album Art",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                motionEligible = motionEligible
+                motionEligible = motionEligible,
+                tall = true
             )
         } else {
             Box(

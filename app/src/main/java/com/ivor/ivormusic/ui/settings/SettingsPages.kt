@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Keyboard
@@ -947,6 +948,32 @@ internal fun HapticsLevelRow(
     )
 }
 
+/** The listener's own moving covers. Reading a picture beside a song takes all files access from Android 13. */
+@Composable
+private fun LocalMotionCoversRow() {
+    val context = LocalContext.current
+    val prefs = remember(context) { ThemePreferences(context) }
+    val enabled by prefs.localMotionCovers.collectAsState()
+    SettingsToggleRow(
+        icon = Icons.Rounded.Folder,
+        title = stringResource(R.string.sp_local_motion),
+        subtitle = stringResource(R.string.sp_local_motion_sub),
+        enabled = enabled,
+        onToggle = { on ->
+            prefs.setLocalMotionCovers(on)
+            if (on && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                !android.os.Environment.isExternalStorageManager()
+            ) runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                        .apply { data = Uri.parse("package:${context.packageName}") }
+                )
+            }
+        },
+        explanation = stringResource(R.string.si_local_motion)
+    )
+}
+
 /**
  * Which rung of Apple's ladder a cover is drawn from. The subtitle names the
  * resolution and the data cost of the selected tier, because the difference
@@ -1079,6 +1106,7 @@ internal fun PlayerSettingsPage(
                             onQualityChange = onMotionArtworkQualityChange,
                         )
                     }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) LocalMotionCoversRow()
                 }
                 SettingsFootnote(
                     icon = Icons.Rounded.Info,

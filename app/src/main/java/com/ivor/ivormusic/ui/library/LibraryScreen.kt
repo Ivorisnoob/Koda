@@ -5434,7 +5434,8 @@ fun PlaylistDetailScreen(
                     if (!showTracks) PlaylistSideCover(
                         heroArt = heroArt,
                         isAlbum = isAlbum,
-                        onPickCover = if (isLocalPlaylist) pickCover else null
+                        onPickCover = if (isLocalPlaylist) pickCover else null,
+                        motionSong = songs.firstOrNull()
                     ) else BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -5519,6 +5520,9 @@ fun PlaylistDetailScreen(
                                         )
                                     }
                                 }
+                                if (isAlbum) com.ivor.ivormusic.ui.player.AlbumMotionCover(
+                                    songs.firstOrNull(), Modifier.matchParentSize()
+                                )
                             }
 
                             // Badge on the cover's corner, so the artwork

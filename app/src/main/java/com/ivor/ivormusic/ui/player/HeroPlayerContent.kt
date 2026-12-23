@@ -641,7 +641,8 @@ internal fun HeroArtwork(
                 contentDescription = "Album Art",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                motionEligible = motionEligible
+                motionEligible = motionEligible,
+                tall = true
             )
         } else {
             Icon(

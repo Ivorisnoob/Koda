@@ -93,6 +93,9 @@ class ThemePreferences(context: Context) {
     val motionArtwork: StateFlow<Boolean> = _motionArtwork.asStateFlow()
     private val _motionArtworkWifiOnly = MutableStateFlow(getMotionArtworkWifiOnlyPreference())
     val motionArtworkWifiOnly: StateFlow<Boolean> = _motionArtworkWifiOnly.asStateFlow()
+    /** Animated `cover.webp` files kept beside the songs. */
+    private val _localMotionCovers = MutableStateFlow(prefs.getBoolean(KEY_LOCAL_MOTION_COVERS, false))
+    val localMotionCovers: StateFlow<Boolean> = _localMotionCovers.asStateFlow()
     private val _motionArtworkQuality = MutableStateFlow(getMotionArtworkQualityPreference())
     val motionArtworkQuality: StateFlow<MotionArtworkQuality> = _motionArtworkQuality.asStateFlow()
     private val _waveformSeekBar = MutableStateFlow(getWaveformSeekBarPreference())
@@ -510,6 +513,7 @@ class ThemePreferences(context: Context) {
             KEY_LOAD_LOCAL_SONGS -> _loadLocalSongs.value = getLoadLocalSongsPreference()
             KEY_AMBIENT_BACKGROUND -> _ambientBackground.value = getAmbientBackgroundPreference()
             KEY_MOTION_ARTWORK -> _motionArtwork.value = getMotionArtworkPreference()
+            KEY_LOCAL_MOTION_COVERS -> _localMotionCovers.value = prefs.getBoolean(KEY_LOCAL_MOTION_COVERS, false)
             KEY_MOTION_ARTWORK_WIFI_ONLY -> _motionArtworkWifiOnly.value = getMotionArtworkWifiOnlyPreference()
             KEY_MOTION_ARTWORK_QUALITY -> _motionArtworkQuality.value = getMotionArtworkQualityPreference()
             KEY_WAVEFORM_SEEK_BAR -> _waveformSeekBar.value = getWaveformSeekBarPreference()
@@ -710,6 +714,7 @@ class ThemePreferences(context: Context) {
             "load_local_songs_default_migrated"
         private const val KEY_AMBIENT_BACKGROUND = "ambient_background"
         private const val KEY_MOTION_ARTWORK = "motion_artwork"
+        private const val KEY_LOCAL_MOTION_COVERS = "motion_artwork_local_files"
         private const val KEY_MOTION_ARTWORK_WIFI_ONLY = "motion_artwork_wifi_only"
         private const val KEY_MOTION_ARTWORK_QUALITY = "motion_artwork_quality"
         private const val KEY_WAVEFORM_SEEK_BAR = "waveform_seek_bar"
@@ -1584,6 +1589,11 @@ class ThemePreferences(context: Context) {
     fun setMotionArtwork(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_MOTION_ARTWORK, enabled).apply()
         _motionArtwork.value = enabled
+    }
+
+    fun setLocalMotionCovers(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LOCAL_MOTION_COVERS, enabled).apply()
+        _localMotionCovers.value = enabled
     }
 
     fun setMotionArtworkWifiOnly(enabled: Boolean) {

@@ -4157,4 +4157,8 @@
     <string name="sp_stop_when_cleared">Stop when cleared</string>
     <string name="sp_stop_when_cleared_sub">Clearing Koda from recent apps stops the music</string>
     <string name="si_stop_when_cleared">Normally music keeps playing after you clear Koda from your recent apps. With this on, it stops, and your queue and place in the song are kept for next time. Going to the home screen or another app never stops it.</string>
+
+    <string name="sp_local_motion">Moving covers from your files</string>
+    <string name="sp_local_motion_sub">Play an animated cover.webp kept beside your songs</string>
+    <string name="si_local_motion">For music stored on this device. Put an animated cover.webp in the same folder as the songs, and Koda plays it in the full player and on the album page. The Hero and Canvas players use cover-tall.webp when there is one. It works offline and in Local Only mode, and stays still in Battery Saver and with reduced motion. Android asks you to allow access to all files, because pictures beside your music cannot be read without it.</string>
 </resources>

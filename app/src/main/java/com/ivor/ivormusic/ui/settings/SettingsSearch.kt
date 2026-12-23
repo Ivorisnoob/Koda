@@ -541,6 +541,10 @@ internal fun buildSettingsSearchIndex(
         "motion_artwork", stringResource(R.string.sp_motion_artwork), stringResource(R.string.settings_player), Icons.Rounded.PlayCircle,
         listOf("animated", "motion", "cover", "artwork", "apple music", "canvas")
     ) { onOpenPage(SettingsPage.PLAYER) }
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) entry(
+        "motion_artwork_files", stringResource(R.string.sp_local_motion), stringResource(R.string.settings_player), Icons.Rounded.PlayCircle,
+        listOf("animated", "motion", "cover", "webp", "local", "files", "folder", "cover.webp", "offline")
+    ) { onOpenPage(SettingsPage.PLAYER) }
     entry(
         "motion_artwork_wifi", stringResource(R.string.sp_motion_artwork_wifi), stringResource(R.string.settings_player), Icons.Rounded.Wifi,
         listOf("motion", "artwork", "wifi", "wi-fi", "mobile", "data")
