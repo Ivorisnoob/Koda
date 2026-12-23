@@ -152,7 +152,7 @@ fun DialPlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(field)
+            .stageGround(field)
     ) {
         Crossfade(targetState = showQueue, label = "DialQueueTransition") { queueVisible ->
             if (queueVisible) {

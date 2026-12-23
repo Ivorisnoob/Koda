@@ -210,7 +210,7 @@ fun HeroPlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(field)
+            .stageGround(field)
     ) {
         Crossfade(targetState = showQueue, label = "HeroQueueTransition") { queueVisible ->
             if (queueVisible) {
@@ -242,6 +242,7 @@ fun HeroPlayerSheetContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .stageFade()
                                 .captureAs("hero.art", 0) {
                                     captureBlock(LayoutBlockKind.COVER, LayoutSkin.HERO) {
                                         copy(shape = BlockShape.SQUARE, action = LayoutAction.PLAY_PAUSE)

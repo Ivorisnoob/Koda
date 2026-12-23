@@ -188,13 +188,13 @@ fun PlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .stageGround(MaterialTheme.colorScheme.background)
             .classicPanelHeight(panel)
     ) {
         ChromaticMistBackground(
             albumArtUrl = albumArtUrl,
             enabled = ambientBackground,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.stageBleed().fillMaxSize()
         )
 
         ClassicNowPlaying(

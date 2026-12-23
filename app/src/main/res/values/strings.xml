@@ -1090,6 +1090,10 @@
     <string name="cd_repeat">Repeat</string>
     <string name="cd_local_file">Local File</string>
     <string name="ps_up_next">Up Next</string>
+    <plurals name="ps_queue_left">
+        <item quantity="one">%1$d song left</item>
+        <item quantity="other">%1$d songs left</item>
+    </plurals>
     <string name="cl_tab_up_next">Up next</string>
     <string name="cl_tab_lyrics">Lyrics</string>
     <string name="cl_tab_related">Related</string>

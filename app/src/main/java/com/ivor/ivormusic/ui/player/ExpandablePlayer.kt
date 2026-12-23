@@ -279,6 +279,21 @@ fun ExpandablePlayer(
     // The lyrics likewise: back from them returns to the cover. The queue
     // closes first when both are open, being the one drawn on top.
     val lyricsOpen = remember { mutableStateOf(false) }
+    // On a stage both live in the panel beside the style, so nothing is left
+    // open inside it for back to close: a window that becomes one with the
+    // queue or lyrics up turns the panel to them instead.
+    val stagePane = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(CompanionPane.UP_NEXT) }
+    val stageQueueOpen = remember { StagePaneOpener { stagePane.value = CompanionPane.UP_NEXT } }
+    val stageLyricsOpen = remember { StagePaneOpener { stagePane.value = CompanionPane.LYRICS } }
+    val onStage = playerFrame.kind == PlayerFrameKind.STAGE
+    LaunchedEffect(onStage) {
+        if (onStage) {
+            if (queueOpen.value) stagePane.value = CompanionPane.UP_NEXT
+            else if (lyricsOpen.value) stagePane.value = CompanionPane.LYRICS
+            queueOpen.value = false
+            lyricsOpen.value = false
+        }
+    }
     LaunchedEffect(isExpanded) {
         if (!isExpanded) {
             queueOpen.value = false
@@ -813,25 +828,19 @@ fun ExpandablePlayer(
                                 )
                             }
                         } else
-                        Row(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
                         // FULL: the style is the window. STAGE: the style keeps
-                        // a phone-shaped column and the companion panel takes
-                        // the rest of the width.
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .then(
-                                    if (playerFrame.kind == PlayerFrameKind.STAGE) {
-                                        Modifier.width(playerFrame.stageWidth)
-                                    } else {
-                                        Modifier.weight(1f)
-                                    }
-                                )
-                        ) {
+                        // a column, its ground runs under the whole window
+                        // (LocalStageBleed), and the companion panel is drawn
+                        // on that same ground beside it.
+                        val stageBleed = if (onStage) screenWidth - playerFrame.stageWidth else 0.dp
                         // Crossfade makes a live style swap (from the style
                         // wheel or Settings) a soft morph instead of a cut.
                         Crossfade(
                             targetState = playerStyle,
+                            // The window's size, not the column's: a layer that is
+                            // fading clips to its bounds, ground and all.
+                            modifier = Modifier.fillMaxSize(),
                             animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
                             label = "PlayerStyleSwap"
                         ) { activeStyle ->
@@ -847,8 +856,14 @@ fun ExpandablePlayer(
                             LocalPlaybackAudioQuality provides audioQuality,
                             LocalOpenAudioQuality provides openAudioQuality,
                             LocalNowPlayingOptionsOpen provides nowPlayingOptionsOpen,
-                            LocalPlayerQueueOpen provides queueOpen,
-                            LocalPlayerLyricsOpen provides lyricsOpen,
+                            LocalPlayerQueueOpen provides if (onStage) stageQueueOpen else queueOpen,
+                            LocalPlayerLyricsOpen provides if (onStage) stageLyricsOpen else lyricsOpen,
+                            LocalStageBleed provides stageBleed,
+                        ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .then(if (onStage) Modifier.width(playerFrame.stageWidth) else Modifier.fillMaxWidth())
                         ) {
                         when (activeStyle) {
                             PlayerStyle.CLASSIC -> {
@@ -995,17 +1010,20 @@ fun ExpandablePlayer(
                         }
                         }
                         }
-                        if (playerFrame.kind == PlayerFrameKind.STAGE) {
+                        if (onStage) {
+                            val layoutBackground = if (playerStyle == PlayerStyle.CUSTOM) currentLayoutBackground() else null
                             PlayerCompanionPanel(
                                 viewModel = viewModel,
                                 onLoadMore = { viewModel.loadMoreRecommendations() },
-                                ambientBackground = ambientBackground,
+                                pane = stagePane,
+                                ink = rememberStageInk(playerStyle, layoutBackground),
                                 // The stage already keeps the start edge clear.
                                 insets = WindowInsets.safeDrawing.only(
                                     WindowInsetsSides.Vertical + WindowInsetsSides.End
                                 ),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .align(Alignment.CenterEnd)
+                                    .width(stageBleed)
                                     .fillMaxHeight()
                             )
                         }

@@ -196,7 +196,7 @@ fun EditorialPlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(field)
+            .stageGround(field)
     ) {
         Crossfade(targetState = showQueue, label = "EditorialQueueTransition") { queueVisible ->
             if (queueVisible) {
@@ -309,6 +309,7 @@ private fun EditorialNowPlayingView(
     field: Color,
     accent: Color
 ) {
+    val onStage = LocalStageBleed.current > 0.dp
     Column(modifier = Modifier.fillMaxSize()) {
 
         // ========== TOP BAR ==========
@@ -341,14 +342,17 @@ private fun EditorialNowPlayingView(
                 ) {
                     Icon(Icons.Rounded.Bedtime, "Sleep timer", modifier = Modifier.size(22.dp))
                 }
-                EditorialCircleButton(
-                    onClick = onShowQueue,
-                    accent = accent,
-                    field = field,
-                    size = 44.dp,
-                    modifier = Modifier.captureAs("editorial.queue", 22) { editorialButton(LayoutAction.QUEUE, ButtonLook.FILLED) }
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", modifier = Modifier.size(22.dp))
+                // On a stage the queue and the lyrics are already beside this.
+                if (!onStage) {
+                    EditorialCircleButton(
+                        onClick = onShowQueue,
+                        accent = accent,
+                        field = field,
+                        size = 44.dp,
+                        modifier = Modifier.captureAs("editorial.queue", 22) { editorialButton(LayoutAction.QUEUE, ButtonLook.FILLED) }
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", modifier = Modifier.size(22.dp))
+                    }
                 }
                 EditorialCircleButton(
                     onClick = onShowOptions,
@@ -681,16 +685,18 @@ private fun EditorialNowPlayingView(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    EditorialChip(
-                        checked = showLyrics,
-                        onClick = onToggleLyrics,
-                        accent = accent,
-                        field = field,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .captureAs("editorial.lyrics", 54) { editorialButton(LayoutAction.LYRICS, ButtonLook.OUTLINED) }
-                    ) {
-                        Icon(Icons.Rounded.Lyrics, "Lyrics", modifier = Modifier.size(20.dp))
+                    if (!onStage) {
+                        EditorialChip(
+                            checked = showLyrics,
+                            onClick = onToggleLyrics,
+                            accent = accent,
+                            field = field,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .captureAs("editorial.lyrics", 54) { editorialButton(LayoutAction.LYRICS, ButtonLook.OUTLINED) }
+                        ) {
+                            Icon(Icons.Rounded.Lyrics, "Lyrics", modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }

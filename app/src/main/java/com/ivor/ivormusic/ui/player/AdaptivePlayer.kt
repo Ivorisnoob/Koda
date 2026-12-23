@@ -39,16 +39,13 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -63,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
@@ -151,6 +149,8 @@ internal val COMPANION_MIN_WIDTH = 320.dp
  * The stage is sized from the height, not the width: a style is designed for a
  * phone's proportions, so the column is as wide as a phone would be at this
  * height (0.56, roughly 9:16), clamped to what a style has ever been drawn at.
+ * The width is an accessibility decision of the owner's, keeping the controls
+ * within reach of one hand; do not widen it toward half the window.
  */
 internal fun playerFrameFor(layout: WindowLayout): PlayerFrame {
     if (layout.isShort && layout.isLandscape) return PlayerFrame(PlayerFrameKind.LANDSCAPE)
@@ -167,125 +167,128 @@ internal fun playerFrameFor(layout: WindowLayout): PlayerFrame {
 /* Companion panel                                                     */
 /* ------------------------------------------------------------------ */
 
-private enum class CompanionPane { UP_NEXT, LYRICS }
+internal enum class CompanionPane { UP_NEXT, LYRICS }
 
 /**
  * Up next and Lyrics, side by side with the player rather than instead of it.
  *
- * It wears the player's theme (the artwork scheme when Album Art Colors is
- * on), because it is part of the player surface - unlike the options sheet,
- * which is app furniture. Its ground is the ambient mist when that is on, so
- * a style with its own coloured field does not end in a hard grey wall.
+ * It draws no ground and no card: it sits on the style's own ground, which
+ * runs under it (PlayerStage.kt), in the colours that ground is written in
+ * ([ink]). Standby's button is here so every style has it on a large screen.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PlayerCompanionPanel(
     viewModel: PlayerViewModel,
     onLoadMore: () -> Unit,
-    ambientBackground: Boolean,
+    pane: androidx.compose.runtime.MutableState<CompanionPane>,
+    ink: StageInk,
     modifier: Modifier = Modifier,
     /** Insets the panel must keep clear of; the full safe area by default. */
     insets: WindowInsets = WindowInsets.safeDrawing,
 ) {
-    val currentSong by viewModel.currentSong.collectAsState()
     val lyricsResult by viewModel.lyricsResult.collectAsState()
     val progress by viewModel.progress.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
-    var pane by rememberSaveable { mutableStateOf(CompanionPane.UP_NEXT) }
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
 
-    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        ChromaticMistBackground(
-            albumArtUrl = currentSong?.let { it.thumbnailUrl ?: it.albumArtUri?.toString() },
-            enabled = ambientBackground,
-            fallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxSize()
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(insets)
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                modifier = Modifier.padding(bottom = 16.dp)
-            ) {
-                val entries = CompanionPane.entries
-                entries.forEachIndexed { index, entry ->
-                    val selected = entry == pane
-                    ToggleButton(
-                        checked = selected,
-                        onCheckedChange = {
-                            if (!selected) {
-                                haptics.subtle()
-                                pane = entry
-                            }
-                        },
-                        shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            checkedContainerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            checkedContentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 20.dp)
-                    ) {
-                        Icon(
-                            imageVector = when (entry) {
-                                CompanionPane.UP_NEXT -> Icons.AutoMirrored.Filled.QueueMusic
-                                CompanionPane.LYRICS -> Icons.Rounded.Lyrics
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(
-                                when (entry) {
-                                    CompanionPane.UP_NEXT -> R.string.ps_up_next
-                                    CompanionPane.LYRICS -> R.string.ps_lyrics
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.onStage(ink)) {
+        val scheme = MaterialTheme.colorScheme
+        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
+            BoxWithConstraints(modifier = modifier.windowInsetsPadding(insets)) {
+                val roomy = maxWidth >= 440.dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 12.dp, end = 20.dp, top = 12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                            val entries = CompanionPane.entries
+                            entries.forEachIndexed { index, entry ->
+                                val selected = entry == pane.value
+                                ToggleButton(
+                                    checked = selected,
+                                    onCheckedChange = {
+                                        if (!selected) {
+                                            haptics.subtle()
+                                            pane.value = entry
+                                        }
+                                    },
+                                    shapes = when (index) {
+                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                        entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                    },
+                                    colors = ToggleButtonDefaults.colors(
+                                        containerColor = scheme.onSurface.copy(alpha = 0.1f),
+                                        checkedContainerColor = scheme.primary,
+                                        contentColor = scheme.onSurface,
+                                        checkedContentColor = scheme.onPrimary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = if (roomy) 22.dp else 14.dp),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = when (entry) {
+                                            CompanionPane.UP_NEXT -> Icons.AutoMirrored.Filled.QueueMusic
+                                            CompanionPane.LYRICS -> Icons.Rounded.Lyrics
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(
+                                            when (entry) {
+                                                CompanionPane.UP_NEXT -> R.string.ps_up_next
+                                                CompanionPane.LYRICS -> R.string.ps_lyrics
+                                            }
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
                                 }
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
-                        )
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        StandbyButton(
+                            labelled = roomy,
+                            container = scheme.onSurface.copy(alpha = 0.1f),
+                            content = scheme.onSurface
+                        ) {
+                            haptics.confirm()
+                            viewModel.openStandby()
+                        }
                     }
-                }
-            }
 
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                // Read here: motionScheme is composable and transitionSpec is not.
-                val paneFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                AnimatedContent(
-                    targetState = pane,
-                    transitionSpec = { fadeIn(paneFade) togetherWith fadeOut(paneFade) },
-                    label = "CompanionPane"
-                ) { shown ->
-                    when (shown) {
-                        CompanionPane.UP_NEXT -> PlayerQueuePane(
-                            viewModel = viewModel,
-                            onLoadMore = onLoadMore,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        CompanionPane.LYRICS -> SyncedLyricsView(
-                            lyricsResult = lyricsResult,
-                            currentPositionMs = progress,
-                            isPlaying = isPlaying,
-                            onSeekTo = { viewModel.seekTo(it) },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    // Read here: motionScheme is composable and transitionSpec is not.
+                    val paneFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                    val paneScale = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+                    AnimatedContent(
+                        targetState = pane.value,
+                        transitionSpec = {
+                            (fadeIn(paneFade) + scaleIn(paneScale, initialScale = 0.96f)) togetherWith fadeOut(paneFade)
+                        },
+                        modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp),
+                        label = "CompanionPane"
+                    ) { shown ->
+                        when (shown) {
+                            CompanionPane.UP_NEXT -> PlayerQueuePane(
+                                viewModel = viewModel,
+                                onLoadMore = onLoadMore,
+                                sideInset = 0.dp,
+                                modifier = Modifier.fillMaxSize().fadeEdges(12.dp)
+                            )
+                            CompanionPane.LYRICS -> SyncedLyricsView(
+                                lyricsResult = lyricsResult,
+                                currentPositionMs = progress,
+                                isPlaying = isPlaying,
+                                onSeekTo = { viewModel.seekTo(it) },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }
@@ -309,6 +312,8 @@ internal fun PlayerQueuePane(
     viewModel: PlayerViewModel,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Room beside the rows: none where the pane has no card around it. */
+    sideInset: Dp = 8.dp,
 ) {
     val queue by viewModel.currentQueue.collectAsState()
     val currentQueueItemId by viewModel.currentQueueItemId.collectAsState()
@@ -341,8 +346,8 @@ internal fun PlayerQueuePane(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                contentPadding = PaddingValues(start = sideInset, end = sideInset, top = 8.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 item(key = "queue_pane_header") {
                     Row(
@@ -352,9 +357,10 @@ internal fun PlayerQueuePane(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (currentIndex >= 0) "${currentIndex + 1} / ${queue.size}"
-                            else "${queue.size}",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = (queue.size - 1 - currentIndex).let { left ->
+                                androidx.compose.ui.res.pluralStringResource(R.plurals.ps_queue_left, left, left)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
@@ -385,6 +391,9 @@ internal fun PlayerQueuePane(
                         QueuePaneRow(
                             item = item,
                             isCurrent = item.id == currentQueueItemId,
+                            played = index < currentIndex,
+                            first = index == 0,
+                            last = index == queue.lastIndex,
                             removeEnabled = queue.size > 1,
                             onClick = { viewModel.skipToQueueItem(item.id) },
                             onRemove = {
@@ -453,10 +462,19 @@ internal fun PlayerQueuePane(
     }
 }
 
+/**
+ * One row of a segmented list: small corners between neighbours, large ones at
+ * the ends. The playing song breaks out of the run as a filled pill with a
+ * bigger, scalloped cover, and what has played steps back.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun QueuePaneRow(
     item: MusicQueueItem,
     isCurrent: Boolean,
+    played: Boolean,
+    first: Boolean,
+    last: Boolean,
     removeEnabled: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit,
@@ -464,16 +482,31 @@ private fun QueuePaneRow(
     modifier: Modifier = Modifier,
 ) {
     val song = item.song
+    val scheme = MaterialTheme.colorScheme
+    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>()
+    val top by animateDpAsState(if (isCurrent) 32.dp else if (first) 24.dp else 8.dp, spec, label = "rowTop")
+    val bottom by animateDpAsState(if (isCurrent) 32.dp else if (last) 24.dp else 8.dp, spec, label = "rowBottom")
+    val cover by animateDpAsState(if (isCurrent) 64.dp else 48.dp, spec, label = "rowCover")
+    val container by androidx.compose.animation.animateColorAsState(
+        if (isCurrent) scheme.primaryContainer else scheme.onSurface.copy(alpha = if (played) 0.04f else 0.08f),
+        label = "rowContainer"
+    )
+    val coverShape = if (isCurrent) androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape() else RoundedCornerShape(14.dp)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        contentColor = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer
-        else MaterialTheme.colorScheme.onSurface,
+        // The spring overshoots; a corner cannot be negative.
+        shape = RoundedCornerShape(
+            topStart = top.coerceAtLeast(0.dp), topEnd = top.coerceAtLeast(0.dp),
+            bottomStart = bottom.coerceAtLeast(0.dp), bottomEnd = bottom.coerceAtLeast(0.dp)
+        ),
+        color = container,
+        contentColor = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier
+                .graphicsLayer { alpha = if (played) 0.62f else 1f }
+                .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -481,12 +514,12 @@ private fun QueuePaneRow(
                     song = song,
                     contentDescription = null,
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(cover)
+                        .clip(coverShape)
                 )
                 com.ivor.ivormusic.ui.components.NowPlayingMark(
                     song.id,
-                    Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
+                    Modifier.size(cover).clip(coverShape),
                     currentOccurrence = isCurrent
                 )
             }
@@ -494,7 +527,7 @@ private fun QueuePaneRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = song.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = if (isCurrent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -657,174 +690,186 @@ internal fun LandscapeNowPlaying(
                 }
 
                 // ---- Controls ----
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LandscapeChromeButton(
-                            onClick = onCollapse,
-                            contentDescription = stringResource(R.string.player_collapse)
-                        ) {
-                            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(26.dp))
-                        }
-                        Spacer(Modifier.weight(1f))
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    // Too short for a row of its own (a split screen, a large
+                    // display size), the tools move up beside collapse.
+                    val short = maxHeight < 312.dp
+                    val labelled = maxWidth >= 440.dp
+                    val transport = when {
+                        roomy -> 88.dp
+                        maxHeight >= 345.dp -> 68.dp
+                        else -> 58.dp
+                    }
+                    val tools: List<LandscapeTool> = buildList {
                         if (!withCompanion) {
-                            LandscapeToggle(
-                                checked = pane == LandscapePane.LYRICS,
-                                onCheckedChange = {
-                                    pane = if (it) LandscapePane.LYRICS else LandscapePane.ART
-                                },
-                                contentDescription = stringResource(R.string.ps_lyrics)
-                            ) { Icon(Icons.Rounded.Lyrics, null, Modifier.size(22.dp)) }
-                            LandscapeToggle(
-                                checked = pane == LandscapePane.QUEUE,
-                                onCheckedChange = {
-                                    pane = if (it) LandscapePane.QUEUE else LandscapePane.ART
-                                },
-                                contentDescription = stringResource(R.string.ps_up_next)
-                            ) { Icon(Icons.AutoMirrored.Filled.QueueMusic, null, Modifier.size(22.dp)) }
-                        }
-                        LandscapeToggle(
-                            checked = sleepTimer.active,
-                            onCheckedChange = { sleepTimer.open() },
-                            contentDescription = stringResource(R.string.sleep_timer_title)
-                        ) { Icon(Icons.Rounded.Bedtime, null, Modifier.size(22.dp)) }
-                        LandscapeToggle(
-                            checked = isFavorite,
-                            onCheckedChange = { viewModel.toggleCurrentSongLike() },
-                            contentDescription = stringResource(R.string.action_like)
-                        ) { LikeBurstIcon(isFavorite = isFavorite, iconSize = 22.dp) }
-                        LandscapeChromeButton(
-                            onClick = { showOptions = true },
-                            contentDescription = stringResource(R.string.cd_more_options)
-                        ) {
-                            Icon(Icons.Rounded.MoreVert, null, Modifier.size(22.dp))
-                        }
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
-                    // ---- Title block: one swipe target with the artwork ----
-                    // The left square can be a queue or lyrics instead of
-                    // art. Keep the handoff in the existing two-line title
-                    // slot in those panes, without moving the transport.
-                    val destination = mix?.takeIf {
-                        shownPane != LandscapePane.ART && it.fromId == currentSong?.id
-                    }
-                    val title = currentSong?.title?.takeIf { !isUnknownTitle(it) } ?: "Untitled"
-                    val artist = currentSong?.artist?.takeIf { !isUnknownArtist(it) }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .swipeToSkip(swipeToSkip)
-                            .swipeToSkipFollow(swipeToSkip)
-                    ) {
-                        Text(
-                            text = if (destination == null) title
-                                else stringResource(
-                                    if (destination.repeating) R.string.automix_loop_destination
-                                    else R.string.automix_destination,
-                                    destination.target.title
-                                ),
-                            modifier = if (destination == null) Modifier else Modifier.semantics {
-                                liveRegion = LiveRegionMode.Polite
-                            },
-                            style = if (roomy) MaterialTheme.typography.headlineMedium
-                            else MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (artist != null) {
-                            Text(
-                                text = artist,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onArtistClick(artist) }
-                                    .padding(vertical = 2.dp)
+                            add(
+                                LandscapeTool(
+                                    Icons.Rounded.Lyrics, stringResource(R.string.ps_lyrics),
+                                    checked = pane == LandscapePane.LYRICS, named = true,
+                                ) { pane = if (pane == LandscapePane.LYRICS) LandscapePane.ART else LandscapePane.LYRICS }
+                            )
+                            add(
+                                LandscapeTool(
+                                    Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.ps_up_next),
+                                    checked = pane == LandscapePane.QUEUE, named = true,
+                                ) { pane = if (pane == LandscapePane.QUEUE) LandscapePane.ART else LandscapePane.QUEUE }
                             )
                         }
-                        PlayerAudioQualityBadge(modifier = Modifier.padding(top = 6.dp))
+                        add(
+                            LandscapeTool(Icons.Default.Shuffle, stringResource(R.string.cd_shuffle), shuffleModeEnabled) {
+                                viewModel.toggleShuffle()
+                            }
+                        )
+                        add(
+                            LandscapeTool(
+                                if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                                stringResource(R.string.cd_repeat),
+                                checked = repeatMode != Player.REPEAT_MODE_OFF,
+                            ) { viewModel.toggleRepeat() }
+                        )
+                        // It is in the options sheet as well, so it is the one to go when there is no room.
+                        if (!short) {
+                            add(
+                                LandscapeTool(Icons.Rounded.Bedtime, stringResource(R.string.sleep_timer_title), sleepTimer.active) {
+                                    sleepTimer.open()
+                                }
+                            )
+                        }
                     }
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(if (short) 0.dp else 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LandscapeChromeButton(
+                                onClick = onCollapse,
+                                contentDescription = stringResource(R.string.player_collapse)
+                            ) {
+                                Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(26.dp))
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (short) {
+                                tools.forEach { tool ->
+                                    LandscapeToggle(
+                                        checked = tool.checked,
+                                        onCheckedChange = { tool.onClick() },
+                                        contentDescription = tool.label
+                                    ) { Icon(tool.icon, null, Modifier.size(22.dp)) }
+                                }
+                            }
+                            StandbyButton(labelled = !short) {
+                                playerHaptics.skip()
+                                viewModel.openStandby()
+                            }
+                            LandscapeChromeButton(
+                                onClick = { showOptions = true },
+                                contentDescription = stringResource(R.string.cd_more_options)
+                            ) {
+                                Icon(Icons.Rounded.MoreVert, null, Modifier.size(22.dp))
+                            }
+                        }
 
-                    Spacer(Modifier.height(if (roomy) 16.dp else 8.dp))
+                        Spacer(Modifier.weight(1f))
 
-                    PlayerSeekRow(
-                        progress = progress,
-                        duration = duration,
-                        isPlaying = isPlaying,
-                        onSeekTo = { viewModel.seekTo(it) }
-                    )
+                        // ---- Title block: one swipe target with the artwork ----
+                        // The left square can be a queue or lyrics instead of
+                        // art. Keep the handoff in the existing title slot in
+                        // those panes, without moving the transport.
+                        val destination = mix?.takeIf {
+                            shownPane != LandscapePane.ART && it.fromId == currentSong?.id
+                        }
+                        val title = currentSong?.title?.takeIf { !isUnknownTitle(it) } ?: "Untitled"
+                        val artist = currentSong?.artist?.takeIf { !isUnknownArtist(it) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .swipeToSkip(swipeToSkip)
+                                    .swipeToSkipFollow(swipeToSkip)
+                            ) {
+                                Text(
+                                    text = if (destination == null) title
+                                        else stringResource(
+                                            if (destination.repeating) R.string.automix_loop_destination
+                                            else R.string.automix_destination,
+                                            destination.target.title
+                                        ),
+                                    modifier = if (destination == null) Modifier else Modifier.semantics {
+                                        liveRegion = LiveRegionMode.Polite
+                                    },
+                                    style = if (roomy) MaterialTheme.typography.headlineLarge
+                                    else MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = if (roomy) 2 else 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (artist != null) {
+                                    Text(
+                                        text = artist,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onArtistClick(artist) }
+                                            .padding(vertical = 2.dp)
+                                    )
+                                }
+                                PlayerAudioQualityBadge(modifier = Modifier.padding(top = 4.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            LandscapeToggle(
+                                checked = isFavorite,
+                                onCheckedChange = { viewModel.toggleCurrentSongLike() },
+                                contentDescription = stringResource(R.string.action_like)
+                            ) { LikeBurstIcon(isFavorite = isFavorite, iconSize = 26.dp) }
+                        }
 
-                    Spacer(Modifier.height(if (roomy) 12.dp else 4.dp))
+                        Spacer(Modifier.weight(0.5f))
 
-                    // ---- Transport ----
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LandscapeToggle(
-                            checked = shuffleModeEnabled,
-                            onCheckedChange = { viewModel.toggleShuffle() },
-                            contentDescription = stringResource(R.string.cd_shuffle)
-                        ) { Icon(Icons.Default.Shuffle, null, Modifier.size(22.dp)) }
-                        LandscapeSkipButton(
-                            onClick = onPrevious,
-                            contentDescription = stringResource(R.string.cd_previous)
-                        ) { Icon(Icons.Default.SkipPrevious, null, Modifier.size(30.dp)) }
-                        MorphingPlayButton(
+                        PlayerSeekRow(
+                            progress = progress,
+                            duration = duration,
                             isPlaying = isPlaying,
-                            showBuffering = isBuffering && playWhenReady && !isPlaying,
-                            onClick = {
+                            onSeekTo = { viewModel.seekTo(it) }
+                        )
+
+                        Spacer(Modifier.height(if (roomy) 16.dp else 6.dp))
+
+                        com.ivor.ivormusic.ui.standby.BlockTransport(
+                            paused = !isPlaying && !(isBuffering && playWhenReady),
+                            height = transport,
+                            buffering = isBuffering && playWhenReady && !isPlaying,
+                            onPrevious = onPrevious,
+                            onPlayPause = {
                                 playerHaptics.playPause(!viewModel.isPlaying.value)
                                 viewModel.togglePlayPause()
                             },
-                            size = if (roomy) 80.dp else 72.dp
+                            onNext = onNext
                         )
-                        LandscapeSkipButton(
-                            onClick = onNext,
-                            contentDescription = stringResource(R.string.cd_next)
-                        ) { Icon(Icons.Default.SkipNext, null, Modifier.size(30.dp)) }
-                        LandscapeToggle(
-                            checked = repeatMode != Player.REPEAT_MODE_OFF,
-                            onCheckedChange = { viewModel.toggleRepeat() },
-                            contentDescription = stringResource(R.string.cd_repeat)
-                        ) {
-                            Icon(
-                                if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne
-                                else Icons.Default.Repeat,
-                                null,
-                                Modifier.size(22.dp)
-                            )
+
+                        if (!short) {
+                            Spacer(Modifier.height(if (roomy) 14.dp else 8.dp))
+                            LandscapeToolbar(tools, labelled)
                         }
                     }
-
-                    Spacer(Modifier.weight(0.5f))
                 }
 
                 if (withCompanion) {
+                    val scheme = MaterialTheme.colorScheme
                     PlayerCompanionPanel(
                         viewModel = viewModel,
                         onLoadMore = onLoadMore,
-                        ambientBackground = false,
+                        pane = rememberSaveable { mutableStateOf(CompanionPane.UP_NEXT) },
+                        ink = StageInk(scheme.surfaceContainerLowest, scheme.onSurface, scheme.primary, scheme.onPrimary),
                         // The parent already keeps clear of the safe area.
                         insets = WindowInsets(0),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(32.dp))
                     )
                 }
             }
@@ -933,52 +978,6 @@ internal fun PlayerSeekRow(
     }
 }
 
-/**
- * Play/pause whose shape is the state, as Hero's disc: squared shoulders
- * while playing, a circle while paused. The corner is clamped at half the
- * size because the bouncy spring overshoots past a circle.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun MorphingPlayButton(
-    isPlaying: Boolean,
-    showBuffering: Boolean,
-    onClick: () -> Unit,
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val corner by animateDpAsState(
-        targetValue = if (isPlaying) size * 0.3f else size / 2,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "PlayButtonCorner"
-    )
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(corner.coerceIn(0.dp, size / 2)),
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        modifier = modifier.size(size)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (showBuffering) {
-                LoadingIndicator(
-                    modifier = Modifier.size(size * 0.5f),
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-            } else {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
-                    modifier = Modifier.size(size * 0.45f)
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun LandscapeChromeButton(
     onClick: () -> Unit,
@@ -998,22 +997,100 @@ private fun LandscapeChromeButton(
     }
 }
 
+/** One of the player's side tools, as [LandscapeToolbar] or the top row draws it. */
+private class LandscapeTool(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val label: String,
+    val checked: Boolean,
+    /** Written out where there is room: the ones that open something. */
+    val named: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * The side tools as one connected bar the width of the transport above it.
+ * One that is on fills with the accent and rounds into a pill, so what is on
+ * can be read by its shape as well as its colour.
+ */
 @Composable
-private fun LandscapeSkipButton(
+private fun LandscapeToolbar(tools: List<LandscapeTool>, labelled: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
+    Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        tools.forEachIndexed { index, tool ->
+            val spec = spring<Dp>(stiffness = Spring.StiffnessMediumLow)
+            val start by animateDpAsState(if (tool.checked || index == 0) 24.dp else 8.dp, spec, label = "toolStart")
+            val end by animateDpAsState(if (tool.checked || index == tools.lastIndex) 24.dp else 8.dp, spec, label = "toolEnd")
+            val container by androidx.compose.animation.animateColorAsState(
+                if (tool.checked) scheme.primary else scheme.onSurface.copy(alpha = 0.1f), label = "toolContainer"
+            )
+            val content by androidx.compose.animation.animateColorAsState(
+                if (tool.checked) scheme.onPrimary else scheme.onSurface, label = "toolContent"
+            )
+            val named = labelled && tool.named
+            Surface(
+                checked = tool.checked,
+                onCheckedChange = {
+                    haptics.subtle()
+                    tool.onClick()
+                },
+                shape = RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end),
+                color = container,
+                contentColor = content,
+                modifier = Modifier
+                    .weight(if (named) 1.9f else 1f)
+                    .fillMaxHeight()
+                    .semanticsLabel(tool.label)
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(tool.icon, null, Modifier.size(22.dp))
+                    if (named) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            tool.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The way into Standby, always in sight: a phone on its side is what Standby is for. */
+@Composable
+private fun StandbyButton(
+    labelled: Boolean,
+    container: Color = MaterialTheme.colorScheme.primaryContainer,
+    content: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     onClick: () -> Unit,
-    contentDescription: String,
-    content: @Composable () -> Unit,
 ) {
+    val label = stringResource(R.string.standby_title)
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier
-            .size(60.dp)
-            .semanticsLabel(contentDescription)
+        color = container,
+        contentColor = content,
+        modifier = Modifier.height(48.dp).semanticsLabel(label)
     ) {
-        Box(contentAlignment = Alignment.Center) { content() }
+        Row(
+            Modifier.padding(horizontal = if (labelled) 18.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Not the moon, which is the sleep timer's here.
+            Icon(Icons.Rounded.StayCurrentLandscape, null, Modifier.size(22.dp))
+            if (labelled) {
+                Spacer(Modifier.width(8.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
     }
 }
 

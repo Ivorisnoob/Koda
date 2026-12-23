@@ -144,7 +144,7 @@ fun GesturePlayerSheetContent(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(surfaceColor)
+            .stageGround(surfaceColor)
     ) {
         // Don't render anything if dimensions are too small
         if (maxWidth < 200.dp || maxHeight < 200.dp) {
@@ -316,7 +316,7 @@ private fun GestureNowPlayingView(
             ChromaticMistBackground(
                 albumArtUrl = albumArtUrl,
                 enabled = ambientBackground,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.stageBleed().fillMaxSize()
             )
             
             Column(
@@ -811,6 +811,7 @@ internal fun SwipeableAlbumCarousel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(albumSize)
+                .stageClipSides()
                 .pointerInput(queue.size) {
                     detectHorizontalDragGestures(
                         onDragStart = { 

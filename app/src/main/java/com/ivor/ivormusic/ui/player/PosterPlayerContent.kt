@@ -196,7 +196,7 @@ fun PosterPlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .stageGround(MaterialTheme.colorScheme.surfaceContainerLowest)
     ) {
         Crossfade(targetState = showQueue, label = "CanvasQueueTransition") { queueVisible ->
             if (queueVisible) {
@@ -240,7 +240,7 @@ fun PosterPlayerSheetContent(
                         song = currentSong,
                         joinAt = CANVAS_ART_FRACTION,
                         scrim = scrim,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.stageBleed().fillMaxSize()
                     )
 
                     // ========== THE CANVAS: the cover itself ==========
@@ -252,6 +252,7 @@ fun PosterPlayerSheetContent(
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .fillMaxHeight(CANVAS_ART_FRACTION)
+                            .stageFade()
                             .captureAs("canvas.art", 0) {
                                 captureBlock(LayoutBlockKind.COVER, LayoutSkin.CANVAS) {
                                     copy(shape = BlockShape.SQUARE, action = LayoutAction.NONE)
@@ -264,6 +265,7 @@ fun PosterPlayerSheetContent(
                     // carries the whole bottom on API 30, where blur is a no-op.
                     Box(
                         modifier = Modifier
+                            .stageBleed()
                             .fillMaxSize()
                             .background(canvasScrimBrush())
                     )

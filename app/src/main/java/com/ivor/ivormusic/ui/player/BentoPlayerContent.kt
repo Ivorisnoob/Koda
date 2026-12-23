@@ -162,7 +162,7 @@ fun BentoPlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(boardColor)
+            .stageGround(boardColor)
     ) {
         Crossfade(targetState = showQueue, label = "BentoQueueTransition") { queueVisible ->
             if (queueVisible) {

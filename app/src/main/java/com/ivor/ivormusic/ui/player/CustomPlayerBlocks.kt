@@ -253,6 +253,7 @@ internal fun CustomPlayerCanvas(
             song = song,
             ambientEnabled = ambientBackground,
             ink = ink,
+            modifier = Modifier.stageBleed(),
             layout = layout,
             safeArea = safeArea,
         )
@@ -366,7 +367,8 @@ internal fun LayoutBackgroundLayer(
         LayoutBackground.CANVAS -> BoxWithConstraints(
             modifier.fillMaxSize().background(scheme.surfaceContainerLowest)
         ) {
-            val width = constraints.maxWidth.toFloat()
+            // The layout's own width: on a stage this ground is wider than it.
+            val width = constraints.maxWidth - with(LocalDensity.current) { LocalStageBleed.current.toPx() }
             val height = constraints.maxHeight.toFloat().coerceAtLeast(1f)
             val insets = areaInsetsPx(safeArea, LocalLayoutDirection.current, LocalDensity.current)
             val joinAt = layout?.blocks?.firstOrNull { it.kind == LayoutBlockKind.COVER }
