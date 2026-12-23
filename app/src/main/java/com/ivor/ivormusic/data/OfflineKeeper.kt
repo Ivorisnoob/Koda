@@ -171,10 +171,14 @@ object OfflineKeeper {
         }
     }
 
-    /** Drops marks whose album, playlist or own playlist is gone. */
+    /**
+     * Drops marks whose album, playlist or own playlist is gone from every
+     * profile. Downloads are shared, so what another profile keeps offline
+     * stays while this one is looked at.
+     */
     private suspend fun prune() {
-        val saved = SavedPlaylistsRepository(app).savedPlaylists.value.mapNotNullTo(HashSet()) { savedKey(it) }
-        val own = PlaylistRepository(app).userPlaylists.value.mapTo(HashSet()) { ownKey(it.id) }
+        val saved = ProfilePlaylists.savedOfEveryProfile(app).mapNotNullTo(HashSet()) { savedKey(it) }
+        val own = ProfilePlaylists.ownOfEveryProfile(app).mapTo(HashSet()) { ownKey(it.id) }
         val gone = _marks.value.filter { it !in saved && it !in own }
         if (gone.isEmpty()) return
         _marks.update { it - gone.toSet() }
@@ -189,10 +193,10 @@ object OfflineKeeper {
 
     private fun cardOf(key: String): Card? {
         if (key.startsWith(OWN)) {
-            val p = PlaylistRepository(app).userPlaylists.value.firstOrNull { ownKey(it.id) == key } ?: return null
+            val p = ProfilePlaylists.ownOfEveryProfile(app).firstOrNull { ownKey(it.id) == key } ?: return null
             return Card(p.id, p.name, p.toDisplayItem().thumbnailUrl)
         }
-        val p = SavedPlaylistsRepository(app).savedPlaylists.value.firstOrNull { savedKey(it) == key } ?: return null
+        val p = ProfilePlaylists.savedOfEveryProfile(app).firstOrNull { savedKey(it) == key } ?: return null
         return Card(p.id, p.name, p.thumbnailUrl)
     }
 
@@ -205,7 +209,9 @@ object OfflineKeeper {
             if (key !in _marks.value) continue
             val songs: List<Song>? = when {
                 key.startsWith(OWN) ->
-                    PlaylistRepository(app).userPlaylists.value.firstOrNull { ownKey(it.id) == key }?.songs
+                    // Two profiles' copies of one playlist may have grown apart: both are kept.
+                    ProfilePlaylists.ownOfEveryProfile(app).filter { ownKey(it.id) == key }
+                        .flatMap { it.songs }.distinctBy { it.id }
                 local -> null
                 key.startsWith(ALBUM) -> runCatching { youtube.getAlbumSongs(key.removePrefix(ALBUM)) }.getOrNull()
                 else -> runCatching { youtube.getPlaylist(key.removePrefix(PLAYLIST)) }.getOrNull()

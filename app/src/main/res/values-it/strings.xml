@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standard</string>
 
     <string name="profiles_title">Profili</string>
-    <string name="profiles_description">Iscrizioni e consigli nascosti vengono mantenuti per profilo. Playlist, brani preferiti e download sono condivisi.</string>
     <string name="add_youtube_account">Aggiungi account YouTube</string>
     <string name="add_youtube_account_subtitle">Accedi con un altro account Google</string>
     <string name="add_device_profile">Aggiungi profilo su questo dispositivo</string>

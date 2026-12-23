@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standart</string>
 
     <string name="profiles_title">Profiller</string>
-    <string name="profiles_description">Abonelikler ve gizlenen öneriler profil başına tutulur. Oynatma listeleri, beğeniler ve indirilenler ortaktır.</string>
     <string name="add_youtube_account">YouTube hesabı ekle</string>
     <string name="add_youtube_account_subtitle">Başka bir Google hesabıyla giriş yap</string>
     <string name="add_device_profile">Bu cihaza profil ekle</string>

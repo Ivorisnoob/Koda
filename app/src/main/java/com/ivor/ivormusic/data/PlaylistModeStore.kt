@@ -2,9 +2,7 @@ package com.ivor.ivormusic.data
 
 import android.content.Context
 import com.ivor.ivormusic.util.KLog
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
 /**
@@ -29,34 +27,39 @@ enum class PlaylistMode {
  * hiding, the way back is in the other mode: a playlist kept to video mode
  * still shows there, and its menu there offers music mode again.
  *
- * Device-wide, with playlists, and read and written only through the one
- * [com.ivor.ivormusic.ui.home.HomeViewModel] both modes share, so it is not
- * process-wide state.
+ * Each profile has its own, with its playlists (#415, [ProfilePlaylists]).
  */
 class PlaylistModeStore(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val state = MutableStateFlow(load())
+    init {
+        target()
+    }
+
+    /** The active profile, put on screen if another still is. */
+    private fun target(): String =
+        ProfileManager.requireActiveProfileId(appContext).also { store.show(it) { load(it) } }
 
     /** Playlist id to the only mode it shows in. */
-    val modes: StateFlow<Map<String, PlaylistMode>> = state.asStateFlow()
+    val modes: StateFlow<Map<String, PlaylistMode>> get() = store.shown
 
     /** Keep [playlistId] to [mode], or show it in both modes again when null. */
     fun set(playlistId: String, mode: PlaylistMode?) {
         if (playlistId.isBlank()) return
-        val current = state.value
+        val target = target()
+        val current = store.of(target) { load(target) }
         if (current[playlistId] == mode) return
         val next = if (mode == null) current - playlistId else current + (playlistId to mode)
-        state.value = next
+        store.put(target, next)
         val json = JSONObject()
         next.forEach { (id, kept) -> json.put(id, kept.name) }
-        prefs.edit().putString(KEY_MODES, json.toString()).apply()
+        prefs.edit().putString(ProfilePlaylists.key(appContext, KEY_MODES, target), json.toString()).apply()
     }
 
-    private fun load(): Map<String, PlaylistMode> {
-        val raw = prefs.getString(KEY_MODES, null) ?: return emptyMap()
+    private fun load(target: String): Map<String, PlaylistMode> {
+        val raw = prefs.getString(ProfilePlaylists.key(appContext, KEY_MODES, target), null) ?: return emptyMap()
         return try {
             val json = JSONObject(raw)
             buildMap {
@@ -77,6 +80,13 @@ class PlaylistModeStore(context: Context) {
         private const val TAG = "PlaylistModes"
         const val PREFS_NAME = "playlist_modes"
         private const val KEY_MODES = "modes"
+
+        private val store = ProfileStore<Map<String, PlaylistMode>>(emptyMap())
+
+        /** Put the newly active profile's on screen; see [AccountSwitcher]. */
+        fun reloadForActiveProfile(context: Context) {
+            PlaylistModeStore(context)
+        }
     }
 }
 

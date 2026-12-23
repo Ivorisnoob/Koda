@@ -128,8 +128,9 @@ class ProfileManager(context: Context) {
         }
     }
 
-    internal fun captureSession(): YouTubeSession? = synchronized(LOCK) {
-        val profile = active()
+    /** The active profile's login, or [profileId]'s. */
+    internal fun captureSession(profileId: String? = null): YouTubeSession? = synchronized(LOCK) {
+        val profile = profileId?.let { get(it) } ?: active()
         if (profile.isLocal) return@synchronized null
         cookiesFor(profile.id)?.let {
             YouTubeSession(profile.id, prefs.getLong(keyGeneration(profile.id), 0L), it, profile.pageId)
@@ -710,7 +711,10 @@ class ProfileManager(context: Context) {
         /** [historyScopedFileName] with the owner given, for tests. */
         internal fun historyScopedFileName(base: String, extension: String, profileId: String, ownerId: String): String =
             if (profileId == ownerId) "$base.$extension"
-            else "${base}_${profileId.replace(UNSAFE_FILE_CHARS, "_")}.$extension"
+            else "${base}_${safeFileId(profileId)}.$extension"
+
+        /** [profileId] as part of a file name; see [historyScopedFileName]. */
+        internal fun safeFileId(profileId: String): String = profileId.replace(UNSAFE_FILE_CHARS, "_")
 
         /** Whether [name] is [base]'s file for some profile, the owner's included. */
         fun isHistoryScopedFileName(name: String, base: String, extension: String): Boolean =

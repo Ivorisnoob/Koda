@@ -331,10 +331,8 @@
     <string name="ac_stat_searches">最近の検索</string>
     <string name="ac_stat_subs">端末の登録チャンネル</string>
     <string name="ac_stat_hidden">非表示のチャンネル</string>
-    <string name="ac_stat_saved_playlists">保存したプレイリスト</string>
     <string name="ac_stat_dl_songs">ダウンロードした曲</string>
     <string name="ac_stat_dl_videos">ダウンロードした動画</string>
-    <string name="ac_data_note">履歴、高評価、登録チャンネルはプロフィールごとに保存されます。プレイリスト、ダウンロード、設定は、この端末のすべてのプロフィールで共通です。</string>
     <string name="ac_manage_profiles">プロフィールの追加・削除</string>
     <string name="ac_manage_profiles_sub">別のアカウントや端末プロフィールを追加、または削除します</string>
     <string name="ac_section_privacy">プライバシー</string>
@@ -1704,7 +1702,6 @@
 
     <!-- Profile switcher -->
     <string name="profiles_title">プロフィール</string>
-    <string name="profiles_description">登録チャンネルと非表示の推奨事項はプロフィールごとに保存されます。プレイリスト、お気に入り、ダウンロードは共通です。</string>
     <string name="add_youtube_account">YouTube アカウントを追加</string>
     <string name="add_youtube_account_subtitle">別の Google アカウントでログイン</string>
     <string name="add_device_profile">この端末にプロフィールを追加</string>

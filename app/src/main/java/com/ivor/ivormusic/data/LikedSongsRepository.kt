@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -27,11 +26,14 @@ import java.io.File
  * when this shipped kept the existing ids and file (see
  * [ProfileManager.historyOwnerProfileId]). Because the state is process-wide,
  * a switch has to push the new profile's likes through it
- * ([reloadForActiveProfile]), and every write first checks that what is in
- * memory belongs to the active profile: writing a stale set would put one
- * profile's likes into another's store.
+ * ([reloadForActiveProfile]), and every write names the profile it is for:
+ * writing a stale set would put one profile's likes into another's store.
+ *
+ * Liked songs are music's, so an instance follows the profile music belongs to
+ * ([ModeAccounts.musicProfileId]), which in video mode can be another one than
+ * is active. Given a [profileId] it keeps to that one, for Koda Cloud.
  */
-class LikedSongsRepository(context: Context) {
+class LikedSongsRepository(context: Context, private val profileId: String? = null) {
 
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences = appContext.getSharedPreferences(
@@ -47,13 +49,8 @@ class LikedSongsRepository(context: Context) {
         private val json = Json { ignoreUnknownKeys = true }
 
         // Process-wide state (see class doc).
-        private val _likedSongIds = MutableStateFlow<Set<String>>(emptySet())
-        private val _likedSongs = MutableStateFlow<List<Song>>(emptyList())
-        private val LOCK = Any()
-
-        /** The profile whose likes are in the flows, or null before the first load. */
-        @Volatile
-        private var loadedFor: String? = null
+        private val ids = ProfileStore<Set<String>>(emptySet())
+        private val songs = ProfileStore<List<Song>>(emptyList())
 
         /** [profileId]'s liked-id key, for backups and a new profile's copy. */
         internal fun idsKeyFor(context: Context, profileId: String): String =
@@ -78,53 +75,49 @@ class LikedSongsRepository(context: Context) {
         }
 
         /**
-         * Re-seed the shared flows from the newly active profile's store.
+         * Put the likes of the profile music now belongs to on screen.
          * Resolves the profile from the stored id, so it is safe to call before
          * [ProfileManager.activeProfileId] has emitted.
          */
         fun reloadForActiveProfile(context: Context) {
-            val repo = LikedSongsRepository(context)
-            synchronized(LOCK) { repo.loadLocked(ProfileManager.requireActiveProfileId(repo.appContext)) }
+            LikedSongsRepository(context)
         }
     }
 
     /** IDs of all liked songs (local and YouTube). */
-    val likedSongIds: StateFlow<Set<String>> = _likedSongIds.asStateFlow()
+    val likedSongIds: StateFlow<Set<String>>
+        get() = if (profileId == null) ids.shown else MutableStateFlow(idsOf(profileId))
 
     /** Full metadata for liked songs, newest like first. */
-    val likedSongs: StateFlow<List<Song>> = _likedSongs.asStateFlow()
+    val likedSongs: StateFlow<List<Song>>
+        get() = if (profileId == null) songs.shown else MutableStateFlow(songsOf(profileId))
 
     init {
-        if (loadedFor == null) {
-            synchronized(LOCK) {
-                if (loadedFor == null) loadLocked(ProfileManager.requireActiveProfileId(appContext))
-            }
-        }
+        if (profileId == null) writeTarget()
     }
 
-    /** Caller holds [LOCK]. */
-    private fun loadLocked(profileId: String) {
-        _likedSongIds.value = prefs.getStringSet(idsKeyFor(appContext, profileId), emptySet()) ?: emptySet()
-        _likedSongs.value = loadSongMetadata(songsFileFor(appContext, profileId))
-        loadedFor = profileId
-    }
+    private fun idsOf(target: String): Set<String> = ids.of(target) { loadIds(target) }
+
+    private fun songsOf(target: String): List<Song> =
+        songs.of(target) { loadSongMetadata(songsFileFor(appContext, target)) }
+
+    private fun loadIds(target: String): Set<String> =
+        prefs.getStringSet(idsKeyFor(appContext, target), emptySet()) ?: emptySet()
 
     /**
-     * The profile every write lands on, with the flows reloaded first if they
-     * still hold another profile's likes. The switch reloads them already;
-     * this is the backstop for a path that changes the active profile without
-     * going through [AccountSwitcher], so such a path can show stale likes
-     * for a moment but can never write them into the wrong profile.
+     * The profile a write lands on, with its likes put on screen first if
+     * another's still are. The switch does that already; this is the backstop
+     * for a path that changes the profile without going through
+     * [AccountSwitcher].
      */
-    private fun writeTarget(): String {
-        val active = ProfileManager.requireActiveProfileId(appContext)
-        if (loadedFor != active) synchronized(LOCK) { if (loadedFor != active) loadLocked(active) }
-        return active
+    private fun writeTarget(): String = profileId ?: ModeAccounts.musicProfileId(appContext).also { target ->
+        ids.show(target) { loadIds(target) }
+        songs.show(target) { loadSongMetadata(songsFileFor(appContext, target)) }
     }
 
     private fun saveLikedIds(profileId: String, songIds: Set<String>) {
         prefs.edit().putStringSet(idsKeyFor(appContext, profileId), songIds).apply()
-        _likedSongIds.value = songIds
+        ids.put(profileId, songIds)
     }
 
     private fun loadSongMetadata(songsFile: File): List<Song> {
@@ -159,7 +152,7 @@ class LikedSongsRepository(context: Context) {
     }
 
     private fun saveSongMetadata(profileId: String, songs: List<Song>) {
-        _likedSongs.value = songs
+        LikedSongsRepository.songs.put(profileId, songs)
         try {
             songsFileFor(appContext, profileId).writeText(json.encodeToString(songs))
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -173,7 +166,7 @@ class LikedSongsRepository(context: Context) {
      * Check if a song is liked.
      */
     fun isLiked(songId: String): Boolean {
-        return _likedSongIds.value.contains(songId)
+        return likedSongIds.value.contains(songId)
     }
 
     /**
@@ -184,7 +177,8 @@ class LikedSongsRepository(context: Context) {
     fun toggleLike(song: Song): Boolean {
         val isNowLiked = toggleLike(song.id)
         if (isNowLiked) {
-            saveSongMetadata(writeTarget(), listOf(song.likedNow()) + _likedSongs.value.filter { it.id != song.id })
+            val profileId = writeTarget()
+            saveSongMetadata(profileId, listOf(song.likedNow()) + songsOf(profileId).filter { it.id != song.id })
         }
         return isNowLiked
     }
@@ -201,7 +195,7 @@ class LikedSongsRepository(context: Context) {
      */
     fun toggleLike(songId: String): Boolean {
         val profileId = writeTarget()
-        val currentLiked = _likedSongIds.value.toMutableSet()
+        val currentLiked = idsOf(profileId).toMutableSet()
         val isNowLiked = if (currentLiked.contains(songId)) {
             currentLiked.remove(songId)
             false
@@ -210,8 +204,8 @@ class LikedSongsRepository(context: Context) {
             true
         }
         saveLikedIds(profileId, currentLiked)
-        if (!isNowLiked && _likedSongs.value.any { it.id == songId }) {
-            saveSongMetadata(profileId, _likedSongs.value.filter { it.id != songId })
+        if (!isNowLiked && songsOf(profileId).any { it.id == songId }) {
+            saveSongMetadata(profileId, songsOf(profileId).filter { it.id != songId })
         }
         return isNowLiked
     }
@@ -221,8 +215,8 @@ class LikedSongsRepository(context: Context) {
      */
     fun likeSong(song: Song) {
         val profileId = writeTarget()
-        saveLikedIds(profileId, _likedSongIds.value + song.id)
-        saveSongMetadata(profileId, listOf(song.likedNow()) + _likedSongs.value.filter { it.id != song.id })
+        saveLikedIds(profileId, idsOf(profileId) + song.id)
+        saveSongMetadata(profileId, listOf(song.likedNow()) + songsOf(profileId).filter { it.id != song.id })
     }
 
     /**
@@ -230,9 +224,9 @@ class LikedSongsRepository(context: Context) {
      */
     fun unlikeSong(songId: String) {
         val profileId = writeTarget()
-        saveLikedIds(profileId, _likedSongIds.value - songId)
-        if (_likedSongs.value.any { it.id == songId }) {
-            saveSongMetadata(profileId, _likedSongs.value.filter { it.id != songId })
+        saveLikedIds(profileId, idsOf(profileId) - songId)
+        if (songsOf(profileId).any { it.id == songId }) {
+            saveSongMetadata(profileId, songsOf(profileId).filter { it.id != songId })
         }
     }
 
@@ -240,13 +234,13 @@ class LikedSongsRepository(context: Context) {
      * Get all liked song IDs.
      */
     fun getAllLikedSongIds(): Set<String> {
-        return _likedSongIds.value
+        return likedSongIds.value
     }
 
     /**
      * Get the count of liked songs.
      */
     fun getLikedCount(): Int {
-        return _likedSongIds.value.size
+        return likedSongIds.value.size
     }
 }

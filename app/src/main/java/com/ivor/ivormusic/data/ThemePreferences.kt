@@ -1378,6 +1378,11 @@ class ThemePreferences(context: Context) {
          */
         private const val LIBRARY_TAB_DEFAULT = "All"
 
+        /** Fresh read of the mode Koda is in, for code that only holds a Context. */
+        fun isVideoMode(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_VIDEO_MODE, false)
+
         /**
          * Static fresh read of the local-only preference for network layers
          * that only hold a Context (OkHttp interceptors, repositories) — no
@@ -1726,6 +1731,8 @@ class ThemePreferences(context: Context) {
     fun setVideoMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_VIDEO_MODE, enabled).apply()
         _videoMode.value = enabled
+        // Last, so whatever resets for the other profile reads the new mode.
+        ModeAccounts.modeChanged(appContext, enabled)
     }
     
     /**

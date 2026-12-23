@@ -162,11 +162,11 @@ fun KodaProfileScreen(
 
     val stored by produceState(ProfileListening(), activeId) {
         value = withContext(Dispatchers.Default) {
-            val stats = StatsRepository(context)
+            val stats = StatsRepository(context, activeId)
             ProfileListening(
                 stats = stats.getGlobalStats(),
                 firstPlayAtMs = stats.loadHistory().minOfOrNull { it.timestamp },
-                likedCount = LikedSongsRepository(context).getAllLikedSongIds().size
+                likedCount = LikedSongsRepository(context, activeId).getAllLikedSongIds().size
             )
         }
     }

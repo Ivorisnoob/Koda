@@ -4,9 +4,7 @@ import com.ivor.ivormusic.util.KLog
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -71,10 +69,8 @@ data class LocalVideoPlaylist(
  * which is a different ViewModel holding a different instance. A per-instance
  * flow would leave whichever one did not take the write showing a stale list.
  *
- * Device-wide rather than per-profile, matching local music playlists and
- * downloads: a playlist you assembled yourself is yours, not the Google
- * account's, and it must survive switching to a profile that has no account at
- * all.
+ * Each profile has its own, like local music playlists (#415,
+ * [ProfilePlaylists]).
  *
  * One JSON file per playlist rather than a single blob, because the videos are
  * embedded: adding one video to one playlist rewrites that playlist alone.
@@ -82,24 +78,34 @@ data class LocalVideoPlaylist(
 class LocalVideoPlaylistsRepository(context: Context) {
 
     private val appContext = context.applicationContext
-    private val dir = File(appContext.filesDir, DIR_NAME)
 
     init {
-        synchronized(LOCK) {
-            if (shared == null) {
-                if (!dir.exists()) dir.mkdirs()
-                shared = MutableStateFlow(load())
-            }
-        }
+        target()
     }
 
-    private val state: MutableStateFlow<List<LocalVideoPlaylist>> get() = shared!!
+    /**
+     * The active profile, put on screen if another still is. Every write
+     * settles it before leaving the caller's thread, so a switch in the
+     * meantime doesn't move the write.
+     */
+    private fun target(): String =
+        ProfileManager.requireActiveProfileId(appContext).also { store.show(it) { load(it) } }
+
+    private fun dir(target: String) = ProfilePlaylists.dir(appContext, ProfilePlaylists.DIR_VIDEO_PLAYLISTS, target)
+
+    private suspend fun <T> writing(block: suspend (target: String) -> T): T {
+        val target = target()
+        return withContext(Dispatchers.IO) { block(target) }
+    }
 
     /** Every local video playlist, newest first. */
-    val playlists: StateFlow<List<LocalVideoPlaylist>> get() = state.asStateFlow()
+    val playlists: StateFlow<List<LocalVideoPlaylist>> get() = store.shown
 
     fun find(playlistId: String?): LocalVideoPlaylist? =
-        playlistId?.let { id -> state.value.firstOrNull { it.id == id } }
+        playlistId?.let { id -> playlists.value.firstOrNull { it.id == id } }
+
+    private fun find(target: String, playlistId: String): LocalVideoPlaylist? =
+        store.of(target) { load(target) }.firstOrNull { it.id == playlistId }
 
     /** The videos in [playlistId], or empty for an id this store does not hold. */
     fun videosOf(playlistId: String?): List<VideoItem> = find(playlistId)?.videos.orEmpty()
@@ -108,11 +114,11 @@ class LocalVideoPlaylistsRepository(context: Context) {
         find(playlistId)?.videos?.any { it.videoId == videoId } == true
 
     /** @return the new playlist's id, or null when [name] was blank. */
-    suspend fun create(name: String): String? = withContext(Dispatchers.IO) {
+    suspend fun create(name: String): String? = writing { target ->
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return@withContext null
+        if (trimmed.isEmpty()) return@writing null
         val playlist = LocalVideoPlaylist(id = LOCAL_ID_PREFIX + UUID.randomUUID(), name = trimmed)
-        persist(playlist)
+        persist(target, playlist)
         playlist.id
     }
 
@@ -126,16 +132,16 @@ class LocalVideoPlaylistsRepository(context: Context) {
      * [name] was blank.
      */
     suspend fun createWithVideos(name: String, videos: List<VideoItem>): Pair<String, Int>? =
-        withContext(Dispatchers.IO) {
+        writing { target ->
             val trimmed = name.trim()
-            if (trimmed.isEmpty()) return@withContext null
+            if (trimmed.isEmpty()) return@writing null
             val unique = videos.distinctBy { it.videoId }
             val playlist = LocalVideoPlaylist(
                 id = LOCAL_ID_PREFIX + UUID.randomUUID(),
                 name = trimmed,
                 videos = unique
             )
-            persist(playlist)
+            persist(target, playlist)
             playlist.id to unique.size
         }
 
@@ -147,9 +153,9 @@ class LocalVideoPlaylistsRepository(context: Context) {
      * out the save sheet's pinned row had nowhere to go, and a hero action that
      * silently fails is worse than one that is not offered.
      */
-    suspend fun ensureWatchLater(): String = withContext(Dispatchers.IO) {
-        find(WATCH_LATER_ID)?.let { return@withContext it.id }
-        persist(LocalVideoPlaylist(id = WATCH_LATER_ID, name = WATCH_LATER_NAME))
+    suspend fun ensureWatchLater(): String = writing { target ->
+        find(target, WATCH_LATER_ID)?.let { return@writing it.id }
+        persist(target, LocalVideoPlaylist(id = WATCH_LATER_ID, name = WATCH_LATER_NAME))
         WATCH_LATER_ID
     }
 
@@ -161,18 +167,18 @@ class LocalVideoPlaylistsRepository(context: Context) {
      * it is, and an error on a no-op would read as the save having failed.
      */
     suspend fun addVideo(playlistId: String, video: VideoItem): Boolean =
-        withContext(Dispatchers.IO) {
-            val playlist = find(playlistId) ?: return@withContext false
-            if (playlist.videos.any { it.videoId == video.videoId }) return@withContext true
-            persist(playlist.copy(videos = playlist.videos + video))
+        writing { target ->
+            val playlist = find(target, playlistId) ?: return@writing false
+            if (playlist.videos.any { it.videoId == video.videoId }) return@writing true
+            persist(target, playlist.copy(videos = playlist.videos + video))
             true
         }
 
-    suspend fun removeVideo(playlistId: String, videoId: String) = withContext(Dispatchers.IO) {
-        val playlist = find(playlistId) ?: return@withContext
+    suspend fun removeVideo(playlistId: String, videoId: String) = writing { target ->
+        val playlist = find(target, playlistId) ?: return@writing
         val remaining = playlist.videos.filterNot { it.videoId == videoId }
-        if (remaining.size == playlist.videos.size) return@withContext
-        persist(playlist.copy(videos = remaining))
+        if (remaining.size == playlist.videos.size) return@writing
+        persist(target, playlist.copy(videos = remaining))
     }
 
     /**
@@ -180,21 +186,21 @@ class LocalVideoPlaylistsRepository(context: Context) {
      * drag-rearrange, or the undo of either. Repeats are dropped as they are
      * everywhere in this store.
      */
-    suspend fun setVideos(playlistId: String, videos: List<VideoItem>) = withContext(Dispatchers.IO) {
-        val playlist = find(playlistId) ?: return@withContext
-        persist(playlist.copy(videos = videos.distinctBy { it.videoId }))
+    suspend fun setVideos(playlistId: String, videos: List<VideoItem>) = writing { target ->
+        val playlist = find(target, playlistId) ?: return@writing
+        persist(target, playlist.copy(videos = videos.distinctBy { it.videoId }))
     }
 
-    suspend fun rename(playlistId: String, name: String) = withContext(Dispatchers.IO) {
-        val playlist = find(playlistId) ?: return@withContext
+    suspend fun rename(playlistId: String, name: String) = writing { target ->
+        val playlist = find(target, playlistId) ?: return@writing
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return@withContext
-        persist(playlist.copy(name = trimmed))
+        if (trimmed.isEmpty()) return@writing
+        persist(target, playlist.copy(name = trimmed))
     }
 
-    suspend fun delete(playlistId: String) = withContext(Dispatchers.IO) {
-        File(dir, fileNameFor(playlistId)).delete()
-        state.value = state.value.filterNot { it.id == playlistId }
+    suspend fun delete(playlistId: String) = writing { target ->
+        File(dir(target), fileNameFor(playlistId)).delete()
+        store.put(target, store.of(target) { load(target) }.filterNot { it.id == playlistId })
     }
 
     // ---------------- Persistence ----------------
@@ -207,25 +213,25 @@ class LocalVideoPlaylistsRepository(context: Context) {
     private fun fileNameFor(playlistId: String): String =
         playlistId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
 
-    private fun persist(playlist: LocalVideoPlaylist) {
+    private fun persist(target: String, playlist: LocalVideoPlaylist) {
         try {
-            File(dir, fileNameFor(playlist.id)).writeText(encode(playlist).toString())
+            File(dir(target).apply { mkdirs() }, fileNameFor(playlist.id)).writeText(encode(playlist).toString())
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             KLog.e(TAG, "Could not write playlist ${playlist.id}", e)
             return
         }
-        val current = state.value
-        state.value = if (current.any { it.id == playlist.id }) {
+        val current = store.of(target) { load(target) }
+        store.put(target, if (current.any { it.id == playlist.id }) {
             current.map { if (it.id == playlist.id) playlist else it }
         } else {
             listOf(playlist) + current
-        }
+        })
     }
 
-    private fun load(): List<LocalVideoPlaylist> {
-        val files = dir.listFiles { _, name -> name.endsWith(".json") } ?: return emptyList()
+    private fun load(target: String): List<LocalVideoPlaylist> {
+        val files = dir(target).listFiles { _, name -> name.endsWith(".json") } ?: return emptyList()
         return files.mapNotNull { file ->
             try {
                 decode(JSONObject(file.readText()))
@@ -298,7 +304,6 @@ class LocalVideoPlaylistsRepository(context: Context) {
 
     companion object {
         private const val TAG = "LocalVideoPlaylists"
-        private const val DIR_NAME = "video_playlists"
 
         /**
          * Marks an id as this store's.
@@ -320,9 +325,11 @@ class LocalVideoPlaylistsRepository(context: Context) {
         fun isLocal(playlistId: String?): Boolean =
             playlistId?.startsWith(LOCAL_ID_PREFIX) == true
 
-        private val LOCK = Any()
+        private val store = ProfileStore<List<LocalVideoPlaylist>>(emptyList())
 
-        @Volatile
-        private var shared: MutableStateFlow<List<LocalVideoPlaylist>>? = null
+        /** Put the newly active profile's on screen; see [AccountSwitcher]. */
+        fun reloadForActiveProfile(context: Context) {
+            LocalVideoPlaylistsRepository(context)
+        }
     }
 }

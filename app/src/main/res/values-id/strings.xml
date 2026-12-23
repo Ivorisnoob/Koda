@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standar</string>
 
     <string name="profiles_title">Profil</string>
-    <string name="profiles_description">Subscription dan rekomendasi tersembunyi disimpan per profil. Playlist, lagu yang disukai, dan download dibersamakan.</string>
     <string name="add_youtube_account">Tambahkan akun YouTube</string>
     <string name="add_youtube_account_subtitle">Masuk dengan akun Google lain</string>
     <string name="add_device_profile">Tambahkan profil di perangkat ini</string>

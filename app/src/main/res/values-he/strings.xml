@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">רגיל</string>
 
     <string name="profiles_title">פרופילים</string>
-    <string name="profiles_description">מינויים והמלצות מוסתרות נשמרים לכל פרופיל בנפרד. רשימות השמעה, שירים שאהבת והורדות משותפים.</string>
     <string name="add_youtube_account">הוסף חשבון YouTube</string>
     <string name="add_youtube_account_subtitle">התחבר עם חשבון Google אחר</string>
     <string name="add_device_profile">הוסף פרופיל במכשיר הזה</string>

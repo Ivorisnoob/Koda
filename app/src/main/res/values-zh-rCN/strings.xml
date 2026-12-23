@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">标准</string>
 
     <string name="profiles_title">个人资料</string>
-    <string name="profiles_description">订阅和隐藏的推荐按个人资料分开保存。歌单、喜欢的歌曲和下载内容是共享的。</string>
     <string name="add_youtube_account">添加 YouTube 账号</string>
     <string name="add_youtube_account_subtitle">登录另一个 Google 账号</string>
     <string name="add_device_profile">在此设备上添加资料</string>

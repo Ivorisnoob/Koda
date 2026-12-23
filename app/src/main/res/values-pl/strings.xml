@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standardowa</string>
 
     <string name="profiles_title">Profile</string>
-    <string name="profiles_description">Subskrypcje i ukryte rekomendacje są przechowywane per profil. Playlisty, polubione utwory i pobrane są wspólne.</string>
     <string name="add_youtube_account">Dodaj konto YouTube</string>
     <string name="add_youtube_account_subtitle">Zaloguj się innym kontem Google</string>
     <string name="add_device_profile">Dodaj profil na tym urządzeniu</string>

@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standardní</string>
 
     <string name="profiles_title">Profily</string>
-    <string name="profiles_description">Odběry a skrytá doporučení se uchovávají podle profilu. Playlisty, oblíbené skladby a stažené soubory jsou sdílené.</string>
     <string name="add_youtube_account">Přidat účet YouTube</string>
     <string name="add_youtube_account_subtitle">Přihlaste se pomocí jiného účtu Google</string>
     <string name="add_device_profile">Přidat profil do tohoto zařízení</string>

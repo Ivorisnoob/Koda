@@ -146,7 +146,7 @@ fun AccountSwitcherSheet(
                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
             )
             Text(
-                text = stringResource(R.string.profiles_description),
+                text = stringResource(R.string.profiles_kept_apart),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, bottom = 16.dp)

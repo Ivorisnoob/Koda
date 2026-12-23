@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standard</string>
 
     <string name="profiles_title">Profiler</string>
-    <string name="profiles_description">Prenumerationer och dolda rekommendationer sparas per profil. Spellistor, gillade låtar och nedladdningar delas.</string>
     <string name="add_youtube_account">Lägg till YouTube-konto</string>
     <string name="add_youtube_account_subtitle">Logga in med ett annat Google-konto</string>
     <string name="add_device_profile">Lägg till profil på den här enheten</string>

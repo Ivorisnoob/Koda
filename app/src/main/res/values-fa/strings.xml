@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">استاندارد</string>
 
     <string name="profiles_title">نمایه‌ها</string>
-    <string name="profiles_description">اشتراک‌ها و پیشنهادهای پنهان برای هر نمایه جداگانه نگهداری می‌شوند. فهرست‌های پخش، آهنگ‌های مورد علاقه و دانلودها مشترک‌اند.</string>
     <string name="add_youtube_account">افزودن حساب YouTube</string>
     <string name="add_youtube_account_subtitle">با حساب Google دیگری وارد شوید</string>
     <string name="add_device_profile">افزودن نمایه روی این دستگاه</string>

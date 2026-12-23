@@ -146,6 +146,18 @@ class SessionManager(context: Context) {
     internal fun captureSession(): YouTubeSession? = profileManager.captureSession()
 
     /**
+     * [captureSession] for the profile music belongs to, which in video mode
+     * can be another one than is active ([ModeAccounts]).
+     */
+    internal fun captureMusicSession(): YouTubeSession? =
+        profileManager.captureSession(ModeAccounts.musicProfileId(appContext))
+
+    /** [currentSession] for a login from [captureMusicSession]. */
+    internal fun currentMusicSession(session: YouTubeSession): YouTubeSession? =
+        if (session.profileId != ModeAccounts.musicProfileId(appContext)) null
+        else profileManager.currentSession(session, requireActive = false)
+
+    /**
      * [session] refreshed to the cookies stored now, or null if that login is
      * over: the profile was removed, another one is active, or the user signed
      * in again. A cookie rotation is not the login ending.

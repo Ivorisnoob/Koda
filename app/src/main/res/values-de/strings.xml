@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standard</string>
 
     <string name="profiles_title">Profile</string>
-    <string name="profiles_description">Abos und ausgeblendete Empfehlungen werden pro Profil gespeichert. Playlists, „Gefällt mir“-Songs und Downloads werden geteilt.</string>
     <string name="add_youtube_account">YouTube-Konto hinzufügen</string>
     <string name="add_youtube_account_subtitle">Mit einem anderen Google-Konto anmelden</string>
     <string name="add_device_profile">Profil auf diesem Gerät hinzufügen</string>
@@ -444,10 +443,8 @@
     <string name="ac_stat_searches">Letzte Suchen</string>
     <string name="ac_stat_subs">Abos auf dem Gerät</string>
     <string name="ac_stat_hidden">Ausgeblendete Kanäle</string>
-    <string name="ac_stat_saved_playlists">Gespeicherte Playlists</string>
     <string name="ac_stat_dl_songs">Heruntergeladene Songs</string>
     <string name="ac_stat_dl_videos">Heruntergeladene Videos</string>
-    <string name="ac_data_note">Verlauf, Likes und Abos gehören zu jedem Profil. Playlists, Downloads und Einstellungen teilen sich alle Profile auf diesem Gerät.</string>
     <string name="ac_manage_profiles">Profile hinzufügen oder entfernen</string>
     <string name="ac_manage_profiles_sub">Ein weiteres Konto oder Geräteprofil hinzufügen oder eines entfernen</string>
     <string name="ac_section_privacy">Datenschutz</string>

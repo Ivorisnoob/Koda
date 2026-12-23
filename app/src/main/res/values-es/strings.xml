@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Estándar</string>
 
     <string name="profiles_title">Perfiles</string>
-    <string name="profiles_description">Las suscripciones y las recomendaciones ocultas se guardan por perfil. Las playlists, las canciones que te gustan y las descargas son compartidas.</string>
     <string name="add_youtube_account">Añadir cuenta de YouTube</string>
     <string name="add_youtube_account_subtitle">Inicia sesión con otra cuenta de Google</string>
     <string name="add_device_profile">Añadir perfil en este dispositivo</string>
@@ -446,10 +445,8 @@
     <string name="ac_stat_searches">Búsquedas recientes</string>
     <string name="ac_stat_subs">Suscripciones del dispositivo</string>
     <string name="ac_stat_hidden">Canales ocultos</string>
-    <string name="ac_stat_saved_playlists">Playlists guardadas</string>
     <string name="ac_stat_dl_songs">Canciones descargadas</string>
     <string name="ac_stat_dl_videos">Vídeos descargados</string>
-    <string name="ac_data_note">El historial, los Me gusta y las suscripciones pertenecen a cada perfil. Las playlists, las descargas y los ajustes se comparten entre todos los perfiles de este dispositivo.</string>
     <string name="ac_manage_profiles">Añadir o eliminar perfiles</string>
     <string name="ac_manage_profiles_sub">Añade otra cuenta o un perfil del dispositivo, o elimina uno</string>
     <string name="ac_section_privacy">Privacidad</string>

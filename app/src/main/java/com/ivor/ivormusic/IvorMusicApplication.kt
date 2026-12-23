@@ -42,6 +42,9 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
         // downloaded, songs added later included, marked here or (with Koda
         // Cloud) on another device. Before Koda Cloud, which hands it marks.
         com.ivor.ivormusic.data.OfflineKeeper.start(this)
+        // Finishes a profile switch Koda was closed in the middle of; says
+        // nothing otherwise. Off the main thread: it opens the account store.
+        Thread { com.ivor.ivormusic.data.ProfileSettings.follow(this) }.start()
         // Koda Cloud: nothing happens until the active profile has an account,
         // and a build without the native client says so in Settings instead.
         com.ivor.ivormusic.cloud.KodaCloud.start(this)

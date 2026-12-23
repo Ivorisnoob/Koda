@@ -203,6 +203,13 @@ object KodaCloud {
                     .collect { withContext(confined) { if (profileNameChange() != null) syncSoon(3_000) } }
             }
             launch { HistorySync.removals.collect { historyRemoved(it) } }
+            // A switch opens the other profile's account soon after, once it
+            // has settled: changing mode can be a switch too (ModeAccounts).
+            launch {
+                ProfileManager(app).activeProfileId.drop(1).debounce(2_000).collect {
+                    withContext(confined) { settleOnActiveProfile() }
+                }
+            }
             launch {
                 while (true) {
                     delay(300_000)
@@ -242,6 +249,10 @@ object KodaCloud {
     internal fun openActiveProfile() {
         val active = ProfileManager.activeProfileId(app)
         if (active.isEmpty() || active == profile) return
+        // A sync under way finishes with the account it began with, or half of
+        // one account's changes would be put into the other's library. The
+        // next one, asked for here, opens the new profile.
+        if (isBusy) { again = true; return }
         save()
         close()
         profile = active
@@ -260,6 +271,14 @@ object KodaCloud {
             KLog.e(log, "Koda Cloud account didn't open", e)
             _state.update { it.copy(lastError = e.message) }
         }
+    }
+
+    private val isBusy: Boolean get() = _state.value.isSyncing || isChangingChain
+
+    /** [openActiveProfile], first waiting for a sync of another profile's account to end. */
+    internal suspend fun settleOnActiveProfile() {
+        while (isBusy && ProfileManager.activeProfileId(app) != profile) delay(100)
+        openActiveProfile()
     }
 
     private fun close() {
@@ -352,7 +371,7 @@ object KodaCloud {
 
     /** Creates an account with this device as its first. Returns the 24 recovery words, shown once. */
     suspend fun createAccount(server: String): String = withContext(confined) {
-        openActiveProfile()
+        settleOnActiveProfile()
         val origin = origin(server)
         val created = CloudCore.call(
             "account.create", "origin" to origin, "now_ms" to CloudCore.nowMs,
@@ -606,9 +625,9 @@ object KodaCloud {
     private fun libraryState(): Map<String, Map<String, String>> {
         val likes = mirror.values("likes")
         return CloudLibrary.state(
-            LikedSongsRepository(app).likedSongs.value,
-            PlaylistRepository(app).userPlaylists.value,
-            SavedPlaylistsRepository(app).savedPlaylists.value,
+            LikedSongsRepository(app, profile).likedSongs.value,
+            PlaylistRepository(app, profile).userPlaylists.value,
+            SavedPlaylistsRepository(app, profile).savedPlaylists.value,
             OfflineKeeper.marks.value,
         ) { likes[it] }
     }
@@ -624,7 +643,7 @@ object KodaCloud {
     private fun feedSaved() {
         val key = savedFedKey ?: return
         if (prefs().getBoolean(key, false)) return
-        val saved = SavedPlaylistsRepository(app)
+        val saved = SavedPlaylistsRepository(app, profile)
         for ((k, value) in mirror.values("likes")) {
             if (!CloudLibrary.isSavedKey(k)) continue
             val item = CloudLibrary.savedFrom(k, value) ?: continue
@@ -647,9 +666,8 @@ object KodaCloud {
             mirror.set(change.collection, change.key, version, change.value)
         }
         ownPlaylists()?.let { lists -> editLists(account, lists) }
-        if (ProfileManager.activeProfileId(app) != profile) return
-        writeProfileName(account)
-        val plays = StatsRepository(app).loadHistory()
+        if (ProfileManager.activeProfileId(app) == profile) writeProfileName(account)
+        val plays = StatsRepository(app, profile).loadHistory()
         for ((key, value) in history.unsent(plays)) {
             val version = write(account, "history", key, value) ?: continue
             history.apply(key, value, version)
@@ -670,7 +688,9 @@ object KodaCloud {
     }
 
     /** Plays the listener removed here become clears, so they go on every device. */
-    private fun historyRemoved(removal: HistorySync.Removal) {
+    private suspend fun historyRemoved(removal: HistorySync.Removal) {
+        if (removal.profileId != profile) settleOnActiveProfile()
+        if (removal.profileId != profile) return
         val account = handle ?: return
         if (_state.value.isRemoved) return
         val key = CloudHistory.clearKey(removal.from, removal.to, removal.songId)
@@ -808,7 +828,7 @@ object KodaCloud {
                 if (CloudLibrary.isSavedKey(key)) return applySaved(key, value)
                 if (!key.startsWith("song:")) return false
                 val id = key.removePrefix("song:")
-                val liked = LikedSongsRepository(app)
+                val liked = LikedSongsRepository(app, profile)
                 if (value == null) {
                     if (liked.isLiked(id)) liked.unlikeSong(id)
                 } else {
@@ -818,7 +838,7 @@ object KodaCloud {
                 }
             }
             "playlists" -> {
-                val playlists = PlaylistRepository(app)
+                val playlists = PlaylistRepository(app, profile)
                 val existing = playlists.userPlaylists.value.find { CloudLibrary.canonicalUuid(it.id) == key }
                 if (value == null) {
                     existing?.let { playlists.deletePlaylist(it.id) }
@@ -846,7 +866,7 @@ object KodaCloud {
 
     /** A saved album or YouTube playlist from another device, or its removal. */
     private fun applySaved(key: String, value: String?): Boolean {
-        val saved = SavedPlaylistsRepository(app)
+        val saved = SavedPlaylistsRepository(app, profile)
         val existing = saved.savedPlaylists.value.firstOrNull { OfflineKeeper.savedKey(it) == key }
         if (value == null) {
             existing?.let { saved.remove(it.id) }
@@ -865,7 +885,7 @@ object KodaCloud {
      * after this pull, writes its removal, as every device does.
      */
     private fun applyKeepOffline(items: List<CloudLibrary.Item>) {
-        val saved = SavedPlaylistsRepository(app).savedPlaylists.value.mapNotNullTo(HashSet()) { OfflineKeeper.savedKey(it) }
+        val saved = SavedPlaylistsRepository(app, profile).savedPlaylists.value.mapNotNullTo(HashSet()) { OfflineKeeper.savedKey(it) }
         for (item in items) {
             val known = mirror.version(KEEP_OFFLINE, item.key)
             if (known != null && known >= item.version) continue
@@ -898,8 +918,7 @@ object KodaCloud {
         }
         if (plays.isEmpty() && clears.isEmpty()) return
         historyChanged = true
-        if (ProfileManager.activeProfileId(app) != profile) return
-        val stats = StatsRepository(app)
+        val stats = StatsRepository(app, profile)
         for (clear in clears) stats.applySyncedClear(clear.from, clear.to, clear.song)
         stats.mergeSynced(plays.filter { history.isShown(it.songId, it.at) }.mapNotNull { it.toEntry() })
     }
@@ -961,7 +980,7 @@ object KodaCloud {
      * mode, or a server that doesn't list `inbox`.
      */
     internal suspend fun sendToInbox(to: String, action: String, item: JSONObject): Boolean = withContext(confined) {
-        openActiveProfile()
+        settleOnActiveProfile()
         val account = handle ?: return@withContext false
         val origin = origin ?: return@withContext false
         if (_state.value.isRemoved || ThemePreferences.isLocalOnly(app)) return@withContext false
@@ -1210,7 +1229,7 @@ object KodaCloud {
      * with the old keys reads nothing from now on.
      */
     suspend fun recover(server: String, words: String) = withContext(confined) {
-        openActiveProfile()
+        settleOnActiveProfile()
         val origin = origin(server)
         val http = CloudHttp(origin)
         val started = CloudCore.call("recovery.start", "origin" to origin, "words" to words)
@@ -1368,7 +1387,7 @@ object KodaCloud {
         }
         if (editLists(account, lists)) wrote = true
         // What this device has now: a playlist missing from here later was deleted here.
-        val here = PlaylistRepository(app).userPlaylists.value.mapNotNull { CloudLibrary.canonicalUuid(it.id) }.toSet()
+        val here = PlaylistRepository(app, profile).userPlaylists.value.mapNotNull { CloudLibrary.canonicalUuid(it.id) }.toSet()
         listsKnownKey?.let { prefs().edit().putStringSet(it, here).apply() }
         save()
         return wrote
@@ -1377,7 +1396,7 @@ object KodaCloud {
     /** Shows the merged playlists [ids] here as the client reads them: changed, added or deleted. */
     private suspend fun applyLists(lists: Long, ids: List<String>, takeOffline: Boolean = true) {
         if (ids.isEmpty()) return
-        val repo = PlaylistRepository(app)
+        val repo = PlaylistRepository(app, profile)
         for (id in ids) {
             val existing = repo.userPlaylists.value.find { CloudLibrary.canonicalUuid(it.id) == id }
             val shown = runCatching { CloudCore.call("playlists.get", "playlists" to lists, "id" to id).optJSONObject("playlist") }
@@ -1415,7 +1434,7 @@ object KodaCloud {
         for (i in 0 until all.length()) all.optJSONObject(i)?.let { shown[it.optString("id")] = it }
         val out = ArrayList<Pair<String, JSONObject?>>()
         val here = HashSet<String>()
-        for (p in PlaylistRepository(app).userPlaylists.value) {
+        for (p in PlaylistRepository(app, profile).userPlaylists.value) {
             val id = CloudLibrary.canonicalUuid(p.id) ?: continue
             here += id
             val current = shown[id]
@@ -1462,7 +1481,7 @@ object KodaCloud {
         val key = ownOfflineFedKey ?: return
         if (prefs().getBoolean(key, false)) return
         val all = runCatching { CloudCore.call("playlists.list", "playlists" to lists).optJSONArray("playlists") }.getOrNull() ?: return
-        val here = PlaylistRepository(app).userPlaylists.value
+        val here = PlaylistRepository(app, profile).userPlaylists.value
         for (i in 0 until all.length()) {
             val p = all.optJSONObject(i) ?: continue
             if (!p.optBoolean("offline")) continue

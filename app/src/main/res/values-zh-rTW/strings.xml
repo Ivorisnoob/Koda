@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">標準</string>
 
     <string name="profiles_title">個人資料</string>
-    <string name="profiles_description">訂閱項目與隱藏的推薦內容會依個人資料分開保存。播放清單、喜歡的歌曲和下載內容則為共用。</string>
     <string name="add_youtube_account">新增 YouTube 帳戶</string>
     <string name="add_youtube_account_subtitle">登入另一個 Google 帳戶</string>
     <string name="add_device_profile">在這部裝置上新增資料</string>

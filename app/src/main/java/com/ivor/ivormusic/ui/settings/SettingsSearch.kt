@@ -89,6 +89,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -253,6 +254,14 @@ internal fun buildSettingsSearchIndex(
     entry(
         "sync_threshold", stringResource(R.string.sp_sync_threshold), "Account", Icons.Rounded.Timer,
         listOf("sync", "threshold", "history", "seconds", "count", "play", "report", "youtube")
+    ) { onOpenPage(SettingsPage.ACCOUNT) }
+    entry(
+        "separate_settings", stringResource(R.string.ac_separate_settings), "Account", Icons.Rounded.Tune,
+        listOf("profile", "account", "settings", "separate", "own", "each", "shared")
+    ) { onOpenPage(SettingsPage.ACCOUNT) }
+    entry(
+        "mode_profiles", stringResource(R.string.ac_mode_profiles), "Account", Icons.Rounded.SwitchAccount,
+        listOf("profile", "account", "music mode", "video mode", "separate", "different", "two accounts")
     ) { onOpenPage(SettingsPage.ACCOUNT) }
     entry(
         "cookies", stringResource(R.string.sp_replace_session_cookies), "Account", Icons.Rounded.Cookie,

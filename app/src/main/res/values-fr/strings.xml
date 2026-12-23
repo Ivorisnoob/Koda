@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standard</string>
 
     <string name="profiles_title">Profils</string>
-    <string name="profiles_description">Les abonnements et les recommandations masquées sont conservés par profil. Les playlists, les titres aimés et les téléchargements sont partagés.</string>
     <string name="add_youtube_account">Ajouter un compte YouTube</string>
     <string name="add_youtube_account_subtitle">Se connecter avec un autre compte Google</string>
     <string name="add_device_profile">Ajouter un profil sur cet appareil</string>
@@ -446,10 +445,8 @@
     <string name="ac_stat_searches">Recherches récentes</string>
     <string name="ac_stat_subs">Abonnements de l\'appareil</string>
     <string name="ac_stat_hidden">Chaînes masquées</string>
-    <string name="ac_stat_saved_playlists">Playlists enregistrées</string>
     <string name="ac_stat_dl_songs">Titres téléchargés</string>
     <string name="ac_stat_dl_videos">Vidéos téléchargées</string>
-    <string name="ac_data_note">L\'historique, les J\'aime et les abonnements appartiennent à chaque profil. Les playlists, les téléchargements et les paramètres sont partagés par tous les profils de cet appareil.</string>
     <string name="ac_manage_profiles">Ajouter ou supprimer des profils</string>
     <string name="ac_manage_profiles_sub">Ajoutez un autre compte ou un profil d\'appareil, ou supprimez-en un</string>
     <string name="ac_section_privacy">Confidentialité</string>

@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Tiêu chuẩn</string>
 
     <string name="profiles_title">Hồ sơ</string>
-    <string name="profiles_description">Đăng ký kênh và đề xuất đã ẩn được giữ riêng cho từng hồ sơ. Danh sách phát, bài đã thích và mục tải xuống dùng chung.</string>
     <string name="add_youtube_account">Thêm tài khoản YouTube</string>
     <string name="add_youtube_account_subtitle">Đăng nhập bằng tài khoản Google khác</string>
     <string name="add_device_profile">Thêm hồ sơ trên máy này</string>

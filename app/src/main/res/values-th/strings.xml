@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">มาตรฐาน</string>
 
     <string name="profiles_title">โปรไฟล์</string>
-    <string name="profiles_description">การติดตามและรายการที่ซ่อนไว้จะแยกตามโปรไฟล์ เพลย์ลิสต์ เพลงที่ถูกใจ และไฟล์ดาวน์โหลดใช้ร่วมกัน</string>
     <string name="add_youtube_account">เพิ่มบัญชี YouTube</string>
     <string name="add_youtube_account_subtitle">ลงชื่อเข้าใช้ด้วยบัญชี Google อื่น</string>
     <string name="add_device_profile">เพิ่มโปรไฟล์ในเครื่องนี้</string>

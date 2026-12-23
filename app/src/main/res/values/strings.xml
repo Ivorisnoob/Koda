@@ -378,10 +378,22 @@
     <string name="ac_stat_searches">Recent searches</string>
     <string name="ac_stat_subs">Device subscriptions</string>
     <string name="ac_stat_hidden">Hidden channels</string>
-    <string name="ac_stat_saved_playlists">Saved playlists</string>
+    <string name="ac_stat_playlists">Playlists</string>
     <string name="ac_stat_dl_songs">Downloaded songs</string>
     <string name="ac_stat_dl_videos">Downloaded videos</string>
-    <string name="ac_data_note">History, likes and subscriptions belong to each profile. Playlists, downloads and settings are shared by every profile on this device.</string>
+    <string name="ac_profile_note">Playlists, history, likes and subscriptions belong to each profile. Downloads are shared, so nothing is stored twice.</string>
+    <string name="ac_section_separate">Keep apart</string>
+    <string name="ac_separate_settings">Separate settings for each profile</string>
+    <string name="ac_separate_settings_on">Look, playback and the rest change with the profile</string>
+    <string name="ac_separate_settings_off">Every profile uses the same settings</string>
+    <string name="ac_separate_settings_info">Each profile starts with the settings you have now, and changes you make after that stay with the profile you made them in. Turning this off gives every profile the settings in use now. Storage, downloads, the daily time limit, notifications for new uploads and Local only stay the same for all profiles.</string>
+    <string name="ac_mode_profiles">Different profiles for music and videos</string>
+    <string name="ac_mode_profiles_on">Koda changes profile when you change mode</string>
+    <string name="ac_mode_profiles_off">Music and videos use the same profile</string>
+    <string name="ac_mode_profiles_one">Add another profile to use this</string>
+    <string name="ac_mode_profiles_info">Pick one profile for music mode and one for video mode, and Koda moves between them as you change mode. Music still playing in video mode counts for the music profile. Switching profile yourself changes the one for the mode you are in.</string>
+    <string name="ac_mode_music">Music profile</string>
+    <string name="ac_mode_video">Video profile</string>
     <string name="ac_manage_profiles">Add or remove profiles</string>
     <string name="ac_manage_profiles_sub">Add another account or a device profile, or remove one</string>
     <string name="ac_section_privacy">Privacy</string>
@@ -2223,7 +2235,7 @@
 
     <!-- Profile switcher -->
     <string name="profiles_title">Profiles</string>
-    <string name="profiles_description">Subscriptions and hidden recommendations are kept per profile. Playlists, liked songs and downloads are shared.</string>
+    <string name="profiles_kept_apart">Playlists, history, likes and subscriptions are kept for each profile. Downloads are shared.</string>
     <string name="add_youtube_account">Add YouTube account</string>
     <string name="add_youtube_account_subtitle">Sign in to another Google account</string>
     <string name="add_device_profile">Add profile on this device</string>

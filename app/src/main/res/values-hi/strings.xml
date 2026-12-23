@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">मानक</string>
 
     <string name="profiles_title">प्रोफ़ाइल</string>
-    <string name="profiles_description">सब्सक्रिप्शन और छिपाई गई सिफ़ारिशें हर प्रोफ़ाइल के लिए अलग हैं। प्लेलिस्ट, पसंदीदा गाने और डाउनलोड साझा हैं।</string>
     <string name="add_youtube_account">YouTube खाता जोड़ें</string>
     <string name="add_youtube_account_subtitle">दूसरे Google खाते से साइन इन करें</string>
     <string name="add_device_profile">इस डिवाइस पर प्रोफ़ाइल जोड़ें</string>
@@ -445,10 +444,8 @@
     <string name="ac_stat_searches">हाल की खोजें</string>
     <string name="ac_stat_subs">डिवाइस सब्सक्रिप्शन</string>
     <string name="ac_stat_hidden">छिपे हुए चैनल</string>
-    <string name="ac_stat_saved_playlists">सहेजी गई प्लेलिस्ट</string>
     <string name="ac_stat_dl_songs">डाउनलोड किए गाने</string>
     <string name="ac_stat_dl_videos">डाउनलोड किए वीडियो</string>
-    <string name="ac_data_note">हिस्ट्री, पसंद और सब्सक्रिप्शन हर प्रोफ़ाइल के अपने होते हैं। प्लेलिस्ट, डाउनलोड और सेटिंग्स इस डिवाइस की सभी प्रोफ़ाइल में साझा होते हैं।</string>
     <string name="ac_manage_profiles">प्रोफ़ाइल जोड़ें या हटाएं</string>
     <string name="ac_manage_profiles_sub">दूसरा खाता या डिवाइस प्रोफ़ाइल जोड़ें, या कोई हटाएं</string>
     <string name="ac_section_privacy">निजता</string>

@@ -5286,7 +5286,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var playHistoryProfileId: String? = null
 
     private fun activeProfileIdNow(): String =
-        com.ivor.ivormusic.data.ProfileManager.requireActiveProfileId(getApplication())
+        com.ivor.ivormusic.data.ModeAccounts.musicProfileId(getApplication())
 
     fun loadPlayHistory() {
         viewModelScope.launch {

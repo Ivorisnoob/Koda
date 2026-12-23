@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * - **Search extractor/page caches**, which hold personalised results.
  * - **The expired verdict**, which is per-profile and has to be re-read.
  * - **The process-wide profile-scoped stores** - watch history, local
- *   subscriptions, the blocklist, upload mutes and liked songs - whose stored
+ *   subscriptions, the blocklist, upload mutes, liked songs and playlists - whose stored
  *   keys are per-profile but whose flows are shared, so the new profile would
  *   otherwise be shown the previous one's until something reloaded them, and
  *   the next write would store the previous one's data under the new key.
@@ -227,6 +227,9 @@ class AccountSwitcher(context: Context) {
          */
         internal fun prepareForActiveProfile(context: Context) {
             val appContext = context.applicationContext
+            // First: which profile music belongs to depends on it.
+            ModeAccounts.adoptActive(appContext)
+            ProfileSettings.follow(appContext)
             YouTubeRepository.invalidateSessionScopedCaches(appContext)
             LocalSubscriptionsRepository.reloadForActiveProfile(appContext)
             NotInterestedRepository.reloadForActiveProfile(appContext)
@@ -234,12 +237,17 @@ class AccountSwitcher(context: Context) {
             UploadCheckRepository.reloadForActiveProfile(appContext)
             LikedSongsRepository.reloadForActiveProfile(appContext)
             TasteProfileStore.reloadForActiveProfile(appContext)
+            PlaylistRepository.reloadForActiveProfile(appContext)
+            SavedPlaylistsRepository.reloadForActiveProfile(appContext)
+            HiddenPlaylistsRepository.reloadForActiveProfile(appContext)
+            PlaylistModeStore.reloadForActiveProfile(appContext)
+            LocalVideoPlaylistsRepository.reloadForActiveProfile(appContext)
         }
 
         /**
          * Give a brand-new profile a copy of everything that belongs to
          * [fromProfileId]: listening, search and watch history, likes, local
-         * subscriptions, the blocklist and upload mutes.
+         * subscriptions, the blocklist, upload mutes and playlists.
          *
          * Used when signing in from a device-only profile, which creates a
          * new YouTube profile rather than converting the local one. Without
@@ -258,6 +266,8 @@ class AccountSwitcher(context: Context) {
             NotInterestedRepository.copyProfileData(appContext, fromProfileId, toProfileId)
             UploadCheckRepository.copyProfileData(appContext, fromProfileId, toProfileId)
             TasteProfileStore.copyProfileData(appContext, fromProfileId, toProfileId)
+            ProfilePlaylists.copyProfileData(appContext, fromProfileId, toProfileId)
+            ProfileStore.forget(toProfileId)
         }
     }
 }

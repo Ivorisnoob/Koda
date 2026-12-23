@@ -1026,7 +1026,6 @@
     </plurals>
     <!-- Profile switcher -->
     <string name="profiles_title">Perfis</string>
-    <string name="profiles_description">As inscrições e as recomendações ocultas são mantidas por perfil. Playlists, músicas curtidas e downloads são compartilhados.</string>
     <string name="add_youtube_account">Adicionar conta do YouTube</string>
     <string name="add_youtube_account_subtitle">Fazer login em outra conta do Google</string>
     <string name="add_device_profile">Adicionar perfil neste dispositivo</string>
@@ -1461,10 +1460,8 @@
     <string name="ac_stat_searches">Pesquisas recentes</string>
     <string name="ac_stat_subs">Inscrições do dispositivo</string>
     <string name="ac_stat_hidden">Canais ocultos</string>
-    <string name="ac_stat_saved_playlists">Playlists salvas</string>
     <string name="ac_stat_dl_songs">Músicas baixadas</string>
     <string name="ac_stat_dl_videos">Vídeos baixados</string>
-    <string name="ac_data_note">Histórico, curtidas e inscrições pertencem a cada perfil. Playlists, downloads e configurações são compartilhados por todos os perfis deste dispositivo.</string>
     <string name="ac_manage_profiles">Adicionar ou remover perfis</string>
     <string name="ac_manage_profiles_sub">Adicione outra conta ou um perfil do dispositivo, ou remova um</string>
     <string name="ac_section_privacy">Privacidade</string>

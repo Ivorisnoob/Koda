@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">قياسي</string>
 
     <string name="profiles_title">الملفات الشخصية</string>
-    <string name="profiles_description">تُحفظ الاشتراكات والتوصيات المخفية لكل ملف شخصي. قوائم التشغيل والأغاني المفضلة والتنزيلات مشتركة.</string>
     <string name="add_youtube_account">إضافة حساب YouTube</string>
     <string name="add_youtube_account_subtitle">تسجيل الدخول بحساب Google آخر</string>
     <string name="add_device_profile">إضافة ملف شخصي على هذا الجهاز</string>

@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Стандартна</string>
 
     <string name="profiles_title">Профілі</string>
-    <string name="profiles_description">Підписки та приховані рекомендації зберігаються окремо для кожного профілю. Плейлісти, сподобані пісні та завантаження спільні.</string>
     <string name="add_youtube_account">Додати акаунт YouTube</string>
     <string name="add_youtube_account_subtitle">Увійти через інший акаунт Google</string>
     <string name="add_device_profile">Додати профіль на цьому пристрої</string>

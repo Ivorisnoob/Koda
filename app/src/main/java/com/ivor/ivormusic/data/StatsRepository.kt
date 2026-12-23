@@ -48,7 +48,8 @@ data class PlayHistoryEntry(
  * repository state: nothing is kept once it is told.
  */
 object HistorySync {
-    data class Removal(val songId: String?, val from: Long, val to: Long)
+    /** [profileId]: the profile whose history it was taken out of. */
+    data class Removal(val profileId: String, val songId: String?, val from: Long, val to: Long)
 
     private val _removals = kotlinx.coroutines.flow.MutableSharedFlow<Removal>(extraBufferCapacity = 64)
     val removals: kotlinx.coroutines.flow.SharedFlow<Removal> = _removals
@@ -118,11 +119,16 @@ data class ArtistStats(
  * The file is resolved on every call rather than captured, because an
  * instance outlives a profile switch - and resolved once per locked operation,
  * so a read-modify-write cannot read one profile's file and write another's.
+ *
+ * Listening is music's, so the file is that of the profile music belongs to
+ * ([ModeAccounts.musicProfileId]), unless the instance is given a [profileId]
+ * to keep to.
  */
-class StatsRepository(private val context: Context) {
+class StatsRepository(private val context: Context, private val profileId: String? = null) {
 
-    private fun historyFile(): File =
-        historyFileFor(context, ProfileManager.requireActiveProfileId(context))
+    private fun target(): String = profileId ?: ModeAccounts.musicProfileId(context)
+
+    private fun historyFile(): File = historyFileFor(context, target())
 
     /**
      * Record a play. Returns the entry written, so the caller can keep its
@@ -350,12 +356,13 @@ class StatsRepository(private val context: Context) {
     suspend fun removeEntry(songId: String, timestamp: Long): List<PlayHistoryEntry> =
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                val historyFile = historyFile()
+                val target = target()
+                val historyFile = historyFileFor(context, target)
                 val remaining = readHistory(historyFile).filterNot {
                     it.songId == songId && it.timestamp == timestamp
                 }
                 writeHistory(historyFile, remaining)
-                HistorySync.emit(HistorySync.Removal(songId, timestamp, timestamp))
+                HistorySync.emit(HistorySync.Removal(target, songId, timestamp, timestamp))
                 remaining
             }
         }
@@ -367,10 +374,11 @@ class StatsRepository(private val context: Context) {
     suspend fun removeAllPlaysOf(songId: String): List<PlayHistoryEntry> =
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                val historyFile = historyFile()
+                val target = target()
+                val historyFile = historyFileFor(context, target)
                 val remaining = readHistory(historyFile).filterNot { it.songId == songId }
                 writeHistory(historyFile, remaining)
-                HistorySync.emit(HistorySync.Removal(songId, 0L, System.currentTimeMillis()))
+                HistorySync.emit(HistorySync.Removal(target, songId, 0L, System.currentTimeMillis()))
                 remaining
             }
         }
@@ -388,10 +396,11 @@ class StatsRepository(private val context: Context) {
 
     suspend fun clearHistory() = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val historyFile = historyFile()
+            val target = target()
+            val historyFile = historyFileFor(context, target)
             if (historyFile.exists()) historyFile.delete()
             forget(historyFile)
-            HistorySync.emit(HistorySync.Removal(null, 0L, System.currentTimeMillis()))
+            HistorySync.emit(HistorySync.Removal(target, null, 0L, System.currentTimeMillis()))
         }
     }
 

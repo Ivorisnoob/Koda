@@ -153,7 +153,6 @@
     <string name="vpc_quality_standard">Standaard</string>
 
     <string name="profiles_title">Profielen</string>
-    <string name="profiles_description">Abonnementen en verborgen aanbevelingen worden per profiel bewaard. Afspeellijsten, favorieten en downloads worden gedeeld.</string>
     <string name="add_youtube_account">YouTube-account toevoegen</string>
     <string name="add_youtube_account_subtitle">Log in met een ander Google-account</string>
     <string name="add_device_profile">Profiel op dit apparaat toevoegen</string>
