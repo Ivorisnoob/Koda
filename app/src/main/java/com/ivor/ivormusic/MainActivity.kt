@@ -1641,6 +1641,7 @@ fun MusicApp(
                     onAmoledThemeToggle = onAmoledThemeToggle,
                     colorPalette = colorPalette,
                     onNavigateToColorPalette = { navController.navigate("color_palette") },
+                    onColorPaletteChange = onColorPaletteChange,
                     paletteStyle = paletteStyle,
                     onNavigateToSubscriptions = { navController.navigate("subscriptions") },
                     onNavigateToNotInterested = { navController.navigate("not_interested") },

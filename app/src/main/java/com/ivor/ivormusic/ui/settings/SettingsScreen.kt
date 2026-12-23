@@ -48,11 +48,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -61,13 +61,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -84,7 +82,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Interests
@@ -92,12 +89,9 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.NotInterested
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.SignalCellularAlt
@@ -107,7 +101,6 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.ToggleOn
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.BugReport
@@ -142,8 +135,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -172,7 +163,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -198,7 +188,6 @@ import com.ivor.ivormusic.data.SessionManager
 import com.ivor.ivormusic.data.UI_SCALE_DEFAULT
 import com.ivor.ivormusic.data.SegmentAction
 import com.ivor.ivormusic.data.SponsorCategory
-import androidx.compose.material.icons.rounded.MoneyOff
 import androidx.compose.ui.res.pluralStringResource
 import kotlin.math.roundToInt
 import com.ivor.ivormusic.data.ThemePreferences
@@ -215,7 +204,6 @@ import com.ivor.ivormusic.data.MotionArtworkQuality
 import com.ivor.ivormusic.data.PlayerStyle
 import com.ivor.ivormusic.ui.theme.ThemeMode
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -284,7 +272,6 @@ internal enum class SettingsPage {
     APP_ICON,
     BACKUP,
     MINI_PLAYER,
-    CUSTOMIZATION,
     HOME_NAVIGATION,
     GESTURES,
     VIDEO_PLAYER,
@@ -293,27 +280,21 @@ internal enum class SettingsPage {
     STANDBY,
     LOSSLESS,
     PROXY,
-    FESTIVE_SNOW;
+    FESTIVE_SNOW,
 
-    /**
-     * Where back goes from this page. Most pages are opened from the hub;
-     * a nested one returns to the page that opened it, because what it holds
-     * is usually adjusted more than once before it is right.
-     */
-    val parent: SettingsPage
-        get() = when (this) {
-            APPEARANCE, APP_ICON, DISPLAY_SIZE, PLAYER, MINI_PLAYER,
-            HOME_NAVIGATION, GESTURES, VIDEO_PLAYER, VIDEO_FEED, VIDEO_SHADERS, STANDBY, LYRICS_APPEARANCE,
-            FESTIVE_SNOW -> CUSTOMIZATION
-            VIDEO_HOME -> CONTENT
-            LOSSLESS -> ADVANCED
-            else -> HUB
-        }
-
-    /** The hub row this page lives under: itself, or the top of its chain of parents. */
-    val root: SettingsPage
-        get() = if (this == HUB || parent == HUB) this else parent.root
+    // The eight groups behind All settings; what each holds is in SettingsGroup.
+    GROUP_LOOK,
+    GROUP_HOME,
+    GROUP_MUSIC,
+    GROUP_VIDEO,
+    GROUP_SOUND,
+    GROUP_DOWNLOADS,
+    GROUP_ACCOUNT,
+    GROUP_APP
 }
+
+/** The deepest the pages stack: a group, a page in it, and what that opens in turn. */
+private const val SETTINGS_PAGE_LAYERS = 4
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -489,7 +470,8 @@ fun SettingsScreen(
     rotateWithDevice: Boolean = false,
     onRotateWithDeviceToggle: (Boolean) -> Unit = {},
     /** Opens taste setup to review or change the saved picks. */
-    onNavigateToTaste: () -> Unit = {}
+    onNavigateToTaste: () -> Unit = {},
+    onColorPaletteChange: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val sessionManager = remember { SessionManager(context) }
@@ -542,7 +524,15 @@ fun SettingsScreen(
     // Saveable because the palette, Subscriptions and a few others are routes of
     // their own: going to one takes Settings out of composition, and plain
     // remember came back from it on the hub rather than the page that opened it.
-    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsPage.HUB) }
+    //
+    // The pages open now, outermost first, and empty on the front page. A trail
+    // rather than one page with a fixed parent, because back returns to
+    // wherever the page was opened from: the same page can be reached from its
+    // group, from another page, from Basics and from the search.
+    var trail by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<SettingsPage>()) }
+    val page = trail.lastOrNull() ?: SettingsPage.HUB
+    // Which half of the front page a phone shows. Settings opens on Basics.
+    var showAllSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     // A result picked from the search: its page scrolls to the row and pulses it.
     val settingsJump = remember { SettingsJumpState() }
@@ -553,18 +543,38 @@ fun SettingsScreen(
     // away - which would cancel a backup half written or a restore half
     // applied. While it is busy the page stays where it is.
     var backupBusy by remember { mutableStateOf(false) }
-    val openPage: (SettingsPage) -> Unit = { target -> if (!backupBusy) page = target }
 
-    // List-detail on a window wide enough for both: the hub stays on the
-    // start side and the open category fills the rest, rather than a phone's
-    // one-screen-at-a-time stack stretched across a tablet. The hub is still
-    // the same composable and the pages the same pages; only where they sit
-    // changes. "No page open" means the first category is shown, because an
-    // empty detail pane is a hole in the screen rather than a state.
+    // List-detail on a window wide enough for both: a slim sidebar on the start
+    // side and the open page beside it, rather than a phone's
+    // one-screen-at-a-time stack stretched across a tablet. The pages are the
+    // same pages; only where they sit changes. With none open it shows Basics.
     val settingsWindow = com.ivor.ivormusic.ui.theme.currentWindowLayout()
     val twoPane = settingsWindow.supportsTwoPanes
-    val detailPage = if (page == SettingsPage.HUB) SettingsPage.ACCOUNT else page
-    val nestedPage = page != SettingsPage.HUB && page.parent != SettingsPage.HUB
+    val nestedPage = trail.size > 1
+
+    // Opened from the front: the switch, a search result, a Basics row. Beside
+    // the sidebar a page inside a group brings its group along, so there is a
+    // way back to its neighbours.
+    val openPage: (SettingsPage) -> Unit = { target ->
+        if (!backupBusy) {
+            if (target == SettingsPage.HUB) {
+                searchQuery = ""
+                showAllSettings = false
+            }
+            val group = SettingsGroup.of(target)?.page
+            trail = when {
+                target == SettingsPage.HUB -> emptyList()
+                twoPane && group != null && group != target -> listOf(group, target)
+                else -> listOf(target)
+            }
+        }
+    }
+    // Both name the page they act from, so a second tap that lands while the
+    // first is still sliding does nothing rather than stacking a page twice.
+    val openFrom: (SettingsPage, SettingsPage) -> Unit = { from, target ->
+        if (page == from && !backupBusy) trail = trail + target
+    }
+    val backFrom: (SettingsPage) -> Unit = { from -> if (page == from) trail = trail.dropLast(1) }
 
     /**
      * Back unwinds one step at a time: an open page returns to the hub, then a
@@ -590,9 +600,9 @@ fun SettingsScreen(
     val peel = remember { Animatable(0f) }
     var isPeeling by remember { mutableStateOf(false) }
     var peelCommitted by remember { mutableStateOf(false) }
-    // Whether the gesture in hand began on a page opened from another page,
-    // so it is that page's parent it uncovers rather than the hub.
-    var peelNested by remember { mutableStateOf(false) }
+    // How deep the page the gesture in hand is carrying away sat, so the one
+    // it uncovers is the layer below rather than always the hub.
+    var peelDepth by remember { mutableStateOf(0) }
     // +1 when the finger came from the left edge, so the page leaves the way
     // the hand is already moving. Physical, so it needs no RTL adjustment.
     var peelSign by remember { mutableFloatStateOf(1f) }
@@ -608,7 +618,7 @@ fun SettingsScreen(
         if (twoPane) {
             try {
                 events.collect { }
-                if (nestedPage) page = page.parent else searchQuery = ""
+                if (nestedPage) trail = trail.dropLast(1) else searchQuery = ""
             } catch (cancelled: CancellationException) {
                 // Nothing moved, so there is nothing to spring back.
             }
@@ -619,7 +629,7 @@ fun SettingsScreen(
         try {
             events.collect { event ->
                 if (!hasPage) return@collect
-                if (!dragged) peelNested = page.parent != SettingsPage.HUB
+                if (!dragged) peelDepth = trail.size - 1
                 dragged = true
                 isPeeling = true
                 peelSign = if (event.swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
@@ -636,12 +646,12 @@ fun SettingsScreen(
                             stiffness = Spring.StiffnessMedium
                         )
                     )
-                    page = page.parent
+                    trail = trail.dropLast(1)
                 }
                 // A button press, or three-button navigation: no gesture to
                 // continue from, so the ordinary transition is still the right
                 // one and the peel stays out of it entirely.
-                hasPage -> page = page.parent
+                hasPage -> trail = trail.dropLast(1)
                 else -> searchQuery = ""
             }
         } catch (cancelled: CancellationException) {
@@ -693,8 +703,8 @@ fun SettingsScreen(
         }
     }
 
-    // Any landing, not only the hub: a page under Customization goes back to
-    // Customization, and a peel left committed there would hold that page in
+    // Any landing, not only the hub: a page in a group goes back to its
+    // group, and a peel left committed there would hold that page in
     // the shrunken layer the gesture drew.
     LaunchedEffect(page) {
         if (peelCommitted) {
@@ -779,7 +789,101 @@ fun SettingsScreen(
         supportsLiveUpdates = ThemePreferences.SUPPORTS_LIVE_UPDATES
     )
 
+    // What each page is set to, shown on its row so "what is this set to?" is
+    // answered without opening anything. Rows that read their own store make
+    // their own value (SettingsPageRow).
+    val themeLabel = stringResource(
+        when (currentThemeMode) {
+            ThemeMode.SYSTEM -> R.string.st_theme_system
+            ThemeMode.LIGHT -> R.string.st_theme_light
+            ThemeMode.DARK -> R.string.st_theme_dark
+        }
+    )
+    val hapticsLabel = stringResource(
+        when (hapticsLevel) {
+            "off" -> R.string.haptic_level_off
+            "subtle" -> R.string.haptic_level_subtle
+            "expressive" -> R.string.haptic_level_rich
+            else -> R.string.haptic_level_balanced
+        }
+    )
+    val activeSegments = sponsorBlockActions.count { it.value != SegmentAction.IGNORE }
+    // Re-read when the open page changes, so a backup just made shows its time.
+    val backupValue = remember(page) { lastBackupLine(BackupRepository.lastBackupAt(context)) }
+    val pageValues: Map<SettingsPage, String> = mapOf(
+        SettingsPage.ACCOUNT to key(accountRefreshKey) {
+            if (!isLoggedIn) stringResource(R.string.st_not_signed_in)
+            else sessionManager.getUserName() ?: stringResource(R.string.st_signed_in)
+        },
+        SettingsPage.APPEARANCE to themeLabel + ", " +
+            (com.ivor.ivormusic.ui.theme.findPalette(colorPalette)?.name
+                ?: stringResource(R.string.st_colour_wallpaper)),
+        SettingsPage.APP_ICON to stringResource(remember(appIcon) { AppIcon.fromId(appIcon) }.titleRes),
+        SettingsPage.DISPLAY_SIZE to "${(uiScale * 100).roundToInt()}%",
+        SettingsPage.HOME_NAVIGATION to stringResource(
+            if (spotlightHome) R.string.sp_home_spotlight else R.string.sp_home_classic
+        ) + ", " + stringResource(
+            if (nonExpressiveNavigationBar) R.string.sp_nav_standard else R.string.sp_nav_floating
+        ),
+        SettingsPage.PLAYER to com.ivor.ivormusic.ui.player.playerStyleInfo(playerStyle).label,
+        SettingsPage.LYRICS to
+            if (lyricsConfiguration.remoteEnabled && lyricsConfiguration.enabledProviders.isNotEmpty()) {
+                stringResource(
+                    R.string.lyrics_provider_summary,
+                    lyricsConfiguration.enabledProviders.size,
+                    lyricsConfiguration.enabledProviders.first()
+                )
+            } else {
+                stringResource(R.string.lyrics_local_only)
+            },
+        SettingsPage.GESTURES to stringResource(R.string.cz_gestures_value, hapticsLabel),
+        SettingsPage.CONTENT to when {
+            localOnlyMode -> "Local only, offline"
+            videoMode -> "Video mode"
+            else -> "Music mode"
+        },
+        SettingsPage.SUBSCRIPTIONS to subscriptionSourceLabel(subscriptionSource),
+        SettingsPage.SPONSORBLOCK to
+            if (!sponsorBlockEnabled) stringResource(R.string.haptic_level_off)
+            else pluralStringResource(R.plurals.sb_active_categories, activeSegments, activeSegments),
+        SettingsPage.PLAYBACK to "${musicQualityLabel(musicQualityWifi)} music, " +
+            "${videoQualityLabel(videoQualityWifi)} video on Wi-Fi",
+        SettingsPage.STORAGE to (if (privateDownloadsEnabled) "Private downloads" else "Downloads/Koda") + " \u00B7 " +
+            (if (cacheEnabled) "${com.ivor.ivormusic.data.CacheManager.formatSize(currentCacheSize)} cached" else "Caching off"),
+        SettingsPage.LOCAL_LIBRARY to when {
+            !loadLocalSongs -> "Off"
+            excludedFolders.isNotEmpty() ->
+                "On, ${excludedFolders.size} folder${if (excludedFolders.size == 1) "" else "s"} excluded"
+            else -> "On"
+        },
+        SettingsPage.BACKUP to backupValue,
+        SettingsPage.NOTIFICATIONS to when {
+            !canPostPromoted && (liveDownloadUpdates || livePlaybackUpdates) -> "Blocked by system"
+            liveDownloadUpdates && livePlaybackUpdates -> "Downloads and playback"
+            liveDownloadUpdates -> "Downloads only"
+            livePlaybackUpdates -> "Playback only"
+            else -> "Off"
+        },
+        SettingsPage.ADVANCED to stringResource(
+            if (isXiaomiDevice()) R.string.settings_advanced_value_xiaomi else R.string.settings_advanced_value_other
+        )
+    )
+
+    val setUploadNotifications: (Boolean) -> Unit = { enabled ->
+        onUploadNotificationsToggle(enabled)
+        // Turning the bell on is the moment the permission means something;
+        // onboarding may have been skipped. A permanent denial returns at once
+        // without a dialog, which the blocked row on Notifications then covers.
+        if (enabled &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            !canPostNotifications
+        ) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     val pageContent: @Composable (SettingsPage) -> Unit = { currentPage ->
+        val back: () -> Unit = { backFrom(currentPage) }
         when (currentPage) {
             // Nothing on top: the hub below is the screen. Full size
             // rather than empty so this layer measures the same in
@@ -825,21 +929,8 @@ fun SettingsScreen(
                     showAuthDialog = true
                 }
             },
-            onOpenPage = { page = it },
-            onBack = { page = SettingsPage.HUB }
-        )
-
-        SettingsPage.CUSTOMIZATION -> CustomizationSettingsPage(
-            currentThemeMode = currentThemeMode,
-            colorPalette = colorPalette,
-            appIcon = appIcon,
-            uiScale = uiScale,
-            playerStyle = playerStyle,
-            spotlightHome = spotlightHome,
-            nonExpressiveNavigationBar = nonExpressiveNavigationBar,
-            hapticsLevel = hapticsLevel,
-            onOpenPage = { page = it },
-            onBack = { page = SettingsPage.HUB }
+            onOpenPage = { openFrom(currentPage, it) },
+            onBack = back
         )
 
         SettingsPage.APPEARANCE -> AppearanceSettingsPage(
@@ -850,7 +941,7 @@ fun SettingsScreen(
             onNavigateToColorPalette = onNavigateToColorPalette,
             amoledTheme = amoledTheme,
             onAmoledThemeToggle = onAmoledThemeToggle,
-            onBack = { page = SettingsPage.CUSTOMIZATION }
+            onBack = back
         )
 
         SettingsPage.HOME_NAVIGATION -> HomeNavigationSettingsPage(
@@ -861,7 +952,7 @@ fun SettingsScreen(
                 onNonExpressiveNavigationBarToggle,
             rotateWithDevice = rotateWithDevice,
             onRotateWithDeviceToggle = onRotateWithDeviceToggle,
-            onBack = { page = SettingsPage.CUSTOMIZATION }
+            onBack = back
         )
 
         SettingsPage.GESTURES -> GesturesSettingsPage(
@@ -873,21 +964,21 @@ fun SettingsScreen(
             onPlaylistSwipeStartActionChange = onPlaylistSwipeStartActionChange,
             playlistSwipeEndAction = playlistSwipeEndAction,
             onPlaylistSwipeEndActionChange = onPlaylistSwipeEndActionChange,
-            onBack = { page = SettingsPage.CUSTOMIZATION }
+            onBack = back
         )
 
-        SettingsPage.LASTFM -> LastFmSettingsPage(onBack = { page = SettingsPage.HUB })
-        SettingsPage.KODA_CLOUD -> KodaCloudSettingsPage(onBack = { page = SettingsPage.HUB })
-        SettingsPage.LISTENBRAINZ -> ListenBrainzSettingsPage(onBack = { page = SettingsPage.HUB })
+        SettingsPage.LASTFM -> LastFmSettingsPage(onBack = back)
+        SettingsPage.KODA_CLOUD -> KodaCloudSettingsPage(onBack = back)
+        SettingsPage.LISTENBRAINZ -> ListenBrainzSettingsPage(onBack = back)
         SettingsPage.LYRICS_APPEARANCE -> LyricsAppearancePage(
-            onBack = { page = SettingsPage.LYRICS_APPEARANCE.parent }
+            onBack = back
         )
 
         SettingsPage.LYRICS -> LyricsSettingsPage(
-            onOpenAppearance = { page = SettingsPage.LYRICS_APPEARANCE },
+            onOpenAppearance = { openFrom(currentPage, SettingsPage.LYRICS_APPEARANCE) },
             configuration = lyricsConfiguration,
             onChange = onLyricsConfigurationChange,
-            onBack = { page = SettingsPage.HUB }
+            onBack = back
         )
         SettingsPage.SPONSORBLOCK -> SponsorBlockSettingsPage(
             enabled = sponsorBlockEnabled,
@@ -901,7 +992,7 @@ fun SettingsScreen(
             onShowNoticeToggle = onSponsorBlockNoticeToggle,
             minDurationMs = sponsorBlockMinDurationMs,
             onMinDurationChange = onSponsorBlockMinDurationChange,
-            onBack = { page = SettingsPage.HUB }
+            onBack = back
         )
 
         // Back lands on Customization rather than the hub: this page is
@@ -910,11 +1001,11 @@ fun SettingsScreen(
         SettingsPage.DISPLAY_SIZE -> DisplaySizeSettingsPage(
             uiScale = uiScale,
             onUiScaleChange = onUiScaleChange,
-            onBack = { page = SettingsPage.CUSTOMIZATION }
+            onBack = back
         )
 
         SettingsPage.APP_ICON -> AppIconSettingsPage(
-            onBack = { page = SettingsPage.CUSTOMIZATION }
+            onBack = back
         )
 
         SettingsPage.PLAYER -> PlayerSettingsPage(
@@ -932,31 +1023,31 @@ fun SettingsScreen(
             onWaveformSeekBarToggle = onWaveformSeekBarToggle,
             ambientBackground = ambientBackground,
             onAmbientBackgroundToggle = onAmbientBackgroundToggle,
-            onBack = { page = SettingsPage.CUSTOMIZATION }
+            onBack = back
         )
 
         SettingsPage.VIDEO_PLAYER -> VideoPlayerSettingsPage(
-            onBack = { page = SettingsPage.VIDEO_PLAYER.parent }
+            onBack = back
         )
 
         SettingsPage.VIDEO_SHADERS -> VideoShaderSettingsPage(
-            onBack = { page = SettingsPage.VIDEO_SHADERS.parent }
+            onBack = back
         )
 
         SettingsPage.STANDBY -> StandbySettingsPage(
-            onBack = { page = SettingsPage.STANDBY.parent }
+            onBack = back
         )
 
         SettingsPage.FESTIVE_SNOW -> FestiveSnowSettingsPage(
-            onBack = { page = SettingsPage.FESTIVE_SNOW.parent }
+            onBack = back
         )
 
         SettingsPage.VIDEO_FEED -> VideoFeedSettingsPage(
-            onBack = { page = SettingsPage.VIDEO_FEED.parent }
+            onBack = back
         )
 
         SettingsPage.MINI_PLAYER -> MiniPlayerSettingsPage(
-            onBack = { page = SettingsPage.MINI_PLAYER.parent }
+            onBack = back
         )
 
         SettingsPage.PLAYBACK -> PlaybackSettingsPage(
@@ -992,7 +1083,7 @@ fun SettingsScreen(
             frameInterpolationMaxFps = frameInterpolationMaxFps,
             onFrameInterpolationMaxFpsChange = onFrameInterpolationMaxFpsChange,
             onOpenQualityPicker = { qualityDialogTarget = it },
-            onBack = { page = SettingsPage.HUB }
+            onBack = back
         )
 
         SettingsPage.CONTENT -> ContentSettingsPage(
@@ -1024,8 +1115,8 @@ fun SettingsScreen(
             onShowShortsButtons = { showShortsButtonsDialog = true },
             onNavigateToNotInterested = onNavigateToNotInterested,
             onNavigateToTaste = onNavigateToTaste,
-            onNavigateToVideoHome = { page = SettingsPage.VIDEO_HOME },
-            onBack = { page = SettingsPage.HUB }
+            onNavigateToVideoHome = { openFrom(currentPage, SettingsPage.VIDEO_HOME) },
+            onBack = back
         )
 
         SettingsPage.VIDEO_HOME -> VideoHomeSettingsPage(
@@ -1035,7 +1126,7 @@ fun SettingsScreen(
             onDestinationVisibleChange =
                 onVideoHomeDestinationVisibleChange,
             onMoveDestination = onMoveVideoHomeDestination,
-            onBack = { page = SettingsPage.CONTENT },
+            onBack = back,
         )
 
         SettingsPage.SUBSCRIPTIONS -> SubscriptionsSettingsPage(
@@ -1047,7 +1138,7 @@ fun SettingsScreen(
             onSubscriptionRefreshChange = onSubscriptionRefreshChange,
             onNavigateToSubscriptions = onNavigateToSubscriptions,
             onOpenRoutingPicker = { subscriptionDialogTarget = it },
-            onBack = { page = SettingsPage.HUB }
+            onBack = back
         )
 
         SettingsPage.STORAGE -> StorageSettingsPage(
@@ -1067,7 +1158,7 @@ fun SettingsScreen(
             onClearCacheClick = onClearCacheClick,
             onClearVideoCacheClick = onClearVideoCacheClick,
             onClearShortsCacheClick = onClearShortsCacheClick,
-            onBack = { page = SettingsPage.HUB }
+            onBack = back
         )
 
         SettingsPage.NOTIFICATIONS -> NotificationsSettingsPage(
@@ -1077,21 +1168,7 @@ fun SettingsScreen(
             onLivePlaybackUpdatesToggle = onLivePlaybackUpdatesToggle,
             canPostPromoted = canPostPromoted,
             uploadNotificationsEnabled = uploadNotificationsEnabled,
-            onUploadNotificationsToggle = { enabled ->
-                onUploadNotificationsToggle(enabled)
-                // Turning the bell on is the moment the permission
-                // means something; onboarding may have been skipped.
-                // A permanent denial returns at once without a
-                // dialog, which the blocked row below then covers.
-                if (enabled &&
-                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-                    !canPostNotifications
-                ) {
-                    notificationPermissionLauncher.launch(
-                        android.Manifest.permission.POST_NOTIFICATIONS
-                    )
-                }
-            },
+            onUploadNotificationsToggle = setUploadNotifications,
             canPostNotifications = canPostNotifications,
             onOpenAppNotificationSettings = {
                 val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -1108,7 +1185,7 @@ fun SettingsScreen(
                     .promotedNotificationSettingsIntent()
                     ?.let { runCatching { context.startActivity(it) } }
             },
-            onBack = { page = SettingsPage.HUB }
+            onBack = back
         )
 
         SettingsPage.LOCAL_LIBRARY -> LocalLibrarySettingsPage(
@@ -1116,7 +1193,7 @@ fun SettingsScreen(
             onLoadLocalSongsToggle = onLoadLocalSongsToggle,
             excludedFolderCount = excludedFolders.size,
             onOpenFolderExclusion = openFolderExclusion,
-            onBack = { page = SettingsPage.HUB }
+            onBack = back
         )
 
             SettingsPage.ADVANCED -> AdvancedSettingsPage(
@@ -1125,64 +1202,75 @@ fun SettingsScreen(
                 onReportBug = onNavigateToReportBug,
                 onOpenTimeLimit = onNavigateToTimeLimit,
                 onOpenAutoHelp = { showAutoHelpDialog = true },
-                onOpenLossless = { page = SettingsPage.LOSSLESS },
-                onBack = { page = SettingsPage.HUB }
+                onOpenLossless = { openFrom(currentPage, SettingsPage.LOSSLESS) },
+                onBack = back
             )
 
             SettingsPage.LOSSLESS -> LosslessSettingsPage(
-                onBack = { page = SettingsPage.LOSSLESS.parent }
+                onBack = back
             )
 
             SettingsPage.PROXY -> ProxySettingsPage(
-                onBack = { page = SettingsPage.PROXY.parent }
+                onBack = back
             )
 
             SettingsPage.BACKUP -> {
                 // Leaving composition mid-work must not leave the hub locked.
                 DisposableEffect(Unit) { onDispose { backupBusy = false } }
                 BackupScreen(
-                    onBack = { page = SettingsPage.HUB },
+                    onBack = back,
                     contentPadding = PaddingValues(bottom = SettingsMiniPlayerClearance),
                     onBusyChange = { backupBusy = it }
                 )
             }
+
+            SettingsPage.GROUP_LOOK, SettingsPage.GROUP_HOME, SettingsPage.GROUP_MUSIC,
+            SettingsPage.GROUP_VIDEO, SettingsPage.GROUP_SOUND, SettingsPage.GROUP_DOWNLOADS,
+            SettingsPage.GROUP_ACCOUNT, SettingsPage.GROUP_APP ->
+                SettingsGroup.of(currentPage)?.let { group ->
+                    SettingsGroupPage(
+                        group = group,
+                        values = pageValues,
+                        onOpenPage = { openFrom(currentPage, it) },
+                        onShowAbout = { showAboutDialog = true },
+                        onBack = back
+                    )
+                }
         }
     }
 
-    val hubContent: @Composable (selectedPage: SettingsPage?) -> Unit = { selectedPage ->
-        SettingsHub(
-            searchQuery = searchQuery,
-            onSearchQueryChange = { searchQuery = it },
-            searchEntries = searchEntries,
-            isLoggedIn = isLoggedIn,
-            accountRefreshKey = accountRefreshKey,
-            sessionManager = sessionManager,
-            currentThemeMode = currentThemeMode,
+    val basics: @Composable () -> Unit = {
+        SettingsBasics(
+            themeMode = currentThemeMode,
+            onThemeModeChange = onThemeModeChange,
             colorPalette = colorPalette,
-            spotlightHome = spotlightHome,
-            uiScale = uiScale,
-            lyricsConfiguration = lyricsConfiguration,
-            sponsorBlockEnabled = sponsorBlockEnabled,
-            sponsorBlockActions = sponsorBlockActions,
+            onColorPaletteChange = onColorPaletteChange,
+            onMoreColors = onNavigateToColorPalette,
             playerStyle = playerStyle,
-            musicQualityWifi = musicQualityWifi,
-            videoQualityWifi = videoQualityWifi,
-            localOnlyMode = localOnlyMode,
+            onPlayerStyleChange = onPlayerStyleChange,
+            uiScale = uiScale,
+            onUiScaleChange = onUiScaleChange,
+            appIconName = pageValues[SettingsPage.APP_ICON].orEmpty(),
+            onOpenAppIcon = { openPage(SettingsPage.APP_ICON) },
+            localOnly = localOnlyMode,
             videoMode = videoMode,
-            subscriptionSource = subscriptionSource,
-            privateDownloadsEnabled = privateDownloadsEnabled,
-            cacheEnabled = cacheEnabled,
-            currentCacheSize = currentCacheSize,
-            liveDownloadUpdates = liveDownloadUpdates,
-            livePlaybackUpdates = livePlaybackUpdates,
-            canPostPromoted = canPostPromoted,
-            loadLocalSongs = loadLocalSongs,
-            excludedFolderCount = excludedFolders.size,
-            onOpenPage = openPage,
-            onNavigateToBackup = { openPage(SettingsPage.BACKUP) },
-            onShowAbout = { showAboutDialog = true },
-            onBackClick = onBackClick,
-            selectedPage = selectedPage
+            onVideoModeChange = onVideoModeToggle,
+            musicQuality = musicQualityWifi to musicQualityMobile,
+            onMusicQualityChange = { wifi, mobile ->
+                onMusicQualityWifiChange(wifi)
+                onMusicQualityMobileChange(mobile)
+            },
+            videoQuality = videoQualityWifi to videoQualityMobile,
+            onVideoQualityChange = { wifi, mobile ->
+                onVideoQualityWifiChange(wifi)
+                onVideoQualityMobileChange(mobile)
+            },
+            crossfade = crossfadeEnabled,
+            onCrossfadeChange = onCrossfadeEnabledToggle,
+            shorts = shortsEnabled,
+            onShortsChange = onShortsEnabledToggle,
+            uploadNotifications = uploadNotificationsEnabled,
+            onUploadNotificationsChange = setUploadNotifications
         )
     }
 
@@ -1202,34 +1290,37 @@ fun SettingsScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .width((settingsWindow.width * 0.38f).coerceIn(320.dp, 420.dp))
+                    .width((settingsWindow.width * 0.28f).coerceIn(280.dp, 320.dp))
                     .fillMaxHeight()
-                    // Its rows also lead out of Settings altogether, which
-                    // would end a backup or restore in progress the same way.
+                    // Leaving the page would end a backup or restore in
+                    // progress, and every row here leaves it.
                     .coveredBy(backupBusy)
             ) {
-                hubContent(detailPage)
+                SettingsSidebar(
+                    section = trail.firstOrNull() ?: SettingsPage.HUB,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    searchEntries = searchEntries,
+                    accountName = pageValues[SettingsPage.ACCOUNT].orEmpty(),
+                    accountRefreshKey = accountRefreshKey,
+                    // Its own page rather than its group's, since that is what
+                    // the profile at the top of the sidebar stands for.
+                    onOpenProfile = { if (!backupBusy) trail = listOf(SettingsPage.ACCOUNT) },
+                    onOpenPage = openPage,
+                    onBackClick = onBackClick
+                )
             }
-            // The page sits on a raised pane of the same palette, so the two
-            // read as list and detail rather than two screens pushed together.
-            // Consuming the status-bar inset here keeps each page's own top
-            // bar from padding for it a second time inside the pane.
+            // On the same ground as the sidebar, so the two are one screen.
+            // Capped, because a row whose switch is a foot from its name is
+            // hard to follow across.
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 8.dp, end = 12.dp, bottom = 12.dp)
-                    .clip(RoundedCornerShape(28.dp))
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentAlignment = Alignment.TopCenter
             ) {
-                MaterialTheme(
-                    colorScheme = MaterialTheme.colorScheme.copy(
-                        background = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                ) {
+                Box(Modifier.widthIn(max = 880.dp).fillMaxSize()) {
                     CompositionLocalProvider(LocalSettingsDetailShowsBack provides nestedPage) {
                         AnimatedContent(
-                            targetState = detailPage,
+                            targetState = page,
                             transitionSpec = {
                                 (fadeIn(tween(220)) + slideInVertically(
                                     spring(
@@ -1240,7 +1331,13 @@ fun SettingsScreen(
                             },
                             label = "settingsDetailPane"
                         ) { shown ->
-                            pageContent(shown)
+                            if (shown == SettingsPage.HUB) {
+                                SettingsDetailScaffold(title = stringResource(R.string.st_basics), onBack = {}) {
+                                    item { basics() }
+                                }
+                            } else {
+                                pageContent(shown)
+                            }
                         }
                     }
                 }
@@ -1276,10 +1373,10 @@ fun SettingsScreen(
                             scaleY = scale
                             translationX =
                                 -peelSign * containerWidth * 0.08f * (1f - dragFraction)
-                            // Two layers down while a nested page peels: the
-                            // page above shrinks a little as it comes forward,
-                            // and the hub would show round its edges.
-                            alpha = if (peelNested) 0f else 1f
+                            // Further down while a nested page peels: the page
+                            // above shrinks a little as it comes forward, and
+                            // the hub would show round its edges.
+                            alpha = if (peelDepth > 0) 0f else 1f
                         }
                     } else {
                         Modifier
@@ -1289,8 +1386,19 @@ fun SettingsScreen(
                 // tappable through it and still read out by TalkBack.
                 .coveredBy(page != SettingsPage.HUB)
         ) {
-            hubContent(null)
-
+            SettingsFrontPage(
+                showAll = showAllSettings,
+                onShowAllChange = { showAllSettings = it },
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                searchEntries = searchEntries,
+                accountName = pageValues[SettingsPage.ACCOUNT].orEmpty(),
+                accountRefreshKey = accountRefreshKey,
+                onOpenPage = openPage,
+                onShowAbout = { showAboutDialog = true },
+                onBackClick = onBackClick,
+                basics = basics
+            )
         }
 
         // The layer a back gesture is carrying away.
@@ -1316,16 +1424,16 @@ fun SettingsScreen(
         }
 
         // Pages stack the way back unwinds them [scar November 2026]: the hub,
-        // then a page opened from it, then a page opened from that one (what
-        // Customization and Content lead to). A page with a parent used to
-        // share one layer with it, and three things went wrong at once. Back
-        // from it replayed the "going deeper" slide, because the only question
-        // asked was whether the target was the hub. A back gesture peeled it
-        // away to show the hub, then put Customization there when the finger
-        // lifted. And Customization was composed afresh on every return, at
-        // the top of its list instead of on the row just adjusted. Kept
-        // composed underneath, the parent is what the gesture reveals, it
-        // never moves, and its scroll position is simply still there.
+        // then a page opened from it, then a page opened from that one, each on
+        // a layer of its own. A page used to share one layer with the page that
+        // opened it, and three things went wrong at once. Back from it replayed
+        // the "going deeper" slide, because the only question asked was whether
+        // the target was the hub. A back gesture peeled it away to show the
+        // hub, then put the page between there when the finger lifted. And that
+        // page was composed afresh on every return, at the top of its list
+        // instead of on the row just adjusted. Kept composed underneath, it is
+        // what the gesture reveals, it never moves, and its scroll position is
+        // simply still there.
         val pageLayer: @Composable (SettingsPage, String) -> Unit = { shown, label ->
             AnimatedContent(
                 targetState = shown,
@@ -1366,34 +1474,28 @@ fun SettingsScreen(
             }
         }
 
-        // A page opened from the hub: on top of it, and under any page it
-        // opened in turn. Which part a gesture gives it is decided by where
-        // the gesture began (peelNested), not by the page now showing - the
-        // page changes when the finger lifts, a frame before the peel is put
-        // away, and a layer that switched parts in that frame would draw its
-        // new page with the departed one's transparency.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    when {
-                        !isPeeling -> Modifier
-                        peelNested -> revealedLayer
-                        else -> leavingLayer
-                    }
-                )
-                .coveredBy(nestedPage)
-        ) {
-            pageLayer(if (nestedPage) page.parent else page, "settingsPage")
-        }
-
-        // A page opened from another page, riding on top of that one.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (isPeeling && peelNested) leavingLayer else Modifier)
-        ) {
-            pageLayer(if (nestedPage) page else SettingsPage.HUB, "settingsNestedPage")
+        // One layer to a page. Which part a gesture gives each is decided by
+        // where the gesture began (peelDepth), not by the page now showing -
+        // the page changes when the finger lifts, a frame before the peel is
+        // put away, and a layer that switched parts in that frame would draw
+        // its new page with the departed one's transparency.
+        repeat(SETTINGS_PAGE_LAYERS) { depth ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        when {
+                            !isPeeling || depth > peelDepth -> Modifier
+                            depth == peelDepth -> leavingLayer
+                            depth == peelDepth - 1 -> revealedLayer
+                            // Would show round the edges of the one coming forward.
+                            else -> Modifier.graphicsLayer { alpha = 0f }
+                        }
+                    )
+                    .coveredBy(depth < trail.lastIndex)
+            ) {
+                pageLayer(trail.getOrElse(depth) { SettingsPage.HUB }, "settingsPage$depth")
+            }
         }
     }
     }
@@ -1537,460 +1639,6 @@ fun SettingsScreen(
             },
             onDismiss = { showFrameInterpolationWarning = false }
         )
-    }
-}
-
-/**
- * The category list. Every row carries the live value of what is inside it, so
- * the common "what is this set to?" question is answered without opening
- * anything.
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SettingsHub(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    searchEntries: List<SettingsSearchEntry>,
-    isLoggedIn: Boolean,
-    accountRefreshKey: Int,
-    sessionManager: SessionManager,
-    currentThemeMode: ThemeMode,
-    colorPalette: String,
-    spotlightHome: Boolean,
-    uiScale: Float,
-    lyricsConfiguration: com.ivor.ivormusic.data.LyricsConfiguration,
-    sponsorBlockEnabled: Boolean,
-    sponsorBlockActions: Map<SponsorCategory, SegmentAction>,
-    playerStyle: PlayerStyle,
-    musicQualityWifi: String,
-    videoQualityWifi: String,
-    localOnlyMode: Boolean,
-    videoMode: Boolean,
-    subscriptionSource: String,
-    privateDownloadsEnabled: Boolean,
-    cacheEnabled: Boolean,
-    currentCacheSize: Long,
-    liveDownloadUpdates: Boolean,
-    livePlaybackUpdates: Boolean,
-    canPostPromoted: Boolean,
-    loadLocalSongs: Boolean,
-    excludedFolderCount: Int,
-    onOpenPage: (SettingsPage) -> Unit,
-    onNavigateToBackup: () -> Unit,
-    onShowAbout: () -> Unit,
-    onBackClick: () -> Unit,
-    /** The category shown beside the hub in two-pane mode; null on a phone. */
-    selectedPage: SettingsPage? = null
-) {
-    // Animation states for staggered entry
-    var isVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(100)
-        isVisible = true
-    }
-
-    // Opening a result should put the keyboard away before the page slides in.
-    val focusManager = LocalFocusManager.current
-
-    val accountValue = key(accountRefreshKey) {
-        when {
-            !isLoggedIn -> "Not signed in"
-            else -> sessionManager.getUserName() ?: "Signed in"
-        }
-    }
-
-    val themeLabel = when (currentThemeMode) {
-        ThemeMode.SYSTEM -> "System"
-        ThemeMode.LIGHT -> "Light"
-        ThemeMode.DARK -> "Dark"
-    }
-    val paletteName = if (colorPalette == ThemePreferences.DEFAULT_COLOR_PALETTE) {
-        "Dynamic"
-    } else {
-        com.ivor.ivormusic.ui.theme.findPalette(colorPalette)?.name ?: "Dynamic"
-    }
-    val playerStyleLabel = com.ivor.ivormusic.ui.player.playerStyleInfo(playerStyle).label
-
-    val contentValue = when {
-        localOnlyMode -> "Local only, offline"
-        videoMode -> "Video mode"
-        else -> "Music mode"
-    }
-
-    val storageValue = buildString {
-        append(if (privateDownloadsEnabled) "Private downloads" else "Downloads/Koda")
-        append(" · ")
-        append(
-            if (cacheEnabled) {
-                "${com.ivor.ivormusic.data.CacheManager.formatSize(currentCacheSize)} cached"
-            } else {
-                "Caching off"
-            }
-        )
-    }
-
-    val notificationsValue = when {
-        !canPostPromoted && (liveDownloadUpdates || livePlaybackUpdates) -> "Blocked by system"
-        liveDownloadUpdates && livePlaybackUpdates -> "Downloads and playback"
-        liveDownloadUpdates -> "Downloads only"
-        livePlaybackUpdates -> "Playback only"
-        else -> "Off"
-    }
-
-    // Read on entry rather than held in a flow: Navigation Compose disposes
-    // this destination while the backup screen is on top, so returning from
-    // one re-runs this and the row is current without any plumbing.
-    val backupContext = LocalContext.current
-    val backupValue = remember { lastBackupLine(BackupRepository.lastBackupAt(backupContext)) }
-
-    val localLibraryValue = when {
-        !loadLocalSongs -> "Off"
-        excludedFolderCount > 0 -> "On, $excludedFolderCount folder${if (excludedFolderCount == 1) "" else "s"} excluded"
-        else -> "On"
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                AnimatedVisibility(
-                    visible = isVisible,
-                    enter = fadeIn(tween(400)) + slideInVertically(
-                        initialOffsetY = { -it / 2 },
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                    )
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                }
-            },
-            navigationIcon = {
-                IconButton(
-                    onClick = onBackClick,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onBackground
-                    ),
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .size(44.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back)
-                    )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-            modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
-        )
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = SettingsMiniPlayerClearance
-            ),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            item {
-                SettingsSearchField(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange
-                )
-            }
-
-            // Teaches the hold-to-explain gesture once, where every row that
-            // supports it lives. Quiet on purpose: a tip, not a banner.
-            if (searchQuery.isBlank()) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.TouchApp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.settings_hold_hint),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-
-            val results = searchSettings(searchQuery, searchEntries)
-
-            if (searchQuery.isNotBlank()) {
-                if (results.isEmpty()) {
-                    item { SettingsSearchEmptyState(query = searchQuery) }
-                } else {
-                    item {
-                        val settingsJump = LocalSettingsJump.current
-                        SettingsCard {
-                            results.forEachIndexed { index, entry ->
-                                if (index > 0) SettingsDivider()
-                                SettingsSearchResultRow(
-                                    entry = entry,
-                                    onClick = {
-                                        focusManager.clearFocus()
-                                        settingsJump?.request(entry.title)
-                                        entry.action()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-
-            item {
-                SettingsSection(title = stringResource(R.string.settings_section_you)) {
-                    SettingsCard {
-                        SettingsHubRow(
-                            icon = Icons.Rounded.AccountCircle,
-                            title = stringResource(R.string.settings_account),
-                            value = accountValue,
-                            onClick = { onOpenPage(SettingsPage.ACCOUNT) },
-                            selected = selectedPage == SettingsPage.ACCOUNT,
-                            iconShape = MaterialShapes.Sunny.toShape(),
-                            explanation = stringResource(R.string.si_hub_account)
-                        )
-                        SettingsDivider()
-                        KodaCloudHubRow(
-                            onClick = { onOpenPage(SettingsPage.KODA_CLOUD) },
-                            selected = selectedPage == SettingsPage.KODA_CLOUD
-                        )
-                    }
-                }
-            }
-
-            item {
-                SettingsSection(title = stringResource(R.string.settings_section_look_and_feel)) {
-                    SettingsCard {
-                        // One way in to everything about how Koda looks
-                        // and behaves. The page behind it is categorised
-                        // by surface; this row names the two choices most
-                        // people make there.
-                        SettingsHubRow(
-                            icon = Icons.Rounded.Palette,
-                            title = stringResource(R.string.settings_customization),
-                            value = buildString {
-                                append(themeLabel)
-                                append(", ")
-                                append(paletteName)
-                                append(" \u00B7 ")
-                                append(playerStyleLabel)
-                                // Only when it is doing something: a "100%"
-                                // on every install is noise, not a live value.
-                                if (uiScale != UI_SCALE_DEFAULT) {
-                                    append(", ${(uiScale * 100).roundToInt()}%")
-                                }
-                            },
-                            onClick = { onOpenPage(SettingsPage.CUSTOMIZATION) },
-                            selected = selectedPage?.root == SettingsPage.CUSTOMIZATION,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            iconShape = MaterialShapes.Cookie9Sided.toShape(),
-                            explanation = stringResource(R.string.si_hub_customization)
-                        )
-                    }
-                }
-            }
-
-            item {
-                SettingsSection(title = stringResource(R.string.settings_section_playback_and_content)) {
-                    SettingsCard {
-                        SettingsHubRow(
-                            icon = Icons.Rounded.GraphicEq,
-                            title = stringResource(R.string.settings_playback_and_quality),
-                            value = "${musicQualityLabel(musicQualityWifi)} music, " +
-                                "${videoQualityLabel(videoQualityWifi)} video on Wi-Fi",
-                            onClick = { onOpenPage(SettingsPage.PLAYBACK) },
-                            selected = selectedPage == SettingsPage.PLAYBACK,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            iconShape = MaterialShapes.SoftBurst.toShape(),
-                            explanation = stringResource(R.string.si_hub_playback)
-                        )
-                        SettingsDivider()
-                        SettingsHubRow(
-                            icon = Icons.Rounded.VideoLibrary,
-                            title = stringResource(R.string.settings_content_and_feeds),
-                            value = contentValue,
-                            onClick = { onOpenPage(SettingsPage.CONTENT) },
-                            selected = selectedPage == SettingsPage.CONTENT,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            iconShape = MaterialShapes.Gem.toShape(),
-                            explanation = stringResource(R.string.si_hub_content)
-                        )
-                        SettingsDivider()
-                        SettingsHubRow(
-                            icon = Icons.Rounded.Subscriptions,
-                            title = stringResource(R.string.settings_subscriptions),
-                            value = subscriptionSourceLabel(subscriptionSource),
-                            onClick = { onOpenPage(SettingsPage.SUBSCRIPTIONS) },
-                            selected = selectedPage == SettingsPage.SUBSCRIPTIONS,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            iconShape = MaterialShapes.Cookie6Sided.toShape(),
-                            explanation = stringResource(R.string.si_hub_subscriptions)
-                        )
-                        SettingsDivider()
-                        SettingsHubRow(
-                            icon = Icons.Rounded.MusicNote,
-                            title = stringResource(R.string.lyrics_settings_title),
-                            value = if (lyricsConfiguration.remoteEnabled && lyricsConfiguration.enabledProviders.isNotEmpty())
-                                stringResource(R.string.lyrics_provider_summary, lyricsConfiguration.enabledProviders.size, lyricsConfiguration.enabledProviders.first())
-                            else stringResource(R.string.lyrics_local_only),
-                            onClick = { onOpenPage(SettingsPage.LYRICS) },
-                            selected = selectedPage == SettingsPage.LYRICS,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            iconShape = MaterialShapes.Cookie6Sided.toShape(),
-                            explanation = stringResource(R.string.lyrics_settings_intro)
-                        )
-                        SettingsDivider()
-                        LastFmHubRow(
-                            onClick = { onOpenPage(SettingsPage.LASTFM) },
-                            selected = selectedPage == SettingsPage.LASTFM
-                        )
-                        SettingsDivider()
-                        ListenBrainzHubRow(
-                            onClick = { onOpenPage(SettingsPage.LISTENBRAINZ) },
-                            selected = selectedPage == SettingsPage.LISTENBRAINZ
-                        )
-                        SettingsDivider()
-                        SettingsHubRow(
-                            icon = Icons.Rounded.MoneyOff,
-                            title = stringResource(R.string.sb_title),
-                            // The live value is how many categories will
-                            // actually act, which is the thing that varies
-                            // once it is on - "On" alone says nothing.
-                            value = if (!sponsorBlockEnabled) {
-                                stringResource(R.string.haptic_level_off)
-                            } else {
-                                val active = sponsorBlockActions.count {
-                                    it.value != SegmentAction.IGNORE
-                                }
-                                pluralStringResource(
-                                    R.plurals.sb_active_categories, active, active
-                                )
-                            },
-                            onClick = { onOpenPage(SettingsPage.SPONSORBLOCK) },
-                            selected = selectedPage == SettingsPage.SPONSORBLOCK,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            iconShape = MaterialShapes.Boom.toShape(),
-                            explanation = stringResource(R.string.si_hub_sponsorblock)
-                        )
-                    }
-                }
-            }
-
-            item {
-                SettingsSection(title = stringResource(R.string.settings_section_system)) {
-                    SettingsCard {
-                        SettingsHubRow(
-                            icon = Icons.Rounded.Folder,
-                            title = stringResource(R.string.settings_storage_and_cache),
-                            value = storageValue,
-                            onClick = { onOpenPage(SettingsPage.STORAGE) },
-                            selected = selectedPage == SettingsPage.STORAGE,
-                            iconShape = MaterialShapes.Arch.toShape(),
-                            explanation = stringResource(R.string.si_hub_storage)
-                        )
-                        if (ThemePreferences.SUPPORTS_LIVE_UPDATES) {
-                            SettingsDivider()
-                            SettingsHubRow(
-                                icon = Icons.Rounded.Bolt,
-                                title = stringResource(R.string.settings_notifications),
-                                value = notificationsValue,
-                                onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) },
-                                selected = selectedPage == SettingsPage.NOTIFICATIONS,
-                                tint = if (!canPostPromoted && (liveDownloadUpdates || livePlaybackUpdates)) {
-                                    SettingsRowDefaults.destructiveTint
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
-                                iconShape = MaterialShapes.Bun.toShape(),
-                                explanation = stringResource(R.string.si_hub_notifications)
-                            )
-                        }
-                        SettingsDivider()
-                        SettingsHubRow(
-                            icon = Icons.Rounded.MusicNote,
-                            title = stringResource(R.string.settings_local_library),
-                            value = localLibraryValue,
-                            onClick = { onOpenPage(SettingsPage.LOCAL_LIBRARY) },
-                            selected = selectedPage == SettingsPage.LOCAL_LIBRARY,
-                            iconShape = MaterialShapes.Pentagon.toShape(),
-                            explanation = stringResource(R.string.si_hub_local_library)
-                        )
-                        SettingsDivider()
-                        ProxyHubRow(
-                            onClick = { onOpenPage(SettingsPage.PROXY) },
-                            selected = selectedPage == SettingsPage.PROXY
-                        )
-                        SettingsDivider()
-                        SettingsHubRow(
-                            icon = Icons.Rounded.SettingsBackupRestore,
-                            title = stringResource(R.string.settings_backup_and_restore),
-                            value = backupValue,
-                            onClick = onNavigateToBackup,
-                            selected = selectedPage == SettingsPage.BACKUP,
-                            iconShape = MaterialShapes.Clover8Leaf.toShape(),
-                            explanation = stringResource(R.string.si_hub_backup)
-                        )
-                        SettingsDivider()
-                        SettingsHubRow(
-                            icon = Icons.Rounded.Security,
-                            title = stringResource(R.string.settings_advanced),
-                            value = if (isXiaomiDevice()) {
-                                stringResource(R.string.settings_advanced_value_xiaomi)
-                            } else {
-                                stringResource(R.string.settings_advanced_value_other)
-                            },
-                            onClick = { onOpenPage(SettingsPage.ADVANCED) },
-                            selected = selectedPage == SettingsPage.ADVANCED,
-                            tint = if (isXiaomiDevice()) {
-                                MaterialTheme.colorScheme.tertiary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            iconShape = MaterialShapes.Cookie12Sided.toShape(),
-                            explanation = stringResource(R.string.si_hub_advanced)
-                        )
-                    }
-                }
-            }
-
-            item {
-                SettingsSection(title = stringResource(R.string.settings_section_about)) {
-                    SettingsCard {
-                        SettingsRow(
-                            icon = Icons.Rounded.Info,
-                            title = stringResource(R.string.app_name),
-                            subtitle = stringResource(R.string.settings_version_subtitle, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                            onClick = onShowAbout,
-                            showChevron = true
-                        )
-                    }
-                }
-            }
-
-            }
-
-            item { Spacer(modifier = Modifier.height(32.dp)) }
-        }
     }
 }
 

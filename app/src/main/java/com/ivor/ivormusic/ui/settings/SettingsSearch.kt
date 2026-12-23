@@ -212,7 +212,7 @@ internal fun buildSettingsSearchIndex(
         listOf("lyrics", "providers", "priority", "order", "karaoke", "synced", "plain text", "offline", "YouLyPlus", "BetterLyrics", "LRCLIB", "KuGou", "Unison")
     ) { onOpenPage(SettingsPage.LYRICS) }
     entry(
-        "lyrics_appearance", stringResource(R.string.lyrics_look_title), stringResource(R.string.settings_customization), Icons.Rounded.MusicNote,
+        "lyrics_appearance", stringResource(R.string.lyrics_look_title), stringResource(R.string.st_group_music), Icons.Rounded.MusicNote,
         listOf("lyric font", "weight", "text size", "line spacing", "case", "karaoke", "accent", "dim", "blur", "glow", "cascade", "scroll", "instrumental", "duet")
     ) { onOpenPage(SettingsPage.LYRICS_APPEARANCE) }
     entry(
@@ -264,7 +264,7 @@ internal fun buildSettingsSearchIndex(
 
     // Customization
     entry(
-        "video_player_gestures", stringResource(R.string.cz_video_player), stringResource(R.string.settings_customization), Icons.Rounded.PlayCircle,
+        "video_player_gestures", stringResource(R.string.cz_video_player), stringResource(R.string.st_group_video), Icons.Rounded.PlayCircle,
         listOf(
             "video", "gesture", "swipe", "brightness", "volume", "hold", "long press", "2x", "speed up",
             "fast forward", "disable gestures", "accidental"
@@ -311,14 +311,14 @@ internal fun buildSettingsSearchIndex(
         )
     ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
-        "standby", stringResource(R.string.standby_title), stringResource(R.string.settings_customization), Icons.Rounded.Bedtime,
+        "standby", stringResource(R.string.standby_title), stringResource(R.string.st_group_music), Icons.Rounded.Bedtime,
         listOf(
             "standby", "stand by", "bedside", "nightstand", "clock", "desk", "dock", "charging",
             "full screen", "fullscreen", "lyrics", "screensaver", "night", "dim", "always on"
         )
     ) { onOpenPage(SettingsPage.STANDBY) }
     entry(
-        "festive_snow", stringResource(R.string.festive_snow_title), stringResource(R.string.settings_customization), Icons.Rounded.AcUnit,
+        "festive_snow", stringResource(R.string.festive_snow_title), stringResource(R.string.st_group_look), Icons.Rounded.AcUnit,
         listOf(
             "snow", "snowflakes", "festive", "christmas", "xmas", "holiday", "holidays", "winter",
             "december", "seasonal", "tilt", "decoration"
@@ -329,7 +329,7 @@ internal fun buildSettingsSearchIndex(
         listOf("charging", "charger", "suggest", "offer", "sideways", "landscape", "set down")
     ) { onOpenPage(SettingsPage.STANDBY) }
     entry(
-        "video_shaders", stringResource(R.string.sp_video_shaders), stringResource(R.string.settings_customization), Icons.Rounded.AutoAwesome,
+        "video_shaders", stringResource(R.string.sp_video_shaders), stringResource(R.string.st_group_video), Icons.Rounded.AutoAwesome,
         listOf(
             "shader", "shaders", "effects", "filter", "filters", "look", "preset", "presets",
             "vivid", "clarity", "film", "cinematic", "noir", "black and white", "anime", "neon",
@@ -348,7 +348,7 @@ internal fun buildSettingsSearchIndex(
         listOf("custom shader", "glsl", "code", "fragment shader", "editor", "write", "programmable")
     ) { onOpenPage(SettingsPage.VIDEO_SHADERS) }
     entry(
-        "video_feed", stringResource(R.string.cz_video_feed), stringResource(R.string.settings_customization), Icons.Rounded.PlayCircle,
+        "video_feed", stringResource(R.string.cz_video_feed), stringResource(R.string.st_group_video), Icons.Rounded.PlayCircle,
         listOf(
             "feed", "home feed", "subscriptions feed", "what to show", "filter feed", "hide from feed",
             "video home"
@@ -407,12 +407,12 @@ internal fun buildSettingsSearchIndex(
         listOf("labels", "tab names", "text", "icons only", "navigation bar", "nav bar", "hide on scroll", "always show", "pinned")
     ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
-        "customization", stringResource(R.string.settings_customization), stringResource(R.string.settings_title), Icons.Rounded.Palette,
+        "basics", stringResource(R.string.st_basics), stringResource(R.string.settings_title), Icons.Rounded.Palette,
         listOf(
             "customize", "customise", "customization", "customisation", "personalize", "personalise",
-            "look", "feel", "appearance", "style", "layout", "design"
+            "look", "feel", "appearance", "style", "layout", "design", "simple", "basics"
         )
-    ) { onOpenPage(SettingsPage.CUSTOMIZATION) }
+    ) { onOpenPage(SettingsPage.HUB) }
     entry(
         "theme", stringResource(R.string.sp_theme), stringResource(R.string.settings_appearance), Icons.Rounded.Contrast,
         listOf("dark", "light", "system", "night", "day", "mode")
@@ -433,7 +433,7 @@ internal fun buildSettingsSearchIndex(
     // "Sponsor" and "skip ads" are what people type; the brand name is what
     // they type if they already know it exists. Both have to hit.
     entry(
-        "sponsorblock", stringResource(R.string.sb_title), stringResource(R.string.settings_section_playback_and_content), Icons.Rounded.MoneyOff,
+        "sponsorblock", stringResource(R.string.sb_title), stringResource(R.string.st_group_video), Icons.Rounded.MoneyOff,
         listOf(
             "sponsor", "sponsorblock", "skip ads", "ads", "advert", "promo",
             "segments", "intro", "outro", "self promo", "sponsors", "skip"
@@ -915,7 +915,7 @@ internal fun buildSettingsSearchIndex(
 
     // System: proxy
     entry(
-        "proxy", stringResource(R.string.proxy_title), "System", Icons.Rounded.VpnLock,
+        "proxy", stringResource(R.string.proxy_title), stringResource(R.string.st_group_app), Icons.Rounded.VpnLock,
         listOf(
             "proxy", "socks", "socks5", "socks 5", "http proxy", "https proxy", "proxy server",
             "vpn", "region", "country", "blocked", "not available in your country", "geo",
