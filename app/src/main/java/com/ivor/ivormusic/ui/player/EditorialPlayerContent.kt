@@ -1,5 +1,9 @@
 package com.ivor.ivormusic.ui.player
 
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import com.ivor.ivormusic.ui.components.DismissibleSnackbarHost
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.res.stringResource
@@ -1242,6 +1246,39 @@ internal fun formatEditorialTime(durationMs: Long): String {
 private fun editorialButton(action: LayoutAction, look: ButtonLook) =
     captureBlock(LayoutBlockKind.BUTTON, LayoutSkin.EDITORIAL) { copy(action = action, look = look) }
 
+/**
+ * The largest size, from [largest] down to half of it, at which no line ends
+ * inside a word. A long word at display size does not fit a phone's width and
+ * would otherwise be cut in two ("Manch / ild").
+ */
+private data class WholeWords(private val largest: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        var scale = 1f
+        while (scale > 0.5f) {
+            val layout = performLayout(constraints, text, largest * scale)
+            val cut = (0 until layout.lineCount - 1).any { line ->
+                val end = layout.getLineEnd(line)
+                end in 1 until text.length && isInsideWord(text[end - 1], text[end])
+            }
+            if (!cut) break
+            scale -= 0.05f
+        }
+        return largest * scale
+    }
+
+    private fun isInsideWord(before: Char, after: Char) =
+        before.isLetterOrDigit() && after.isLetterOrDigit() &&
+            !breaksAnywhere(before) && !breaksAnywhere(after)
+
+    /** Scripts written without spaces, where a line may end after any character. */
+    private fun breaksAnywhere(char: Char) = when (Character.UnicodeScript.of(char.code)) {
+        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.HANGUL, Character.UnicodeScript.THAI, Character.UnicodeScript.LAO,
+        Character.UnicodeScript.KHMER, Character.UnicodeScript.MYANMAR -> true
+        else -> false
+    }
+}
+
 /** The display serif italic headline, re-typeset per track, over the artist in spaced capitals. */
 @Composable
 internal fun EditorialHeadline(
@@ -1271,6 +1308,7 @@ internal fun EditorialHeadline(
             color = accent,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            autoSize = WholeWords(headlineBase.fontSize),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
