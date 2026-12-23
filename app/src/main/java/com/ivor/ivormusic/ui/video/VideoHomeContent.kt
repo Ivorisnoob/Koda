@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -701,7 +702,8 @@ internal fun VideoTopBarSection(
         // Profile avatar. Incognito shows as a badge on the avatar itself
         // rather than a chip beside it, so the bar keeps its shape whether
         // history is paused or not.
-        Box(modifier = Modifier.align(Alignment.CenterStart)) {
+        // Above the buttons, which the name shown during a swipe can reach.
+        Box(modifier = Modifier.align(Alignment.CenterStart).zIndex(1f)) {
             // The active profile's own picture, drawn the way music mode's bar
             // draws it: no circle clip and no disc behind it. A disc showed
             // round a Koda avatar's outline, and on the Black and White
@@ -719,7 +721,7 @@ internal fun VideoTopBarSection(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                com.ivor.ivormusic.ui.profile.ActiveProfileAvatar(
+                com.ivor.ivormusic.ui.profile.SwipeProfileAvatar(
                     modifier = Modifier
                         .fillMaxSize()
                         .semantics { contentDescription = profileLabel },

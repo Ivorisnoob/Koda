@@ -107,6 +107,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -2972,7 +2973,8 @@ fun TopBarSection(
         }
         val isSwitching by accountSwitcher.switching.collectAsState()
         val openAccountSwitcher = com.ivor.ivormusic.ui.profile.LocalOpenAccountSwitcher.current
-        Box(modifier = Modifier.align(Alignment.CenterStart)) {
+        // Above the buttons, which the name shown during a swipe can reach.
+        Box(modifier = Modifier.align(Alignment.CenterStart).zIndex(1f)) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -3012,7 +3014,7 @@ fun TopBarSection(
                 // The active profile's own picture: its photo, its Koda
                 // avatar, or the account's. A device-only profile used to
                 // be a grey person icon here.
-                com.ivor.ivormusic.ui.profile.ActiveProfileAvatar(
+                com.ivor.ivormusic.ui.profile.SwipeProfileAvatar(
                     modifier = Modifier
                         .fillMaxSize()
                         .semantics { contentDescription = profileLabel },
