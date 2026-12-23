@@ -106,6 +106,8 @@ Regression coverage: `MediaBrowseCacheTest` exercises blocking deadlines, repeat
 
 **`EqualizerControl` is transport, like `VisualizerBus`.** It holds the stored `EqConfig` (key `equalizer`, frozen) and publishes one ready `EqProgram` each for music and video. "Prevent distortion" lowers the level by the curve's own peak. "A sound for each device" keys the sound by the connected output.
 
+**It opens from Settings and from the music player's menu, upright only.** [judgement December 2026] The video player's settings panel has no shortcut to it; videos still use it when "Use for videos too" is on. In a window wider than it is tall the player's menu leaves the row out, and turning the phone with it open comes back to the menu. The Settings page opens either way.
+
 **Headphone correction is AutoEq's** (MIT, credited in the picker). `HeadphoneCatalog` fetches the index from GitHub only when the picker opens, keeps it 30 days in the cache folder, and stores a chosen profile in the settings, so it works offline afterwards. `AutoEqText.parse` refuses a profile with a filter it cannot run rather than applying part of it.
 
 **The editor's bars are `SongSpectrum`, not the visualizer's bands.** [scar, December 2026] The visualizer measures audio going *into* the output buffer, up to three quarters of a second before it is heard, in bands that do not line up with the curve's scale. `SpectrumAudioSink` keeps recent sound with its timestamps, and the editor measures at the position the sink reports as audible. It copies nothing unless an editor is on screen.

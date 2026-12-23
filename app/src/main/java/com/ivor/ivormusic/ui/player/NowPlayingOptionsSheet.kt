@@ -159,6 +159,11 @@ fun NowPlayingOptionsSheet(
     var showPlaylists by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
+    // The equalizer is an upright page: a tall curve over its presets. On its
+    // side the menu does not offer it, and turning the phone while it is open
+    // comes back to the menu.
+    val isLandscape = com.ivor.ivormusic.ui.theme.currentWindowLayout().isLandscape
+    LaunchedEffect(isLandscape) { if (isLandscape) showEqualizer = false }
     var showMenuEditor by remember { mutableStateOf(false) }
 
     // The account's playlists are a network read, and seven of the eight styles
@@ -180,7 +185,7 @@ fun NowPlayingOptionsSheet(
         return
     }
 
-    if (showEqualizer) {
+    if (showEqualizer && !isLandscape) {
         com.ivor.ivormusic.ui.equalizer.EqualizerSheet(onDismiss = onDismiss)
         return
     }
@@ -429,7 +434,7 @@ fun NowPlayingOptionsSheet(
             // replaces it.
             val rows = menu.shown(PlayerMenuSection.ROWS).flatMap { item ->
                 when (item) {
-                    PlayerMenuItem.EQUALIZER -> listOf<@Composable () -> Unit> {
+                    PlayerMenuItem.EQUALIZER -> if (isLandscape) emptyList() else listOf<@Composable () -> Unit> {
                         OptionRow(
                             icon = Icons.Rounded.Equalizer,
                             title = stringResource(R.string.eq_title),

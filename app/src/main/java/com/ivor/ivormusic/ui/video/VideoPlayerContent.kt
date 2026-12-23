@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.ClosedCaptionOff
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -694,7 +693,6 @@ fun VideoPlayerContent(
     // a picker sheet stacked over the settings sheet is the nesting the
     // comments and queue sheets already avoid by the same hand-off.
     var showSleepTimerSheet by remember { mutableStateOf(false) }
-    var showEqualizer by remember { mutableStateOf(false) }
 
     // Comments Sheet + Sign-in Dialog State
     // A page opened from a comment collapses this player, and back brings it
@@ -1580,10 +1578,6 @@ fun VideoPlayerContent(
         }
     }
 
-    if (showEqualizer) {
-        com.ivor.ivormusic.ui.equalizer.EqualizerSheet(onDismiss = { showEqualizer = false })
-    }
-
     // Sleep timer sheet. Sibling of the other sheets rather than nested in
     // playback settings, which closes on the way here.
     if (showSleepTimerSheet) {
@@ -1665,10 +1659,6 @@ fun VideoPlayerContent(
             onSleepTimerClick = {
                 showPlaybackSettings = false
                 showSleepTimerSheet = true
-            },
-            onEqualizerClick = {
-                showPlaybackSettings = false
-                showEqualizer = true
             },
             showPip = pipSupported,
             onPipClick = {
@@ -1896,7 +1886,6 @@ private fun PlayerSettingsSections(
     sleepTimerEndsAt: Long?,
     sleepTimerEndOfVideo: Boolean,
     onSleepTimerClick: () -> Unit,
-    onEqualizerClick: () -> Unit,
     showPip: Boolean,
     onPipClick: () -> Unit,
     showComments: Boolean,
@@ -2397,14 +2386,6 @@ private fun PlayerSettingsSections(
         // The places this panel leaves to, unfilled on the tiles' columns: each
         // closes the panel behind it, so none of them has a state to show.
         val shortcuts = buildList<@Composable (Modifier) -> Unit> {
-            add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionUtility(
-                    icon = Icons.Rounded.Equalizer,
-                    label = stringResource(R.string.eq_title),
-                    modifier = modifier,
-                    onClick = onEqualizerClick
-                )
-            }
             if (showPip) add { modifier ->
                 com.ivor.ivormusic.ui.player.OptionUtility(
                     icon = Icons.Rounded.PictureInPictureAlt,
