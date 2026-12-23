@@ -72,6 +72,7 @@ import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Favorite
@@ -554,6 +555,11 @@ internal fun buildSettingsSearchIndex(
             "dance", "animated", "reactive", "equalizer", "eq"
         )
     ) { onOpenPage(SettingsPage.PLAYER) }
+
+    entry(
+        "player_menu", stringResource(R.string.pm_title), stringResource(R.string.st_group_music), Icons.Rounded.MoreVert,
+        listOf("menu", "options", "buttons", "hide", "reorder", "rearrange", "customise", "customize", "three dots", "crowded")
+    ) { onOpenPage(SettingsPage.PLAYER_MENU) }
 
     // Equalizer
     entry(

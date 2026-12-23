@@ -302,12 +302,15 @@ internal fun OptionUtility(
     /** Read instead of [label] by accessibility services, where it says more. */
     contentDescription: String? = null,
     quiet: Boolean = false,
+    /** The state of a toggle that has no fill to carry it. */
+    accented: Boolean = false,
+    enabled: Boolean = true,
 ) {
     Column(
         modifier = modifier
             .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(20.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .then(
                 if (contentDescription != null) {
                     Modifier.clearAndSetSemantics {
@@ -325,10 +328,10 @@ internal fun OptionUtility(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (quiet) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurface
+            tint = when {
+                accented -> MaterialTheme.colorScheme.primary
+                quiet || !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> MaterialTheme.colorScheme.onSurface
             },
             modifier = Modifier.size(24.dp)
         )

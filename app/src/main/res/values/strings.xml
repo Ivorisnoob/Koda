@@ -4122,4 +4122,31 @@
     <string name="eq_output_usb">USB audio</string>
     <string name="eq_output_bluetooth">Bluetooth</string>
     <string name="eq_output_other">Other output</string>
+
+    <!-- The player's menu, arranged by the listener -->
+    <string name="pm_title">Player menu</string>
+    <string name="pm_intro">Hide what you never use and drag the rest into the order you want.</string>
+    <string name="pm_edit">Edit this menu</string>
+    <string name="pm_section_actions">Buttons</string>
+    <string name="pm_section_actions_sub">The first four that fit the song are the big ones</string>
+    <string name="pm_section_rows">List</string>
+    <string name="pm_section_controls">Sliders</string>
+    <string name="pm_radio">Start radio</string>
+    <string name="pm_playlist">Add to playlist</string>
+    <string name="pm_artist">Go to artist</string>
+    <string name="pm_album">Go to album</string>
+    <string name="pm_layout">Player layout</string>
+    <string name="pm_speed">Speed</string>
+    <string name="pm_pitch">Pitch</string>
+    <string name="pm_volume">Volume</string>
+    <string name="pm_reset">Put everything back</string>
+    <string name="pm_move_up">Move up</string>
+    <string name="pm_move_down">Move down</string>
+    <string name="pm_drag">Move %1$s</string>
+    <string name="pm_summary_default">Everything shown</string>
+    <string name="pm_summary_arranged">In your own order</string>
+    <plurals name="pm_summary_hidden">
+        <item quantity="one">%1$d hidden</item>
+        <item quantity="other">%1$d hidden</item>
+    </plurals>
 </resources>

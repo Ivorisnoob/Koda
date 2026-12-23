@@ -250,6 +250,7 @@ internal enum class SettingsPage {
     PROXY,
     FESTIVE_SNOW,
     EQUALIZER,
+    PLAYER_MENU,
 
     // The eight groups behind All settings; what each holds is in SettingsGroup.
     GROUP_LOOK,
@@ -1100,6 +1101,10 @@ fun SettingsScreen(
         )
 
         SettingsPage.EQUALIZER -> com.ivor.ivormusic.ui.equalizer.EqualizerSettingsPage(
+            onBack = back
+        )
+
+        SettingsPage.PLAYER_MENU -> com.ivor.ivormusic.ui.player.PlayerMenuSettingsPage(
             onBack = back
         )
 

@@ -323,6 +323,10 @@ class ThemePreferences(context: Context) {
     val maxCacheSizeMb: StateFlow<Long> = _maxCacheSizeMb.asStateFlow()
     
     // Pitch: a control offered in the player's menu only when this is on.
+    /** What the player's menu holds and in what order; the menu and its editor each hold an instance. */
+    private val _playerMenu = MutableStateFlow(readPlayerMenu())
+    val playerMenu: StateFlow<PlayerMenuCustomization> = _playerMenu.asStateFlow()
+
     private val _pitchControlEnabled = MutableStateFlow(prefs.getBoolean(KEY_PITCH_CONTROL, false))
     val pitchControlEnabled: StateFlow<Boolean> = _pitchControlEnabled.asStateFlow()
 
@@ -597,6 +601,7 @@ class ThemePreferences(context: Context) {
             KEY_MAX_CACHE_SIZE_MB -> _maxCacheSizeMb.value = getMaxCacheSizeMbPreference()
             KEY_AUTO_LOAD_QUEUE -> _autoLoadQueue.value = getAutoLoadQueuePreference()
             KEY_QUEUE_SKIP_RECENT -> _queueSkipRecent.value = prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false)
+            KEY_PLAYER_MENU_ORDER, KEY_PLAYER_MENU_HIDDEN -> _playerMenu.value = readPlayerMenu()
             KEY_PITCH_CONTROL -> _pitchControlEnabled.value = prefs.getBoolean(KEY_PITCH_CONTROL, false)
             KEY_CROSSFADE_ENABLED -> _crossfadeEnabled.value = getCrossfadeEnabledPreference()
             KEY_CROSSFADE_AUTO -> _crossfadeAuto.value = getCrossfadeAutoPreference()
@@ -1219,6 +1224,8 @@ class ThemePreferences(context: Context) {
         private const val KEY_PLAYBACK_REPEAT_MODE = "playback_repeat_mode"
         private const val KEY_PLAYBACK_SPEED = "playback_speed"
         private const val KEY_PITCH_CONTROL = "pitch_control_enabled"
+        private const val KEY_PLAYER_MENU_ORDER = "player_menu_order"
+        private const val KEY_PLAYER_MENU_HIDDEN = "player_menu_hidden"
         private const val KEY_PLAYBACK_PITCH = "playback_pitch_semitones"
 
         /** An octave either way: past that a voice is a cartoon, not a key change. */
@@ -2780,6 +2787,19 @@ class ThemePreferences(context: Context) {
     // --- Pitch ---
 
     /** Fresh read: whether the pitch control is offered, and so whether a stored pitch applies. */
+    private fun readPlayerMenu(): PlayerMenuCustomization = PlayerMenuCustomization(
+        order = PlayerMenuCustomization.orderFromIds(prefs.getString(KEY_PLAYER_MENU_ORDER, null)),
+        hidden = PlayerMenuCustomization.itemsFromIds(prefs.getString(KEY_PLAYER_MENU_HIDDEN, null)).toSet(),
+    )
+
+    fun setPlayerMenu(menu: PlayerMenuCustomization) {
+        prefs.edit()
+            .putString(KEY_PLAYER_MENU_ORDER, menu.order.joinToString(",") { it.id })
+            .putString(KEY_PLAYER_MENU_HIDDEN, menu.hidden.joinToString(",") { it.id })
+            .apply()
+        _playerMenu.value = menu
+    }
+
     fun isPitchControlEnabled(): Boolean = prefs.getBoolean(KEY_PITCH_CONTROL, false)
 
     /**
