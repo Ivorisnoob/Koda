@@ -959,12 +959,12 @@
     <string name="standby_suggest_dismiss">閉じる</string>
     <string name="cz_info_standby">再生中の曲を、時計と歌詞とともに全画面で表示します。机の上や枕元に置いたスマートフォン向けです。</string>
     <string name="cz_standby_section">スタンバイ</string>
-    <string name="cz_standby_suggest">充電中に提案</string>
-    <string name="cz_standby_suggest_sub">音楽の再生中に、スマートフォンを横向きにして充電すると、画面の上部に小さな案内が表示されます</string>
+    <string name="cz_standby_suggest">横向きにしたときに提案</string>
+    <string name="cz_standby_suggest_sub">音楽の再生中にスマートフォンを横向きにすると、充電中かどうかにかかわらず、画面の上部に小さな案内が表示されます</string>
     <string name="cz_standby_dim">放置すると暗くする</string>
     <string name="cz_standby_dim_sub">5分間タッチしないと画面を暗くします。最初のタッチでは画面が復帰するだけです。</string>
-    <string name="cz_standby_how">プレーヤーのメニューからスタンバイを開きます。下にスワイプするか戻る操作で終了します。</string>
-    <string name="cz_standby_summary_suggest">充電中に提案</string>
+    <string name="cz_standby_how">プレーヤーのメニューからスタンバイを開きます。上にスワイプで次の曲、下にスワイプで前の曲に移ります。画面上端から下にスワイプするか、戻る操作で終了します。</string>
+    <string name="cz_standby_summary_suggest">横向きにしたときに提案</string>
     <string name="cz_standby_summary_menu">プレーヤーのメニューから</string>
     <string name="lyrics_alignment">配置</string>
     <string name="lyrics_alignment_sub">プレーヤーとスタンバイでの歌詞の行の揃え方</string>

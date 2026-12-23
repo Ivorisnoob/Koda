@@ -1022,12 +1022,12 @@
     <string name="standby_suggest_dismiss">खारिज करें</string>
     <string name="cz_info_standby">चल रहा गाना फ़ुल स्क्रीन में, घड़ी और बोल के साथ, जब फ़ोन डेस्क पर या बिस्तर के पास रखा हो।</string>
     <string name="cz_standby_section">स्टैंडबाय</string>
-    <string name="cz_standby_suggest">चार्जिंग के दौरान सुझाएं</string>
-    <string name="cz_standby_suggest_sub">संगीत चलते समय फ़ोन को चार्ज के लिए तिरछा रखने पर स्क्रीन के ऊपर एक छोटा संकेत दिखता है</string>
+    <string name="cz_standby_suggest">तिरछा करने पर सुझाएं</string>
+    <string name="cz_standby_suggest_sub">संगीत चलते समय फ़ोन को तिरछा करने पर स्क्रीन के ऊपर एक छोटा संकेत दिखता है, चाहे वह चार्ज हो रहा हो या नहीं</string>
     <string name="cz_standby_dim">अकेला छोड़ने पर धीमा करें</string>
     <string name="cz_standby_dim_sub">5 मिनट तक न छूने पर स्क्रीन धुंधली हो जाती है। पहला टच सिर्फ़ उसे जगाता है।</string>
-    <string name="cz_standby_how">प्लेयर के मेन्यू से स्टैंडबाय खोलें। बाहर निकलने के लिए नीचे स्वाइप करें या वापस जाएं।</string>
-    <string name="cz_standby_summary_suggest">चार्जिंग के दौरान सुझाया जाता है</string>
+    <string name="cz_standby_how">प्लेयर के मेन्यू से स्टैंडबाय खोलें। अगले गाने के लिए ऊपर और पिछले के लिए नीचे स्वाइप करें। बाहर निकलने के लिए ऊपरी किनारे से नीचे स्वाइप करें या वापस जाएं।</string>
+    <string name="cz_standby_summary_suggest">तिरछा करने पर सुझाया जाता है</string>
     <string name="cz_standby_summary_menu">प्लेयर मेन्यू से</string>
     <string name="lyrics_alignment">अलाइनमेंट</string>
     <string name="lyrics_alignment_sub">प्लेयर और स्टैंडबाय में बोल की लाइनें कैसे सजें</string>

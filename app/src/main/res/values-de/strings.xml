@@ -1021,12 +1021,12 @@
     <string name="standby_suggest_dismiss">Schließen</string>
     <string name="cz_info_standby">Der laufende Song im Vollbild, mit Uhr und Songtext, für ein Handy auf dem Schreibtisch oder neben dem Bett.</string>
     <string name="cz_standby_section">Standby</string>
-    <string name="cz_standby_suggest">Beim Laden anbieten</string>
-    <string name="cz_standby_suggest_sub">Wenn Musik läuft und das Handy zum Laden quer liegt, erscheint oben auf dem Bildschirm ein kleiner Hinweis</string>
+    <string name="cz_standby_suggest">Im Querformat anbieten</string>
+    <string name="cz_standby_suggest_sub">Wenn Musik läuft und das Handy quer liegt, erscheint oben auf dem Bildschirm ein kleiner Hinweis, auch ohne Ladegerät</string>
     <string name="cz_standby_dim">Bei Inaktivität abdunkeln</string>
     <string name="cz_standby_dim_sub">Dunkelt den Bildschirm nach 5 Minuten ohne Berührung ab. Die erste Berührung weckt ihn nur.</string>
-    <string name="cz_standby_how">Öffne Standby über das Menü im Player. Wische nach unten oder geh zurück, um es zu verlassen.</string>
-    <string name="cz_standby_summary_suggest">Beim Laden angeboten</string>
+    <string name="cz_standby_how">Öffne Standby über das Menü im Player. Wische nach oben für den nächsten und nach unten für den vorherigen Song. Zum Verlassen wische vom oberen Rand nach unten oder geh zurück.</string>
+    <string name="cz_standby_summary_suggest">Im Querformat angeboten</string>
     <string name="cz_standby_summary_menu">Über das Player-Menü</string>
     <string name="lyrics_alignment">Ausrichtung</string>
     <string name="lyrics_alignment_sub">Wie Songtextzeilen ausgerichtet sind, im Player und in Standby</string>

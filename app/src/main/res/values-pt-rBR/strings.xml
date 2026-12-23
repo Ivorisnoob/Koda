@@ -1750,12 +1750,12 @@
     <string name="standby_suggest_dismiss">Dispensar</string>
     <string name="cz_info_standby">A música atual em tela cheia, com relógio e letra, para o celular apoiado na mesa ou ao lado da cama.</string>
     <string name="cz_standby_section">Standby</string>
-    <string name="cz_standby_suggest">Sugerir ao carregar</string>
-    <string name="cz_standby_suggest_sub">Quando há música tocando e o celular é deitado para carregar, um pequeno aviso aparece no topo da tela</string>
+    <string name="cz_standby_suggest">Sugerir ao deitar o celular</string>
+    <string name="cz_standby_suggest_sub">Quando há música tocando e o celular está deitado, um pequeno aviso aparece no topo da tela, carregando ou não</string>
     <string name="cz_standby_dim">Escurecer quando parado</string>
     <string name="cz_standby_dim_sub">Escurece a tela após 5 minutos sem toque. O primeiro toque só a desperta.</string>
-    <string name="cz_standby_how">Abra o Standby no menu do reprodutor. Deslize para baixo ou volte para sair.</string>
-    <string name="cz_standby_summary_suggest">Sugerido ao carregar</string>
+    <string name="cz_standby_how">Abra o Standby no menu do reprodutor. Deslize para cima para a próxima música e para baixo para a anterior. Para sair, deslize a partir da borda superior ou volte.</string>
+    <string name="cz_standby_summary_suggest">Sugerido ao deitar o celular</string>
     <string name="cz_standby_summary_menu">Pelo menu do reprodutor</string>
     <string name="lyrics_alignment">Alinhamento</string>
     <string name="lyrics_alignment_sub">Como as linhas da letra se alinham, no reprodutor e no Standby</string>

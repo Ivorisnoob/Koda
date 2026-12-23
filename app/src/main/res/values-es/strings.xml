@@ -1028,12 +1028,12 @@
     <string name="standby_suggest_dismiss">Descartar</string>
     <string name="cz_info_standby">La canción que suena a pantalla completa, con reloj y letra, para un teléfono apoyado en el escritorio o junto a la cama.</string>
     <string name="cz_standby_section">Standby</string>
-    <string name="cz_standby_suggest">Sugerir al cargar</string>
-    <string name="cz_standby_suggest_sub">Cuando suena música y el teléfono está de lado cargándose, aparece un pequeño aviso en la parte superior de la pantalla</string>
+    <string name="cz_standby_suggest">Sugerir al ponerlo de lado</string>
+    <string name="cz_standby_suggest_sub">Cuando suena música y el teléfono está de lado, aparece un pequeño aviso en la parte superior de la pantalla, esté cargándose o no</string>
     <string name="cz_standby_dim">Atenuar si no se usa</string>
     <string name="cz_standby_dim_sub">Oscurece la pantalla tras 5 minutos sin tocarla. El primer toque solo la activa.</string>
-    <string name="cz_standby_how">Abre Standby desde el menú del reproductor. Desliza hacia abajo o vuelve atrás para salir.</string>
-    <string name="cz_standby_summary_suggest">Se sugiere al cargar</string>
+    <string name="cz_standby_how">Abre Standby desde el menú del reproductor. Desliza hacia arriba para la siguiente canción y hacia abajo para la anterior. Para salir, desliza desde el borde superior o vuelve atrás.</string>
+    <string name="cz_standby_summary_suggest">Se sugiere al ponerlo de lado</string>
     <string name="cz_standby_summary_menu">Desde el menú del reproductor</string>
     <string name="lyrics_alignment">Alineación</string>
     <string name="lyrics_alignment_sub">Cómo se alinean las líneas de la letra, en el reproductor y en Standby</string>

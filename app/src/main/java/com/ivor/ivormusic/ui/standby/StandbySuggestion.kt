@@ -64,19 +64,22 @@ import kotlinx.coroutines.launch
 
 /**
  * The offer to enter Standby: a small capsule that drops in from the top when
- * the phone looks set down for the night - charging, music playing, and the
- * phone itself turned on its side.
+ * the phone looks set down - music playing and the phone turned on its side,
+ * on the charger or not.
  *
- * The phone, not the window: on a phone Koda is held upright unless the user
- * lets it rotate, so the window never goes landscape and could not be the
- * signal. The orientation sensor is read only while the other conditions hold,
- * and the side has to be held for a moment before anything appears, so
+ * The phone first, and the window as well: on a phone Koda is held upright
+ * unless the user lets it rotate, so the window usually never goes landscape;
+ * where it does (rotation allowed, or no such sensor) a short, wide window
+ * says the same thing. The orientation sensor is read only with a song
+ * loaded and Koda on screen: without the charger as a condition it would otherwise
+ * run for as long as music does, in a pocket. It keeps listening through a
+ * pause, or resuming would read as the phone being set down again. The side has to be held for a moment before anything appears, so
  * picking the phone up does not flash the offer.
  *
  * It never opens Standby on its own. Once per setting-down: shown, tapped or
  * dismissed, it stays away until the phone is picked up or stood upright for
- * a moment, or comes off the charger, so the next time it is laid on its side
- * the offer comes back. Swipe it up or tap the cross to dismiss; it also
+ * a moment, so the next time it is laid on its side the offer comes back; being
+ * put on the charger counts as a new setting-down too. Swipe it up or tap the cross to dismiss; it also
  * leaves by itself after a few seconds.
  */
 @Composable
@@ -92,11 +95,17 @@ fun StandbySuggestion(viewModel: PlayerViewModel) {
     val battery by rememberBatteryInfo()
     val charging = battery?.charging == true
     var spent by remember { mutableStateOf(false) }
-    LaunchedEffect(charging) { if (!charging) spent = false }
+    LaunchedEffect(charging) { if (charging) spent = false }
+    val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val onScreen = lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
 
     // The sensor keeps listening while spent, or nothing would see the phone
     // leave its side and the offer would never come back until unplugged.
-    val sideways by rememberPhoneOnItsSide(active = charging && song != null)
+    // Already been, by whichever way in: closing it must not bring the offer.
+    LaunchedEffect(standbyOpen) { if (standbyOpen) spent = true }
+    val phoneSideways by rememberPhoneOnItsSide(active = onScreen && song != null)
+    val window = com.ivor.ivormusic.ui.theme.currentWindowLayout()
+    val sideways = phoneSideways || (window.isShort && window.isLandscape)
     // Off its side long enough to not be a wobble, or a stand leaning far
     // enough back to lose the reading for a moment: the next time it is set
     // down is a new offer. Standby open or just closed with the phone still
@@ -108,7 +117,7 @@ fun StandbySuggestion(viewModel: PlayerViewModel) {
         }
     }
 
-    val armed = charging && playing && song != null && !standbyOpen && !spent
+    val armed = onScreen && playing && song != null && !standbyOpen && !spent
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(armed && sideways) {
         if (armed && sideways) {

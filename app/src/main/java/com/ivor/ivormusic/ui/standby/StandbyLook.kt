@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,11 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +77,31 @@ internal enum class StandbyBackground(val id: String, @StringRes val titleRes: I
 }
 
 /**
+ * One painted face's choices, each face keeping its own. A null [colour] is
+ * the Widgets face's glass cards over the glow. [style] is the id of whichever
+ * style enum the face reads, empty where it has none.
+ */
+internal data class StandbyFaceLook(
+    val colour: StandbyColour?,
+    val finish: StandbyFinish,
+    val style: String = "",
+    val extra: StandbyExtra = StandbyExtra.SONG,
+)
+
+/** What a face wears until it is changed. */
+internal fun defaultFaceLook(face: StandbyFace): StandbyFaceLook = when (face) {
+    StandbyFace.DIGITAL -> StandbyFaceLook(StandbyColour.OCEAN, StandbyFinish.DEEP, DigitStyle.BLOCK.id)
+    StandbyFace.DIAL -> StandbyFaceLook(StandbyColour.SAGE, StandbyFinish.COLOUR, DialStyle.TICKS.id)
+    StandbyFace.MONTH -> StandbyFaceLook(StandbyColour.SKY, StandbyFinish.PAPER)
+    StandbyFace.COVER -> StandbyFaceLook(StandbyColour.ALBUM, StandbyFinish.BLACK, CoverStyle.CORNER.id)
+    else -> StandbyFaceLook(null, StandbyFinish.COLOUR)
+}
+
+/** Whether [this] is one of the faces drawn in a [StandbyColour]. */
+internal val StandbyFace.isPainted: Boolean
+    get() = this == StandbyFace.DIGITAL || this == StandbyFace.DIAL || this == StandbyFace.MONTH || this == StandbyFace.COVER
+
+/**
  * The listener's choices for how Standby looks, chosen from the zoomed-out
  * picker and remembered. One holder for the whole screen, because the colour
  * and the background are drawn by the host while the clock style is drawn by
@@ -93,6 +121,47 @@ internal class StandbyLook(private val prefs: ThemePreferences) {
         StandbyBackground.entries.firstOrNull { it.id == prefs.getStandbyLook(KEY_BACKGROUND) } ?: StandbyBackground.GLOW
     )
         private set
+
+    private val faces = StandbyFace.entries.associateWith { face ->
+        val fallback = defaultFaceLook(face)
+        fun read(part: String) = prefs.getStandbyLook("${face.id}_$part")
+        mutableStateOf(
+            StandbyFaceLook(
+                colour = StandbyColour.fromId(read("colour")) ?: fallback.colour,
+                finish = StandbyFinish.fromId(read("finish")) ?: fallback.finish,
+                style = read("style") ?: fallback.style,
+                extra = StandbyExtra.fromId(read("extra")) ?: fallback.extra,
+            )
+        )
+    }
+
+    fun of(face: StandbyFace): StandbyFaceLook = faces.getValue(face).value
+
+    fun choose(face: StandbyFace, look: StandbyFaceLook) {
+        faces.getValue(face).value = look
+        prefs.setStandbyLook("${face.id}_colour", look.colour?.id ?: "none")
+        prefs.setStandbyLook("${face.id}_finish", look.finish.id)
+        prefs.setStandbyLook("${face.id}_style", look.style)
+        prefs.setStandbyLook("${face.id}_extra", look.extra.id)
+    }
+
+    /** The tiles a preset asked for, until the stacks have gone to them. */
+    var presetTiles by mutableStateOf<Pair<StandbyWidget, StandbyWidget>?>(null)
+        private set
+
+    fun presetTilesShown() {
+        presetTiles = null
+    }
+
+    fun apply(preset: StandbyPreset) {
+        choose(preset.face, preset.look)
+        preset.tiles?.let {
+            // Stored as well: the stacks may not be composed to hear about it.
+            prefs.setStandbyStackWidget(0, it.first.id)
+            prefs.setStandbyStackWidget(1, it.second.id)
+            presetTiles = it
+        }
+    }
 
     fun choose(style: StandbyClockStyle) {
         clockStyle = style
@@ -150,6 +219,12 @@ internal fun StandbyLookBar(look: StandbyLook, face: StandbyFace, modifier: Modi
             }
             LookDivider()
         }
+        if (face.isPainted || face == StandbyFace.WIDGETS) {
+            FaceLookOptions(look, face)
+            // A painted page covers what the shared choices change.
+            if (look.of(face).colour != null) return@Row
+            LookDivider()
+        }
         StandbyTint.entries.forEach { tint ->
             LookChip(stringResource(tint.titleRes), look.tint == tint) {
                 haptics.tick()
@@ -163,6 +238,76 @@ internal fun StandbyLookBar(look: StandbyLook, face: StandbyFace, modifier: Modi
                 look.choose(background)
             }
         }
+    }
+}
+
+/** A painted face's own options: its style, its colour, how that is laid on, and the small detail. */
+@Composable
+private fun FaceLookOptions(look: StandbyLook, face: StandbyFace) {
+    val haptics = rememberKodaHaptics()
+    val now = look.of(face)
+    fun set(next: StandbyFaceLook) {
+        haptics.tick()
+        look.choose(face, next)
+    }
+    val styles: List<Pair<String, Int>> = when (face) {
+        StandbyFace.DIGITAL -> DigitStyle.entries.map { it.id to it.titleRes }
+        StandbyFace.DIAL -> DialStyle.entries.map { it.id to it.titleRes }
+        StandbyFace.COVER -> CoverStyle.entries.map { it.id to it.titleRes }
+        else -> emptyList()
+    }
+    styles.forEach { (id, title) ->
+        LookChip(stringResource(title), now.style == id) { set(now.copy(style = id)) }
+    }
+    if (styles.isNotEmpty()) LookDivider()
+    if (face == StandbyFace.WIDGETS) {
+        LookChip(stringResource(R.string.standby_colour_glass), now.colour == null) { set(now.copy(colour = null)) }
+    }
+    StandbyColour.entries.forEach { colour ->
+        ColourSwatch(colour, now.colour == colour) { set(now.copy(colour = colour)) }
+    }
+    if (face != StandbyFace.COVER && now.colour != null) {
+        LookDivider()
+        StandbyFinish.entries.forEach { finish ->
+            LookChip(stringResource(finish.titleRes), now.finish == finish) { set(now.copy(finish = finish)) }
+        }
+    }
+    if (face != StandbyFace.WIDGETS) {
+        LookDivider()
+        StandbyExtra.entries.forEach { extra ->
+            LookChip(stringResource(extra.titleRes), now.extra == extra) { set(now.copy(extra = extra)) }
+        }
+    }
+}
+
+/** A colour and its partner in one disc, ringed when chosen. */
+@Composable
+private fun ColourSwatch(colour: StandbyColour, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val page = colour.pageSeed(scheme.primary)
+    val pop = colour.popSeed() ?: scheme.tertiary
+    val name = stringResource(colour.titleRes)
+    val ring by animateFloatAsState(if (selected) 1f else 0f, appleSpring(0.35f), label = "swatchRing")
+    Canvas(
+        Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .semantics {
+                role = Role.RadioButton
+                this.selected = selected
+                contentDescription = name
+            }
+            .clickable(onClick = onClick),
+    ) {
+        val r = size.minDimension / 2f
+        val fill = r * (0.74f - 0.1f * ring)
+        drawCircle(page, fill)
+        drawArc(
+            pop, -45f, 180f, true,
+            topLeft = androidx.compose.ui.geometry.Offset(center.x - fill, center.y - fill),
+            size = androidx.compose.ui.geometry.Size(fill * 2f, fill * 2f),
+        )
+        drawCircle(scheme.onSurface.copy(alpha = ring.coerceIn(0f, 1f)), r * 0.86f, style = Stroke(r * 0.1f))
     }
 }
 

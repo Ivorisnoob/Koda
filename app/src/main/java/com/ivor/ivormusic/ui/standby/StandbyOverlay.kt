@@ -22,7 +22,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -155,8 +157,8 @@ import kotlinx.coroutines.launch
  * nothing of its own, so there is no history or incognito question here.
  *
  * **Motion is physical** ([appleSpring]): it rises from the bottom edge and
- * leaves along the same path, follows a downward swipe 1:1 with resistance
- * past the top, and decides on release from where the flick was *going*
+ * leaves along the same path, follows a swipe down from the top edge 1:1 with
+ * resistance past the top, and decides on release from where the flick was *going*
  * ([projectedDistance]) rather than where the finger stopped. Any of it can be
  * caught mid-flight. Pausing is a calm morph rather than a cut: the cover
  * settles back and the clock grows until it is a bedside clock, and play
@@ -196,7 +198,7 @@ private fun StandbyHost(
     val song = viewModel.currentSong.collectAsState().value ?: return
     StandbyWindowEffect()
     val look = rememberStandbyLook()
-    val (scheme, amoled) = rememberStandbyColorScheme(song, look.tint)
+    val (scheme, amoled, albumSeed) = rememberStandbyColorScheme(song, look.tint)
 
     MaterialTheme(
         colorScheme = scheme,
@@ -279,6 +281,20 @@ private fun StandbyHost(
                     label = "StandbyDim",
                 )
                 val dimmedNow by rememberUpdatedState(dimmed)
+                // The touch that wakes a dimmed screen does nothing else, not
+                // even as the start of a swipe.
+                var waking by remember { mutableStateOf(false) }
+                val density = LocalDensity.current
+                val closeZone = with(density) { min(CLOSE_ZONE_DP.dp.toPx(), heightPx * 0.24f) }
+                val songSwipe = rememberStandbySkip(
+                    scope = scope,
+                    threshold = with(density) { SKIP_THRESHOLD_DP.dp.toPx() },
+                    onSkip = { way ->
+                        haptics.confirm()
+                        if (way > 0) viewModel.skipToNext() else viewModel.skipToPrevious()
+                    },
+                    onThreshold = { haptics.threshold() },
+                )
 
                 // The backdrop the sheet slides over: the app, dimmed in
                 // proportion to how much of Standby is on screen.
@@ -301,22 +317,32 @@ private fun StandbyHost(
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
                                     if (event.type == PointerEventType.Press) {
+                                        waking = dimmedNow
                                         if (dimmedNow) event.changes.forEach { it.consume() }
                                         lastTouch = System.currentTimeMillis()
                                     }
                                 }
                             }
                         }
-                        // Swipe down to leave. Read outside the moving layer, so
+                        // Up for the next song and down for the last one, anywhere
+                        // but the top edge, where a pull down leaves. Read outside the moving layer, so
                         // the finger is measured against the screen and not
                         // against a surface that is travelling with it.
                         .pointerInput(heightPx) {
                             val tracker = VelocityTracker()
                             var raw = 0f
                             var pastThreshold = false
+                            var skipping = false
+                            var ignored = false
                             detectVerticalDragGestures(
-                                onDragStart = {
-                                    if (exiting || editingNow) return@detectVerticalDragGestures
+                                onDragStart = { start ->
+                                    ignored = waking
+                                    if (exiting || editingNow || ignored) return@detectVerticalDragGestures
+                                    skipping = start.y > closeZone && offset.value < 1f
+                                    if (skipping) {
+                                        songSwipe.start()
+                                        return@detectVerticalDragGestures
+                                    }
                                     tracker.resetTracking()
                                     // Caught mid-flight: start from where it is.
                                     raw = offset.value
@@ -324,9 +350,13 @@ private fun StandbyHost(
                                     scope.launch { offset.stop() }
                                 },
                                 onVerticalDrag = { change, dy ->
-                                    if (exiting || editingNow) return@detectVerticalDragGestures
+                                    if (exiting || editingNow || ignored) return@detectVerticalDragGestures
                                     change.consume()
                                     tracker.addPosition(change.uptimeMillis, change.position)
+                                    if (skipping) {
+                                        songSwipe.drag(dy)
+                                        return@detectVerticalDragGestures
+                                    }
                                     raw += dy
                                     val shown = if (raw < 0f) -rubberBand(-raw, heightPx) else raw
                                     val past = shown > heightPx * DISMISS_FRACTION
@@ -337,8 +367,13 @@ private fun StandbyHost(
                                     scope.launch { offset.snapTo(shown) }
                                 },
                                 onDragEnd = {
-                                    if (exiting || editingNow) return@detectVerticalDragGestures
+                                    if (exiting || editingNow || ignored) return@detectVerticalDragGestures
                                     val velocity = tracker.calculateVelocity().y
+                                    tracker.resetTracking()
+                                    if (skipping) {
+                                        songSwipe.release(velocity)
+                                        return@detectVerticalDragGestures
+                                    }
                                     val landing = offset.value + projectedDistance(velocity)
                                     if (landing > heightPx * DISMISS_FRACTION && velocity > -300f) {
                                         dismiss(velocity)
@@ -356,7 +391,11 @@ private fun StandbyHost(
                                     }
                                 },
                                 onDragCancel = {
-                                    if (!exiting) scope.launch { offset.animateTo(0f, appleSpring(0.42f)) }
+                                    if (skipping) {
+                                        songSwipe.cancel()
+                                    } else if (!exiting) {
+                                        scope.launch { offset.animateTo(0f, appleSpring(0.42f)) }
+                                    }
                                 },
                             )
                         }
@@ -390,14 +429,24 @@ private fun StandbyHost(
                         }
                 ) {
                     StandbyBackdrop(song = song, amoled = amoled || look.background == StandbyBackground.BLACK)
-                    StandbySurface(
+                    CompositionLocalProvider(LocalStandbySwipedSkip provides songSwipe.travelling) { StandbySurface(
                         viewModel = viewModel,
                         song = song,
                         chromeVisible = chromeVisible,
                         editing = editing,
                         onEditingChange = { editing = it },
                         look = look,
+                        albumSeed = albumSeed,
+                        lean = { songSwipe.lean },
                         onInteraction = { lastTouch = System.currentTimeMillis() },
+                    ) }
+                    SkipCapsule(
+                        state = songSwipe,
+                        song = song,
+                        modifier = Modifier
+                            .align(if (songSwipe.direction > 0) Alignment.BottomCenter else Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.displayCutout)
+                            .padding(vertical = 24.dp),
                     )
                     // The grabber: says "this pulls down", and is the way out for
                     // anyone who cannot swipe.
@@ -457,10 +506,11 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * cutting, in step with the cover crossfading.
  *
  * Returns whether AMOLED is on, which takes the ambient backdrop away and
- * leaves true black.
+ * leaves true black, and the seed itself for the painted faces' Album colour,
+ * which build their own schemes and do their own easing.
  */
 @Composable
-private fun rememberStandbyColorScheme(song: Song, tint: StandbyTint): Pair<ColorScheme, Boolean> {
+private fun rememberStandbyColorScheme(song: Song, tint: StandbyTint): Triple<ColorScheme, Boolean, androidx.compose.ui.graphics.Color> {
     val context = LocalContext.current
     val prefs = remember(context) { ThemePreferences(context) }
     val artworkColors by prefs.playerArtworkColors.collectAsState()
@@ -493,7 +543,7 @@ private fun rememberStandbyColorScheme(song: Song, tint: StandbyTint): Pair<Colo
         background = background,
         surfaceContainerHigh = container,
     )
-    return scheme to amoled
+    return Triple(scheme, amoled, seed ?: base.primary)
 }
 
 /**
@@ -580,6 +630,8 @@ private fun StandbySurface(
     editing: Boolean,
     onEditingChange: (Boolean) -> Unit,
     look: StandbyLook,
+    albumSeed: androidx.compose.ui.graphics.Color,
+    lean: () -> Float,
     onInteraction: () -> Unit,
 ) {
     val playWhenReady by viewModel.playWhenReady.collectAsState()
@@ -621,15 +673,16 @@ private fun StandbySurface(
         }
     }
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                translationX = driftX.value
-                translationY = driftY.value
-            }
-            .windowInsetsPadding(WindowInsets.displayCutout)
-    ) {
+    // The drift and the cutout belong to each face's content, inside its page:
+    // a painted page reaches every edge of the glass and holds still there.
+    val content = Modifier
+        .fillMaxSize()
+        .graphicsLayer {
+            translationX = driftX.value
+            translationY = driftY.value + lean()
+        }
+        .windowInsetsPadding(WindowInsets.displayCutout)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         StandbyFacePager(
             viewModel = viewModel,
             state = state,
@@ -637,6 +690,8 @@ private fun StandbySurface(
             editing = editing,
             onEditingChange = onEditingChange,
             look = look,
+            albumSeed = albumSeed,
+            contentModifier = content,
             onInteraction = onInteraction,
         )
     }
@@ -660,8 +715,12 @@ private fun StandbyFacePager(
     editing: Boolean,
     onEditingChange: (Boolean) -> Unit,
     look: StandbyLook,
+    albumSeed: androidx.compose.ui.graphics.Color,
+    contentModifier: Modifier,
     onInteraction: () -> Unit,
 ) {
+    var galleryOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(editing) { if (!editing) galleryOpen = false }
     val context = LocalContext.current
     val prefs = remember(context) { ThemePreferences(context) }
     val faces = StandbyFace.entries
@@ -714,7 +773,15 @@ private fun StandbyFacePager(
                     }
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.35f * edit))
             ) {
-                when (faces[page]) {
+                val face = faces[page]
+                val faceLook = look.of(face)
+                val paint = faceLook.colour?.let { rememberStandbyPaint(it, faceLook.finish, albumSeed) }
+                if (face == StandbyFace.COVER) {
+                    CoverPage(state)
+                } else if (paint != null) {
+                    Box(Modifier.fillMaxSize().background(paint.page))
+                }
+                Box(contentModifier) { when (face) {
                     StandbyFace.NOW_PLAYING -> BoxWithConstraints(Modifier.fillMaxSize()) {
                         if (landscape) {
                             StandbyLandscape(viewModel, state, maxWidth, maxHeight, onInteraction)
@@ -722,10 +789,21 @@ private fun StandbyFacePager(
                             StandbyPortrait(viewModel, state, maxWidth, maxHeight, onInteraction)
                         }
                     }
-                    StandbyFace.WIDGETS -> WidgetsFace(viewModel, state, landscape, onInteraction)
+                    StandbyFace.WIDGETS -> if (paint != null) {
+                        PaintedTheme(paint) { WidgetsFace(viewModel, state, landscape, look, onInteraction) }
+                    } else {
+                        WidgetsFace(viewModel, state, landscape, look, onInteraction)
+                    }
                     StandbyFace.LYRICS -> LyricsFace(viewModel, state, landscape)
                     StandbyFace.CLOCK -> ClockFace(viewModel, state, landscape, look)
-                }
+                    StandbyFace.DIGITAL, StandbyFace.DIAL, StandbyFace.MONTH, StandbyFace.COVER ->
+                        if (paint != null) {
+                            PaintedFace(face, faceLook, paint, state) {
+                                haptics.toggle(state.isPaused)
+                                viewModel.togglePlayPause()
+                            }
+                        }
+                } }
                 // Zoomed out, a face is a card to pick, not a surface to use.
                 if (editing) {
                     Box(
@@ -755,6 +833,7 @@ private fun StandbyFacePager(
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.displayCutout)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .padding(top = 12.dp)
@@ -813,6 +892,39 @@ private fun StandbyFacePager(
                     }
                 }
             }
+            PresetsCapsule(
+                onClick = {
+                    haptics.tick()
+                    galleryOpen = true
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.displayCutout)
+                    .padding(end = 24.dp, bottom = 12.dp)
+                    .graphicsLayer {
+                        alpha = edit
+                        translationY = (1f - edit) * 40f
+                    },
+            )
+        }
+
+        androidx.compose.animation.AnimatedVisibility(
+            visible = galleryOpen,
+            enter = fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(appleSpring(0.45f)) { it / 6 },
+            exit = fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(appleSpring(0.4f)) { it / 6 },
+        ) {
+            StandbyGallery(
+                viewModel = viewModel,
+                state = state,
+                album = albumSeed,
+                onPick = { preset ->
+                    look.apply(preset)
+                    galleryOpen = false
+                    // Straight to it, still zoomed out, with its options above it.
+                    scope.launch { pager.scrollToPage(faces.indexOf(preset.face)) }
+                },
+                onClose = { galleryOpen = false },
+            )
         }
     }
 }
@@ -1135,15 +1247,16 @@ private fun LyricsRegion(viewModel: PlayerViewModel, state: StandbyState) {
 }
 
 @Composable
-internal fun StandbyCover(song: Song, direction: Int, modifier: Modifier = Modifier) {
+internal fun StandbyCover(song: Song, direction: Int, modifier: Modifier = Modifier, lifted: Boolean = true) {
+    val swiped = LocalStandbySwipedSkip.current
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(COVER_CORNER_DP.dp)
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            // The cover lifts off the page in its own colour.
+            // The cover lifts off the page in its own colour; in a card it lies flat.
             .shadow(
-                elevation = 36.dp,
+                elevation = if (lifted) 36.dp else 0.dp,
                 shape = shape,
                 ambientColor = scheme.primary.copy(alpha = 0.45f),
                 spotColor = scheme.primary.copy(alpha = 0.55f),
@@ -1163,7 +1276,13 @@ internal fun StandbyCover(song: Song, direction: Int, modifier: Modifier = Modif
             contentKey = { it.id },
             transitionSpec = {
                 val d = direction
-                (slideInHorizontally(appleSpring(0.5f)) { (it * 0.22f * d).toInt() } +
+                if (swiped) {
+                    // Swiped to: it comes up, or down, after the finger.
+                    (slideInVertically(appleSpring(0.55f, 0.82f)) { it * d } + fadeIn(tween(200)) +
+                        scaleIn(appleSpring(0.55f), initialScale = 0.9f)) togetherWith
+                        (slideOutVertically(appleSpring(0.55f)) { -it * d } + fadeOut(tween(320)) +
+                            scaleOut(appleSpring(0.55f), targetScale = 0.9f))
+                } else (slideInHorizontally(appleSpring(0.5f)) { (it * 0.22f * d).toInt() } +
                     fadeIn(tween(260)) + scaleIn(appleSpring(0.5f), initialScale = 0.94f)) togetherWith
                     (slideOutHorizontally(appleSpring(0.5f)) { (-it * 0.22f * d).toInt() } +
                         fadeOut(tween(200)) + scaleOut(appleSpring(0.5f), targetScale = 0.94f))
@@ -1250,7 +1369,7 @@ private fun ChromeBlock(
  * Elapsed on the left, remaining on the right.
  */
 @Composable
-private fun StandbyProgress(viewModel: PlayerViewModel, onInteraction: () -> Unit) {
+internal fun StandbyProgress(viewModel: PlayerViewModel, onInteraction: () -> Unit) {
     val position by viewModel.progress.collectAsState()
     val duration by viewModel.duration.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
@@ -1489,6 +1608,9 @@ private fun Grabber(visible: Boolean, onClick: () -> Unit, modifier: Modifier = 
     ) {
         Box(
             Modifier
+                // Edged in shade, or it is lost on a pale page.
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f), CircleShape)
+                .padding(1.dp)
                 .size(width = 40.dp, height = 5.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f))
@@ -1497,6 +1619,10 @@ private fun Grabber(visible: Boolean, onClick: () -> Unit, modifier: Modifier = 
 }
 
 private const val DISMISS_FRACTION = 0.25f
+/** The strip along the top where a pull down leaves Standby rather than changing the song. */
+private const val CLOSE_ZONE_DP = 96f
+/** How far a song swipe has to go, or be thrown, to count. */
+private const val SKIP_THRESHOLD_DP = 84f
 /** How far the faces shrink when the picker opens. */
 private const val EDIT_SCALE = 0.74f
 private const val EDIT_CORNER_DP = 36f

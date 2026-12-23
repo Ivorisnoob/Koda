@@ -1023,12 +1023,12 @@
     <string name="standby_suggest_dismiss">Ignorer</string>
     <string name="cz_info_standby">Le titre en cours en plein écran, avec une horloge et les paroles, pour un téléphone posé sur un bureau ou une table de chevet.</string>
     <string name="cz_standby_section">Veille</string>
-    <string name="cz_standby_suggest">Proposer pendant la charge</string>
-    <string name="cz_standby_suggest_sub">Quand de la musique est en lecture et que le téléphone est posé à l\'horizontale en charge, une petite invite apparaît en haut de l\'écran</string>
+    <string name="cz_standby_suggest">Proposer à l\'horizontale</string>
+    <string name="cz_standby_suggest_sub">Quand de la musique est en lecture et que le téléphone est à l\'horizontale, une petite invite apparaît en haut de l\'écran, en charge ou non</string>
     <string name="cz_standby_dim">Assombrir en cas d\'inactivité</string>
     <string name="cz_standby_dim_sub">Assombrit l\'écran après 5 minutes sans contact. Le premier appui ne fait que le réveiller.</string>
-    <string name="cz_standby_how">Ouvrez la veille depuis le menu du lecteur. Balayez vers le bas ou revenez en arrière pour la quitter.</string>
-    <string name="cz_standby_summary_suggest">Proposée pendant la charge</string>
+    <string name="cz_standby_how">Ouvrez la veille depuis le menu du lecteur. Balayez vers le haut pour le titre suivant, vers le bas pour le précédent. Pour la quitter, balayez depuis le bord supérieur ou revenez en arrière.</string>
+    <string name="cz_standby_summary_suggest">Proposée à l\'horizontale</string>
     <string name="cz_standby_summary_menu">Depuis le menu du lecteur</string>
     <string name="lyrics_alignment">Alignement</string>
     <string name="lyrics_alignment_sub">Alignement des lignes de paroles, dans le lecteur et en veille</string>
