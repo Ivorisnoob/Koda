@@ -1491,6 +1491,11 @@
     <string name="vpc_zoomed_to_fill">Zoomed to fill</string>
     <string name="vpc_zoom_original">Original</string>
     <string name="vpc_no_captions">No captions available for this video</string>
+    <string name="vpc_auto_translate">Auto-translate</string>
+    <string name="vpc_auto_translate_sub">Show the captions in another language</string>
+    <!-- %1$s is the captions being translated, such as "English (auto)" -->
+    <string name="vpc_auto_translate_from">From %1$s</string>
+    <string name="vpc_auto_translate_failed">Couldn\'t translate these captions. Try again later.</string>
     <string name="vpc_off">Off</string>
     <string name="vpc_no_embedded_subtitles">This video has no subtitle tracks</string>
     <string name="vpc_audio_track">Audio track</string>

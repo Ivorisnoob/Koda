@@ -15,6 +15,7 @@ import com.ivor.ivormusic.data.stream.VisitorIdentity
 import com.ivor.ivormusic.data.stream.userAgentForStreamClient
 import com.ivor.ivormusic.data.youtube.BROWSER_USER_AGENT
 import com.ivor.ivormusic.data.youtube.CaptionTracks
+import com.ivor.ivormusic.data.youtube.CaptionTranslator
 import com.ivor.ivormusic.data.youtube.ChannelPages
 import com.ivor.ivormusic.data.youtube.ChannelProfile
 import com.ivor.ivormusic.data.youtube.CommentThreads
@@ -91,6 +92,7 @@ class YouTubeRepository(private val context: Context) {
         StreamProbe(http.streamResolveClient, BROWSER_USER_AGENT),
     )
     private val captionTracks = CaptionTracks(playerSession, http)
+    private val captionTranslator = CaptionTranslator(http, webApi, sessionManager)
     private val playerHarvest = PlayerResponseHarvest(context, captionTracks)
     private val audioStreams = AudioStreamResolver(
         session = playerSession,
@@ -431,6 +433,16 @@ class YouTubeRepository(private val context: Context) {
     suspend fun getCaptionCues(track: CaptionTrack): List<VttCue> = captionTracks.getCaptionCues(track)
 
     suspend fun getCaptionVtt(track: CaptionTrack): String? = captionTracks.getCaptionVtt(track)
+
+    // --- Auto-translated captions (CaptionTranslator) ---
+
+    suspend fun getTranslatedCaptionCues(track: CaptionTrack, language: String): List<VttCue>? =
+        captionTranslator.translatedTrack(track, language)
+
+    suspend fun getOriginalCaptionCues(track: CaptionTrack): List<VttCue> = captionTranslator.originalCues(track)
+
+    suspend fun translateCaptionText(text: String, language: String): String? =
+        captionTranslator.translate(text, language)
 
     // --- The watch page: /next, like, subscribe, bell (WatchPage) ---
 

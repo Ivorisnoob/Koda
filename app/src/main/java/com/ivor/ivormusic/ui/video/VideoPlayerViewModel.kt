@@ -29,6 +29,8 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.ivor.ivormusic.data.CaptionBackground
 import com.ivor.ivormusic.data.CaptionTextColor
 import com.ivor.ivormusic.data.CaptionTrack
+import com.ivor.ivormusic.data.captionTranslationSource
+import com.ivor.ivormusic.video.CaptionTranslationState
 import com.ivor.ivormusic.data.CacheManager
 import com.ivor.ivormusic.data.DownloadedVideo
 import com.ivor.ivormusic.data.LikeStatus
@@ -582,6 +584,14 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     val captionsEnabled: StateFlow<Boolean> = themePreferences.captionsEnabled
 
     private var captionCuesJob: Job? = null
+
+    private val captionTranslation = com.ivor.ivormusic.video.CaptionTranslation(youtubeRepository)
+    private val _captionTranslationState = MutableStateFlow(CaptionTranslationState.IDLE)
+    val captionTranslationState: StateFlow<CaptionTranslationState> = _captionTranslationState.asStateFlow()
+
+    /** The language captions were last auto-translated into, on any video. */
+    val lastCaptionTranslationLanguage: String?
+        get() = themePreferences.getCaptionTranslationLanguage()
 
     fun setCaptionTextSize(size: Float) = themePreferences.setCaptionTextSize(size)
 
@@ -2801,6 +2811,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         captionsLoadedForVideoId = null
         captionCuesJob?.cancel()
         _captionCues.value = emptyList()
+        _captionTranslationState.value = CaptionTranslationState.IDLE
         _playbackError.value = null // Clear previous error
         hdrQualityToRestoreAfterMini = null
         recovery.onNewVideo()
@@ -3398,7 +3409,11 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * no matter how many times it is pressed, including when disk caching is off.
      */
     fun setCaptionTrack(track: CaptionTrack?) {
-        if (_selectedCaption.value == track) return
+        val previous = _selectedCaption.value
+        if (previous == track) return
+        if (track?.translatedTo != null && previous?.translatedTo == null) {
+            captionsBeforeTranslation = previous to _captionCues.value
+        }
         _selectedCaption.value = track
         // A file picked for one video is not a language to look for on the
         // next, so it leaves the remembered choice as it was.
@@ -3409,6 +3424,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         }
 
         captionCuesJob?.cancel()
+        _captionTranslationState.value = CaptionTranslationState.IDLE
         if (track == null) {
             _captionCues.value = emptyList()
             return
@@ -3417,6 +3433,10 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             // Only one subtitle source draws at a time.
             if (_embeddedTextTracks.value.any { it.isSelected }) setEmbeddedTextTrack(null)
             _captionCues.value = external
+            return
+        }
+        if (track.translatedTo != null) {
+            captionCuesJob = viewModelScope.launch { showTranslation(track, track.translatedTo) }
             return
         }
         captionCuesJob = viewModelScope.launch {
@@ -3436,6 +3456,54 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Show this video's captions machine translated into [language].
+     *
+     * For this video only: [setCaptionTrack] remembers the original track's
+     * language, so the next video opens on real captions and nothing is
+     * translated that nobody asked for.
+     */
+    fun translateCaptions(language: String) {
+        val source = captionTranslationSource(_captionTracks.value, _selectedCaption.value) ?: return
+        themePreferences.setCaptionTranslationLanguage(language)
+        setCaptionTrack(source.copy(translatedTo = language))
+    }
+
+    /**
+     * What was showing when a translation was picked, for when it fails: the
+     * track with its cues, or null for captions off.
+     */
+    private var captionsBeforeTranslation: Pair<CaptionTrack?, List<VttCue>> = null to emptyList()
+
+    /**
+     * The captions already on screen stay until the first translated ones
+     * arrive, and come back if none do.
+     */
+    private suspend fun showTranslation(track: CaptionTrack, language: String) {
+        _captionTranslationState.value = CaptionTranslationState.WORKING
+        try {
+            captionTranslation.cues(track, language) { _exoPlayer?.currentPosition ?: 0L }.collect { cues ->
+                _captionCues.value = cues
+                _captionTranslationState.value = CaptionTranslationState.IDLE
+            }
+        } catch (e: com.ivor.ivormusic.video.CaptionTranslationException) {
+            if (_selectedCaption.value != track) return
+            val (before, cues) = captionsBeforeTranslation
+            if (before == null || cues.isEmpty()) {
+                setCaptionTrack(before)
+            } else {
+                // Put back as they were rather than fetched again: whatever
+                // stopped the translation would stop that too.
+                _selectedCaption.value = before
+                _captionCues.value = cues
+                if (before.baseUrl !in externalCaptionCues) {
+                    themePreferences.setCaptionLanguageCode(before.languageCode)
+                }
+            }
+            _captionTranslationState.value = CaptionTranslationState.FAILED
         }
     }
 

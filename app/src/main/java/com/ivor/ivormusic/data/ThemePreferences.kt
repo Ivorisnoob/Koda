@@ -928,6 +928,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_CAPTION_BACKGROUND = "caption_background"
         private const val KEY_CAPTIONS_ENABLED = "captions_enabled"
         private const val KEY_CAPTION_LANGUAGE_CODE = "caption_language_code"
+        private const val KEY_CAPTION_TRANSLATION_LANGUAGE = "caption_translation_language"
 
         /** Sentinel meaning "highest available quality". */
         const val VIDEO_QUALITY_AUTO = "auto"
@@ -2348,6 +2349,13 @@ class ThemePreferences(context: Context) {
     fun isCaptionsEnabled(): Boolean = prefs.getBoolean(KEY_CAPTIONS_ENABLED, false)
 
     fun getCaptionLanguageCode(): String? = prefs.getString(KEY_CAPTION_LANGUAGE_CODE, null)
+
+    /** The language captions were last auto-translated into; it leads that menu. */
+    fun getCaptionTranslationLanguage(): String? = prefs.getString(KEY_CAPTION_TRANSLATION_LANGUAGE, null)
+
+    fun setCaptionTranslationLanguage(languageCode: String) {
+        prefs.edit().putString(KEY_CAPTION_TRANSLATION_LANGUAGE, languageCode).apply()
+    }
 
     fun setCaptionLanguageCode(languageCode: String?) {
         if (languageCode == null) {
