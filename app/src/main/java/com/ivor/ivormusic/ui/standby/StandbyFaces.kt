@@ -162,6 +162,7 @@ private fun WidgetStack(
         var first = true
         snapshotFlow { pager.settledPage }.collect { page ->
             prefs.setStandbyStackWidget(stack, widgets[page].id)
+            look.tileShown(stack, widgets[page])
             if (!first) haptics.tick()
             first = false
             onInteraction()

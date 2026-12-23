@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -134,27 +135,38 @@ internal fun worldZones(home: ZoneId, now: Instant): List<ZoneId> {
     return WORLD_ZONES.map(ZoneId::of).filter { it.rules.getOffset(now) != here }.take(4)
 }
 
-/** Four small dials, light by day and dark by night, each with its city. */
+/**
+ * Up to four small dials, light by day and dark by night, each with its city.
+ * Tapping one opens [WorldCityEditor] on it.
+ */
 @Composable
 internal fun WorldClockTile() {
     val now by rememberMinuteClock()
     val instant = Instant.ofEpochMilli(now)
-    val zones = remember(now) { worldZones(ZoneId.systemDefault(), instant) }
+    val look = LocalStandbyLook.current
+    val cities = look?.worldCities(instant)
+        ?: remember(now) { worldZones(ZoneId.systemDefault(), instant).map { WorldCity(it) } }
     val locale = Locale.getDefault()
-    val names = remember(zones, locale) {
-        val source = android.icu.text.TimeZoneNames.getInstance(android.icu.util.ULocale.forLocale(locale))
-        zones.map { source.getExemplarLocationName(it.id) ?: it.id.substringAfterLast('/').replace('_', ' ') }
-    }
+    val names = remember(cities, locale) { cities.map { it.label(locale) } }
     val scheme = MaterialTheme.colorScheme
+    val change = stringResource(R.string.standby_cities_change)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val label = min(maxHeight.value * 0.075f, maxWidth.value * 0.06f).dp
+        // Two clocks lie along the card's longer side.
+        val perRow = if (cities.size == 1 || (cities.size == 2 && maxHeight > maxWidth)) 1 else 2
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(label * 0.6f)) {
-            zones.indices.chunked(2).forEach { pair ->
+            cities.indices.chunked(perRow).forEach { line ->
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    pair.forEach { i ->
-                        val local = instant.atZone(zones[i])
-                        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            SmallDial(local, Modifier.weight(1f).fillMaxWidth())
+                    line.forEach { i ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().pressScale { interaction ->
+                                Modifier.clickable(interaction, indication = null, enabled = look != null, onClickLabel = change) {
+                                    look?.editCity(i)
+                                }
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            SmallDial(instant.atZone(cities[i].zone), Modifier.weight(1f).fillMaxWidth())
                             Spacer(Modifier.height(label * 0.35f))
                             TileText(names[i], label, scheme.onSurfaceVariant)
                         }
@@ -165,10 +177,13 @@ internal fun WorldClockTile() {
     }
 }
 
+/** Whether a clock there is drawn light. */
+internal val ZonedDateTime.isDaytime: Boolean get() = hour in 6..17
+
 @Composable
-private fun SmallDial(time: ZonedDateTime, modifier: Modifier) {
+internal fun SmallDial(time: ZonedDateTime, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val day = time.hour in 6..17
+    val day = time.isDaytime
     val face = if (day) scheme.onSurface else scheme.surfaceContainerHighest
     val ink = if (day) scheme.surface else scheme.onSurface
     Canvas(modifier) {

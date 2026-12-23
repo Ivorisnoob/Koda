@@ -205,7 +205,7 @@ private fun StandbyHost(
         typography = MaterialTheme.typography,
         shapes = MaterialTheme.shapes,
     ) {
-        CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onSurface, LocalStandbyLook provides look) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                 val scope = rememberCoroutineScope()
@@ -258,20 +258,22 @@ private fun StandbyHost(
                 // Holding the screen zooms out to the face picker; Done, a tap on
                 // the chosen face or back returns.
                 var editing by remember { mutableStateOf(false) }
-                val editingNow by rememberUpdatedState(editing)
+                // The city editor holds the screen the same way, over the picker or a face.
+                val busy = editing || look.editingCity != null
+                val editingNow by rememberUpdatedState(busy)
                 androidx.activity.compose.BackHandler(enabled = editing && !exiting) { editing = false }
                 var dimmed by remember { mutableStateOf(false) }
-                LaunchedEffect(lastTouch, chromeVisible, editing) {
-                    if (chromeVisible && !editing) {
+                LaunchedEffect(lastTouch, chromeVisible, busy) {
+                    if (chromeVisible && !busy) {
                         delay(CHROME_IDLE_MS)
                         chromeVisible = false
                     }
                 }
                 val context = LocalContext.current
                 val dimWhenIdle by remember(context) { ThemePreferences(context) }.standbyDim.collectAsState()
-                LaunchedEffect(lastTouch, dimWhenIdle, editing) {
+                LaunchedEffect(lastTouch, dimWhenIdle, busy) {
                     dimmed = false
-                    if (!dimWhenIdle || editing) return@LaunchedEffect
+                    if (!dimWhenIdle || busy) return@LaunchedEffect
                     delay(DIM_IDLE_MS)
                     dimmed = true
                 }
@@ -451,10 +453,17 @@ private fun StandbyHost(
                     // The grabber: says "this pulls down", and is the way out for
                     // anyone who cannot swipe.
                     Grabber(
-                        visible = chromeVisible && !editing,
+                        visible = chromeVisible && !busy,
                         onClick = { dismiss(0f) },
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = look.editingCity != null,
+                        enter = fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(appleSpring(0.45f)) { it / 6 },
+                        exit = fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(appleSpring(0.4f)) { it / 6 },
+                    ) {
+                        WorldCityEditor(look, onClose = { look.editCity(null) })
+                    }
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -1643,7 +1652,7 @@ private const val SCHEME_FADE_MS = 700
 
 /** The picker's way out: the options' frosted capsule, its label in the accent. */
 @Composable
-private fun DoneCapsule(onClick: () -> Unit) {
+internal fun DoneCapsule(onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()

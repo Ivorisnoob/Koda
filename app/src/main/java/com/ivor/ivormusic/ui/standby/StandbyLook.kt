@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,6 +56,8 @@ import androidx.compose.ui.unit.sp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.util.rememberKodaHaptics
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.min
 
 /** The Clock face's three faces. Persisted by [id]: frozen, append only. */
@@ -163,6 +166,36 @@ internal class StandbyLook(private val prefs: ThemePreferences) {
         }
     }
 
+    /** The World clock's cities by [WorldCity.id]; null while Koda chooses them. */
+    private var cityIds by mutableStateOf(
+        prefs.getStandbyLook(KEY_CITIES)?.split(CITY_SEPARATOR)?.filter { it.isNotBlank() }?.ifEmpty { null }
+    )
+    val citiesChosen: Boolean get() = cityIds != null
+
+    fun worldCities(now: Instant): List<WorldCity> =
+        cityIds?.mapNotNull(WorldCity::fromId)?.take(MAX_WORLD_CITIES)?.ifEmpty { null }
+            ?: worldZones(ZoneId.systemDefault(), now).map { WorldCity(it) }
+
+    fun chooseCities(ids: List<String>?) {
+        cityIds = ids
+        prefs.setStandbyLook(KEY_CITIES, ids.orEmpty().joinToString(CITY_SEPARATOR))
+    }
+
+    /** The clock whose city is being changed, or null while the editor is closed. */
+    var editingCity by mutableStateOf<Int?>(null)
+        private set
+
+    fun editCity(index: Int?) {
+        editingCity = index
+    }
+
+    private val shownTiles = mutableStateListOf<StandbyWidget?>(null, null)
+    val showsWorldClock: Boolean get() = StandbyWidget.WORLD in shownTiles
+
+    fun tileShown(stack: Int, widget: StandbyWidget) {
+        shownTiles[stack] = widget
+    }
+
     fun choose(style: StandbyClockStyle) {
         clockStyle = style
         prefs.setStandbyLook(KEY_CLOCK, style.id)
@@ -182,6 +215,9 @@ internal class StandbyLook(private val prefs: ThemePreferences) {
         const val KEY_CLOCK = "clock_style"
         const val KEY_TINT = "tint"
         const val KEY_BACKGROUND = "background"
+        const val KEY_CITIES = "world_cities"
+        /** Never in a zone id or a city's name. */
+        const val CITY_SEPARATOR = ";"
     }
 }
 
@@ -216,6 +252,13 @@ internal fun StandbyLookBar(look: StandbyLook, face: StandbyFace, modifier: Modi
                     haptics.tick()
                     look.choose(style)
                 }
+            }
+            LookDivider()
+        }
+        if (face == StandbyFace.WIDGETS && look.showsWorldClock) {
+            LookChip(stringResource(R.string.standby_cities), selected = false, role = Role.Button) {
+                haptics.tick()
+                look.editCity(0)
             }
             LookDivider()
         }
@@ -323,7 +366,7 @@ private fun LookDivider() {
 
 /** One choice: a capsule that fills when chosen and presses in under the finger. */
 @Composable
-private fun LookChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun LookChip(label: String, selected: Boolean, role: Role = Role.RadioButton, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val container by animateColorAsState(
         if (selected) scheme.onSurface else scheme.onSurface.copy(alpha = 0f),
@@ -351,8 +394,8 @@ private fun LookChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(container)
             .semantics {
-                role = Role.RadioButton
-                this.selected = selected
+                this.role = role
+                if (role == Role.RadioButton) this.selected = selected
             }
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
