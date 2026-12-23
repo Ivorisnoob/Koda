@@ -74,6 +74,15 @@ class CaptionTranslationPlan(sourceCues: List<VttCue>) {
                 passages[index].startMs <= positionMs + aheadMs
         }
 
+    /** The next passage still to translate after [passage], however far off. */
+    fun passageAfter(passage: Int): Int? =
+        (passage + 1..passages.lastIndex).firstOrNull { translated[it] == null }
+
+    /** Leaves [passage] in its own words: YouTube won't translate this one. */
+    fun keepOriginal(passage: Int) {
+        translated[passage] = passages[passage].sentences.flatten()
+    }
+
     /** What to have translated for a passage: one sentence on each line. */
     fun textOf(passage: Int): String = passages[passage].text
 
@@ -178,10 +187,13 @@ class CaptionTranslationPlan(sourceCues: List<VttCue>) {
 /**
  * These cues with each one gone by the time the next begins. Auto-generated
  * lines stay up while the next is already being said, and the overlay draws
- * one cue at a time, so the later one would wait unseen.
+ * one cue at a time, so the later one would wait unseen. Two that begin
+ * together, such as two people speaking at once, become one.
  */
 fun List<VttCue>.oneAtATime(): List<VttCue> {
-    val ordered = sortedBy { it.startMs }
+    val ordered = groupBy { it.startMs }.toSortedMap().map { (start, together) ->
+        VttCue(start, together.maxOf { it.endMs }, together.joinToString("\n") { it.text })
+    }
     return ordered.mapIndexed { index, cue ->
         val next = ordered.getOrNull(index + 1)?.startMs?.takeIf { it > cue.startMs }
         if (next != null && next < cue.endMs) cue.copy(endMs = next) else cue

@@ -52,10 +52,13 @@ internal class CaptionTranslator(
                     .addHeader("User-Agent", BROWSER_USER_AGENT)
                     .authenticate(session, "https://www.youtube.com")
                     .build()
-                http.okHttpClient.newCall(request).execute().use { response ->
+                // Rate limiting can also be a redirect to a page on google.com,
+                // and OkHttp would take the account's cookies along.
+                val client = http.okHttpClient.newBuilder().followRedirects(false).build()
+                client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         KLog.w(YOUTUBE_TAG, "Caption translation to $language refused: HTTP ${response.code}")
-                        if (response.code == 429) refusedUntil = System.currentTimeMillis() + REFUSAL_HOLD_MS
+                        if (response.code == 429 || response.isRedirect) refusedUntil = System.currentTimeMillis() + REFUSAL_HOLD_MS
                         return@withContext null
                     }
                     response.body?.string()?.let(WebVttParser::parse)?.oneAtATime()?.takeIf { it.isNotEmpty() }

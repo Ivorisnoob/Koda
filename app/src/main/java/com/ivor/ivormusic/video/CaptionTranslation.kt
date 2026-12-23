@@ -3,6 +3,7 @@ package com.ivor.ivormusic.video
 import com.ivor.ivormusic.data.CaptionTrack
 import com.ivor.ivormusic.data.CaptionTranslationPlan
 import com.ivor.ivormusic.data.VttCue
+import com.ivor.ivormusic.data.YouTubeRateLimit
 import com.ivor.ivormusic.data.YouTubeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -54,6 +55,18 @@ class CaptionTranslation(private val repository: YouTubeRepository) {
             val translation = repository.translateCaptionText(plan.textOf(passage), language)
             if (translation == null) {
                 failures++
+                // One passage YouTube refuses is not the end of the video. If
+                // the one after it goes through, the first stays as it was said.
+                val after = plan.passageAfter(passage)
+                    ?.takeIf { started && failures >= MAX_FAILURES && !YouTubeRateLimit.isHeld() }
+                val next = after?.let { repository.translateCaptionText(plan.textOf(it), language) }
+                if (after != null && next != null) {
+                    plan.keepOriginal(passage)
+                    plan.fill(after, next, language)
+                    failures = 0
+                    emit(plan.cues)
+                    continue
+                }
                 // A dropped connection is not the end of it while the words
                 // being said are still covered; only running dry is.
                 val runDry = !started || plan.nextPassage(positionMs(), 0) != null

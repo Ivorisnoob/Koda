@@ -57,6 +57,26 @@ class CaptionTranslationPlanTest {
     }
 
     @Test
+    fun `lines that begin together are shown together`() {
+        val cues = listOf(VttCue(0, 2_000, "- Hi"), VttCue(0, 3_000, "- Hello"), VttCue(4_000, 5_000, "Bye"))
+        assertEquals(listOf(VttCue(0, 3_000, "- Hi\n- Hello"), VttCue(4_000, 5_000, "Bye")), cues.oneAtATime())
+    }
+
+    @Test
+    fun `a passage YouTube refuses stays in its own words`() {
+        val long = "word ".repeat(190) + "end."
+        val plan = CaptionTranslationPlan(
+            listOf(VttCue(0, 1_000, "One."), VttCue(1_000, 2_000, long), VttCue(2_000, 3_000, "Three."))
+        )
+        plan.fill(0, "Un.", "fr")
+        assertEquals(2, plan.passageAfter(1))
+        plan.keepOriginal(1)
+        plan.fill(2, "Trois.", "fr")
+        assertNull(plan.passageAfter(1))
+        assertEquals(listOf("Un.", long, "Trois."), plan.cues.map { it.text })
+    }
+
+    @Test
     fun `cues of notes alone are not sent`() {
         val plan = CaptionTranslationPlan(listOf(VttCue(0, 1_000, "♪ ♪"), VttCue(1_000, 2_000, "Hello.")))
         assertEquals("Hello.", plan.textOf(0))
