@@ -36,3 +36,4 @@ Compile-clean traps in this area that fail at runtime; the doc has each story.
 | The plain `ANDROID` client used as a resolver | `OK` with a full `adaptiveFormats` and no `url` on any entry |
 | A parser writing "Unknown ..." where a response named nothing | Screens test `isNotBlank()`, so the made-up text is drawn as a real channel and can be blocked or searched on. Leave it blank (`isMissingChannelName`); songs use `UNKNOWN_ARTIST` / `UNKNOWN_TITLE` |
 | `findObjectsByKey(root, ...)` then the first hit, for something with one home | Returns another object once the key appears twice (a featured channel's Subscribe state comes before the header's); nothing logged. Use `firstObjectByKey(container, root, key)`, and `entityKeyNames` for entities |
+| A podcast's `MPSP` id browsed or shared as it is | Cards without exact lengths, twenty at most, or a dead link; strip the prefix to get the playlist, but keep it in the item's id so nothing offers to edit it |

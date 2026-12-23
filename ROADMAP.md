@@ -36,7 +36,8 @@ Traced but not fixed.
 
 ### Playback
 
-- **Equalizer** ([#397](https://github.com/Ivorisnoob/Koda/issues/397), [#375](https://github.com/Ivorisnoob/Koda/issues/375)), and the other ideas from FOSS players in #375: stream details, queue tools.
+- **Ideas from other FOSS players** ([#375](https://github.com/Ivorisnoob/Koda/issues/375)): the codec and bitrate actually playing, several saved queues, and translated lines under synced lyrics.
+- **Stop when cleared from recents.** An option, off by default; music carries on today and video always stops.
 - **Listen as music without the gap.** It pauses first today. Have `MusicService` buffer the same id at the current position and swap only when it is ready, tearing down one media session as the other comes up.
 
 ### Foundations
