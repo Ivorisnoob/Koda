@@ -543,17 +543,6 @@ class MainActivity : ComponentActivity() {
                         maxCacheSizeMb = maxCacheSizeMb,
                         onMaxCacheSizeMbChange = { themeViewModel.setMaxCacheSizeMb(it) },
                         currentCacheSize = currentCacheSize,
-                        onClearCacheClick = { themeViewModel.clearCacheAction() },
-                        onClearVideoCacheClick = {
-                            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                com.ivor.ivormusic.data.CacheManager.clearVideoCache(shorts = false)
-                            }
-                        },
-                        onClearShortsCacheClick = {
-                            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                com.ivor.ivormusic.data.CacheManager.clearVideoCache(shorts = true)
-                            }
-                        },
                         autoLoadQueue = autoLoadQueue,
                         onAutoLoadQueueToggle = { themeViewModel.setAutoLoadQueue(it) },
                         crossfadeEnabled = crossfadeEnabled,
@@ -955,9 +944,6 @@ fun MusicApp(
     maxCacheSizeMb: Long,
     onMaxCacheSizeMbChange: (Long) -> Unit,
     currentCacheSize: Long,
-    onClearCacheClick: () -> Unit,
-    onClearVideoCacheClick: () -> Unit,
-    onClearShortsCacheClick: () -> Unit,
     autoLoadQueue: Boolean,
     onAutoLoadQueueToggle: (Boolean) -> Unit,
     crossfadeEnabled: Boolean,
@@ -1757,9 +1743,6 @@ fun MusicApp(
                     maxCacheSizeMb = maxCacheSizeMb,
                     onMaxCacheSizeMbChange = onMaxCacheSizeMbChange,
                     currentCacheSize = currentCacheSize,
-                    onClearCacheClick = onClearCacheClick,
-                    onClearVideoCacheClick = onClearVideoCacheClick,
-                    onClearShortsCacheClick = onClearShortsCacheClick,
                     autoLoadQueue = autoLoadQueue,
                     onAutoLoadQueueToggle = onAutoLoadQueueToggle,
                     crossfadeEnabled = crossfadeEnabled,

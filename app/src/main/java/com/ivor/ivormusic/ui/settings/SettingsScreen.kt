@@ -1,4 +1,8 @@
 package com.ivor.ivormusic.ui.settings
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
@@ -25,12 +29,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -45,7 +47,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
@@ -61,48 +62,23 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Comment
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Subscriptions
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Contrast
-import androidx.compose.material.icons.rounded.Cookie
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Interests
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.NotInterested
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.SignalCellularAlt
-import androidx.compose.material.icons.rounded.SwipeRight
-import androidx.compose.material.icons.rounded.Wallpaper
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Gavel
@@ -121,19 +97,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.MaterialShapes
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -151,7 +118,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -191,7 +157,6 @@ import com.ivor.ivormusic.data.SponsorCategory
 import androidx.compose.ui.res.pluralStringResource
 import kotlin.math.roundToInt
 import com.ivor.ivormusic.data.ThemePreferences
-import com.ivor.ivormusic.data.YouTubeAuthUtils
 
 import com.ivor.ivormusic.ui.auth.YouTubeAuthDialog
 import com.ivor.ivormusic.ui.components.coveredBy
@@ -256,13 +221,16 @@ internal enum class SettingsPage {
     APPEARANCE,
     PLAYER,
     PLAYBACK,
-    CONTENT,
+    SHORTS,
+    DISCOVERY,
+    NAVIGATION,
+    VIDEO_QUALITY,
+    DOWNLOADS,
     VIDEO_HOME,
     SUBSCRIPTIONS,
     STORAGE,
     NOTIFICATIONS,
     LOCAL_LIBRARY,
-    ADVANCED,
     DISPLAY_SIZE,
     LYRICS,
     LYRICS_APPEARANCE,
@@ -417,9 +385,6 @@ fun SettingsScreen(
     maxCacheSizeMb: Long,
     onMaxCacheSizeMbChange: (Long) -> Unit,
     currentCacheSize: Long,
-    onClearCacheClick: () -> Unit,
-    onClearVideoCacheClick: () -> Unit,
-    onClearShortsCacheClick: () -> Unit,
     autoLoadQueue: Boolean,
     onAutoLoadQueueToggle: (Boolean) -> Unit,
     crossfadeEnabled: Boolean,
@@ -819,12 +784,21 @@ fun SettingsScreen(
             (com.ivor.ivormusic.ui.theme.findPalette(colorPalette)?.name
                 ?: stringResource(R.string.st_colour_wallpaper)),
         SettingsPage.APP_ICON to stringResource(remember(appIcon) { AppIcon.fromId(appIcon) }.titleRes),
-        SettingsPage.DISPLAY_SIZE to "${(uiScale * 100).roundToInt()}%",
+        SettingsPage.DISPLAY_SIZE to "${(uiScale * 100).roundToInt()}%, " +
+            stringResource(R.string.cz_gestures_value, hapticsLabel),
         SettingsPage.HOME_NAVIGATION to stringResource(
             if (spotlightHome) R.string.sp_home_spotlight else R.string.sp_home_classic
         ) + ", " + stringResource(
-            if (nonExpressiveNavigationBar) R.string.sp_nav_standard else R.string.sp_nav_floating
+            when {
+                localOnlyMode -> R.string.sp_local_only
+                videoMode -> R.string.st_mode_video
+                else -> R.string.st_mode_music
+            }
         ),
+        SettingsPage.NAVIGATION to stringResource(
+            if (nonExpressiveNavigationBar) R.string.st_nav_value_standard else R.string.st_nav_value_floating
+        ),
+        SettingsPage.DISCOVERY to stringResource(R.string.st_discovery_sub),
         SettingsPage.PLAYER to com.ivor.ivormusic.ui.player.playerStyleInfo(playerStyle).label,
         SettingsPage.LYRICS to
             if (lyricsConfiguration.remoteEnabled && lyricsConfiguration.enabledProviders.isNotEmpty()) {
@@ -836,20 +810,33 @@ fun SettingsScreen(
             } else {
                 stringResource(R.string.lyrics_local_only)
             },
-        SettingsPage.GESTURES to stringResource(R.string.cz_gestures_value, hapticsLabel),
-        SettingsPage.CONTENT to when {
-            localOnlyMode -> "Local only, offline"
-            videoMode -> "Video mode"
-            else -> "Music mode"
-        },
+        SettingsPage.GESTURES to stringResource(
+            if (playlistSwipeEnabled) R.string.sp_playlist_swipe_sub_on else R.string.sp_playlist_swipe_sub_off
+        ),
+        SettingsPage.SHORTS to stringResource(
+            when {
+                shortsEnabled -> R.string.st_on
+                shortsHardBlock -> R.string.sp_shorts_hard_block_on
+                else -> R.string.haptic_level_off
+            }
+        ),
+        SettingsPage.VIDEO_QUALITY to stringResource(
+            R.string.st_quality_split, videoQualityLabel(videoQualityWifi), videoQualityLabel(videoQualityMobile)
+        ),
         SettingsPage.SUBSCRIPTIONS to subscriptionSourceLabel(subscriptionSource),
         SettingsPage.SPONSORBLOCK to
             if (!sponsorBlockEnabled) stringResource(R.string.haptic_level_off)
             else pluralStringResource(R.plurals.sb_active_categories, activeSegments, activeSegments),
-        SettingsPage.PLAYBACK to "${musicQualityLabel(musicQualityWifi)} music, " +
-            "${videoQualityLabel(videoQualityWifi)} video on Wi-Fi",
-        SettingsPage.STORAGE to (if (privateDownloadsEnabled) "Private downloads" else "Downloads/Koda") + " \u00B7 " +
-            (if (cacheEnabled) "${com.ivor.ivormusic.data.CacheManager.formatSize(currentCacheSize)} cached" else "Caching off"),
+        SettingsPage.PLAYBACK to stringResource(
+            R.string.st_quality_split, musicQualityLabel(musicQualityWifi), musicQualityLabel(musicQualityMobile)
+        ),
+        SettingsPage.DOWNLOADS to stringResource(
+            if (privateDownloadsEnabled) R.string.st_downloads_private else R.string.st_downloads_shared
+        ),
+        SettingsPage.STORAGE to
+            if (cacheEnabled) stringResource(
+                R.string.st_cache_used, com.ivor.ivormusic.data.CacheManager.formatSize(currentCacheSize)
+            ) else stringResource(R.string.st_cache_off),
         SettingsPage.LOCAL_LIBRARY to when {
             !loadLocalSongs -> "Off"
             excludedFolders.isNotEmpty() ->
@@ -858,15 +845,15 @@ fun SettingsScreen(
         },
         SettingsPage.BACKUP to backupValue,
         SettingsPage.NOTIFICATIONS to when {
+            !ThemePreferences.SUPPORTS_LIVE_UPDATES -> stringResource(
+                if (uploadNotificationsEnabled) R.string.sp_new_uploads else R.string.haptic_level_off
+            )
             !canPostPromoted && (liveDownloadUpdates || livePlaybackUpdates) -> "Blocked by system"
             liveDownloadUpdates && livePlaybackUpdates -> "Downloads and playback"
             liveDownloadUpdates -> "Downloads only"
             livePlaybackUpdates -> "Playback only"
             else -> "Off"
         },
-        SettingsPage.ADVANCED to stringResource(
-            if (isXiaomiDevice()) R.string.settings_advanced_value_xiaomi else R.string.settings_advanced_value_other
-        )
     )
 
     val setUploadNotifications: (Boolean) -> Unit = { enabled ->
@@ -879,6 +866,56 @@ fun SettingsScreen(
             !canPostNotifications
         ) {
             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val settingsExtra: @Composable (SettingsExtra) -> Unit = { extra ->
+        when (extra) {
+            // Shows what is playing on the user's Discord profile through the
+            // Discord app itself, with no account in Koda.
+            SettingsExtra.DISCORD -> SettingsToggleRow(
+                icon = Icons.Rounded.Public,
+                title = stringResource(R.string.sp_discord_presence),
+                subtitle = stringResource(R.string.st_discord_sub),
+                enabled = discordPresence,
+                onToggle = onDiscordPresenceToggle,
+                explanation = stringResource(R.string.si_discord)
+            )
+            SettingsExtra.TIME_LIMIT -> SettingsRow(
+                icon = Icons.Rounded.Bedtime,
+                title = stringResource(R.string.sp_daily_time_limit),
+                subtitle = stringResource(R.string.sp_daily_time_limit_sub),
+                onClick = onNavigateToTimeLimit,
+                showChevron = true,
+                explanation = stringResource(R.string.si_time_limit)
+            )
+            SettingsExtra.BATTERY -> SettingsRow(
+                icon = Icons.Rounded.BatteryChargingFull,
+                title = stringResource(R.string.sp_ignore_battery),
+                subtitle = stringResource(
+                    if (isXiaomiDevice()) R.string.st_battery_xiaomi else R.string.sp_ignore_battery_sub
+                ),
+                onClick = { requestIgnoreBattery(context) },
+                showChevron = true,
+                explanation = stringResource(R.string.si_battery)
+            )
+            // The sideload wall is the one Auto problem no code can fix, and
+            // it fails silently: Auto simply never lists Koda.
+            SettingsExtra.ANDROID_AUTO -> SettingsRow(
+                icon = Icons.Rounded.DirectionsCar,
+                title = stringResource(R.string.sp_android_auto),
+                subtitle = stringResource(R.string.st_android_auto_sub),
+                onClick = { showAutoHelpDialog = true },
+                showChevron = true
+            )
+            SettingsExtra.REPORT_BUG -> SettingsRow(
+                icon = Icons.Rounded.BugReport,
+                title = stringResource(R.string.sp_report_bug),
+                subtitle = stringResource(R.string.sp_report_bug_sub),
+                onClick = onNavigateToReportBug,
+                showChevron = true
+            )
+            SettingsExtra.ABOUT -> SettingsAboutRow { showAboutDialog = true }
         }
     }
 
@@ -897,6 +934,8 @@ fun SettingsScreen(
             sessionManager = sessionManager,
             saveVideoHistory = saveVideoHistory,
             onSaveVideoHistoryToggle = onSaveVideoHistoryToggle,
+            saveMusicHistory = saveMusicHistory,
+            onSaveMusicHistoryToggle = onSaveMusicHistoryToggle,
             onShowAuthDialog = {
                 authAsNewProfile = false
                 showAuthDialog = true
@@ -938,6 +977,7 @@ fun SettingsScreen(
             currentThemeMode = currentThemeMode,
             onThemeModeChange = onThemeModeChange,
             colorPalette = colorPalette,
+            onColorPaletteChange = onColorPaletteChange,
             onNavigateToColorPalette = onNavigateToColorPalette,
             amoledTheme = amoledTheme,
             onAmoledThemeToggle = onAmoledThemeToggle,
@@ -947,17 +987,32 @@ fun SettingsScreen(
         SettingsPage.HOME_NAVIGATION -> HomeNavigationSettingsPage(
             spotlightHome = spotlightHome,
             onSpotlightHomeToggle = onSpotlightHomeToggle,
+            localOnlyMode = localOnlyMode,
+            onLocalOnlyModeToggle = onLocalOnlyModeToggle,
+            videoMode = videoMode,
+            onVideoModeToggle = onVideoModeToggle,
+            homeModeToggleEnabled = homeModeToggleEnabled,
+            onHomeModeToggleChange = onHomeModeToggleChange,
+            onBack = back
+        )
+
+        SettingsPage.NAVIGATION -> NavigationSettingsPage(
             nonExpressiveNavigationBar = nonExpressiveNavigationBar,
-            onNonExpressiveNavigationBarToggle =
-                onNonExpressiveNavigationBarToggle,
-            rotateWithDevice = rotateWithDevice,
-            onRotateWithDeviceToggle = onRotateWithDeviceToggle,
+            onNonExpressiveNavigationBarToggle = onNonExpressiveNavigationBarToggle,
+            onBack = back
+        )
+
+        SettingsPage.DISCOVERY -> DiscoverySettingsPage(
+            contentRegion = contentRegion,
+            onShowContentRegion = { showContentRegionSheet = true },
+            showRecentSearches = showRecentSearches,
+            onShowRecentSearchesToggle = onShowRecentSearchesToggle,
+            onNavigateToNotInterested = onNavigateToNotInterested,
+            onNavigateToTaste = onNavigateToTaste,
             onBack = back
         )
 
         SettingsPage.GESTURES -> GesturesSettingsPage(
-            hapticsLevel = hapticsLevel,
-            onHapticsLevelChange = onHapticsLevelChange,
             playlistSwipeEnabled = playlistSwipeEnabled,
             onPlaylistSwipeEnabledToggle = onPlaylistSwipeEnabledToggle,
             playlistSwipeStartAction = playlistSwipeStartAction,
@@ -995,12 +1050,13 @@ fun SettingsScreen(
             onBack = back
         )
 
-        // Back lands on Customization rather than the hub: this page is
-        // opened from there, and the scale is usually adjusted more
-        // than once before it is right.
         SettingsPage.DISPLAY_SIZE -> DisplaySizeSettingsPage(
             uiScale = uiScale,
             onUiScaleChange = onUiScaleChange,
+            rotateWithDevice = rotateWithDevice,
+            onRotateWithDeviceToggle = onRotateWithDeviceToggle,
+            hapticsLevel = hapticsLevel,
+            onHapticsLevelChange = onHapticsLevelChange,
             onBack = back
         )
 
@@ -1027,6 +1083,14 @@ fun SettingsScreen(
         )
 
         SettingsPage.VIDEO_PLAYER -> VideoPlayerSettingsPage(
+            rememberBrightness = rememberVideoBrightness,
+            onRememberBrightnessToggle = onRememberVideoBrightnessToggle,
+            timedComments = timedCommentsEnabled,
+            onTimedCommentsToggle = onTimedCommentsToggle,
+            returnDislike = returnDislike,
+            onReturnDislikeToggle = onReturnDislikeToggle,
+            showRelatedVideos = showRelatedVideos,
+            onShowRelatedVideosToggle = onShowRelatedVideosToggle,
             onBack = back
         )
 
@@ -1043,6 +1107,8 @@ fun SettingsScreen(
         )
 
         SettingsPage.VIDEO_FEED -> VideoFeedSettingsPage(
+            inlinePreviews = inlinePreviews,
+            onInlinePreviewsToggle = onInlinePreviewsToggle,
             onBack = back
         )
 
@@ -1059,18 +1125,15 @@ fun SettingsScreen(
             onCrossfadeDurationChange = onCrossfadeDurationChange,
             normalizeVolume = normalizeVolume,
             onNormalizeVolumeToggle = onNormalizeVolumeToggle,
-            discordPresence = discordPresence,
-            onDiscordPresenceToggle = onDiscordPresenceToggle,
-            rememberVideoBrightness = rememberVideoBrightness,
-            onRememberVideoBrightnessToggle = onRememberVideoBrightnessToggle,
-            pipButtons = pipButtons,
-            onPipButtonsChange = onPipButtonsChange,
             autoLoadQueue = autoLoadQueue,
             onAutoLoadQueueToggle = onAutoLoadQueueToggle,
-            saveMusicHistory = saveMusicHistory,
-            onSaveMusicHistoryToggle = onSaveMusicHistoryToggle,
             musicQualityWifi = musicQualityWifi,
             musicQualityMobile = musicQualityMobile,
+            onOpenQualityPicker = { qualityDialogTarget = it },
+            onBack = back
+        )
+
+        SettingsPage.VIDEO_QUALITY -> VideoQualitySettingsPage(
             videoQualityWifi = videoQualityWifi,
             videoQualityMobile = videoQualityMobile,
             preferHdr = preferHdr,
@@ -1086,36 +1149,13 @@ fun SettingsScreen(
             onBack = back
         )
 
-        SettingsPage.CONTENT -> ContentSettingsPage(
-            localOnlyMode = localOnlyMode,
-            onLocalOnlyModeToggle = onLocalOnlyModeToggle,
-            videoMode = videoMode,
-            onVideoModeToggle = onVideoModeToggle,
-            homeModeToggleEnabled = homeModeToggleEnabled,
-            onHomeModeToggleChange = onHomeModeToggleChange,
-            timedCommentsEnabled = timedCommentsEnabled,
-            showRecentSearches = showRecentSearches,
-            onShowRecentSearchesToggle = onShowRecentSearchesToggle,
-            showRelatedVideos = showRelatedVideos,
-            onShowRelatedVideosToggle = onShowRelatedVideosToggle,
-            inlinePreviews = inlinePreviews,
-            onInlinePreviewsToggle = onInlinePreviewsToggle,
-            compactVideoHome = compactVideoHome,
-            onCompactVideoHomeToggle = onCompactVideoHomeToggle,
-            onTimedCommentsToggle = onTimedCommentsToggle,
+        SettingsPage.SHORTS -> ShortsSettingsPage(
             shortsEnabled = shortsEnabled,
             onShortsEnabledToggle = onShortsEnabledToggle,
             shortsHardBlock = shortsHardBlock,
             onShortsHardBlockToggle = onShortsHardBlockToggle,
-            returnDislike = returnDislike,
-            onReturnDislikeToggle = onReturnDislikeToggle,
-            contentRegion = contentRegion,
-            onShowContentRegion = { showContentRegionSheet = true },
             shortsHiddenActions = shortsHiddenActions,
             onShowShortsButtons = { showShortsButtonsDialog = true },
-            onNavigateToNotInterested = onNavigateToNotInterested,
-            onNavigateToTaste = onNavigateToTaste,
-            onNavigateToVideoHome = { openFrom(currentPage, SettingsPage.VIDEO_HOME) },
             onBack = back
         )
 
@@ -1141,9 +1181,13 @@ fun SettingsScreen(
             onBack = back
         )
 
-        SettingsPage.STORAGE -> StorageSettingsPage(
+        SettingsPage.DOWNLOADS -> DownloadsSettingsPage(
             privateDownloadsEnabled = privateDownloadsEnabled,
             onPrivateDownloadsEnabledToggle = onPrivateDownloadsEnabledToggle,
+            onBack = back
+        )
+
+        SettingsPage.STORAGE -> StorageSettingsPage(
             cacheEnabled = cacheEnabled,
             onCacheEnabledToggle = onCacheEnabledToggle,
             videoCacheEnabled = videoCacheEnabled,
@@ -1154,10 +1198,6 @@ fun SettingsScreen(
             onPlaybackPreloadEnabledToggle = onPlaybackPreloadEnabledToggle,
             maxCacheSizeMb = maxCacheSizeMb,
             onMaxCacheSizeMbChange = onMaxCacheSizeMbChange,
-            currentCacheSize = currentCacheSize,
-            onClearCacheClick = onClearCacheClick,
-            onClearVideoCacheClick = onClearVideoCacheClick,
-            onClearShortsCacheClick = onClearShortsCacheClick,
             onBack = back
         )
 
@@ -1193,18 +1233,11 @@ fun SettingsScreen(
             onLoadLocalSongsToggle = onLoadLocalSongsToggle,
             excludedFolderCount = excludedFolders.size,
             onOpenFolderExclusion = openFolderExclusion,
+            manualScanEnabled = manualScanEnabled,
+            onManualScanEnabledToggle = onManualScanEnabledToggle,
             onBack = back
         )
 
-            SettingsPage.ADVANCED -> AdvancedSettingsPage(
-                manualScanEnabled = manualScanEnabled,
-                onManualScanEnabledToggle = onManualScanEnabledToggle,
-                onReportBug = onNavigateToReportBug,
-                onOpenTimeLimit = onNavigateToTimeLimit,
-                onOpenAutoHelp = { showAutoHelpDialog = true },
-                onOpenLossless = { openFrom(currentPage, SettingsPage.LOSSLESS) },
-                onBack = back
-            )
 
             SettingsPage.LOSSLESS -> LosslessSettingsPage(
                 onBack = back
@@ -1232,7 +1265,8 @@ fun SettingsScreen(
                         group = group,
                         values = pageValues,
                         onOpenPage = { openFrom(currentPage, it) },
-                        onShowAbout = { showAboutDialog = true },
+                        localOnly = localOnlyMode,
+                        extra = settingsExtra,
                         onBack = back
                     )
                 }
@@ -1319,18 +1353,29 @@ fun SettingsScreen(
             ) {
                 Box(Modifier.widthIn(max = 880.dp).fillMaxSize()) {
                     CompositionLocalProvider(LocalSettingsDetailShowsBack provides nestedPage) {
+                        // Another place in the sidebar simply appears. A page
+                        // opened from the one showing slides over it, solid,
+                        // and slides back off; nothing fades.
                         AnimatedContent(
-                            targetState = page,
+                            targetState = page to trail.size,
+                            contentKey = { it.first },
                             transitionSpec = {
-                                (fadeIn(tween(220)) + slideInVertically(
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                ) { it / 24 }) togetherWith fadeOut(tween(120))
+                                val slide = tween<IntOffset>(300, easing = FastOutSlowInEasing)
+                                val from = initialState.second
+                                val to = targetState.second
+                                val move = when {
+                                    to > from && to > 1 ->
+                                        slideInHorizontally(slide) { it } togetherWith
+                                            slideOutHorizontally(slide) { -it / 4 }
+                                    to < from && from > 1 && to > 0 ->
+                                        slideInHorizontally(slide) { -it / 4 } togetherWith
+                                            slideOutHorizontally(slide) { it }
+                                    else -> EnterTransition.None togetherWith ExitTransition.None
+                                }
+                                move.apply { targetContentZIndex = to.toFloat() }
                             },
                             label = "settingsDetailPane"
-                        ) { shown ->
+                        ) { (shown, _) ->
                             if (shown == SettingsPage.HUB) {
                                 SettingsDetailScaffold(title = stringResource(R.string.st_basics), onBack = {}) {
                                     item { basics() }
@@ -1438,27 +1483,19 @@ fun SettingsScreen(
             AnimatedContent(
                 targetState = shown,
                 transitionSpec = {
-                    val slide = spring<IntOffset>(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
+                    val slide = tween<IntOffset>(300, easing = FastOutSlowInEasing)
                     val content = when {
                         // The finger already performed this exit. Animating it
                         // again would snap the page back to full size to replay
                         // the move it just made.
                         peelCommitted -> EnterTransition.None togetherWith ExitTransition.None
-                        // Going deeper slides in from the trailing edge; coming
-                        // back reverses it, so the hierarchy stays legible.
+                        // Going deeper brings the page in whole from the
+                        // trailing edge, over the one it came from; coming back
+                        // takes it off the same way. Solid throughout: a page
+                        // that faded as it moved showed both at once.
                         targetState != SettingsPage.HUB ->
-                            (slideInHorizontally(slide) { it / 5 } + fadeIn(tween(200))) togetherWith
-                                (fadeOut(tween(130)) + slideOutHorizontally(slide) { -it / 12 })
-                        // Returning by button. The page now carries the whole
-                        // movement, where it used to share it with a hub that
-                        // slid in from the leading edge - the hub is underneath
-                        // and staying put, so a token 1/12 nudge would read as
-                        // the page dissolving rather than leaving.
-                        else -> fadeIn(tween(200)) togetherWith
-                            (fadeOut(tween(180)) + slideOutHorizontally(slide) { it / 3 })
+                            slideInHorizontally(slide) { it } togetherWith ExitTransition.None
+                        else -> EnterTransition.None togetherWith slideOutHorizontally(slide) { it }
                     }
                     // No size animation, and no clipping to one. The hub state
                     // of this layer is empty, so the default SizeTransform
@@ -1642,67 +1679,6 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun ExpressiveThemeSelectGroup(
-    currentMode: ThemeMode,
-    onModeSelected: (ThemeMode) -> Unit,
-    textColor: Color,
-    accentColor: Color
-) {
-    Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.sp_theme),
-            color = textColor,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-        
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-        ) {
-            val options = ThemeMode.values()
-            
-            options.forEachIndexed { index, mode ->
-                // Determine shape based on position
-                val shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                }
-                
-                ToggleButton(
-                    checked = currentMode == mode,
-                    onCheckedChange = { onModeSelected(mode) },
-                    modifier = Modifier.weight(1f),
-                    shapes = shapes,
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = accentColor.copy(alpha = 0.1f),
-                        checkedContainerColor = accentColor,
-                        contentColor = textColor,
-                        checkedContentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    // Content
-                    Text(
-                        text = when(mode) {
-                            ThemeMode.SYSTEM -> "System"
-                            ThemeMode.LIGHT -> "Light"
-                            ThemeMode.DARK -> "Dark"
-                        },
-                        fontSize = 14.sp,
-                        fontWeight = if (currentMode == mode) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun ExpressiveAccountItem(
     sessionManager: SessionManager,
@@ -1776,106 +1752,6 @@ internal fun ExpressiveAccountItem(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
-@Composable
-internal fun ExpressiveVideoModeToggleItem(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    textColor: Color,
-    secondaryTextColor: Color,
-    accentColor: Color
-) {
-    val options = listOf(stringResource(R.string.sp_mode_music), stringResource(R.string.sp_mode_video))
-    val selectedIndex = if (enabled) 1 else 0
-    
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-    ) {
-        // Header Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Icon
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(accentColor.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (enabled) Icons.Rounded.VideoLibrary else Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            // Text
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.sp_content_mode),
-                    color = textColor,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (enabled) {
-                        stringResource(R.string.sp_content_mode_video)
-                    } else {
-                        stringResource(R.string.sp_content_mode_music)
-                    },
-                    color = secondaryTextColor,
-                    fontSize = 13.sp
-                )
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(
-                ButtonGroupDefaults.ConnectedSpaceBetween
-            ),
-        ) {
-            options.forEachIndexed { index, label ->
-                ToggleButton(
-                    checked = selectedIndex == index,
-                    onCheckedChange = { onToggle(index == 1) },
-                    modifier = Modifier.weight(1f),
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        options.lastIndex ->
-                            ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = accentColor.copy(alpha = 0.1f),
-                        checkedContainerColor = accentColor,
-                        contentColor = textColor,
-                        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = if (index == 0) Icons.Rounded.MusicNote
-                        else Icons.Rounded.VideoLibrary,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(label)
-                }
             }
         }
     }

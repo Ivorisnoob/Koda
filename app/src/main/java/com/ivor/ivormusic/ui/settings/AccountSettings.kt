@@ -1,5 +1,6 @@
 package com.ivor.ivormusic.ui.settings
 
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -108,6 +109,8 @@ internal fun AccountSettingsPage(
     sessionManager: SessionManager,
     saveVideoHistory: Boolean,
     onSaveVideoHistoryToggle: (Boolean) -> Unit,
+    saveMusicHistory: Boolean,
+    onSaveMusicHistoryToggle: (Boolean) -> Unit,
     onShowAuthDialog: () -> Unit,
     onShowCookieSheet: () -> Unit,
     onSignOut: () -> Unit,
@@ -231,6 +234,18 @@ internal fun AccountSettingsPage(
                         subtitle = stringResource(R.string.incognito_subtitle),
                         enabled = incognito,
                         onToggle = { IncognitoMode.setEnabled(context, it) }
+                    )
+                    // On this device only, and not the same switch as the
+                    // YouTube account's history under it.
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.History,
+                        title = stringResource(R.string.sp_save_listening_history),
+                        subtitle = stringResource(
+                            if (saveMusicHistory) R.string.st_history_on else R.string.st_history_off
+                        ),
+                        enabled = saveMusicHistory,
+                        onToggle = onSaveMusicHistoryToggle,
+                        explanation = stringResource(R.string.si_music_history)
                     )
                     if (signedIn) {
                         SettingsToggleRow(

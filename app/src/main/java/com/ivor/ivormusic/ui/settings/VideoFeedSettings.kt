@@ -1,5 +1,6 @@
 package com.ivor.ivormusic.ui.settings
 
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
@@ -37,7 +38,11 @@ import com.ivor.ivormusic.data.ThemePreferences
  * always had, so nobody's choice is reset by the move.
  */
 @Composable
-internal fun VideoFeedSettingsPage(onBack: () -> Unit) {
+internal fun VideoFeedSettingsPage(
+    inlinePreviews: Boolean,
+    onInlinePreviewsToggle: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val prefs = remember(context) { ThemePreferences(context) }
     val feed by prefs.videoFeed.collectAsState()
@@ -50,7 +55,21 @@ internal fun VideoFeedSettingsPage(onBack: () -> Unit) {
         onBack = onBack
     ) {
         item {
-            SettingsSection(title = stringResource(R.string.cz_feed_section_explore)) {
+            SettingsCard {
+                VideoListLayoutChooser()
+                SettingsToggleRow(
+                    icon = Icons.Rounded.SmartDisplay,
+                    title = stringResource(R.string.sp_inline_previews),
+                    subtitle = stringResource(R.string.sp_inline_previews_sub),
+                    enabled = inlinePreviews,
+                    onToggle = onInlinePreviewsToggle,
+                    explanation = stringResource(R.string.si_inline_previews)
+                )
+            }
+        }
+
+        item {
+            SettingsSection(title = stringResource(R.string.cz_feed_section_mixed_in)) {
                 SettingsCard {
                     SettingsToggleRow(
                         icon = Icons.Rounded.Explore,
@@ -59,13 +78,6 @@ internal fun VideoFeedSettingsPage(onBack: () -> Unit) {
                         enabled = feed.showExplore,
                         onToggle = { prefs.setVideoFeed(feed.copy(showExplore = it)) }
                     )
-                }
-            }
-        }
-
-        item {
-            SettingsSection(title = stringResource(R.string.cz_feed_section_mixed_in)) {
-                SettingsCard {
                     SettingsToggleRow(
                         icon = Icons.Rounded.Forum,
                         title = stringResource(R.string.cz_feed_posts),
@@ -128,7 +140,7 @@ internal fun VideoFeedSettingsPage(onBack: () -> Unit) {
         }
 
         item {
-            SettingsNotice(
+            SettingsFootnote(
                 icon = Icons.Rounded.Info,
                 text = stringResource(R.string.cz_feed_scope_note)
             )

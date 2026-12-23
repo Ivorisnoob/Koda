@@ -361,12 +361,6 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
     fun setPlaylistSwipeEndAction(action: String) = themePreferences.setPlaylistSwipeEndAction(action)
 
     
-    fun clearCacheAction() {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            com.ivor.ivormusic.data.CacheManager.clearCache()
-        }
-    }
-
     fun setAutoLoadQueue(enabled: Boolean) {
         themePreferences.setAutoLoadQueue(enabled)
     }

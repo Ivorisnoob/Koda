@@ -1,5 +1,9 @@
 package com.ivor.ivormusic.ui.settings
 
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -35,7 +39,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HighQuality
@@ -47,7 +50,6 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -121,55 +123,97 @@ import kotlinx.coroutines.withContext
  * it on the same ground.
  */
 
+/** A setting small enough to sit in its group's own list, with no page to open. */
+internal enum class SettingsExtra { DISCORD, TIME_LIMIT, BATTERY, ANDROID_AUTO, REPORT_BUG, ABOUT }
+
+/** One card of a group: rows to its pages, then the settings that have none. */
+internal class SettingsGroupSection(
+    @StringRes val title: Int?,
+    val pages: List<SettingsPage>,
+    val extras: List<SettingsExtra> = emptyList(),
+)
+
 /** The eight groups behind All settings, in the order they are listed. */
 internal enum class SettingsGroup(
     val page: SettingsPage,
     @StringRes val title: Int,
     @StringRes val summary: Int,
     val icon: ImageVector,
-    val pages: List<SettingsPage>,
+    val sections: List<SettingsGroupSection>,
 ) {
     LOOK(
         SettingsPage.GROUP_LOOK, R.string.st_group_look, R.string.st_group_look_sub, Icons.Rounded.Palette,
-        listOf(SettingsPage.APPEARANCE, SettingsPage.APP_ICON, SettingsPage.DISPLAY_SIZE, SettingsPage.FESTIVE_SNOW)
+        listOf(
+            SettingsGroupSection(null, listOf(
+                    SettingsPage.APPEARANCE, SettingsPage.DISPLAY_SIZE,
+                    SettingsPage.APP_ICON, SettingsPage.FESTIVE_SNOW
+                ))
+        )
     ),
     HOME(
         SettingsPage.GROUP_HOME, R.string.st_group_home, R.string.st_group_home_sub, Icons.Rounded.Home,
-        listOf(SettingsPage.HOME_NAVIGATION, SettingsPage.VIDEO_HOME)
+        listOf(
+            SettingsGroupSection(null, listOf(
+                    SettingsPage.HOME_NAVIGATION, SettingsPage.NAVIGATION,
+                    SettingsPage.DISCOVERY, SettingsPage.VIDEO_HOME
+                ))
+        )
     ),
     MUSIC(
         SettingsPage.GROUP_MUSIC, R.string.st_group_music, R.string.st_group_music_sub, Icons.Rounded.PlayCircle,
         listOf(
-            SettingsPage.PLAYER, SettingsPage.MINI_PLAYER, SettingsPage.LYRICS, SettingsPage.LYRICS_APPEARANCE,
-            SettingsPage.STANDBY, SettingsPage.GESTURES
+            SettingsGroupSection(R.string.st_section_players, listOf(
+                    SettingsPage.PLAYER, SettingsPage.MINI_PLAYER,
+                    SettingsPage.STANDBY, SettingsPage.GESTURES
+                )),
+            SettingsGroupSection(R.string.st_section_lyrics, listOf(SettingsPage.LYRICS, SettingsPage.LYRICS_APPEARANCE))
         )
     ),
     VIDEO(
         SettingsPage.GROUP_VIDEO, R.string.st_group_video, R.string.st_group_video_sub, Icons.Rounded.SmartDisplay,
         listOf(
-            SettingsPage.CONTENT, SettingsPage.VIDEO_FEED, SettingsPage.VIDEO_PLAYER, SettingsPage.SUBSCRIPTIONS,
-            SettingsPage.SPONSORBLOCK, SettingsPage.VIDEO_SHADERS
+            SettingsGroupSection(R.string.st_section_watching, listOf(
+                    SettingsPage.VIDEO_PLAYER, SettingsPage.VIDEO_QUALITY,
+                    SettingsPage.SPONSORBLOCK, SettingsPage.VIDEO_SHADERS
+                )),
+            SettingsGroupSection(R.string.st_section_lists, listOf(
+                    SettingsPage.VIDEO_FEED, SettingsPage.SHORTS,
+                    SettingsPage.SUBSCRIPTIONS
+                ))
         )
     ),
     SOUND(
         SettingsPage.GROUP_SOUND, R.string.st_group_sound, R.string.st_group_sound_sub, Icons.Rounded.GraphicEq,
-        listOf(SettingsPage.PLAYBACK, SettingsPage.LOSSLESS)
+        listOf(
+            SettingsGroupSection(null, listOf(SettingsPage.PLAYBACK, SettingsPage.LOSSLESS))
+        )
     ),
     DOWNLOADS(
         SettingsPage.GROUP_DOWNLOADS, R.string.st_group_downloads, R.string.st_group_downloads_sub, Icons.Rounded.Download,
-        listOf(SettingsPage.STORAGE, SettingsPage.LOCAL_LIBRARY)
+        listOf(
+            SettingsGroupSection(null, listOf(
+                    SettingsPage.DOWNLOADS, SettingsPage.STORAGE,
+                    SettingsPage.LOCAL_LIBRARY
+                ))
+        )
     ),
     ACCOUNT(
         SettingsPage.GROUP_ACCOUNT, R.string.st_group_account, R.string.st_group_account_sub, Icons.Rounded.AccountCircle,
         listOf(
-            SettingsPage.ACCOUNT, SettingsPage.KODA_CLOUD, SettingsPage.LASTFM, SettingsPage.LISTENBRAINZ,
-            SettingsPage.BACKUP
+            SettingsGroupSection(null, listOf(SettingsPage.ACCOUNT, SettingsPage.KODA_CLOUD, SettingsPage.BACKUP)),
+            SettingsGroupSection(R.string.st_section_connected, listOf(SettingsPage.LASTFM, SettingsPage.LISTENBRAINZ), listOf(SettingsExtra.DISCORD))
         )
     ),
     APP(
         SettingsPage.GROUP_APP, R.string.st_group_app, R.string.st_group_app_sub, Icons.Rounded.Info,
-        listOf(SettingsPage.NOTIFICATIONS, SettingsPage.PROXY, SettingsPage.ADVANCED)
+        listOf(
+            SettingsGroupSection(null, listOf(SettingsPage.NOTIFICATIONS, SettingsPage.PROXY), listOf(SettingsExtra.TIME_LIMIT)),
+            SettingsGroupSection(R.string.st_section_running, emptyList(), listOf(SettingsExtra.BATTERY, SettingsExtra.ANDROID_AUTO)),
+            SettingsGroupSection(R.string.st_section_help, emptyList(), listOf(SettingsExtra.REPORT_BUG, SettingsExtra.ABOUT))
+        )
     );
+
+    val pages: List<SettingsPage> get() = sections.flatMap { it.pages }
 
     companion object {
         fun of(page: SettingsPage): SettingsGroup? = entries.firstOrNull { it.page == page || page in it.pages }
@@ -428,20 +472,26 @@ internal fun SettingsGroupPage(
     group: SettingsGroup,
     values: Map<SettingsPage, String>,
     onOpenPage: (SettingsPage) -> Unit,
-    onShowAbout: () -> Unit,
+    /** Local Only is on, which leaves a video setting nothing to act on. */
+    localOnly: Boolean,
+    extra: @Composable (SettingsExtra) -> Unit,
     onBack: () -> Unit,
 ) {
     SettingsDetailScaffold(title = stringResource(group.title), onBack = onBack) {
-        item {
-            SettingsCard {
-                group.pages.forEach { page ->
-                    // The page has nothing to offer below Android's Live Updates.
-                    if (page != SettingsPage.NOTIFICATIONS || ThemePreferences.SUPPORTS_LIVE_UPDATES) {
+        if (localOnly && group == SettingsGroup.VIDEO) item {
+            SettingsNotice(Icons.Rounded.CloudOff, stringResource(R.string.st_video_local_only))
+        }
+        items(group.sections) { section ->
+            val rows: @Composable () -> Unit = {
+                SettingsCard {
+                    section.pages.forEach { page ->
                         SettingsPageRow(page, values[page].orEmpty()) { onOpenPage(page) }
                     }
+                    section.extras.forEach { extra(it) }
                 }
-                if (group == SettingsGroup.APP) SettingsAboutRow(onShowAbout)
             }
+            if (section.title == null) rows()
+            else SettingsSection(title = stringResource(section.title)) { rows() }
         }
         item { SettingsHoldHint() }
     }
@@ -461,16 +511,24 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
             scheme.tertiary, MaterialShapes.Sunny.toShape(), stringResource(R.string.si_app_icon)
         )
         SettingsPage.DISPLAY_SIZE -> SettingsHubRow(
-            Icons.Rounded.FormatSize, stringResource(R.string.sp_display_size), value, onClick,
-            scheme.tertiary, MaterialShapes.Pentagon.toShape(), stringResource(R.string.si_display_size)
+            Icons.Rounded.FormatSize, stringResource(R.string.st_display_touch), value, onClick,
+            scheme.tertiary, MaterialShapes.Pentagon.toShape(), stringResource(R.string.st_info_display)
         )
         SettingsPage.FESTIVE_SNOW -> SettingsHubRow(
             Icons.Rounded.AcUnit, stringResource(R.string.festive_snow_title), festiveSnowSummary(), onClick,
             scheme.primary, MaterialShapes.Flower.toShape(), stringResource(R.string.festive_snow_info)
         )
         SettingsPage.HOME_NAVIGATION -> SettingsHubRow(
-            Icons.Rounded.Dashboard, stringResource(R.string.sp_home_and_navigation), value, onClick,
-            scheme.secondary, MaterialShapes.Cookie6Sided.toShape(), stringResource(R.string.cz_info_home)
+            Icons.Rounded.Home, stringResource(R.string.st_home_screen), value, onClick,
+            scheme.secondary, MaterialShapes.Cookie6Sided.toShape(), stringResource(R.string.st_info_home)
+        )
+        SettingsPage.NAVIGATION -> SettingsHubRow(
+            Icons.Rounded.Dashboard, stringResource(R.string.sp_navigation), value, onClick,
+            scheme.secondary, MaterialShapes.Pill.toShape(), stringResource(R.string.st_info_navigation)
+        )
+        SettingsPage.DISCOVERY -> SettingsHubRow(
+            Icons.Rounded.Search, stringResource(R.string.st_discovery), value, onClick,
+            scheme.secondary, MaterialShapes.Gem.toShape(), stringResource(R.string.st_info_discovery)
         )
         SettingsPage.VIDEO_HOME -> SettingsHubRow(
             Icons.Rounded.VideoLibrary, stringResource(R.string.vhc_title), stringResource(R.string.st_video_home_sub),
@@ -489,7 +547,7 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
             scheme.tertiary, MaterialShapes.Cookie6Sided.toShape(), stringResource(R.string.lyrics_settings_intro)
         )
         SettingsPage.LYRICS_APPEARANCE -> SettingsHubRow(
-            Icons.Rounded.FormatSize, stringResource(R.string.lyrics_look_title), lyricsAppearanceSummary(), onClick,
+            Icons.Rounded.TextFields, stringResource(R.string.lyrics_look_title), lyricsAppearanceSummary(), onClick,
             scheme.tertiary, MaterialShapes.Cookie9Sided.toShape()
         )
         SettingsPage.STANDBY -> SettingsHubRow(
@@ -500,9 +558,13 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
             Icons.Rounded.TouchApp, stringResource(R.string.settings_gestures), value, onClick,
             scheme.secondary, MaterialShapes.SoftBurst.toShape(), stringResource(R.string.cz_info_gestures)
         )
-        SettingsPage.CONTENT -> SettingsHubRow(
-            Icons.Rounded.VideoLibrary, stringResource(R.string.settings_content_and_feeds), value, onClick,
-            scheme.secondary, MaterialShapes.Gem.toShape(), stringResource(R.string.si_hub_content)
+        SettingsPage.VIDEO_QUALITY -> SettingsHubRow(
+            Icons.Rounded.HighQuality, stringResource(R.string.sp_video_quality), value, onClick,
+            scheme.primary, MaterialShapes.Gem.toShape(), stringResource(R.string.st_info_video_quality)
+        )
+        SettingsPage.SHORTS -> SettingsHubRow(
+            Icons.Rounded.Bolt, stringResource(R.string.sp_shorts), value, onClick,
+            scheme.secondary, MaterialShapes.Pentagon.toShape(), stringResource(R.string.si_shorts)
         )
         SettingsPage.VIDEO_FEED -> SettingsHubRow(
             Icons.Rounded.Dashboard, stringResource(R.string.cz_video_feed), videoFeedSummary(), onClick,
@@ -541,12 +603,16 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
                 scheme.tertiary, MaterialShapes.Gem.toShape(), stringResource(R.string.lossless_explanation)
             )
         }
+        SettingsPage.DOWNLOADS -> SettingsHubRow(
+            Icons.Rounded.Download, stringResource(R.string.sp_downloads), value, onClick,
+            scheme.primary, MaterialShapes.Pentagon.toShape(), stringResource(R.string.st_info_downloads)
+        )
         SettingsPage.STORAGE -> SettingsHubRow(
-            Icons.Rounded.Folder, stringResource(R.string.settings_storage_and_cache), value, onClick,
-            scheme.primary, MaterialShapes.Arch.toShape(), stringResource(R.string.si_hub_storage)
+            Icons.Rounded.Storage, stringResource(R.string.sp_cache), value, onClick,
+            scheme.primary, MaterialShapes.Arch.toShape(), stringResource(R.string.st_info_cache)
         )
         SettingsPage.LOCAL_LIBRARY -> SettingsHubRow(
-            Icons.Rounded.MusicNote, stringResource(R.string.settings_local_library), value, onClick,
+            Icons.Rounded.MusicNote, stringResource(R.string.st_device_songs), value, onClick,
             scheme.primary, MaterialShapes.Pentagon.toShape(), stringResource(R.string.si_hub_local_library)
         )
         SettingsPage.ACCOUNT -> SettingsHubRow(
@@ -565,10 +631,6 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
             scheme.primary, MaterialShapes.Bun.toShape(), stringResource(R.string.si_hub_notifications)
         )
         SettingsPage.PROXY -> ProxyHubRow(onClick)
-        SettingsPage.ADVANCED -> SettingsHubRow(
-            Icons.Rounded.Security, stringResource(R.string.settings_advanced), value, onClick,
-            scheme.primary, MaterialShapes.Cookie12Sided.toShape(), stringResource(R.string.si_hub_advanced)
-        )
         else -> Unit
     }
 }
@@ -801,7 +863,7 @@ private fun BasicsHeading(title: String, value: String) {
 
 /** The wallpaper's colours, two palettes from each family, and the way to all of them. */
 @Composable
-private fun PaletteStrip(selected: String, onSelect: (String) -> Unit, onMore: () -> Unit) {
+internal fun PaletteStrip(selected: String, onSelect: (String) -> Unit, onMore: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val palettes = remember(selected) {
         val short = APP_PALETTES.groupBy { it.category }.values.flatMap { it.take(2) }
@@ -956,7 +1018,7 @@ private fun SettingsSearchResults(query: String, entries: List<SettingsSearchEnt
 }
 
 @Composable
-private fun SettingsAboutRow(onShowAbout: () -> Unit) {
+internal fun SettingsAboutRow(onShowAbout: () -> Unit) {
     SettingsRow(
         icon = Icons.Rounded.Info,
         title = stringResource(R.string.app_name),

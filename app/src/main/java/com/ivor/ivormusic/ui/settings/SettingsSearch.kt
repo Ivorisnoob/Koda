@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -209,7 +211,7 @@ internal fun buildSettingsSearchIndex(
 
     entry(
         "lyrics_providers", stringResource(R.string.lyrics_settings_title), "Lyrics", Icons.Rounded.MusicNote,
-        listOf("lyrics", "providers", "priority", "order", "karaoke", "synced", "plain text", "offline", "YouLyPlus", "BetterLyrics", "LRCLIB", "KuGou", "Unison")
+        listOf("ignore battery optimizations", "lyrics", "providers", "priority", "order", "karaoke", "synced", "plain text", "offline", "YouLyPlus", "BetterLyrics", "LRCLIB", "KuGou", "Unison")
     ) { onOpenPage(SettingsPage.LYRICS) }
     entry(
         "lyrics_appearance", stringResource(R.string.lyrics_look_title), stringResource(R.string.st_group_music), Icons.Rounded.MusicNote,
@@ -298,7 +300,7 @@ internal fun buildSettingsSearchIndex(
         listOf("time", "elapsed", "remaining", "duration", "time left", "total", "timestamp")
     ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
-        "video_chrome_buttons", stringResource(R.string.cz_video_show_captions), stringResource(R.string.cz_video_player), Icons.Rounded.PlayCircle,
+        "video_chrome_buttons", stringResource(R.string.st_player_buttons), stringResource(R.string.cz_video_player), Icons.Rounded.PlayCircle,
         listOf(
             "captions", "subtitles", "cc", "fullscreen", "lock", "screen lock",
             "picture in picture", "pip", "speed", "playback speed", "hide button"
@@ -379,33 +381,41 @@ internal fun buildSettingsSearchIndex(
         listOf("watched", "hide watched", "already seen", "seen videos", "unwatched only")
     ) { onOpenPage(SettingsPage.VIDEO_FEED) }
     entry(
-        "search_keyboard", stringResource(R.string.cz_search_keyboard), stringResource(R.string.sp_home_and_navigation), Icons.Rounded.Dashboard,
+        "search_keyboard", stringResource(R.string.cz_search_keyboard), stringResource(R.string.st_discovery), Icons.Rounded.Dashboard,
         listOf("keyboard", "search keyboard", "auto focus", "autofocus", "keyboard pops up", "search opens")
-    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    ) { onOpenPage(SettingsPage.DISCOVERY) }
     entry(
-        "home_sections", stringResource(R.string.cz_section_home_sections), stringResource(R.string.sp_home_and_navigation), Icons.Rounded.Dashboard,
+        "home_sections", stringResource(R.string.cz_section_home_sections), stringResource(R.string.st_home_screen), Icons.Rounded.Dashboard,
         listOf("speed dial", "home sections", "hide artists", "hide mixes", "jump back in", "recent albums", "shortcuts", "remove from home")
     ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
-        "library_tabs", stringResource(R.string.cz_section_library_tabs), stringResource(R.string.sp_home_and_navigation), Icons.Rounded.Dashboard,
+        "library_tabs", stringResource(R.string.cz_section_library_tabs), stringResource(R.string.sp_navigation), Icons.Rounded.Dashboard,
         listOf("library tabs", "hide artists", "hide albums", "only playlists", "library sections")
-    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    ) { onOpenPage(SettingsPage.NAVIGATION) }
     entry(
-        "top_bar_greeting", stringResource(R.string.cz_top_bar_greeting), stringResource(R.string.sp_home_and_navigation), Icons.Rounded.Dashboard,
+        "top_bar_greeting", stringResource(R.string.cz_top_bar_greeting), stringResource(R.string.st_home_screen), Icons.Rounded.Dashboard,
         listOf("greeting", "good morning", "hello", "top bar", "header", "home bar")
     ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
-        "top_bar_downloads", stringResource(R.string.cz_top_bar_downloads), stringResource(R.string.sp_home_and_navigation), Icons.Rounded.Dashboard,
+        "top_bar_downloads", stringResource(R.string.cz_top_bar_downloads), stringResource(R.string.st_home_screen), Icons.Rounded.Dashboard,
         listOf("downloads button", "top bar", "download icon", "home bar", "always show")
     ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
-        "start_screen", stringResource(R.string.cz_start_screen), stringResource(R.string.sp_home_and_navigation), Icons.Rounded.Dashboard,
+        "start_screen", stringResource(R.string.cz_start_screen), stringResource(R.string.sp_navigation), Icons.Rounded.Dashboard,
         listOf("start", "startup", "launch", "open on", "default tab", "first screen", "start page", "start mode", "music mode", "video mode")
-    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    ) { onOpenPage(SettingsPage.NAVIGATION) }
     entry(
-        "nav_tab_labels", stringResource(R.string.cz_tab_labels), stringResource(R.string.sp_home_and_navigation), Icons.Rounded.Dashboard,
+        "start_mode", stringResource(R.string.cz_start_mode), stringResource(R.string.sp_navigation), Icons.Rounded.VideoLibrary,
+        listOf("open in", "startup", "launch", "music mode", "video mode")
+    ) { onOpenPage(SettingsPage.NAVIGATION) }
+    entry(
+        "bar_hides", stringResource(R.string.cz_bar_hides), stringResource(R.string.sp_navigation), Icons.Rounded.Dashboard,
+        listOf("navigation bar", "hide bar", "scroll", "bottom bar", "auto hide")
+    ) { onOpenPage(SettingsPage.NAVIGATION) }
+    entry(
+        "nav_tab_labels", stringResource(R.string.cz_tab_labels), stringResource(R.string.sp_navigation), Icons.Rounded.Dashboard,
         listOf("labels", "tab names", "text", "icons only", "navigation bar", "nav bar", "hide on scroll", "always show", "pinned")
-    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    ) { onOpenPage(SettingsPage.NAVIGATION) }
     entry(
         "basics", stringResource(R.string.st_basics), stringResource(R.string.settings_title), Icons.Rounded.Palette,
         listOf(
@@ -414,16 +424,15 @@ internal fun buildSettingsSearchIndex(
         )
     ) { onOpenPage(SettingsPage.HUB) }
     entry(
-        "theme", stringResource(R.string.sp_theme), stringResource(R.string.settings_appearance), Icons.Rounded.Contrast,
+        "theme", stringResource(R.string.sp_theme), stringResource(R.string.settings_theme_and_colors), Icons.Rounded.Contrast,
         listOf("dark", "light", "system", "night", "day", "mode")
     ) { onOpenPage(SettingsPage.APPEARANCE) }
     entry(
-        "palette", stringResource(R.string.sp_color_palette), stringResource(R.string.settings_appearance), Icons.Rounded.Palette,
+        "palette", stringResource(R.string.sp_color_palette), stringResource(R.string.settings_theme_and_colors), Icons.Rounded.Palette,
         listOf("colour", "accent", "dynamic", "material you", "monet", "wallpaper", "scheme")
     ) { onNavigateToColorPalette() }
     entry(
-        "palette_style", stringResource(R.string.palette_style_title),
-        stringResource(R.string.settings_appearance), Icons.Rounded.Palette,
+        "palette_style", stringResource(R.string.palette_style_title), stringResource(R.string.settings_theme_and_colors), Icons.Rounded.Palette,
         listOf("vibrant", "vibrancy", "expressive", "tonal spot", "fruit salad", "monochrome", "color", "colour", "saturation")
     ) { onNavigateToColorPalette() }
     // "Too big" and "too small" are the words people actually arrive with,
@@ -448,7 +457,7 @@ internal fun buildSettingsSearchIndex(
         )
     ) { onOpenPage(SettingsPage.APP_ICON) }
     entry(
-        "display_size", stringResource(R.string.sp_display_size), stringResource(R.string.settings_appearance), Icons.Rounded.FormatSize,
+        "display_size", stringResource(R.string.sp_display_size), stringResource(R.string.st_display_touch), Icons.Rounded.FormatSize,
         listOf(
             "ui scale", "scale", "zoom", "font size", "text size", "bigger",
             "smaller", "too big", "too small", "density", "dpi", "compact",
@@ -456,54 +465,45 @@ internal fun buildSettingsSearchIndex(
         )
     ) { onOpenPage(SettingsPage.DISPLAY_SIZE) }
     entry(
-        "amoled", stringResource(R.string.sp_amoled_black), stringResource(R.string.settings_appearance), Icons.Rounded.Contrast,
-        listOf("oled", "pure black", "true black", "battery saving", "deep dark")
+        "amoled", stringResource(R.string.sp_amoled_black), stringResource(R.string.settings_theme_and_colors), Icons.Rounded.Contrast,
+        listOf("amoled black", "oled", "pure black", "true black", "battery saving", "deep dark")
     ) { onOpenPage(SettingsPage.APPEARANCE) }
     entry(
-        "ambient", stringResource(R.string.sp_ambient_background), stringResource(R.string.settings_appearance), Icons.Rounded.Palette,
+        "ambient", stringResource(R.string.sp_ambient_background), stringResource(R.string.settings_player), Icons.Rounded.Palette,
         listOf("album art", "artwork", "background", "blur", "glow")
     ) { onOpenPage(SettingsPage.PLAYER) }
     entry(
-        "spotlight_home", stringResource(R.string.sp_spotlight_home), stringResource(R.string.settings_appearance), Icons.Rounded.Dashboard,
-        listOf(
+        "spotlight_home", stringResource(R.string.st_home_layout), stringResource(R.string.st_home_screen), Icons.Rounded.Dashboard,
+        listOf("spotlight", "classic",
             "home", "home screen", "layout", "shortcuts", "grid", "shelves",
             "quick picks", "spotify", "feed", "classic home"
         )
     ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
-        "non_expressive_navigation_bar",
-        stringResource(R.string.sp_non_expressive_nav),
-        stringResource(R.string.settings_appearance),
-        Icons.Rounded.Dashboard,
-        listOf(
+        "non_expressive_navigation_bar", stringResource(R.string.st_nav_style), stringResource(R.string.sp_navigation), Icons.Rounded.Dashboard,
+        listOf("non-expressive", "floating", "standard",
             "navigation", "navbar", "nav bar", "short navigation bar", "compact",
             "classic", "floating", "expressive"
         )
-    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    ) { onOpenPage(SettingsPage.NAVIGATION) }
     entry(
-        "rotate_with_device",
-        stringResource(R.string.sp_rotate_with_device),
-        stringResource(R.string.settings_appearance),
-        Icons.Rounded.ScreenRotation,
+        "rotate_with_device", stringResource(R.string.sp_rotate_with_device), stringResource(R.string.st_display_touch), Icons.Rounded.ScreenRotation,
         listOf(
             "rotate", "rotation", "landscape", "portrait", "orientation",
             "sideways", "turn", "auto rotate", "lock"
         )
-    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    ) { onOpenPage(SettingsPage.DISPLAY_SIZE) }
     entry(
-        "draw_beside_cutout",
-        stringResource(R.string.sp_draw_beside_cutout),
-        stringResource(R.string.settings_appearance),
-        Icons.Rounded.Fullscreen,
+        "draw_beside_cutout", stringResource(R.string.sp_draw_beside_cutout), stringResource(R.string.st_display_touch), Icons.Rounded.Fullscreen,
         listOf(
             "notch", "cutout", "camera", "punch hole", "safe area", "full screen",
             "fullscreen", "edge", "landscape", "overlap", "island"
         )
-    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    ) { onOpenPage(SettingsPage.DISPLAY_SIZE) }
 
     // Player
     entry(
-        "player_style", stringResource(R.string.settings_player), stringResource(R.string.settings_player), Icons.Rounded.PlayCircle,
+        "player_style", stringResource(R.string.st_player_style), stringResource(R.string.settings_player), Icons.Rounded.PlayCircle,
         listOf(
             "layout", "skin", "look", "classic", "gesture", "editorial", "canvas",
             "poster", "bento", "sticker", "morph", "dial"
@@ -552,8 +552,8 @@ internal fun buildSettingsSearchIndex(
 
     // Playback and quality
     entry(
-        "crossfade", stringResource(R.string.ob_crossfade), stringResource(R.string.settings_playback_and_quality), Icons.Rounded.GraphicEq,
-        listOf(
+        "crossfade", stringResource(R.string.sp_song_transitions), stringResource(R.string.settings_playback_and_quality), Icons.Rounded.GraphicEq,
+        listOf("crossfade",
             "fade", "blend", "transition", "overlap", "gapless", "automix",
             "automatic", "manual", "smart transition"
         )
@@ -571,7 +571,7 @@ internal fun buildSettingsSearchIndex(
     entry(
         "autoqueue", stringResource(R.string.sp_auto_load_queue), stringResource(R.string.settings_playback_and_quality),
         Icons.AutoMirrored.Rounded.QueueMusic,
-        listOf("queue", "autoplay", "radio", "recommended", "keep playing", "endless")
+        listOf("auto-load queue", "queue", "autoplay", "radio", "recommended", "keep playing", "endless")
     ) { onOpenPage(SettingsPage.PLAYBACK) }
     entry(
         "queue_skip_recent", stringResource(R.string.sp_queue_skip_recent), stringResource(R.string.settings_playback_and_quality),
@@ -584,21 +584,19 @@ internal fun buildSettingsSearchIndex(
         listOf("pitch", "key", "semitone", "transpose", "karaoke", "tune", "lower", "higher")
     ) { onOpenPage(SettingsPage.PLAYBACK) }
     entry(
-        "music_history", stringResource(R.string.sp_save_listening_history), stringResource(R.string.settings_playback_and_quality),
-        Icons.Rounded.History,
+        "music_history", stringResource(R.string.sp_save_listening_history), stringResource(R.string.settings_account), Icons.Rounded.History,
         listOf(
             "history", "listening", "recently played", "played", "log", "track",
             "incognito", "private", "pause history", "clear history", "stats"
         )
-    ) { onOpenPage(SettingsPage.PLAYBACK) }
+    ) { onOpenPage(SettingsPage.ACCOUNT) }
     entry(
-        "discord_presence", stringResource(R.string.sp_discord_presence), stringResource(R.string.settings_playback_and_quality),
-        Icons.Rounded.Public,
-        listOf(
+        "discord_presence", stringResource(R.string.sp_discord_presence), stringResource(R.string.st_group_account), Icons.Rounded.Public,
+        listOf("discord rich presence",
             "discord", "rich presence", "rpc", "now playing", "status",
             "listening to", "profile", "integration"
         )
-    ) { onOpenPage(SettingsPage.PLAYBACK) }
+    ) { onOpenPage(SettingsPage.GROUP_ACCOUNT) }
     entry(
         "music_q_wifi", stringResource(R.string.sp_music_quality_wifi), stringResource(R.string.settings_playback_and_quality),
         Icons.Rounded.MusicNote,
@@ -610,55 +608,41 @@ internal fun buildSettingsSearchIndex(
         listOf("bitrate", "audio", "cellular", "data saver", "roaming", "kbps")
     ) { onOpenQualityPicker(QualityDialogTarget.MUSIC_MOBILE) }
     entry(
-        "video_q_wifi", stringResource(R.string.sp_video_quality_wifi), stringResource(R.string.settings_playback_and_quality),
-        Icons.Rounded.VideoLibrary,
+        "video_q_wifi", stringResource(R.string.sp_video_quality_wifi), stringResource(R.string.sp_video_quality), Icons.Rounded.VideoLibrary,
         listOf("resolution", "1080p", "720p", "480p", "360p", "240p", "144p", "4k", "2160", "data saver", "default quality")
     ) { onOpenQualityPicker(QualityDialogTarget.VIDEO_WIFI) }
     entry(
-        "video_q_mobile", stringResource(R.string.sp_video_quality_mobile), stringResource(R.string.settings_playback_and_quality),
-        Icons.Rounded.SignalCellularAlt,
+        "video_q_mobile", stringResource(R.string.sp_video_quality_mobile), stringResource(R.string.sp_video_quality), Icons.Rounded.SignalCellularAlt,
         listOf("resolution", "cellular", "data", "1080p", "720p", "480p", "360p", "240p", "144p", "data saver", "roaming")
     ) { onOpenQualityPicker(QualityDialogTarget.VIDEO_MOBILE) }
     entry(
-        "prefer_hdr", stringResource(R.string.sp_prefer_hdr), stringResource(R.string.settings_playback_and_quality),
-        Icons.Rounded.HdrOn,
+        "prefer_hdr", stringResource(R.string.sp_prefer_hdr), stringResource(R.string.sp_video_quality), Icons.Rounded.HdrOn,
         listOf("hdr", "hdr10", "high dynamic range", "10 bit", "bt2020", "vp9 profile 2")
-    ) { onOpenPage(SettingsPage.PLAYBACK) }
+    ) { onOpenPage(SettingsPage.VIDEO_QUALITY) }
     entry(
-        "frame_interpolation", stringResource(R.string.sp_frame_interpolation), stringResource(R.string.settings_playback_and_quality),
-        Icons.Rounded.Animation,
+        "frame_interpolation", stringResource(R.string.sp_frame_interpolation), stringResource(R.string.sp_video_quality), Icons.Rounded.Animation,
         listOf(
             "frame interpolation", "motion smoothing", "smooth", "60fps", "60 fps", "fps",
             "90fps", "90 fps", "120fps", "120 fps", "high refresh rate", "hz",
             "frame rate", "memc", "judder", "soap opera"
         )
-    ) { onOpenPage(SettingsPage.PLAYBACK) }
+    ) { onOpenPage(SettingsPage.VIDEO_QUALITY) }
     entry(
-        "video_brightness", "Remember fullscreen brightness", "Playback and quality",
-        Icons.Rounded.BrightnessMedium,
+        "video_brightness", stringResource(R.string.sp_remember_brightness), stringResource(R.string.cz_video_player), Icons.Rounded.BrightnessMedium,
         listOf(
             "brightness", "dim", "slider", "fullscreen", "gesture", "reset",
             "system brightness"
         )
-    ) { onOpenPage(SettingsPage.PLAYBACK) }
-    entry(
-        "pip_buttons", stringResource(R.string.sp_pip_buttons), stringResource(R.string.settings_playback_and_quality),
-        Icons.Rounded.PictureInPictureAlt,
-        listOf(
-            "pip", "picture in picture", "floating", "mini window", "buttons", "controls",
-            "skip", "seek", "forward", "rewind", "10 seconds", "next", "previous"
-        )
-    ) { onOpenPage(SettingsPage.PLAYBACK) }
+    ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     // Lives on Appearance now: haptics answer every touch in the app, not
     // playback, so both the row and this entry moved.
     entry(
-        "haptics", "Haptics", stringResource(R.string.settings_appearance),
-        Icons.Rounded.Vibration,
-        listOf(
+        "haptics", stringResource(R.string.sp_haptics), stringResource(R.string.st_display_touch), Icons.Rounded.Vibration,
+        listOf("touch feedback",
             "haptics", "vibration", "vibrate", "feedback", "touch", "buzz",
             "rumble", "feel", "silent"
         )
-    ) { onOpenPage(SettingsPage.GESTURES) }
+    ) { onOpenPage(SettingsPage.DISPLAY_SIZE) }
     entry(
         "upload_notifications", "Notify about new uploads", "Notifications",
         Icons.Rounded.NotificationsActive,
@@ -669,17 +653,17 @@ internal fun buildSettingsSearchIndex(
     ) { onOpenPage(SettingsPage.NOTIFICATIONS) }
     // Content and feeds
     entry(
-        "local_only", stringResource(R.string.sp_local_only), stringResource(R.string.settings_content_and_feeds), Icons.Rounded.CloudOff,
+        "local_only", stringResource(R.string.sp_local_only), stringResource(R.string.st_home_screen), Icons.Rounded.CloudOff,
         listOf("offline", "airplane", "no internet", "disable youtube", "private", "data off")
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
-        "content_mode", stringResource(R.string.sp_mode), stringResource(R.string.settings_content_and_feeds), Icons.Rounded.VideoLibrary,
-        listOf("video mode", "music mode", "switch", "youtube videos")
-    ) { onOpenPage(SettingsPage.CONTENT) }
+        "content_mode", stringResource(R.string.sp_content_mode), stringResource(R.string.st_home_screen), Icons.Rounded.VideoLibrary,
+        listOf("content mode", "video mode", "music mode", "switch", "youtube videos")
+    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
-        "home_toggle", stringResource(R.string.sp_home_mode_toggle), stringResource(R.string.settings_content_and_feeds), Icons.Rounded.ToggleOn,
-        listOf("home", "header", "switcher", "quick toggle")
-    ) { onOpenPage(SettingsPage.CONTENT) }
+        "home_toggle", stringResource(R.string.sp_home_mode_toggle), stringResource(R.string.st_home_screen), Icons.Rounded.ToggleOn,
+        listOf("home screen mode toggle", "home", "header", "switcher", "quick toggle")
+    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
         "video_home_feed", stringResource(R.string.vhc_recommendations), stringResource(R.string.vhc_title), Icons.Rounded.Recommend,
         listOf("recommendations", "suggestions", "disable home feed", "turn off feed", "video home")
@@ -689,80 +673,71 @@ internal fun buildSettingsSearchIndex(
         listOf("tabs", "order", "rearrange", "hide home", "hide search", "hide subscriptions", "hide library")
     ) { onOpenPage(SettingsPage.VIDEO_HOME) }
     entry(
-        "timed_comments", stringResource(R.string.sp_timed_comments), stringResource(R.string.settings_content_and_feeds),
-        Icons.AutoMirrored.Rounded.Comment,
+        "timed_comments", stringResource(R.string.sp_timed_comments), stringResource(R.string.cz_video_player), Icons.AutoMirrored.Rounded.Comment,
         listOf("comments", "seek bar", "timeline", "timestamps")
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
-        "shorts", stringResource(R.string.sp_shorts), stringResource(R.string.settings_content_and_feeds), Icons.Rounded.Bolt,
-        listOf(
+        "shorts", stringResource(R.string.st_show_shorts), stringResource(R.string.sp_shorts), Icons.Rounded.Bolt,
+        listOf("shorts",
             "shorts", "reels", "short videos", "hide shorts", "home feed",
             "normal player", "standard player", "swipe player", "vertical"
         )
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.SHORTS) }
     entry(
-        "shorts_buttons", stringResource(R.string.sp_shorts_buttons), stringResource(R.string.settings_content_and_feeds), Icons.Rounded.Visibility,
+        "shorts_buttons", stringResource(R.string.sp_shorts_buttons), stringResource(R.string.sp_shorts), Icons.Rounded.Visibility,
         listOf("hide buttons", "like", "share", "overlay", "actions")
     ) { onShowShortsButtons() }
     entry(
-        "shorts_hard_block", stringResource(R.string.sp_shorts_hard_block), stringResource(R.string.settings_content_and_feeds),
-        Icons.Rounded.Block,
+        "shorts_hard_block", stringResource(R.string.sp_shorts_hard_block), stringResource(R.string.sp_shorts), Icons.Rounded.Block,
         listOf(
             "block shorts", "remove shorts", "no shorts", "disable shorts", "kill shorts",
             "hide shorts everywhere", "reels", "channel shorts tab"
         )
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.SHORTS) }
     entry(
         "subscription_refresh", stringResource(R.string.sp_subs_refresh), stringResource(R.string.settings_subscriptions),
         Icons.Rounded.Schedule,
         listOf("refresh", "reload", "interval", "manual refresh", "subscriptions feed", "every restart", "pull to refresh")
     ) { onOpenPage(SettingsPage.SUBSCRIPTIONS) }
     entry(
-        "return_dislike", stringResource(R.string.sp_return_dislike), stringResource(R.string.settings_content_and_feeds),
-        Icons.Rounded.ThumbDown,
+        "return_dislike", stringResource(R.string.sp_return_dislike), stringResource(R.string.cz_video_player), Icons.Rounded.ThumbDown,
         listOf("dislikes", "ryd", "return youtube dislike", "thumbs down", "dislike count")
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
-        "content_region", stringResource(R.string.sp_content_region), stringResource(R.string.settings_content_and_feeds),
-        Icons.Rounded.Public,
+        "content_region", stringResource(R.string.sp_content_region), stringResource(R.string.st_discovery), Icons.Rounded.Public,
         listOf(
             "region", "country", "location", "locale", "trending", "local content",
             "recommendations region", "gl", "wrong country"
         )
     ) { onShowContentRegion() }
     entry(
-        "show_recent_searches", stringResource(R.string.sp_show_recent_searches), stringResource(R.string.settings_content_and_feeds),
-        Icons.Rounded.Search,
+        "show_recent_searches", stringResource(R.string.sp_show_recent_searches), stringResource(R.string.st_discovery), Icons.Rounded.Search,
         listOf("recent", "history", "suggestions", "search bar", "past queries", "hide")
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.DISCOVERY) }
     entry(
-        "video_list_layout", stringResource(R.string.sp_video_layout), stringResource(R.string.settings_content_and_feeds),
-        Icons.Rounded.ViewList,
+        "video_list_layout", stringResource(R.string.sp_video_layout), stringResource(R.string.cz_video_feed), Icons.Rounded.ViewList,
         listOf("compact", "grid", "cards", "video", "home", "small", "thumbnail", "list", "layout", "density")
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.VIDEO_FEED) }
     entry(
-        "show_related_videos", stringResource(R.string.sp_show_related_videos), stringResource(R.string.settings_content_and_feeds),
-        Icons.Rounded.Recommend,
+        "show_related_videos", stringResource(R.string.sp_show_related_videos), stringResource(R.string.cz_video_player), Icons.Rounded.Recommend,
         listOf("related", "suggested", "up next", "recommendations", "distraction", "hide")
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.VIDEO_PLAYER) }
     entry(
-        "inline_previews", stringResource(R.string.sp_inline_previews), stringResource(R.string.settings_content_and_feeds),
-        Icons.Rounded.SmartDisplay,
+        "inline_previews", stringResource(R.string.sp_inline_previews), stringResource(R.string.cz_video_feed), Icons.Rounded.SmartDisplay,
         listOf(
             "preview", "previews", "autoplay", "auto play", "hover", "card",
             "inline", "silent", "thumbnail", "motion"
         )
-    ) { onOpenPage(SettingsPage.CONTENT) }
+    ) { onOpenPage(SettingsPage.VIDEO_FEED) }
     entry(
-        "not_interested", stringResource(R.string.sp_not_recommended), stringResource(R.string.settings_content_and_feeds), Icons.Rounded.NotInterested,
+        "not_interested", stringResource(R.string.sp_not_recommended), stringResource(R.string.st_discovery), Icons.Rounded.NotInterested,
         listOf(
             "blocked", "hidden", "not interested", "blocklist", "dont recommend",
             "blocked channels", "unhide"
         )
     ) { onNavigateToNotInterested() }
     entry(
-        "taste", stringResource(R.string.taste_settings_title),
-        stringResource(R.string.settings_content_and_feeds), Icons.Rounded.Favorite,
+        "taste", stringResource(R.string.taste_settings_title), stringResource(R.string.st_discovery), Icons.Rounded.Favorite,
         listOf(
             "taste", "artists", "genres", "favourite", "favorite", "recommendations",
             "follow", "following", "swipe", "personalize", "for you", "onboarding"
@@ -792,59 +767,108 @@ internal fun buildSettingsSearchIndex(
 
     // Storage
     entry(
-        "private_downloads", stringResource(R.string.sp_private_downloads), "Storage and cache", Icons.Rounded.Security,
+        "private_downloads", stringResource(R.string.sp_private_downloads), stringResource(R.string.sp_downloads), Icons.Rounded.Security,
         listOf(
             "hidden", "hide files", "file manager", "downloads folder", "app only",
             "private storage", "gallery", "album art", "thumbnail"
         )
-    ) { onOpenPage(SettingsPage.STORAGE) }
+    ) { onOpenPage(SettingsPage.DOWNLOADS) }
     entry(
-        "download_music_quality", stringResource(R.string.sp_download_music_quality), "Storage and cache", Icons.Rounded.GraphicEq,
+        "download_music_quality", stringResource(R.string.sp_download_music_quality), stringResource(R.string.sp_downloads), Icons.Rounded.GraphicEq,
         listOf(
             "download quality", "bitrate", "kbps", "aac", "data saver", "file size",
             "offline quality", "song download"
         )
-    ) { onOpenPage(SettingsPage.STORAGE) }
+    ) { onOpenPage(SettingsPage.DOWNLOADS) }
     entry(
-        "download_lyrics", stringResource(R.string.sp_download_lyrics), "Storage and cache", Icons.Rounded.GraphicEq,
+        "download_lyrics", stringResource(R.string.sp_download_lyrics), stringResource(R.string.sp_downloads), Icons.Rounded.GraphicEq,
         listOf("lyrics", "lrc", "offline lyrics", "download lyrics", "synced lyrics")
-    ) { onOpenPage(SettingsPage.STORAGE) }
+    ) { onOpenPage(SettingsPage.DOWNLOADS) }
     entry(
-        "download_lyrics_files", stringResource(R.string.sp_download_lyrics_files), "Storage and cache", Icons.Rounded.GraphicEq,
+        "download_lyrics_files", stringResource(R.string.sp_download_lyrics_files), stringResource(R.string.sp_downloads), Icons.Rounded.GraphicEq,
         listOf("lrc", "lrc files", "lyrics files", "sidecar", "documents", "other players", "poweramp")
-    ) { onOpenPage(SettingsPage.STORAGE) }
+    ) { onOpenPage(SettingsPage.DOWNLOADS) }
     entry(
-        "cache_music", stringResource(R.string.sp_cache_music), "Storage and cache", Icons.Rounded.Save,
+        "cache_music", stringResource(R.string.sp_cache_music), stringResource(R.string.sp_cache), Icons.Rounded.Save,
         listOf("cache", "store", "replay", "offline songs", "music", "buffer")
     ) { onOpenPage(SettingsPage.STORAGE) }
     entry(
-        "cache_size", stringResource(R.string.sp_max_cache_size), "Storage and cache", Icons.Rounded.Folder,
+        "cache_size", stringResource(R.string.sp_max_cache_size), stringResource(R.string.sp_cache), Icons.Rounded.Folder,
         listOf("size", "limit", "storage", "space", "mb", "gb", "how much")
     ) { onOpenPage(SettingsPage.STORAGE) }
     entry(
-        "clear_cache", stringResource(R.string.sp_clear_cache), "Storage and cache", Icons.Rounded.FolderOff,
+        "clear_cache", stringResource(R.string.ca_songs), stringResource(R.string.sp_cache), Icons.Rounded.FolderOff,
         listOf("clear", "delete", "free space", "wipe", "clean", "reset storage")
     ) { onOpenPage(SettingsPage.STORAGE) }
 
     entry(
-        "cache_videos", stringResource(R.string.sp_cache_videos), "Storage and cache", Icons.Rounded.Videocam,
+        "cache_videos", stringResource(R.string.sp_cache_videos), stringResource(R.string.sp_cache), Icons.Rounded.Videocam,
         listOf("cache", "cache videos", "buffer", "preload", "playback")
     ) { onOpenPage(SettingsPage.STORAGE) }
     entry(
-        "cache_shorts", stringResource(R.string.sp_cache_shorts), "Storage and cache", Icons.Rounded.PlayCircle,
+        "cache_shorts", stringResource(R.string.sp_cache_shorts), stringResource(R.string.sp_cache), Icons.Rounded.PlayCircle,
         listOf("cache", "cache shorts", "buffer", "preload", "playback")
     ) { onOpenPage(SettingsPage.STORAGE) }
     entry(
-        "playback_preload", stringResource(R.string.sp_playback_preload), "Storage and cache", Icons.Rounded.SkipNext,
+        "playback_preload", stringResource(R.string.sp_playback_preload), stringResource(R.string.sp_cache), Icons.Rounded.SkipNext,
         listOf("preload", "prefetch", "automatic", "upcoming", "next song", "shorts", "buffer")
     ) { onOpenPage(SettingsPage.STORAGE) }
     entry(
-        "clear_video_cache", stringResource(R.string.sp_clear_video_cache), "Storage and cache", Icons.Rounded.FolderOff,
+        "clear_video_cache", stringResource(R.string.ca_videos), stringResource(R.string.sp_cache), Icons.Rounded.FolderOff,
         listOf("clear", "video", "cache", "free space", "temporary")
     ) { onOpenPage(SettingsPage.STORAGE) }
     entry(
-        "clear_shorts_cache", stringResource(R.string.sp_clear_shorts_cache), "Storage and cache", Icons.Rounded.FolderOff,
+        "clear_shorts_cache", stringResource(R.string.ca_shorts), stringResource(R.string.sp_cache), Icons.Rounded.FolderOff,
         listOf("clear", "shorts", "cache", "free space", "temporary")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+
+    entry(
+        "cache_pictures", stringResource(R.string.ca_pictures), stringResource(R.string.sp_cache), Icons.Rounded.Image,
+        listOf("clear", "thumbnails", "covers", "images", "free space")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "cache_which", stringResource(R.string.ca_which), stringResource(R.string.sp_cache), Icons.Rounded.Favorite,
+        listOf("liked only", "liked songs", "cache", "which songs")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "cache_long", stringResource(R.string.ca_long), stringResource(R.string.sp_cache), Icons.Rounded.Timer,
+        listOf("long songs", "mixes", "podcast", "length", "cache")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "cache_unfinished", stringResource(R.string.ca_unfinished), stringResource(R.string.sp_cache), Icons.Rounded.Tune,
+        listOf("partial", "half", "skipped", "incomplete", "cache")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "cache_liked_last", stringResource(R.string.ca_liked_last), stringResource(R.string.sp_cache), Icons.Rounded.Favorite,
+        listOf("protect", "liked", "evict", "cache")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "cache_keep_for", stringResource(R.string.ca_keep_for), stringResource(R.string.sp_cache), Icons.Rounded.Timer,
+        listOf("video cache", "how long", "day", "week", "expire")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "cache_video_room", stringResource(R.string.ca_video_room), stringResource(R.string.sp_cache), Icons.Rounded.Folder,
+        listOf("video cache size", "limit", "storage")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "preload_count", stringResource(R.string.ca_ahead_count), stringResource(R.string.sp_cache), Icons.Rounded.SkipNext,
+        listOf("preload", "prefetch", "how many", "upcoming")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "preload_much", stringResource(R.string.ca_ahead_much), stringResource(R.string.sp_cache), Icons.Rounded.SkipNext,
+        listOf("preload", "whole song", "offline", "prefetch")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "preload_shorts", stringResource(R.string.ca_ahead_shorts), stringResource(R.string.sp_cache), Icons.Rounded.SkipNext,
+        listOf("preload", "shorts", "prefetch")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "preload_wifi", stringResource(R.string.ca_ahead_wifi), stringResource(R.string.sp_cache), Icons.Rounded.Wifi,
+        listOf("preload", "mobile data", "data saver", "metered", "wifi")
+    ) { onOpenPage(SettingsPage.STORAGE) }
+    entry(
+        "cache_picture_room", stringResource(R.string.ca_picture_room), stringResource(R.string.sp_cache), Icons.Rounded.Folder,
+        listOf("image cache", "thumbnails", "limit", "size")
     ) { onOpenPage(SettingsPage.STORAGE) }
 
     // Backup and restore. Three entries rather than one, because people arrive
@@ -893,15 +917,15 @@ internal fun buildSettingsSearchIndex(
 
     // Local library
     entry(
-        "local_songs", stringResource(R.string.sp_load_local_songs), "Local library", Icons.Rounded.Folder,
-        listOf("device", "files", "mp3", "sd card", "my music", "scan", "offline")
+        "local_songs", stringResource(R.string.sp_load_local_songs), stringResource(R.string.st_device_songs), Icons.Rounded.Folder,
+        listOf("load local songs", "device", "files", "mp3", "sd card", "my music", "scan", "offline")
     ) { onOpenPage(SettingsPage.LOCAL_LIBRARY) }
     entry(
-        "excluded_folders", stringResource(R.string.sp_excluded_folders), "Local library", Icons.Rounded.FolderOff,
-        listOf("exclude", "ignore", "hide folder", "ringtones", "whatsapp", "recordings")
+        "excluded_folders", stringResource(R.string.sp_excluded_folders), stringResource(R.string.st_device_songs), Icons.Rounded.FolderOff,
+        listOf("excluded folders", "exclude", "ignore", "hide folder", "ringtones", "whatsapp", "recordings")
     ) { onOpenFolderExclusion() }
     entry(
-        "playlist_swipe", stringResource(R.string.sp_playlist_swipe), "Local library", Icons.Rounded.SwapHoriz,
+        "playlist_swipe", stringResource(R.string.sp_playlist_swipe), stringResource(R.string.settings_gestures), Icons.Rounded.SwapHoriz,
         listOf("swipe", "gesture", "dismiss", "remove song", "quick action", "playlist row", "swipe right", "swipe left", "play", "queue", "add to queue", "options")
     ) { onOpenPage(SettingsPage.GESTURES) }
     entry(
@@ -938,7 +962,7 @@ internal fun buildSettingsSearchIndex(
 
     // Advanced
     entry(
-        "lossless", stringResource(R.string.lossless_title), "Advanced", Icons.Rounded.GraphicEq,
+        "lossless", stringResource(R.string.lossless_title), stringResource(R.string.st_group_sound), Icons.Rounded.GraphicEq,
         listOf(
             "lossless", "flac", "hi-res", "hires", "hi res", "cd quality", "24-bit", "24 bit",
             "audiophile", "bit perfect", "server", "lossless server", "lossless download",
@@ -949,35 +973,35 @@ internal fun buildSettingsSearchIndex(
         )
     ) { onOpenPage(SettingsPage.LOSSLESS) }
     entry(
-        "compat_scan", stringResource(R.string.sp_high_compat_scanning), "Advanced", Icons.Rounded.Security,
-        listOf(
+        "compat_scan", stringResource(R.string.sp_high_compat_scanning), stringResource(R.string.st_device_songs), Icons.Rounded.Security,
+        listOf("high compatibility scanning", "advanced",
             "mediastore", "hyperos", "miui", "xiaomi", "redmi", "poco",
             "missing music", "songs not showing", "scan"
         )
-    ) { onOpenPage(SettingsPage.ADVANCED) }
+    ) { onOpenPage(SettingsPage.LOCAL_LIBRARY) }
     entry(
-        "battery", stringResource(R.string.sp_ignore_battery), "Advanced", Icons.Rounded.FlashOn,
-        listOf(
+        "battery", stringResource(R.string.sp_ignore_battery), stringResource(R.string.st_group_app), Icons.Rounded.FlashOn,
+        listOf("advanced",
             "battery", "background", "playback stops", "killed", "doze",
             "optimisation", "keep alive"
         )
-    ) { onOpenPage(SettingsPage.ADVANCED) }
+    ) { onOpenPage(SettingsPage.GROUP_APP) }
     entry(
-        "android_auto", stringResource(R.string.sp_android_auto), "Advanced", Icons.Rounded.DirectionsCar,
+        "android_auto", stringResource(R.string.sp_android_auto), stringResource(R.string.st_group_app), Icons.Rounded.DirectionsCar,
         listOf(
             "auto", "car", "vehicle", "android auto", "sideload", "unknown sources",
             "not showing in car", "play store"
         )
-    ) { onOpenPage(SettingsPage.ADVANCED) }
+    ) { onOpenPage(SettingsPage.GROUP_APP) }
     entry(
-        "report_bug", stringResource(R.string.sp_report_bug), "Advanced", Icons.Rounded.BugReport,
+        "report_bug", stringResource(R.string.sp_report_bug), stringResource(R.string.st_group_app), Icons.Rounded.BugReport,
         listOf(
             "bug report", "crash", "logs", "logcat", "feedback", "problem",
             "not working", "broken", "error", "diagnostics", "telegram"
         )
     ) { onNavigateToReportBug() }
     entry(
-        "time_limit", stringResource(R.string.sp_daily_time_limit), "Advanced", Icons.Rounded.Bedtime,
+        "time_limit", stringResource(R.string.sp_daily_time_limit), stringResource(R.string.st_group_app), Icons.Rounded.Bedtime,
         listOf(
             "screen time", "usage", "app lock", "lock", "limit", "focus",
             "digital wellbeing", "parental", "hours", "listening time"

@@ -1,14 +1,14 @@
 package com.ivor.ivormusic.ui.settings
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.rounded.Comment
+import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.Recommend
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -20,11 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.data.VideoCentreButtons
@@ -40,7 +38,17 @@ import com.ivor.ivormusic.data.VideoTimeDisplay
  * already playing.
  */
 @Composable
-internal fun VideoPlayerSettingsPage(onBack: () -> Unit) {
+internal fun VideoPlayerSettingsPage(
+    rememberBrightness: Boolean,
+    onRememberBrightnessToggle: (Boolean) -> Unit,
+    timedComments: Boolean,
+    onTimedCommentsToggle: (Boolean) -> Unit,
+    returnDislike: Boolean,
+    onReturnDislikeToggle: (Boolean) -> Unit,
+    showRelatedVideos: Boolean,
+    onShowRelatedVideosToggle: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val prefs = remember(context) { ThemePreferences(context) }
     val gestures by prefs.videoGestures.collectAsState()
@@ -83,7 +91,28 @@ internal fun VideoPlayerSettingsPage(onBack: () -> Unit) {
                         enabled = gestures.volumeSwipe,
                         onToggle = { prefs.setVideoGestures(gestures.copy(volumeSwipe = it)) }
                     )
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.PlayCircle,
+                        title = stringResource(R.string.cz_video_double_tap_pause),
+                        subtitle = stringResource(R.string.cz_video_double_tap_pause_sub),
+                        enabled = gestures.doubleTapMiddleToPause,
+                        onToggle = { prefs.setVideoGestures(gestures.copy(doubleTapMiddleToPause = it)) }
+                    )
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.BrightnessMedium,
+                        title = stringResource(R.string.sp_remember_brightness),
+                        subtitle = stringResource(
+                            if (rememberBrightness) R.string.st_brightness_kept else R.string.st_brightness_system
+                        ),
+                        enabled = rememberBrightness,
+                        onToggle = onRememberBrightnessToggle,
+                        explanation = stringResource(R.string.si_brightness)
+                    )
                 }
+                SettingsFootnote(
+                    icon = Icons.Rounded.Info,
+                    text = stringResource(R.string.cz_video_gestures_note)
+                )
             }
         }
         item {
@@ -130,13 +159,6 @@ internal fun VideoPlayerSettingsPage(onBack: () -> Unit) {
                             prefs.setVideoGestures(gestures.copy(skipSeconds = skipSteps[it]))
                         }
                     )
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.PlayCircle,
-                        title = stringResource(R.string.cz_video_double_tap_pause),
-                        subtitle = stringResource(R.string.cz_video_double_tap_pause_sub),
-                        enabled = gestures.doubleTapMiddleToPause,
-                        onToggle = { prefs.setVideoGestures(gestures.copy(doubleTapMiddleToPause = it)) }
-                    )
                     val timeChoices = VideoTimeDisplay.entries
                     SettingsChoiceRow(
                         icon = Icons.Rounded.Schedule,
@@ -156,40 +178,31 @@ internal fun VideoPlayerSettingsPage(onBack: () -> Unit) {
                             prefs.setVideoGestures(gestures.copy(timeDisplay = timeChoices[it]))
                         }
                     )
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.ClosedCaption,
-                        title = stringResource(R.string.cz_video_show_captions),
-                        subtitle = stringResource(R.string.cz_video_show_captions_sub),
-                        enabled = gestures.showCaptions,
-                        onToggle = { prefs.setVideoGestures(gestures.copy(showCaptions = it)) }
+                    val buttons = listOf(
+                        R.string.st_button_captions to gestures.showCaptions,
+                        R.string.st_button_fullscreen to gestures.showFullscreen,
+                        R.string.st_button_lock to gestures.showScreenLock,
+                        R.string.st_button_pip to gestures.showPipButton,
+                        R.string.st_button_speed to gestures.showSpeedShortcut,
                     )
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Fullscreen,
-                        title = stringResource(R.string.cz_video_show_fullscreen),
-                        subtitle = stringResource(R.string.cz_video_show_fullscreen_sub),
-                        enabled = gestures.showFullscreen,
-                        onToggle = { prefs.setVideoGestures(gestures.copy(showFullscreen = it)) }
-                    )
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Lock,
-                        title = stringResource(R.string.cz_video_show_lock),
-                        subtitle = stringResource(R.string.cz_video_show_lock_sub),
-                        enabled = gestures.showScreenLock,
-                        onToggle = { prefs.setVideoGestures(gestures.copy(showScreenLock = it)) }
-                    )
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.PictureInPictureAlt,
-                        title = stringResource(R.string.cz_video_show_pip),
-                        subtitle = stringResource(R.string.cz_video_show_pip_sub),
-                        enabled = gestures.showPipButton,
-                        onToggle = { prefs.setVideoGestures(gestures.copy(showPipButton = it)) }
-                    )
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Speed,
-                        title = stringResource(R.string.cz_video_show_speed),
-                        subtitle = stringResource(R.string.cz_video_show_speed_sub),
-                        enabled = gestures.showSpeedShortcut,
-                        onToggle = { prefs.setVideoGestures(gestures.copy(showSpeedShortcut = it)) }
+                    SettingsChipsRow(
+                        icon = Icons.Rounded.Visibility,
+                        title = stringResource(R.string.st_player_buttons),
+                        subtitle = stringResource(R.string.st_player_buttons_sub),
+                        labels = buttons.map { stringResource(it.first) },
+                        isSelected = { buttons[it].second },
+                        onClick = { index ->
+                            val show = !buttons[index].second
+                            prefs.setVideoGestures(
+                                when (index) {
+                                    0 -> gestures.copy(showCaptions = show)
+                                    1 -> gestures.copy(showFullscreen = show)
+                                    2 -> gestures.copy(showScreenLock = show)
+                                    3 -> gestures.copy(showPipButton = show)
+                                    else -> gestures.copy(showSpeedShortcut = show)
+                                }
+                            )
+                        }
                     )
                     val pipChoices = listOf(
                         ThemePreferences.PIP_BUTTONS_VIDEOS,
@@ -216,11 +229,34 @@ internal fun VideoPlayerSettingsPage(onBack: () -> Unit) {
             }
         }
         item {
-            SettingsNotice(
-                icon = Icons.Rounded.Info,
-                text = stringResource(R.string.cz_video_gestures_note)
-            )
-            Spacer(Modifier.height(32.dp))
+            SettingsSection(title = stringResource(R.string.st_section_around_video)) {
+                SettingsCard {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Recommend,
+                        title = stringResource(R.string.sp_show_related_videos),
+                        subtitle = stringResource(R.string.sp_show_related_videos_sub),
+                        enabled = showRelatedVideos,
+                        onToggle = onShowRelatedVideosToggle,
+                        explanation = stringResource(R.string.si_related_videos)
+                    )
+                    SettingsToggleRow(
+                        icon = Icons.AutoMirrored.Rounded.Comment,
+                        title = stringResource(R.string.sp_timed_comments),
+                        subtitle = stringResource(R.string.st_timed_comments_sub),
+                        enabled = timedComments,
+                        onToggle = onTimedCommentsToggle,
+                        explanation = stringResource(R.string.si_timed_comments)
+                    )
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.ThumbDown,
+                        title = stringResource(R.string.sp_return_dislike),
+                        subtitle = stringResource(R.string.sp_return_dislike_sub),
+                        enabled = returnDislike,
+                        onToggle = onReturnDislikeToggle,
+                        explanation = stringResource(R.string.si_return_dislike)
+                    )
+                }
+            }
         }
     }
 }

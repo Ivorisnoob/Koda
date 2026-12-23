@@ -1,5 +1,10 @@
 package com.ivor.ivormusic.ui.settings
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -90,6 +95,10 @@ import kotlin.math.roundToInt
 internal fun DisplaySizeSettingsPage(
     uiScale: Float,
     onUiScaleChange: (Float) -> Unit,
+    rotateWithDevice: Boolean,
+    onRotateWithDeviceToggle: (Boolean) -> Unit,
+    hapticsLevel: String,
+    onHapticsLevelChange: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val haptics = rememberKodaHaptics()
@@ -101,11 +110,11 @@ internal fun DisplaySizeSettingsPage(
     LaunchedEffect(uiScale) { pending = uiScale }
 
     SettingsDetailScaffold(
-        title = stringResource(R.string.sp_display_size),
+        title = stringResource(R.string.st_display_touch),
         onBack = onBack
     ) {
         item {
-            SettingsSection(title = stringResource(R.string.sp_display_size_preview)) {
+            SettingsSection(title = stringResource(R.string.sp_display_size)) {
                 SettingsCard {
                     ScalePreview(pending = pending, committed = uiScale)
                 }
@@ -113,7 +122,6 @@ internal fun DisplaySizeSettingsPage(
         }
 
         item {
-            Spacer(Modifier.height(20.dp))
             SettingsSection(title = stringResource(R.string.sp_display_size_scale)) {
                 SettingsCard {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -207,25 +215,53 @@ internal fun DisplaySizeSettingsPage(
         }
 
         item {
-            Spacer(Modifier.height(20.dp))
-            SettingsSection(title = stringResource(R.string.sp_display_size_about)) {
+            SettingsFootnote(
+                icon = Icons.Rounded.Info,
+                text = stringResource(R.string.sp_display_size_note_system) + "\n\n" +
+                    stringResource(R.string.sp_display_size_note_excluded)
+            )
+        }
+
+        item {
+            val context = LocalContext.current
+            val prefs = remember(context) { com.ivor.ivormusic.data.ThemePreferences(context) }
+            val drawBesideCutout by prefs.drawBesideCutout.collectAsState()
+            SettingsSection(title = stringResource(R.string.st_section_screen)) {
                 SettingsCard {
-                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.sp_display_size_note_system),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.sp_display_size_note_excluded),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    // Phones only. A large screen always follows the device
+                    // (AppOrientation), so the switch would do nothing there.
+                    if (!com.ivor.ivormusic.ui.theme.AppOrientation.isLargeScreen(context)) {
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.ScreenRotation,
+                            title = stringResource(R.string.sp_rotate_with_device),
+                            subtitle = stringResource(
+                                if (rotateWithDevice) R.string.sp_rotate_with_device_on
+                                else R.string.sp_rotate_with_device_off
+                            ),
+                            enabled = rotateWithDevice,
+                            onToggle = onRotateWithDeviceToggle,
+                            explanation = stringResource(R.string.si_rotate_with_device)
                         )
                     }
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Fullscreen,
+                        title = stringResource(R.string.sp_draw_beside_cutout),
+                        subtitle = stringResource(
+                            if (drawBesideCutout) R.string.sp_draw_beside_cutout_on
+                            else R.string.sp_draw_beside_cutout_off
+                        ),
+                        enabled = drawBesideCutout,
+                        onToggle = prefs::setDrawBesideCutout,
+                        explanation = stringResource(R.string.si_draw_beside_cutout)
+                    )
                 }
             }
-            Spacer(Modifier.height(32.dp))
+        }
+
+        item {
+            SettingsSection(title = stringResource(R.string.sp_touch_feedback)) {
+                SettingsCard { HapticsLevelRow(hapticsLevel, onHapticsLevelChange) }
+            }
         }
     }
 }
