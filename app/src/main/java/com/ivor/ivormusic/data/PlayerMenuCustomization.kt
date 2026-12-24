@@ -17,6 +17,8 @@ enum class PlayerMenuItem(val id: String, val section: PlayerMenuSection) {
     SHARE("share", PlayerMenuSection.ACTIONS),
     REFRESH("refresh", PlayerMenuSection.ACTIONS),
     BLOCK_ARTIST("block_artist", PlayerMenuSection.ACTIONS),
+    LISTEN_TOGETHER("listen_together", PlayerMenuSection.ROWS),
+    SEND_FRIEND("send_friend", PlayerMenuSection.ROWS),
     ARTIST("artist", PlayerMenuSection.ROWS),
     ALBUM("album", PlayerMenuSection.ROWS),
     EQUALIZER("equalizer", PlayerMenuSection.ROWS),
@@ -43,11 +45,14 @@ data class PlayerMenuCustomization(
     fun withHidden(item: PlayerMenuItem, hide: Boolean): PlayerMenuCustomization =
         copy(hidden = if (hide) hidden + item else hidden - item)
 
-    /** This section reordered; the others stay as they are. */
+    /** This section reordered; the others stay as they are, and so does what the editor left out of [items]. */
     fun withOrder(section: PlayerMenuSection, items: List<PlayerMenuItem>): PlayerMenuCustomization =
-        copy(order = PlayerMenuSection.entries.flatMap { if (it == section) items else all(it) })
+        copy(order = PlayerMenuSection.entries.flatMap { if (it == section) all(it) - items.toSet() + items else all(it) })
 
     companion object {
+        /** What only friends make useful, left out of the editor where there are none to have. */
+        val WITH_FRIENDS = setOf(PlayerMenuItem.LISTEN_TOGETHER, PlayerMenuItem.SEND_FRIEND)
+
         /**
          * An item added to Koda after the order was stored goes where Koda
          * ships it: after the nearest shipped neighbour before it.

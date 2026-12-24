@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -223,6 +224,7 @@ fun VideoPlaylistDetail(
     // /browse/ address - a playlist URL built from a browse id is dead.
     val isShareable = !isLocal && !isMusicModePlaylist &&
         playlist.playlistId != "WL" && playlist.playlistId != "LL"
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
     // A device playlist is the user's own list, so it gets the tools music's
     // local playlists have (feedback, September 2026): rename, sort, drag to
     // rearrange, export, delete. Import lives on the Library's playlist list.
@@ -752,6 +754,26 @@ fun VideoPlaylistDetail(
                                         onClick = { showLocalMenu = false; confirmDelete = true }
                                     )
                                 }
+                            }
+                        }
+                        if (isShareable && sendToFriend != null) {
+                            IconButton(onClick = {
+                                val album = playlist.playlistId.startsWith("MPRE")
+                                sendToFriend(
+                                    com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                                        kind = if (album) "album" else "playlist",
+                                        youtubeId = playlist.playlistId.removePrefix("VL"),
+                                        title = playlist.title,
+                                        artist = "",
+                                        artworkUrl = playlist.thumbnailUrl,
+                                    )
+                                )
+                            }) {
+                                Icon(
+                                    Icons.Rounded.Group,
+                                    contentDescription = stringResource(R.string.friends_send_row),
+                                    tint = playlistOnGround()
+                                )
                             }
                         }
                         if (isShareable) {

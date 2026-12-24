@@ -132,6 +132,8 @@ import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -831,6 +833,10 @@ fun FullscreenPlayerContent(
                         // portrait these move to the bottom bar - see below.
                         if (!compactChrome) topBarActions()
                     }
+                    // Watching together: who with, and the reactions.
+                    com.ivor.ivormusic.ui.friends.rememberRoomOf(video = true)?.let { room ->
+                        com.ivor.ivormusic.ui.friends.RoomPill(room, Modifier.align(Alignment.CenterHorizontally))
+                    }
                 }
                 
                 // Familiar transport stays at the visual centre of the video.
@@ -1034,6 +1040,9 @@ fun FullscreenPlayerContent(
                 }
             }
         }
+
+        // What the others in the room throw over the picture, controls or not.
+        com.ivor.ivormusic.ui.friends.RoomReactions(Modifier.fillMaxSize())
 
         // The lock's own feedback, centred where nothing else on the frame is.
         // It is not interactive and not a way out: it exists because the lock
@@ -1303,6 +1312,7 @@ fun PortraitPlayerContent(
             background = captionBackground
         )
 
+        com.ivor.ivormusic.ui.friends.RoomReactions(Modifier.fillMaxSize())
         if (hasError) ErrorOverlay(errorMessage, connectionAdvice, onRetry)
         if (isLoading || (isBuffering && !showControls)) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ContainedLoadingIndicator()
@@ -3579,6 +3589,7 @@ fun VideoInfoSection(
 ) {
     // Hoisted above the LazyColumn below: its content lambda is a DSL scope,
     // not a composition scope, so remember and dialogs cannot live inside it.
+    val room = com.ivor.ivormusic.ui.friends.rememberRoomOf(video = true)
     val collaborators = engagement?.collaborators.orEmpty()
     val isCollab = collaborators.size > 1 && onOpenChannelId != null
     var showCollaborators by remember(video.videoId) { mutableStateOf(false) }
@@ -3791,6 +3802,15 @@ fun VideoInfoSection(
                         onDownloadClick = onDownloadClick,
                         showListenAsMusic = showListenAsMusic,
                         onListenAsMusic = onListenAsMusic
+                    )
+                }
+            }
+
+            // Watching together: who with, and the reactions under the thumb.
+            if (room != null) {
+                item(key = "room") {
+                    com.ivor.ivormusic.ui.friends.RoomStrip(
+                        room, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).animateItem()
                     )
                 }
             }
@@ -4322,6 +4342,26 @@ private fun DockListenAsMusicButton(onClick: () -> Unit, modifier: Modifier = Mo
         modifier = modifier
     )
 }
+/** Watch together and Send to a friend; absent where there are no friends to have. */
+@Composable
+private fun DockFriendsButtons(video: VideoItem) {
+    val send = com.ivor.ivormusic.ui.friends.rememberSendToFriend() ?: return
+    val host = com.ivor.ivormusic.ui.friends.LocalFriendsHost.current ?: return
+    // In a room already, its strip above says so and opens it.
+    if (com.ivor.ivormusic.ui.friends.rememberRoomOf(video = true) == null) DockActionButton(
+        icon = Icons.Rounded.Groups,
+        label = stringResource(R.string.friends_room_row_video),
+        contentDescription = null,
+        onClick = { host.startRoom(null) }
+    )
+    DockActionButton(
+        icon = Icons.Rounded.Group,
+        label = stringResource(R.string.friends_send_row),
+        contentDescription = null,
+        onClick = { send(video.toSendItem()) }
+    )
+}
+
 /**
  * Share entry in the dock. Fires the system share sheet with the video's
  * watch URL, same as before - only the container changed.
@@ -4549,6 +4589,7 @@ private fun ActionDock(
             if (showListenAsMusic) {
                 DockListenAsMusicButton(onClick = onListenAsMusic)
             }
+            if (video.canTravel) DockFriendsButtons(video)
             DockShareButton(video = video)
             DockDownloadButton(video = video, onDownloadClick = onDownloadClick)
         }

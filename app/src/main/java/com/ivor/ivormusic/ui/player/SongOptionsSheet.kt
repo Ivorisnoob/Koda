@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.NotInterested
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -115,6 +116,8 @@ fun SongOptionsSheet(
     // Only a YouTube song travels: a file on this device has nothing another can play.
     val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
     val sendItem = if (canSendToDevice) com.ivor.ivormusic.cloud.CloudLive.SendItem.of(song) else null
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
+    val friendItem = if (sendToFriend != null) com.ivor.ivormusic.cloud.CloudLive.SendItem.of(song) else null
 
     if (showPlaylists) {
         SongPlaylistPicker(song = song, viewModel = viewModel, onDismiss = onDismiss)
@@ -193,10 +196,21 @@ fun SongOptionsSheet(
                 )
             }
 
-            // Koda Cloud: to another of the profile's devices, to play or open there.
-            if (sendItem != null) {
+            // Koda Cloud: to a friend, or to another of the profile's devices, to play or open there.
+            if (sendItem != null || friendItem != null) {
                 OptionGroup {
-                    OptionRow(
+                    if (friendItem != null) OptionRow(
+                        icon = Icons.Rounded.Group,
+                        title = stringResource(R.string.friends_send_row),
+                        subtitle = stringResource(R.string.friends_send_row_sub),
+                        trailing = OptionRowTrailing.CHEVRON,
+                        onClick = {
+                            onDismiss()
+                            sendToFriend?.invoke(friendItem)
+                        }
+                    )
+                    if (sendItem != null && friendItem != null) OptionRowDivider()
+                    if (sendItem != null) OptionRow(
                         icon = Icons.Rounded.Devices,
                         title = stringResource(R.string.cloud_send_row),
                         subtitle = stringResource(R.string.cloud_send_row_sub),

@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.PlaylistDisplayItem
+import com.ivor.ivormusic.ui.friends.sharedPlaylistRows
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +79,8 @@ fun AddToPlaylistSheet(
     /** The account half of [containing] is still loading. */
     membershipLoading: Boolean = false,
     onToggle: ((PlaylistDisplayItem, Boolean) -> Unit)? = null,
+    /** Playlists shared with friends, which know themselves what they hold; null when there are none. */
+    shared: com.ivor.ivormusic.ui.friends.SharedPlaylistPicker? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -155,6 +158,8 @@ fun AddToPlaylistSheet(
                         Text(stringResource(R.string.new_playlist_label), fontWeight = FontWeight.SemiBold)
                     }
                 }
+
+                shared?.let { sharedPlaylistRows(it) }
 
                 itemsIndexed(playlists, key = { _, it -> it.id }) { index, playlist ->
                     val isIn = onToggle != null && playlist.id in containing
@@ -267,6 +272,7 @@ fun SongPlaylistPicker(
             )
             viewModel.setPlaylistMembership(playlist.id, song, add)
         },
+        shared = com.ivor.ivormusic.ui.friends.rememberSharedPlaylistPicker(remember(song.id) { listOf(song) }),
     )
 }
 

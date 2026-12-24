@@ -55,6 +55,8 @@ class IvorMusicApplication : Application(), SingletonImageLoader.Factory {
         // Its live connection (other devices on now, remote control, Play
         // here) runs while Koda is on screen or playing.
         com.ivor.ivormusic.cloud.CloudLive.start(this)
+        // Friends, on a server and with a client that have them; nothing otherwise.
+        com.ivor.ivormusic.cloud.CloudFriends.start(this)
         // Videos kept for a quick replay when Koda was last closed.
         com.ivor.ivormusic.data.CacheManager.tidyAtStart(this)
         // A new proxy is a new address to YouTube: stream addresses resolved
@@ -72,6 +74,7 @@ class IvorMusicApplication : Application(), SingletonImageLoader.Factory {
                 com.ivor.ivormusic.cloud.KodaCloud.becameActive()
                 if (visible++ == 0) {
                     com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(true)
+                    com.ivor.ivormusic.cloud.CloudFriends.foregroundChanged(true)
                     com.ivor.ivormusic.ui.festive.FestiveIcon.onForeground(activity)
                 }
             }
@@ -82,6 +85,7 @@ class IvorMusicApplication : Application(), SingletonImageLoader.Factory {
                 visible = (visible - 1).coerceAtLeast(0)
                 if (visible == 0) {
                     com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(false)
+                    com.ivor.ivormusic.cloud.CloudFriends.foregroundChanged(false)
                     // The launcher icon is only swapped once Koda is off
                     // screen; a rotation stops the activity too, and is not that.
                     if (!activity.isChangingConfigurations) {

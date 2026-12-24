@@ -126,6 +126,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
     var server by remember { mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault(KodaCloud.DEFAULT_SERVER)) }
     LaunchedEffect(Unit) { KodaCloud.refresh() }
     val live by com.ivor.ivormusic.cloud.CloudLive.state.collectAsStateWithLifecycle()
+    val hasFriends = com.ivor.ivormusic.ui.friends.rememberHasFriends()
     var remoteSheet by remember { mutableStateOf<String?>(null) }
 
     fun run(block: suspend () -> Unit) {
@@ -216,6 +217,9 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                     }
                 }
                 item(key = "status") { SyncCard(state) }
+                if (hasFriends) item(key = "friends") {
+                    com.ivor.ivormusic.ui.friends.FriendsEntryCard()
+                }
                 if (state.readsPlan) item(key = "plan") {
                     SettingsSection(title = stringResource(R.string.cloud_plan)) { PlanCard(state.plan, state.server) }
                 }
@@ -499,7 +503,7 @@ private fun CloudHero(state: KodaCloud.State) {
 }
 
 @Composable
-private fun CloudNote(
+internal fun CloudNote(
     icon: ImageVector,
     text: String,
     tone: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -525,7 +529,7 @@ private fun CloudNote(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun BigAction(
+internal fun BigAction(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
@@ -824,7 +828,7 @@ private fun DeviceCard(device: KodaCloud.Device, lastSeenMs: Long?, onRename: ()
 // MARK: Dialogs
 
 @Composable
-private fun CloudConfirm(
+internal fun CloudConfirm(
     icon: ImageVector,
     title: String,
     body: String,

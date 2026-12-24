@@ -251,6 +251,10 @@ internal fun SongSelectionDeck(
                 }
             },
             onDismissRequest = { showPlaylists = false },
+            shared = com.ivor.ivormusic.ui.friends.rememberSharedPlaylistPicker(selection.songs.toList()) {
+                showPlaylists = false
+                selection.clear()
+            },
         )
     }
 }

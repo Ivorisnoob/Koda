@@ -217,6 +217,11 @@ fun AccountSwitcherSheet(
             Spacer(Modifier.height(16.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(12.dp))
+            com.ivor.ivormusic.ui.friends.FriendsEntryCard(
+                modifier = Modifier.padding(bottom = 8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                onOpen = onDismiss,
+            )
             IncognitoRow(
                 enabled = incognito,
                 onCheckedChange = { IncognitoMode.setEnabled(context, it) }

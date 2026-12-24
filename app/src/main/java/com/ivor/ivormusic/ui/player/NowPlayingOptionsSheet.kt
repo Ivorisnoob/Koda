@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -197,6 +199,9 @@ fun NowPlayingOptionsSheet(
     }
 
     val context = LocalContext.current
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
+    val friendsHost = com.ivor.ivormusic.ui.friends.LocalFriendsHost.current
+    val room = com.ivor.ivormusic.ui.friends.rememberRoomOf(video = false)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val menu by remember(context) { ThemePreferences(context) }.playerMenu.collectAsState()
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
@@ -442,6 +447,38 @@ fun NowPlayingOptionsSheet(
                             trailing = OptionRowTrailing.CHEVRON,
                             onClick = { showEqualizer = true }
                         )
+                    }
+                    // The same song at the same moment, with friends. A device
+                    // file cannot travel, so a room starts from something that can.
+                    PlayerMenuItem.LISTEN_TOGETHER ->
+                        if (sendToFriend == null || friendsHost == null || (room == null && song.source != SongSource.YOUTUBE)) emptyList()
+                        else listOf<@Composable () -> Unit> {
+                            OptionRow(
+                                icon = Icons.Rounded.Groups,
+                                title = stringResource(if (room != null) R.string.friends_room_in else R.string.friends_room_row),
+                                subtitle = room?.let { com.ivor.ivormusic.ui.friends.roomCompany(it) }
+                                    ?: stringResource(R.string.friends_room_row_sub),
+                                trailing = OptionRowTrailing.CHEVRON,
+                                onClick = {
+                                    onDismiss()
+                                    if (room != null) friendsHost.openRoom() else friendsHost.startRoom(null)
+                                }
+                            )
+                        }
+                    PlayerMenuItem.SEND_FRIEND -> {
+                        val item = com.ivor.ivormusic.cloud.CloudLive.SendItem.of(song)
+                        if (sendToFriend == null || item == null) emptyList() else listOf<@Composable () -> Unit> {
+                            OptionRow(
+                                icon = Icons.Rounded.Group,
+                                title = stringResource(R.string.friends_send_row),
+                                subtitle = stringResource(R.string.friends_send_row_sub),
+                                trailing = OptionRowTrailing.CHEVRON,
+                                onClick = {
+                                    onDismiss()
+                                    sendToFriend(item)
+                                }
+                            )
+                        }
                     }
                     // One row per artist of a collaboration, each opening its own page.
                     PlayerMenuItem.ARTIST -> if (goToArtist == null || artist == null) emptyList()

@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -89,6 +91,8 @@ internal val PlayerMenuItem.icon: ImageVector
         PlayerMenuItem.REFRESH -> Icons.Rounded.Refresh
         PlayerMenuItem.BLOCK_ARTIST -> Icons.Rounded.RemoveCircleOutline
         PlayerMenuItem.EQUALIZER -> Icons.Rounded.Equalizer
+        PlayerMenuItem.LISTEN_TOGETHER -> Icons.Rounded.Groups
+        PlayerMenuItem.SEND_FRIEND -> Icons.Rounded.Group
         PlayerMenuItem.ARTIST -> Icons.Rounded.AccountCircle
         PlayerMenuItem.ALBUM -> Icons.Rounded.Album
         PlayerMenuItem.SHARE_LYRICS -> Icons.Rounded.FormatQuote
@@ -111,6 +115,8 @@ internal val PlayerMenuItem.label: Int
         PlayerMenuItem.REFRESH -> R.string.np_refresh_stream
         PlayerMenuItem.BLOCK_ARTIST -> R.string.np_pill_block
         PlayerMenuItem.EQUALIZER -> R.string.eq_title
+        PlayerMenuItem.LISTEN_TOGETHER -> R.string.friends_room_row
+        PlayerMenuItem.SEND_FRIEND -> R.string.friends_send_row
         PlayerMenuItem.ARTIST -> R.string.pm_artist
         PlayerMenuItem.ALBUM -> R.string.pm_album
         PlayerMenuItem.SHARE_LYRICS -> R.string.lyrics_share_title
@@ -177,9 +183,15 @@ internal fun playerMenuSummary(): String {
 
 private class PlayerMenuEditorState(
     val menu: PlayerMenuCustomization,
+    val hasFriends: Boolean,
     val reorder: Map<PlayerMenuSection, QueueReorderState>,
     val onSet: (PlayerMenuCustomization) -> Unit,
-)
+) {
+    fun rows(section: PlayerMenuSection) = menu.rows(section, hasFriends)
+}
+
+private fun PlayerMenuCustomization.rows(section: PlayerMenuSection, hasFriends: Boolean) =
+    all(section).filter { hasFriends || it !in PlayerMenuCustomization.WITH_FRIENDS }
 
 @Composable
 private fun rememberPlayerMenuEditor(list: LazyListState): PlayerMenuEditorState {
@@ -191,20 +203,21 @@ private fun rememberPlayerMenuEditor(list: LazyListState): PlayerMenuEditorState
     LaunchedEffect(stored) { working = stored }
     // One drag per section: only its own rows are places to drop, so an action
     // cannot be let go among the rows.
+    val hasFriends = com.ivor.ivormusic.ui.friends.rememberHasFriends()
     val reorder = PlayerMenuSection.entries.associateWith { section ->
-        val items = working.all(section)
+        val items = working.rows(section, hasFriends)
         rememberQueueReorderState(
             listState = list,
             keys = items.map { it.id },
             onMove = { from, to ->
-                val moved = working.all(section).toMutableList()
+                val moved = working.rows(section, hasFriends).toMutableList()
                 moved.add(to, moved.removeAt(from))
                 working = working.withOrder(section, moved)
             },
             onSettle = { prefs.setPlayerMenu(working) },
         )
     }
-    return PlayerMenuEditorState(working, reorder) {
+    return PlayerMenuEditorState(working, hasFriends, reorder) {
         working = it
         prefs.setPlayerMenu(it)
     }
@@ -220,7 +233,7 @@ private fun LazyListScope.playerMenuEditorItems(editor: PlayerMenuEditorState) {
         )
     }
     PlayerMenuSection.entries.forEach { section ->
-        val rows = editor.menu.all(section)
+        val rows = editor.rows(section)
         val reorder = editor.reorder.getValue(section)
         item(key = "heading_$section") {
             Column(Modifier.padding(start = 16.dp, top = 22.dp, bottom = 10.dp)) {
@@ -278,7 +291,7 @@ private fun MenuItemRow(
     val handle = stringResource(R.string.pm_drag, label)
 
     fun move(by: Int): Boolean {
-        val rows = editor.menu.all(item.section).toMutableList()
+        val rows = editor.rows(item.section).toMutableList()
         val target = index + by
         if (target !in rows.indices) return false
         rows.add(target, rows.removeAt(index))

@@ -325,6 +325,11 @@ fun SpotlightHomeContent(
                 }
             }
 
+            // Friends listening now, invitations and what was sent; nothing otherwise.
+            if (filter == SpotlightFilter.All) {
+                item(key = "friends") { com.ivor.ivormusic.ui.friends.HomeFriendsStrip(sidePadding = 16.dp) }
+            }
+
             // Your rotation only makes sense unfiltered: "the things you
             // reach for" is not a thing you scope.
             if (showsRotation) {

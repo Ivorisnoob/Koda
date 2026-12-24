@@ -216,6 +216,7 @@ fun KodaProfileScreen(
         }
     }
 
+    val hasFriends = com.ivor.ivormusic.ui.friends.rememberHasFriends()
     var editing by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
 
@@ -277,6 +278,7 @@ fun KodaProfileScreen(
                         listening = listening,
                         taste = taste,
                         artistPhotos = artistPhotos,
+                        hasFriends = hasFriends,
                         onOpenStats = onOpenStats
                     )
                     item(key = "bottom_inset") {
@@ -317,6 +319,7 @@ fun KodaProfileScreen(
                 listening = listening,
                 taste = taste,
                 artistPhotos = artistPhotos,
+                hasFriends = hasFriends,
                 onOpenStats = onOpenStats
             )
         }
@@ -344,8 +347,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.profileSections(
     listening: ProfileListening,
     taste: com.ivor.ivormusic.data.TasteProfileData,
     artistPhotos: Map<String, String>,
+    hasFriends: Boolean,
     onOpenStats: () -> Unit
 ) {
+    // Absent, gap and all, where there are none to have.
+    if (hasFriends) item(key = "friends") {
+        com.ivor.ivormusic.ui.friends.FriendsEntryCard(Modifier.padding(horizontal = 16.dp))
+    }
     item(key = "stats") {
         val stats = listening.stats
         val hours = stats.totalPlayTimeSeconds / 3600.0

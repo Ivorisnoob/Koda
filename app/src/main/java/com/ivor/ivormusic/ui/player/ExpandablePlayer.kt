@@ -747,8 +747,12 @@ fun ExpandablePlayer(
                             }
                             .graphicsLayer { alpha = miniAlpha }
                     ) {
+                        // Listening together, the pill's second line is who with.
+                        val miniRoom = com.ivor.ivormusic.ui.friends.rememberRoomOf(video = false)
                         MiniPlayerContent(
-                            currentSong = currentSong,
+                            currentSong = miniRoom?.let { room ->
+                                currentSong.copy(artist = com.ivor.ivormusic.ui.friends.roomCompany(room))
+                            } ?: currentSong,
                             isPlaying = isPlaying,
                             isBuffering = isBuffering,
                             playWhenReady = playWhenReady,
@@ -1107,6 +1111,20 @@ fun ExpandablePlayer(
                         }
                         }
                         }
+                        }
+
+                        // Listening together: who with, floating under whichever
+                        // top bar this style has, and what they throw.
+                        com.ivor.ivormusic.ui.friends.RoomReactions(Modifier.fillMaxSize())
+                        com.ivor.ivormusic.ui.friends.rememberRoomOf(video = false)?.let { room ->
+                            val sideways = com.ivor.ivormusic.ui.theme.currentWindowLayout().isLandscape
+                            com.ivor.ivormusic.ui.friends.RoomPill(
+                                room,
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                    .padding(top = if (sideways) 8.dp else 64.dp)
+                            )
                         }
 
                         androidx.compose.animation.AnimatedVisibility(

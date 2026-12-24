@@ -149,6 +149,8 @@ object KodaCloud {
         val plan: Plan? = null,
         /** The collections the server accepts (`GET /v1/status`); null until it has said. */
         val collections: Set<String>? = null,
+        /** The server runs friends (`features.friends` of `GET /v1/status`); see [CloudFriends]. */
+        val serverHasFriends: Boolean = false,
     )
 
     const val PLATFORM = "android"
@@ -242,6 +244,9 @@ object KodaCloud {
     private val historyFile: File? get() = folder?.let { File(it, "history.json") }
     private val planFile: File? get() = folder?.let { File(it, "plan.json") }
 
+    /** What [CloudFriends] keeps: sealed by the client, and unreadable without this device's keys. */
+    private val friendsFile: File? get() = folder?.let { File(it, "friends.sealed") }
+
     /** Set while a recovered account still owes its epoch rotation (recovery.md). */
     private val rotationKey: String? get() = profile?.let { "rotate_$it" }
 
@@ -264,7 +269,12 @@ object KodaCloud {
             mirror = CloudMirror.from(mirrorFile?.takeIf { it.exists() }?.readText())
             history = CloudHistory.from(historyFile?.takeIf { it.exists() }?.readText())
             val plan = runCatching { planFile?.takeIf { it.exists() }?.readText()?.let { Plan.from(JSONObject(it)) } }.getOrNull()
-            _state.update { it.copy(hasAccount = handle != null, account = handle, plan = plan, collections = savedCollections(origin)) }
+            _state.update {
+                it.copy(
+                    hasAccount = handle != null, account = handle, plan = plan,
+                    collections = savedCollections(origin), serverHasFriends = savedFriends(origin),
+                )
+            }
             refreshInfo()
             syncSoon(1_000)
         } catch (e: Exception) {
@@ -284,7 +294,10 @@ object KodaCloud {
     private fun close() {
         scheduled?.cancel()
         scheduledFor = 0
-        handle?.let { runCatching { CloudCore.call("account.close", "account" to it) } }
+        handle?.let {
+            CloudFriends.accountClosing(it, forget = false)
+            runCatching { CloudCore.call("account.close", "account" to it) }
+        }
         handle = null
         closeLists()
         token = null
@@ -296,6 +309,8 @@ object KodaCloud {
     /** Adopts an account this device just made, joined or recovered, and syncs it. */
     private fun adopt(account: Long) {
         handle = account
+        friendsFile?.delete()
+        friendsFedKey?.let { prefs().edit().remove(it).apply() }
         resetLists()
         mirror = CloudMirror()
         history = CloudHistory()
@@ -310,10 +325,14 @@ object KodaCloud {
     suspend fun leave() = withContext(confined) {
         scheduled?.cancel()
         scheduledFor = 0
-        handle?.let { runCatching { CloudCore.call("account.close", "account" to it) } }
+        handle?.let {
+            CloudFriends.accountClosing(it, forget = true)
+            runCatching { CloudCore.call("account.close", "account" to it) }
+        }
         keyStore?.delete()
-        listOfNotNull(stateFile, mirrorFile, historyFile, planFile).forEach { it.delete() }
+        listOfNotNull(stateFile, mirrorFile, historyFile, planFile, friendsFile).forEach { it.delete() }
         rotationKey?.let { prefs().edit().remove(it).apply() }
+        friendsFedKey?.let { prefs().edit().remove(it).apply() }
         resetLists()
         handle = null
         token = null
@@ -451,6 +470,23 @@ object KodaCloud {
 
     /** Reads the chain links after this device's head, then the key updates they bring (keys.md). */
     internal suspend fun fetchChain(account: Long, origin: String, token: String) {
+        val before = chainHead(account)
+        try {
+            readChain(account, origin, token)
+        } finally {
+            // Friends' groups follow the account's devices: new links and new
+            // keys are theirs to act on, whether or not all of it arrived.
+            if (account == handle && chainHead(account) != before) CloudFriends.wake("chain")
+        }
+    }
+
+    /** How far this device has read the chain and the key updates, to tell whether a fetch moved them. */
+    private fun chainHead(account: Long): String = runCatching {
+        CloudCore.call("account.chain_after", "account" to account).opt("after").toString() + "/" +
+            CloudCore.call("account.key_updates_after", "account" to account).opt("after").toString()
+    }.getOrDefault("")
+
+    private suspend fun readChain(account: Long, origin: String, token: String) {
         val http = CloudHttp(origin)
         while (true) {
             val after = CloudCore.call("account.chain_after", "account" to account)
@@ -522,11 +558,17 @@ object KodaCloud {
             val http = CloudHttp(origin)
             fetchChain(account, origin, token)
             readStatus(origin)
+            // Open before the pull: friends' ops are the client's to take as they arrive.
+            val friendsOpen = CloudFriends.awaitOpen(account)
             if (rotationKey?.let { prefs().getBoolean(it, false) } == true) rotateEpoch(account, http, token)
             if (CloudCore.call("account.cursor", "account" to account).optString("cursor").isEmpty()) {
                 // A device's first sync: restore what snapshots hold before reading ops.
                 restoreSnapshots(account, http, token)
+            } else if (friendsOpen && friendsFedKey?.let { prefs().getBoolean(it, false) } == false) {
+                // Friends came to this server or this app after the device's first sync.
+                restoreSnapshot(account, http, token, FRIENDS)
             }
+            if (friendsOpen) friendsFedKey?.let { prefs().edit().putBoolean(it, true).apply() }
             ownPlaylists()?.let { lists -> startOwnPlaylists(account, http, token, lists) }
             writeChanges(account)
             push(account, http, token, origin)
@@ -770,10 +812,16 @@ object KodaCloud {
                 }
             }
         }
+        val friends = JSONArray()
+        for (i in 0 until changes.length()) {
+            changes.optJSONObject(i)?.takeIf { it.optString("collection") == FRIENDS }?.let(friends::put)
+        }
+        if (friends.length() > 0) handle?.let { CloudFriends.apply(it, friends) }
         val items = LinkedHashMap<String, MutableList<CloudLibrary.Item>>()
         for (i in 0 until changes.length()) {
             val change = changes.optJSONObject(i) ?: continue
-            val collection = change.optString("collection").takeIf { it.isNotEmpty() } ?: continue
+            // Friends are the client's to merge, above.
+            val collection = change.optString("collection").takeIf { it.isNotEmpty() && it != FRIENDS } ?: continue
             val bytes = change.optString("change").takeIf { it.isNotEmpty() }?.let { CloudCore.unb64(it) } ?: continue
             val (key, value) = CloudLibrary.read(bytes) ?: continue
             items.getOrPut(collection) { ArrayList() } += CloudLibrary.Item(key, value, CloudLibrary.Version.ofOp(change))
@@ -936,11 +984,15 @@ object KodaCloud {
     private suspend fun readStatus(origin: String) {
         if (_state.value.collections != null && System.currentTimeMillis() - statusReadMs < 15 * 60_000L) return
         try {
-            val body = CloudHttp(origin).send("GET", "/v1/status")
-            val listed = CloudCore.strings(JSONObject(String(body)).optJSONArray("collections")).filter { it.isNotEmpty() }.toSet()
+            val status = JSONObject(String(CloudHttp(origin).send("GET", "/v1/status")))
+            val listed = CloudCore.strings(status.optJSONArray("collections")).filter { it.isNotEmpty() }.toSet()
+            val friends = status.optJSONObject("features")?.optBoolean("friends") == true
             statusReadMs = System.currentTimeMillis()
-            prefs().edit().putString("collections_$origin", org.json.JSONArray(listed.toList()).toString()).apply()
-            _state.update { it.copy(collections = listed) }
+            prefs().edit()
+                .putString("collections_$origin", org.json.JSONArray(listed.toList()).toString())
+                .putBoolean("friends_$origin", friends)
+                .apply()
+            _state.update { it.copy(collections = listed, serverHasFriends = friends) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -954,6 +1006,14 @@ object KodaCloud {
         return runCatching { CloudCore.strings(org.json.JSONArray(text)).toSet() }.getOrNull()
     }
 
+    /** What the server last said about running friends, so they are there at once after a restart. */
+    private fun savedFriends(origin: String?): Boolean = origin?.let { prefs().getBoolean("friends_$it", false) } == true
+
+    private const val FRIENDS = "friends"
+
+    /** Set once this device asked for the `friends` snapshot, which an earlier version never did. */
+    private val friendsFedKey: String? get() = profile?.let { "friends_fed_$it" }
+
     /** Whether the server lists [collection] in `GET /v1/status`. */
     internal fun serverKeeps(collection: String): Boolean = _state.value.collections?.contains(collection) == true
 
@@ -963,6 +1023,7 @@ object KodaCloud {
             listOfNotNull(
                 OWN_PLAYLISTS.takeIf { serverKeeps(it) }, "inbox".takeIf { serverKeeps(it) },
                 KEEP_OFFLINE.takeIf { serverKeeps(it) },
+                FRIENDS.takeIf { serverKeeps(it) && CloudFriends.state.value.isOpen },
             )
 
     // MARK: Send to device
@@ -1064,7 +1125,8 @@ object KodaCloud {
                     if (collection == OWN_PLAYLISTS) applyLists(lists, CloudCore.strings(changed.optJSONArray("changed")))
                 }
             }
-            if (collection != OWN_PLAYLISTS) body?.let { CloudLibrary.readSnapshot(it) }?.let { apply(it, collection) }
+            if (collection == FRIENDS) body?.let { CloudFriends.applySnapshot(account, it) }
+            else if (collection != OWN_PLAYLISTS) body?.let { CloudLibrary.readSnapshot(it) }?.let { apply(it, collection) }
             save()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1089,6 +1151,8 @@ object KodaCloud {
                 ownPlaylists()?.let { lists ->
                     runCatching { CloudCore.bytes(CloudCore.call("playlists.snapshot", "playlists" to lists, "collection" to collection), "body") }.getOrNull()
                 }?.takeIf { CloudLibrary.readSnapshot(it)?.isNotEmpty() == true }
+            } else if (collection == FRIENDS) {
+                CloudFriends.snapshot(account).takeIf { serverKeeps(FRIENDS) }
             } else {
                 items.takeIf { it.isNotEmpty() }?.let { CloudLibrary.snapshot(it) }
             }
@@ -1663,6 +1727,30 @@ object KodaCloud {
 
     /** A session token for the live connection's hello, signing in when the last is near its end. */
     internal suspend fun liveSession(origin: String): String = withContext(confined) { session(origin) }
+
+    /** A new session in place of [stale], which the server refused; the one already made since, if there is one. */
+    internal suspend fun freshSession(origin: String, stale: String): String = withContext(confined) {
+        if (token?.first == stale) token = null
+        session(origin)
+    }
+
+    /**
+     * The profile whose [account] is open and the file its friends live in;
+     * null when it closed meanwhile.
+     */
+    internal suspend fun friendsStore(account: Long): Pair<String, File>? = withContext(confined) {
+        val owner = profile?.takeIf { handle == account } ?: return@withContext null
+        friendsFile?.let { owner to it }
+    }
+
+    /** The friends loop may have written ops of its own: sync them soon. */
+    internal fun pushSoonIfPending() {
+        scope.launch {
+            val account = handle ?: return@launch
+            val pending = runCatching { CloudCore.call("account.info", "account" to account).optInt("pending") }.getOrDefault(0)
+            if (pending > 0 && !_state.value.isSyncing) syncSoon(1_000)
+        }
+    }
 
     /** The server ended the session early (the live connection's `bye`): sign in afresh next time. */
     internal fun dropSession() {

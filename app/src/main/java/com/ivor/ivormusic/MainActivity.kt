@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -61,6 +62,7 @@ import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.hasWatchableVideo
 import com.ivor.ivormusic.data.toVideoItem
 import com.ivor.ivormusic.data.VideoItem
+import com.ivor.ivormusic.ui.friends.friendsPages
 import com.ivor.ivormusic.ui.home.HomeScreen
 import com.ivor.ivormusic.ui.home.HomeViewModel
 import com.ivor.ivormusic.ui.player.PlayerViewModel
@@ -83,11 +85,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import com.ivor.ivormusic.ui.onboarding.OnboardingScreen
 import com.ivor.ivormusic.ui.video.enterPipMode
+import com.ivor.ivormusic.ui.video.toSendItem
+import com.ivor.ivormusic.ui.video.toVideo
 import com.ivor.ivormusic.ui.share.PendingSharedLink
 import com.ivor.ivormusic.ui.share.SharedLinkHandler
 import com.ivor.ivormusic.ui.share.sharedLinkText
 import com.ivor.ivormusic.ui.video.PendingExternalVideo
 import com.ivor.ivormusic.ui.video.externalVideoUri
+import com.ivor.ivormusic.ui.video.canTravel
 import com.ivor.ivormusic.ui.player.externalAudioUri
 
 /**
@@ -710,6 +715,17 @@ class MainActivity : ComponentActivity() {
         com.ivor.ivormusic.cloud.CloudSentNotice.read(intent)?.let { (item, from) ->
             neutralize(intent)
             com.ivor.ivormusic.cloud.CloudLive.openFromNotice(item, from)
+            return
+        }
+        // A notification about friends, and a link that invites to be one: opened, or shared as a message.
+        com.ivor.ivormusic.cloud.CloudFriendsNotices.read(intent)?.let { place ->
+            neutralize(intent)
+            com.ivor.ivormusic.cloud.CloudFriends.openPlace(place)
+            return
+        }
+        com.ivor.ivormusic.cloud.CloudFriends.inviteIn(intent.dataString ?: intent.getStringExtra(Intent.EXTRA_TEXT))?.let { link ->
+            neutralize(intent)
+            com.ivor.ivormusic.cloud.CloudFriends.openInvite(link)
             return
         }
         // A launcher shortcut (ModeShortcuts): open in music or video mode.
@@ -1495,8 +1511,62 @@ fun MusicApp(
         return
     }
 
+    // What the friends pages and panels need of the app around them.
+    val friendsSheets = remember { com.ivor.ivormusic.ui.friends.FriendsSheets() }
+    val startRoom = com.ivor.ivormusic.ui.friends.rememberStartRoom(friendsSheets)
+    val friendsGoHome: () -> Unit = {
+        navController.navigate("home") {
+            popUpTo("home") { inclusive = false }
+            launchSingleTop = true
+        }
+    }
+    val currentStartRoom by rememberUpdatedState(startRoom)
+    val currentGoHome by rememberUpdatedState(friendsGoHome)
+    val currentOpenChannel by rememberUpdatedState(openChannel)
+    val isOnHome by rememberUpdatedState(onHomeRoute)
+    // One for as long as the app is up: every screen with a "Send to a friend"
+    // reads it, and a new one would have them all drawn again.
+    val friendsHost = remember { com.ivor.ivormusic.ui.friends.FriendsHost(
+        go = { route ->
+            videoPlayerViewModel.setExpanded(false)
+            playerViewModel.setPlayerExpanded(false)
+            friendsSheets.isRoomOpen = false
+            navController.navigate(route) { launchSingleTop = true }
+        },
+        back = { navController.popBackStack() },
+        play = { items, start ->
+            val first = items.getOrNull(start)
+            if (first?.kind == "video" && items.size == 1) {
+                first.toVideo()?.let { videoPlayerViewModel.playVideo(it) }
+            } else {
+                // By place: the same song may be in the list twice.
+                if (first?.toSong() != null) {
+                    playerViewModel.playQueueFrom(items.mapNotNull { it.toSong() }, items.take(start).count { it.toSong() != null })
+                }
+            }
+        },
+        open = { item ->
+            com.ivor.ivormusic.ui.cloud.openSentPage(item, homeViewModel, { currentGoHome() }, { currentOpenChannel(it) })
+        },
+        openCloud = { navController.navigate(com.ivor.ivormusic.cloud.FriendsRoutes.CLOUD) { launchSingleTop = true } },
+        openPlayer = {
+            friendsSheets.isRoomOpen = false
+            if (com.ivor.ivormusic.cloud.CloudFriends.state.value.friends.room?.isVideo == true) {
+                videoPlayerViewModel.setExpanded(true)
+            } else {
+                // The music player lives on Home.
+                if (!isOnHome) currentGoHome()
+                playerViewModel.setPlayerExpanded(true)
+            }
+        },
+        openRoom = { friendsSheets.isRoomOpen = true },
+        startRoom = { currentStartRoom(it) },
+        send = { friendsSheets.sending = it },
+    ) }
+
     androidx.compose.runtime.CompositionLocalProvider(
-        com.ivor.ivormusic.ui.recap.LocalRecapLauncher provides openRecap
+        com.ivor.ivormusic.ui.recap.LocalRecapLauncher provides openRecap,
+        com.ivor.ivormusic.ui.friends.LocalFriendsHost provides friendsHost,
     ) {
     Box(
         modifier = Modifier
@@ -2057,6 +2127,7 @@ fun MusicApp(
                     onBack = { navController.popBackStack() }
                 )
             }
+            friendsPages(onBack = { navController.popBackStack() })
         }
         
         // This overlay is above the NavHost, so its collapsed bar was drawing
@@ -2161,6 +2232,18 @@ fun MusicApp(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = if (musicPillVisible) 96.dp else 16.dp)
+        )
+
+        // The panels about friends, over both players and every page.
+        com.ivor.ivormusic.ui.friends.FriendsLayer(
+            sheets = friendsSheets,
+            // What a room would start with: the video on screen, or the song.
+            nowPlaying = if (isVideoPlaying || (overlayVideo != null && isVideoOverlayExpanded)) {
+                overlayVideo?.takeIf { it.canTravel }?.toSendItem()
+            } else {
+                playingSong?.let { com.ivor.ivormusic.cloud.CloudLive.SendItem.of(it) }
+            },
+            isEnabled = onboardingCompleted && !appTimeLocked,
         )
 
         // Offer to report the crash from the previous run. Read once per

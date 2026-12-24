@@ -33,6 +33,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ivor.ivormusic.MainActivity
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.cloud.CloudRoom
 
 /**
  * Publishes the video player to the rest of Android.
@@ -146,6 +147,44 @@ class VideoPlaybackService : MediaSessionService() {
 
         override fun seekToPreviousMediaItem() {
             controls()?.takeIf { it.canSkipPrevious }?.skipPrevious()
+        }
+
+        // While watching a friend's room, the notification, a headset and the
+        // like ask the host as the player's own buttons do. The room itself
+        // moves the ExoPlayer underneath, so it never comes back through here.
+
+        private fun roomTakes(ask: CloudRoom.Ask): Boolean = CloudRoom.takes(ask, video = true)
+
+        override fun play() {
+            if (!roomTakes(CloudRoom.Ask.Play)) super.play()
+        }
+
+        override fun pause() {
+            if (!roomTakes(CloudRoom.Ask.Pause)) super.pause()
+        }
+
+        override fun setPlayWhenReady(playWhenReady: Boolean) {
+            if (!roomTakes(if (playWhenReady) CloudRoom.Ask.Play else CloudRoom.Ask.Pause)) super.setPlayWhenReady(playWhenReady)
+        }
+
+        override fun seekTo(positionMs: Long) {
+            if (!roomTakes(CloudRoom.Ask.Seek(positionMs))) super.seekTo(positionMs)
+        }
+
+        override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+            if (!roomTakes(CloudRoom.Ask.Seek(positionMs))) super.seekTo(mediaItemIndex, positionMs)
+        }
+
+        override fun seekBack() {
+            if (!roomTakes(CloudRoom.Ask.Seek(currentPosition - seekBackIncrement))) super.seekBack()
+        }
+
+        override fun seekForward() {
+            if (!roomTakes(CloudRoom.Ask.Seek(currentPosition + seekForwardIncrement))) super.seekForward()
+        }
+
+        override fun setPlaybackSpeed(speed: Float) {
+            if (!CloudRoom.isInRoom) super.setPlaybackSpeed(speed)
         }
 
         override fun addListener(listener: Player.Listener) {

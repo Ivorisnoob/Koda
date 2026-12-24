@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +80,10 @@ import com.ivor.ivormusic.data.songlink.SongLinkQueries
 import com.ivor.ivormusic.data.songlink.SongLinkRepository
 import com.ivor.ivormusic.data.songlink.SongLinks
 import com.ivor.ivormusic.ui.components.AdaptiveModalSheet
+import com.ivor.ivormusic.ui.friends.rememberSendToFriend
+import com.ivor.ivormusic.ui.player.OptionGroup
+import com.ivor.ivormusic.ui.player.OptionRow
+import com.ivor.ivormusic.ui.player.OptionRowTrailing
 import com.ivor.ivormusic.ui.player.SongOptionsHeader
 import com.ivor.ivormusic.util.rememberKodaHaptics
 import java.util.Locale
@@ -182,6 +187,24 @@ internal fun SongShareSheet(song: Song, onDismiss: () -> Unit) {
                 .padding(bottom = 16.dp),
         ) {
             SongOptionsHeader(song)
+
+            // Straight to a friend in Koda, with a note, before a link for anyone.
+            val sendToFriend = rememberSendToFriend()
+            val item = remember(song.id) { com.ivor.ivormusic.cloud.CloudLive.SendItem.of(song) }
+            if (sendToFriend != null && item != null) Column(Modifier.padding(top = 12.dp)) {
+                OptionGroup {
+                    OptionRow(
+                        icon = Icons.Rounded.Group,
+                        title = stringResource(R.string.friends_send_row),
+                        subtitle = stringResource(R.string.friends_send_row_sub),
+                        trailing = OptionRowTrailing.CHEVRON,
+                        onClick = {
+                            onDismiss()
+                            sendToFriend(item)
+                        },
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier

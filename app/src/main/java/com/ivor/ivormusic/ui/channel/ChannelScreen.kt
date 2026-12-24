@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
@@ -376,17 +377,16 @@ private fun ChannelRoot(
     // Koda Cloud's Send to device, for the artist behind a music channel.
     var sendingChannel by remember { mutableStateOf<com.ivor.ivormusic.data.ChannelHeader?>(null) }
     val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
+    fun com.ivor.ivormusic.data.ChannelHeader.asSendItem() = com.ivor.ivormusic.cloud.CloudLive.SendItem(
+        kind = "artist",
+        youtubeId = channelId,
+        title = name,
+        artist = "",
+        artworkUrl = avatarUrl,
+    )
     sendingChannel?.let { channel ->
-        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
-            com.ivor.ivormusic.cloud.CloudLive.SendItem(
-                kind = "artist",
-                youtubeId = channel.channelId,
-                title = channel.name,
-                artist = "",
-                artworkUrl = channel.avatarUrl,
-            ),
-            onDismiss = { sendingChannel = null },
-        )
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(channel.asSendItem(), onDismiss = { sendingChannel = null })
     }
 
     Box(
@@ -583,7 +583,10 @@ private fun ChannelRoot(
                     },
                     onSendToDevice = if (canSendToDevice && currentHeader.channelId.startsWith("UC")) {
                         { sendingChannel = currentHeader }
-                    } else null
+                    } else null,
+                    onSendToFriend = sendToFriend?.takeIf { currentHeader.channelId.startsWith("UC") }?.let { send ->
+                        { send(currentHeader.asSendItem()) }
+                    }
                 )
 
                 // Search takes the whole surface. It is a mode rather than a
@@ -752,6 +755,8 @@ private fun ChannelBarActions(
     onOpenMusicArtist: (() -> Unit)?,
     /** Koda Cloud's Send to device; null hides the row. */
     onSendToDevice: (() -> Unit)?,
+    /** To a friend; null hides the row. */
+    onSendToFriend: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -790,6 +795,16 @@ private fun ChannelBarActions(
                         onClick = {
                             menuOpen = false
                             onOpenMusicArtist()
+                        }
+                    )
+                }
+                if (onSendToFriend != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.friends_send_row)) },
+                        leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onSendToFriend()
                         }
                     )
                 }
@@ -857,7 +872,8 @@ private fun ChannelTopBar(
     onSearchClick: () -> Unit,
     onBlockClick: () -> Unit,
     onOpenMusicArtist: (() -> Unit)?,
-    onSendToDevice: (() -> Unit)?
+    onSendToDevice: (() -> Unit)?,
+    onSendToFriend: (() -> Unit)?
 ) {
     val barAlpha by animateFloatAsState(
         targetValue = if (showTitle) 1f else 0f,
@@ -901,6 +917,7 @@ private fun ChannelTopBar(
             onBlockClick = onBlockClick,
             onOpenMusicArtist = onOpenMusicArtist,
             onSendToDevice = onSendToDevice,
+            onSendToFriend = onSendToFriend,
             modifier = Modifier.align(Alignment.CenterEnd)
         )
     }

@@ -1,4 +1,5 @@
 package com.ivor.ivormusic.ui.library
+import com.ivor.ivormusic.ui.friends.sharedPlaylistTiles
 import com.ivor.ivormusic.ui.components.AdaptiveModalSheet
 import com.ivor.ivormusic.ui.components.DismissibleSnackbarHost
 import androidx.compose.ui.res.pluralStringResource
@@ -1483,6 +1484,7 @@ fun LibraryMainScreen(
                             isLoggedIn = isYouTubeConnected,
                             importAction = { PlaylistImportButton(viewModel) },
                             onCreatePlaylist = onCreatePlaylist,
+                            friends = com.ivor.ivormusic.ui.friends.rememberLibraryFriends(),
                             fromVideoMode = viewModel.videoPlaylistsForMusic.collectAsState().value,
                             sort = LibraryPlaylistSort.from(themePreferences.libraryPlaylistSort.collectAsState().value),
                             onSortChange = { themePreferences.setLibraryPlaylistSort(it.name) },
@@ -2101,6 +2103,8 @@ fun PlaylistsGrid(
     importAction: @Composable () -> Unit,
     /** The empty state's own way out: it tells the user to make a playlist. */
     onCreatePlaylist: () -> Unit,
+    /** Playlists shared with friends, listed under the listener's own; null where friends are closed. */
+    friends: com.ivor.ivormusic.ui.friends.LibraryFriends?,
     /** Video mode's device playlists; see HomeViewModel.videoPlaylistsForMusic. */
     fromVideoMode: List<PlaylistDisplayItem> = emptyList(),
     /** The tab's sort, persisted by the caller. No default: one call site, wired. */
@@ -2236,7 +2240,9 @@ fun PlaylistsGrid(
                 PlaylistFinderField(value = filter, onValueChange = { filter = it })
             }
         }
-        if (filtering && shownPlaylists.isEmpty() && shownFromVideoMode.isEmpty()) {
+        if (filtering && shownPlaylists.isEmpty() && shownFromVideoMode.isEmpty() &&
+            friends?.state?.playlists?.none { com.ivor.ivormusic.data.LocalSearchMatcher.matches(filterTerms, it.name) } != false
+        ) {
             item(key = "playlists_no_match", span = { GridItemSpan(maxLineSpan) }) {
                 EmptyLibraryState(
                     cat = CatMood.Puzzled,
@@ -2304,6 +2310,15 @@ fun PlaylistsGrid(
                 selected = LocalLibraryOpenItem.current?.playlistId == playlist.id,
                 modifier = Modifier.animateItem(),
                 onClick = { onPlaylistClick(playlist) }
+            )
+        }
+
+        // The ones made with friends, wearing the people who are in them.
+        friends?.let { shared ->
+            sharedPlaylistTiles(
+                shared.state, isFiltering = filtering,
+                matches = { !filtering || com.ivor.ivormusic.data.LocalSearchMatcher.matches(filterTerms, it) },
+                onOpen = shared.open, onCreate = shared.create,
             )
         }
 
@@ -4474,19 +4489,26 @@ fun PlaylistDetailScreen(
     // Koda Cloud's Send to device, for an album or a YouTube playlist.
     var sendToDevice by remember { mutableStateOf(false) }
     val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
-    if (sendToDevice) {
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
+    fun asSendItem(): com.ivor.ivormusic.cloud.CloudLive.SendItem {
         val album = isAlbum && resolvedPlaylist.id.startsWith("MPRE")
-        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
-            com.ivor.ivormusic.cloud.CloudLive.SendItem(
-                kind = if (album) "album" else "playlist",
-                youtubeId = if (album) resolvedPlaylist.id else resolvedPlaylist.id.removePrefix("VL"),
-                title = resolvedPlaylist.name,
-                artist = resolvedPlaylist.uploaderName,
-                artworkUrl = resolvedPlaylist.thumbnailUrl,
-            ),
-            onDismiss = { sendToDevice = false },
+        return com.ivor.ivormusic.cloud.CloudLive.SendItem(
+            kind = if (album) "album" else "playlist",
+            youtubeId = if (album) resolvedPlaylist.id else resolvedPlaylist.id.removePrefix("VL"),
+            title = resolvedPlaylist.name,
+            artist = resolvedPlaylist.uploaderName,
+            artworkUrl = resolvedPlaylist.thumbnailUrl,
         )
     }
+    if (sendToDevice) {
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(asSendItem(), onDismiss = { sendToDevice = false })
+    }
+    // A shared playlist that starts with this one's songs.
+    var sharingAsNew by remember { mutableStateOf(false) }
+    if (sharingAsNew) com.ivor.ivormusic.ui.friends.CreateSharedPlaylistSheet(
+        songs, onDismiss = { sharingAsNew = false },
+        name = resolvedPlaylist.name.orEmpty(), summary = resolvedPlaylist.description.orEmpty()
+    )
     // Keep offline: this device keeps the songs downloaded, songs added later
     // too, and with Koda Cloud so does every other device. A Koda playlist, or
     // an album or YouTube playlist that can be saved (keeping one saves it).
@@ -5231,6 +5253,16 @@ fun PlaylistDetailScreen(
                                                 }
                                             )
                                         }
+                                        if (sendToFriend != null && !isAlbum && songs.any(com.ivor.ivormusic.cloud.CloudLibrary::travels)) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.friends_playlist_from)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Groups, null) },
+                                                onClick = {
+                                                    showOverflow = false
+                                                    sharingAsNew = true
+                                                }
+                                            )
+                                        }
                                         if (canCopyToLocal) {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.lib_copy_editable)) },
@@ -5279,6 +5311,16 @@ fun PlaylistDetailScreen(
                                                     shareContext.startActivity(
                                                         android.content.Intent.createChooser(send, shareContext.getString(R.string.share_playlist_chooser))
                                                     )
+                                                }
+                                            )
+                                        }
+                                        if (hasShare && sendToFriend != null) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.friends_send_row)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Group, null) },
+                                                onClick = {
+                                                    showOverflow = false
+                                                    sendToFriend(asSendItem())
                                                 }
                                             )
                                         }

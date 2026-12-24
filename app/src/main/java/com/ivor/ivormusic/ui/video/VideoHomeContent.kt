@@ -397,6 +397,7 @@ fun VideoHomeContent(
                 )
                 }
             }
+            val hasFriendsNews = com.ivor.ivormusic.ui.friends.rememberHasFriendsNews()
             // The top bar floats over the feed; see FloatingTopBarHost.
             val scrolledPastTop by remember(listState) {
                 androidx.compose.runtime.derivedStateOf { listState.canScrollBackward }
@@ -417,6 +418,9 @@ fun VideoHomeContent(
             ) {
                 // Room for the floating top bar.
                 item(key = "topbar_space") { Spacer(Modifier.height(barHeight)) }
+
+                // Friends listening now, invitations and what was sent; nothing otherwise.
+                if (hasFriendsNews) item(key = "friends") { com.ivor.ivormusic.ui.friends.HomeFriendsStrip() }
 
                 // Section title - changes based on whether user is logged in
                 // or recommendations are disabled (in which case subscriptions are shown).
@@ -728,6 +732,10 @@ internal fun VideoTopBarSection(
                     accountAvatarUrl = userAvatar
                 )
             }
+            // What waits from friends, counted on the way to them.
+            com.ivor.ivormusic.ui.friends.FriendsAvatarBadge(
+                Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp)
+            )
             // The history-paused mark. Tonal fill so it reads as "a mode is on"
             // without taking over the bar; the badge itself carries the label,
             // so a screen reader announces it alongside the profile button.

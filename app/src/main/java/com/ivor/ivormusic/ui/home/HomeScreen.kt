@@ -2906,6 +2906,9 @@ fun YourMixContent(
                 }
             }
 
+            // Friends listening now, invitations and what was sent; nothing otherwise.
+            item(key = "friends") { com.ivor.ivormusic.ui.friends.HomeFriendsStrip() }
+
             // Offline, the mix below is mostly songs that need a connection.
             // What will actually play goes first, and only while it is true.
             if (isOffline && offlineSongs.isNotEmpty()) {
@@ -3181,6 +3184,10 @@ fun TopBarSection(
                     )
                 }
             }
+            // What waits from friends, counted on the way to them.
+            com.ivor.ivormusic.ui.friends.FriendsAvatarBadge(
+                Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp)
+            )
             // The history-paused mark. Tonal fill so it reads as "a mode is on"
             // without taking over the bar; the badge itself carries the label,
             // so a screen reader announces it alongside the profile button.

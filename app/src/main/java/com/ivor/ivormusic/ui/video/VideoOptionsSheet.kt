@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.WatchLater
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -218,18 +219,9 @@ fun VideoOptionsSheet(
     // Send to device replaces this sheet with its own, as the playlist picker does in the music one.
     var sendToDevice by remember { mutableStateOf(false) }
     val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
     if (sendToDevice) {
-        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
-            com.ivor.ivormusic.cloud.CloudLive.SendItem(
-                kind = "video",
-                youtubeId = video.videoId,
-                title = video.title,
-                artist = video.channelName,
-                artworkUrl = video.thumbnailUrl,
-                durationMs = video.duration * 1000,
-            ),
-            onDismiss = onDismiss,
-        )
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(video.toSendItem(), onDismiss = onDismiss)
         return
     }
     // Open fully expanded: in the half-expanded state the picker's list and the
@@ -366,6 +358,12 @@ fun VideoOptionsSheet(
                     onSendToDevice = if (canSendToDevice && !video.isLive) {
                         { sendToDevice = true }
                     } else null,
+                    onSendToFriend = sendToFriend?.takeIf { video.canTravel }?.let { send ->
+                        {
+                            onDismiss()
+                            send(video.toSendItem())
+                        }
+                    },
                     isSignedOut = isSignedOut,
                     watchLaterState = rowState(WATCH_LATER_ID),
                     playNextState = rowState(ENQUEUE_NEXT_ROW),
@@ -463,6 +461,8 @@ private fun ActionsPane(
     onOpenChannel: (() -> Unit)?,
     /** Koda Cloud's Send to device; null hides the row. */
     onSendToDevice: (() -> Unit)? = null,
+    /** To a friend; null hides the row. */
+    onSendToFriend: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
 
@@ -604,6 +604,15 @@ private fun ActionsPane(
                         )
                     }
                 )
+                onSendToFriend?.let { action ->
+                    OptionRowDivider()
+                    OptionRow(
+                        icon = Icons.Rounded.Group,
+                        title = stringResource(R.string.friends_send_row),
+                        trailing = OptionRowTrailing.CHEVRON,
+                        onClick = action
+                    )
+                }
                 // Koda Cloud: to another of the profile's devices, to play or open there.
                 onSendToDevice?.let { action ->
                     OptionRowDivider()

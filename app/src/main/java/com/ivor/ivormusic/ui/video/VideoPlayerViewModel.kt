@@ -26,6 +26,8 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.ivor.ivormusic.cloud.CloudFriends
+import com.ivor.ivormusic.cloud.CloudRoom
 import com.ivor.ivormusic.data.CaptionBackground
 import com.ivor.ivormusic.data.CaptionTextColor
 import com.ivor.ivormusic.data.CaptionTrack
@@ -783,7 +785,10 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                 _isBuffering.value = false
             }
 
-            override fun playQueueEntry(index: Int) = playQueueIndex(index)
+            override fun playQueueEntry(index: Int) {
+                // In a friend's room nobody skips ahead of the others: it waits for the next one.
+                if (!noteUnplayable()) playQueueIndex(index)
+            }
 
             override fun restart(video: VideoItem) = startVideo(video, forceRestart = true)
 
@@ -1018,7 +1023,73 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         CacheManager.createVideoPlaybackDataSourceFactory(context)
     }
 
+    // --- Watching together (cloud/CloudRoom.kt) ---
+
+    /** This player in a room with friends; see [VideoRoomPlayback]. */
+    private val roomPlayback = VideoRoomPlayback(object : VideoRoomPlayback.Host {
+        override val player get() = _exoPlayer
+        override val current get() = _currentVideo
+        override val queue get() = _queue
+        override val isLive get() = _isLive.value
+        override val isLoading get() = _isLoading.value
+        override val hasFailed get() = _playbackError.value != null
+        override fun start(video: VideoItem, positionMs: Long, playing: Boolean) {
+            leaveLocalPlayback()
+            _queue.value = null
+            lastQueueRemoval = null
+            recovery.onQueueMoved()
+            startVideo(
+                video,
+                forceRestart = true,
+                resumePositionMs = positionMs.coerceAtLeast(0L),
+                resumePaused = !playing,
+                // The first one opens the player; the next ones change what is in it.
+                expand = _currentVideo.value == null || _isExpanded.value,
+            )
+        }
+        override fun seekExactly(positionMs: Long) {
+            _exoPlayer?.let { seekPlayerTo(it, positionMs.coerceAtLeast(0L), precise = true) }
+        }
+        override fun skip(forward: Boolean) = if (forward) playNextOrRelated(_isExpanded.value) else playPreviousOrRestart()
+        override fun enqueue(video: VideoItem, playNext: Boolean) = enqueueVideo(video, playNext)
+        override fun moveRow(from: Int, to: Int) = moveQueueItem(from, to)
+        override fun removeRow(at: Int) = removeQueueItem(at)
+        override fun roomChanged(role: CloudRoom.Role) {
+            val inRoom = role != CloudRoom.Role.NONE
+            val speed = if (inRoom) 1f else themePreferences.getVideoPlaybackSpeed()
+            _playbackSpeed.value = speed
+            _exoPlayer?.setPlaybackSpeed(speed)
+            _exoPlayer?.skipSilenceEnabled = skipsSilence()
+            _exoPlayer?.repeatMode =
+                if (_isLooping.value && role != CloudRoom.Role.MEMBER) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
+    })
+
+    /** In a friend's room, what a button asks goes to the host; true when the room took it. */
+    private fun roomTakes(ask: CloudRoom.Ask): Boolean = CloudRoom.takes(ask, video = true)
+
+    /** Opening [videos] while following a room asks the host for it, or offers to leave first. */
+    private fun roomTakesVideos(videos: List<VideoItem>, go: () -> Unit): Boolean {
+        val first = videos.firstOrNull() ?: return false
+        val shareable = !first.isLive && !LocalVideo.isDeviceVideoId(first.videoId) && !first.videoId.startsWith("external:")
+        val items = if (shareable) videos.take(20).filter { !it.isLive }.map { it.toSendItem() } else emptyList()
+        return roomTakes(CloudRoom.Ask.PlayThis(items, first.title, go))
+    }
+
+    /** This video won't play here while a room does; true when it is a room's. */
+    private fun noteUnplayable(): Boolean =
+        _currentVideo.value?.let { CloudRoom.couldNotPlay(roomPlayback, it.videoId) } == true
+
     init {
+        CloudRoom.attach(roomPlayback)
+        viewModelScope.launch {
+            combine(_currentVideo, _queue, _isLoading) { _, _, _ -> Unit }.collect {
+                CloudRoom.playerChanged(roomPlayback)
+            }
+        }
+        viewModelScope.launch {
+            _playbackError.collect { if (it != null) noteUnplayable() }
+        }
         observeProfileSwitches()
         // Live status is declared above this init. Next on the notification
         // withdraws when a broadcast has nowhere to go, so it has to republish
@@ -1185,6 +1256,33 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                 _isPlaying.value = isPlaying
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Opening a video sets this as it goes; that is nobody's button.
+                if (_isLoading.value) return
+                CloudRoom.playWhenReadyChanged(
+                    roomPlayback,
+                    playWhenReady,
+                    why = when (reason) {
+                        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> CloudRoom.Held.INTERRUPTED
+                        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> CloudRoom.Held.HEADPHONES
+                        else -> CloudRoom.Held.PAUSED
+                    },
+                )
+            }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                        Player.EVENT_PLAYBACK_STATE_CHANGED,
+                        Player.EVENT_POSITION_DISCONTINUITY,
+                    )
+                ) {
+                    CloudRoom.playerChanged(roomPlayback)
+                    CloudFriends.playerChanged()
+                }
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 publishSelectableTracks(tracks)
             }
@@ -1278,6 +1376,8 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             CacheManager.setVideoPlaybackActive(VIDEO_CACHE_OWNER, false)
             return
         }
+        // In a friend's room the next video is the host's word away.
+        if (CloudRoom.isFollowing(video = true)) return
         val activeQueue = _queue.value
         val nextRelated = relatedVideos.value.firstOrNull()
         when (
@@ -1646,6 +1746,12 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             return
         }
 
+        // The host's player skips for everyone.
+        if (CloudRoom.isFollowing(video = true)) {
+            if (_manualSegment.value != null) _manualSegment.value = null
+            return
+        }
+
         val action = themePreferences.sponsorBlockActions.value[segment.category]
         val minDuration = themePreferences.sponsorBlockMinDurationMs.value
         if (segment.durationMs < minDuration) {
@@ -1827,6 +1933,8 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * is written.
      */
     fun setPlaybackSpeed(speed: Float, persist: Boolean = true) {
+        // One speed for everyone while in a room.
+        if (CloudRoom.isInRoom) return
         val bounded = speed.coerceIn(0.25f, ThemePreferences.MAX_PLAYBACK_SPEED)
         _playbackSpeed.value = bounded
         _exoPlayer?.setPlaybackSpeed(bounded)
@@ -1842,7 +1950,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * behind the live edge, and the player would run dry at every pause.
      */
     private fun skipsSilence(): Boolean =
-        themePreferences.videoGestures.value.skipSilence &&
+        !CloudRoom.isInRoom && themePreferences.videoGestures.value.skipSilence &&
             !_isLive.value && _currentVideo.value?.isLive != true
 
     fun setSkipSilence(enabled: Boolean) {
@@ -1886,6 +1994,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      */
     fun playQueueAt(queue: com.ivor.ivormusic.data.VideoQueue, startPositionMs: Long) {
         val target = queue.current ?: return
+        if (roomTakesVideos(queue.videos.drop(queue.index)) { playQueueAt(queue, startPositionMs) }) return
         if (queue.videos.size < 2) {
             playVideoAt(target, startPositionMs)
             return
@@ -1902,6 +2011,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     }
 
     fun playVideoAt(video: VideoItem, startPositionMs: Long) {
+        if (roomTakesVideos(listOf(video)) { playVideoAt(video, startPositionMs) }) return
         if (LocalVideo.isDeviceVideoId(video.videoId)) {
             playDeviceVideoItem(video)
             return
@@ -1922,6 +2032,12 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * throw the viewer into the watch page.
      */
     fun playVideo(video: VideoItem, forceRestart: Boolean = false, expand: Boolean = true) {
+        if (CloudRoom.isFollowing(video = true) && _currentVideo.value?.videoId == video.videoId) {
+            // Already what the room watches: a tap opens it.
+            _isExpanded.value = true
+            return
+        }
+        if (roomTakesVideos(listOf(video)) { playVideo(video, forceRestart, expand) }) return
         // A device video reaching the ordinary entry point is a watch-history
         // row being replayed: history stores VideoItems and nothing else, so a
         // file on this phone comes back through the same door a YouTube video
@@ -1949,6 +2065,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      */
     fun playQueue(queue: com.ivor.ivormusic.data.VideoQueue) {
         if (queue.videos.isEmpty()) return
+        if (roomTakesVideos(queue.videos.drop(queue.index.coerceAtLeast(0))) { playQueue(queue) }) return
         leaveLocalPlayback()
         val normalized = queue.at(queue.index)
         _queue.value = normalized
@@ -2549,6 +2666,10 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     fun playQueueIndex(index: Int, expand: Boolean = true) {
         val active = _queue.value ?: return
         val target = active.videos.getOrNull(index) ?: return
+        if (CloudRoom.isFollowing(video = true)) {
+            roomPlayback.occurrenceAt(index)?.let { roomTakes(CloudRoom.Ask.SkipTo(it)) }
+            return
+        }
         _queue.value = active.copy(index = index)
         startVideo(target, forceRestart = true, expand = expand)
     }
@@ -2580,6 +2701,10 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
     fun moveQueueItem(from: Int, to: Int) {
         val active = _queue.value ?: return
+        if (CloudRoom.isFollowing(video = true)) {
+            roomPlayback.occurrenceAt(from)?.let { roomTakes(CloudRoom.Ask.Move(it, to - active.index - 1)) }
+            return
+        }
         _queue.value = active.moved(from, to)
     }
 
@@ -2590,6 +2715,10 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     fun removeQueueItem(at: Int) {
         val active = _queue.value ?: return
         val video = active.videos.getOrNull(at) ?: return
+        if (CloudRoom.isFollowing(video = true)) {
+            roomPlayback.occurrenceAt(at)?.let { roomTakes(CloudRoom.Ask.Remove(it)) }
+            return
+        }
         val next = active.removedAt(at) ?: return
         lastQueueRemoval = QueueRemoval(video, at)
         _queue.value = next
@@ -2618,6 +2747,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * playing at all there is no "next", so it just plays.
      */
     fun enqueueVideo(video: VideoItem, playNext: Boolean) {
+        if (roomTakes(CloudRoom.Ask.Add(listOf(video.toSendItem()), playNext))) return
         val active = _queue.value
         if (active == null) {
             val current = _currentVideo.value
@@ -2649,6 +2779,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * PiP never autoplays into a related video on its own; a tap is a request.
      */
     fun playNextOrRelated(expand: Boolean = true) {
+        if (roomTakes(CloudRoom.Ask.Next)) return
         val active = _queue.value
         if (active?.hasNext == true) {
             playQueueIndex(active.index + 1, expand)
@@ -2660,6 +2791,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
     /** Previous video in the playlist. No-op at the start of it. */
     fun playPreviousInQueue(expand: Boolean = true) {
+        if (roomTakes(CloudRoom.Ask.Previous)) return
         val active = _queue.value ?: return
         if (active.hasPrevious) playQueueIndex(active.index - 1, expand)
     }
@@ -2673,6 +2805,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      * the resume point, which is the resume notice's action, not this button's.
      */
     fun playPreviousOrRestart() {
+        if (roomTakes(CloudRoom.Ask.Previous)) return
         val position = deferredRestorePositionMs ?: _exoPlayer?.currentPosition ?: _positionMs.value
         if (!_isLive.value &&
             position > com.ivor.ivormusic.data.VideoGestureCustomization.PREVIOUS_RESTART_WINDOW_MS
@@ -2870,7 +3003,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         // Speed carries over like YouTube: the rate the user last picked is
         // re-applied to the next video. Live broadcasts always play at 1x
         // without overwriting the stored VOD rate.
-        val rememberedSpeed = if (video.isLive) {
+        val rememberedSpeed = if (video.isLive || CloudRoom.isInRoom) {
             1f
         } else {
             themePreferences.getVideoPlaybackSpeed()
@@ -3613,6 +3746,8 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     }
 
     fun closePlayer() {
+        // Put away, not left: the room waits until they join in again.
+        if (CloudRoom.isFollowing(video = true)) CloudRoom.putAway()
         watchTracker.close()
         cancelSleepTimer()
         saveCurrentVideoResumePosition()
@@ -3659,6 +3794,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     }
 
     fun togglePlayPause() {
+        if (roomTakes(CloudRoom.Ask.Toggle)) return
         deferredRestorePositionMs?.let { position ->
             val video = _currentVideo.value ?: return
             startVideo(
@@ -3693,6 +3829,12 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
      */
     fun seekBy(deltaMs: Long) {
         _resumedFromMs.value = null
+        if (CloudRoom.isFollowing(video = true)) {
+            val player = _exoPlayer ?: return
+            val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+            roomTakes(CloudRoom.Ask.Seek((player.currentPosition + deltaMs).coerceIn(0L, end)))
+            return
+        }
         deferredRestorePositionMs?.let { restoredPosition ->
             val duration = _durationMs.value.takeIf { it > 0L } ?: Long.MAX_VALUE
             val position = (restoredPosition + deltaMs).coerceIn(0L, duration)
@@ -3775,6 +3917,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     /** Absolute seek which also works before a restored session has loaded media. */
     fun seekTo(positionMs: Long, precise: Boolean = false) {
         _resumedFromMs.value = null
+        if (roomTakes(CloudRoom.Ask.Seek(positionMs))) return
         deferredRestorePositionMs?.let {
             val duration = _durationMs.value.takeIf { value -> value > 0L } ?: Long.MAX_VALUE
             val position = positionMs.coerceIn(0L, duration)
@@ -3829,11 +3972,17 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
     /** Pause without closing the player (music or Shorts playback started). */
     fun pause() {
+        // Standing down for other playback is this phone's pause, not the room's.
+        if (CloudRoom.isFollowing(video = true)) {
+            CloudRoom.pauseHere()
+            return
+        }
         _exoPlayer?.pause()
     }
 
     /** External play/pause entry points (the system PiP window's buttons). */
     fun playFromExternal() {
+        if (roomTakes(CloudRoom.Ask.Play)) return
         deferredRestorePositionMs?.let { position ->
             val video = _currentVideo.value ?: return
             startVideo(
@@ -4106,6 +4255,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     }
 
     override fun onCleared() {
+        CloudRoom.detach(roomPlayback)
         recovery.close()
         watchTracker.close()
         super.onCleared()

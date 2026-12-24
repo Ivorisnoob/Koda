@@ -181,21 +181,25 @@ fun SentItemHandler(
         val open = opened ?: return@LaunchedEffect
         if (!enabled) return@LaunchedEffect
         CloudLive.consumeOpened(open)
-        val item = open.item
-        when (item.kind) {
-            "album", "playlist" -> {
-                onNavigateHome()
-                homeViewModel.requestPlaylistPage(
-                    PlaylistDisplayItem(
-                        name = item.title,
-                        url = if (item.kind == "album") "https://music.youtube.com/browse/${item.youtubeId}"
-                        else "https://music.youtube.com/playlist?list=${item.youtubeId}",
-                        uploaderName = item.artist,
-                        thumbnailUrl = item.artworkUrl,
-                    )
+        openSentPage(open.item, homeViewModel, onNavigateHome, onOpenChannel)
+    }
+}
+
+/** The page of an album, playlist or artist that was sent, by another device or a friend. */
+fun openSentPage(item: CloudLive.SendItem, homeViewModel: HomeViewModel, onNavigateHome: () -> Unit, onOpenChannel: (String) -> Unit) {
+    when (item.kind) {
+        "album", "playlist" -> {
+            onNavigateHome()
+            homeViewModel.requestPlaylistPage(
+                PlaylistDisplayItem(
+                    name = item.title,
+                    url = if (item.kind == "album") "https://music.youtube.com/browse/${item.youtubeId}"
+                    else "https://music.youtube.com/playlist?list=${item.youtubeId}",
+                    uploaderName = item.artist,
+                    thumbnailUrl = item.artworkUrl,
                 )
-            }
-            "artist" -> onOpenChannel(item.youtubeId)
+            )
         }
+        "artist" -> onOpenChannel(item.youtubeId)
     }
 }

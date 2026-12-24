@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -103,6 +104,7 @@ internal fun CollectionOptionsSheet(
     val localIds by viewModel.localPlaylistIds.collectAsState()
     val libraryPlaylists by viewModel.userPlaylists.collectAsState()
     var running by remember { mutableStateOf<CollectionAction?>(null) }
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
 
     // The page behind the card. A recent album finds its own; a device album
     // has none, and then there is nothing to save or share.
@@ -229,6 +231,26 @@ internal fun CollectionOptionsSheet(
                             onDismiss()
                         },
                     )
+                    if (sendToFriend != null) {
+                        OptionRowDivider()
+                        OptionRow(
+                            icon = Icons.Rounded.Group,
+                            title = stringResource(R.string.friends_send_row),
+                            onClick = {
+                                onDismiss()
+                                val album = item.id.startsWith("MPRE")
+                                sendToFriend(
+                                    com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                                        kind = if (album) "album" else "playlist",
+                                        youtubeId = item.id.removePrefix("VL"),
+                                        title = item.name,
+                                        artist = item.uploaderName,
+                                        artworkUrl = item.thumbnailUrl,
+                                    )
+                                )
+                            },
+                        )
+                    }
                 }
             }
 
@@ -247,6 +269,25 @@ internal fun CollectionOptionsSheet(
                         title = stringResource(if (following) R.string.unfollow else R.string.artist_follow),
                         onClick = { if (following) store.unfollow(artist) else store.follow(artist) },
                     )
+                    if (sendToFriend != null && artist.id.isNotBlank()) {
+                        OptionRowDivider()
+                        OptionRow(
+                            icon = Icons.Rounded.Group,
+                            title = stringResource(R.string.friends_send_row),
+                            onClick = {
+                                onDismiss()
+                                sendToFriend(
+                                    com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                                        kind = "artist",
+                                        youtubeId = artist.id,
+                                        title = artist.name,
+                                        artist = "",
+                                        artworkUrl = artist.thumbnailUrl,
+                                    )
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }

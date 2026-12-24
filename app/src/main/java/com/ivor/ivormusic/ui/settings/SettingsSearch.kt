@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.Public
@@ -275,6 +276,11 @@ internal fun buildSettingsSearchIndex(
     entry(
         "koda_cloud", stringResource(R.string.cloud_title), "Koda Cloud", Icons.Rounded.Cloud,
         listOf("cloud", "sync", "devices", "pair", "iphone", "mac", "windows", "recovery", "encrypted", "end-to-end")
+    ) { onOpenPage(SettingsPage.KODA_CLOUD) }
+    // Only where there are any to have: its card is on that page.
+    if (com.ivor.ivormusic.ui.friends.rememberHasFriends()) entry(
+        "koda_cloud_friends", stringResource(R.string.friends_title), stringResource(R.string.cloud_title), Icons.Rounded.Groups,
+        listOf("friends", "listen together", "watch together", "blend", "shared playlist", "username", "privacy", "hide activity")
     ) { onOpenPage(SettingsPage.KODA_CLOUD) }
 
     // Customization
