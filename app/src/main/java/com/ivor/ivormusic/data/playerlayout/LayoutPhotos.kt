@@ -2,11 +2,9 @@ package com.ivor.ivormusic.data.playerlayout
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
 import com.ivor.ivormusic.util.KLog
+import com.ivor.ivormusic.util.decodePickedPhoto
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -33,7 +31,9 @@ object LayoutPhotos {
     /** Copies [source] in at a screen's size; its name, or null when it is not a picture we can read. */
     suspend fun add(context: Context, source: Uri): String? = withContext(Dispatchers.IO) {
         try {
-            val picture = decode(context, source) ?: return@withContext null
+            val picture = decodePickedPhoto(context, source) { width, height ->
+                MAX_SIDE_PX.toFloat() / maxOf(width, height)
+            } ?: return@withContext null
             val name = "${UUID.randomUUID()}.jpg"
             val target = file(context, name)
             target.parentFile?.mkdirs()
@@ -57,29 +57,5 @@ object LayoutPhotos {
         File(context.filesDir, DIRECTORY).listFiles().orEmpty()
             .filter { it.name !in used && it.lastModified() < cutoff }
             .forEach { it.delete() }
-    }
-
-    private fun decode(context: Context, source: Uri): Bitmap? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // Turns a phone's photo the right way up, which BitmapFactory does not.
-            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, source)) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val longest = maxOf(info.size.width, info.size.height)
-                if (longest > MAX_SIDE_PX) {
-                    val scale = MAX_SIDE_PX.toFloat() / longest
-                    decoder.setTargetSize(
-                        (info.size.width * scale).toInt().coerceAtLeast(1),
-                        (info.size.height * scale).toInt().coerceAtLeast(1),
-                    )
-                }
-            }
-        }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / MAX_SIDE_PX).coerceAtLeast(1)
-        }
-        return context.contentResolver.openInputStream(source)
-            ?.use { BitmapFactory.decodeStream(it, null, options) }
     }
 }

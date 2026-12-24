@@ -274,14 +274,9 @@ class PlaylistRepository(private val context: Context, private val profileId: St
         writing { target ->
             val playlist = playlistsOf(target).find { it.id == playlistId } ?: return@writing false
             val decoded = try {
-                context.contentResolver.openInputStream(source)?.use { input ->
-                    val options = android.graphics.BitmapFactory.Options().apply {
-                        inJustDecodeBounds = false
-                        // Cheap power-of-two downscale during decode, so a 48MP
-                        // photo is never fully materialised in memory.
-                        inSampleSize = sampleSizeFor(source)
-                    }
-                    android.graphics.BitmapFactory.decodeStream(input, null, options)
+                // Scaled as it is read, so a 48MP photo is never whole in memory.
+                com.ivor.ivormusic.util.decodePickedPhoto(context, source) { width, height ->
+                    COVER_SIZE.toFloat() / minOf(width, height)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -396,28 +391,6 @@ class PlaylistRepository(private val context: Context, private val profileId: St
     /** A copy of the playlist in another profile may still be showing this picture. */
     private fun deleteCover(target: String, playlistId: String, file: File) {
         if (!ProfilePlaylists.coverUsedElsewhere(context, target, playlistId, file.name)) file.delete()
-    }
-
-    /**
-     * Power-of-two decode divisor that lands the shorter edge near
-     * [COVER_SIZE]. Read from the bounds pass, which decodes no pixels.
-     */
-    private fun sampleSizeFor(source: android.net.Uri): Int {
-        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        try {
-            context.contentResolver.openInputStream(source)?.use { input ->
-                android.graphics.BitmapFactory.decodeStream(input, null, bounds)
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return 1
-        }
-        val shorterEdge = minOf(bounds.outWidth, bounds.outHeight)
-        if (shorterEdge <= 0) return 1
-        var sample = 1
-        while (shorterEdge / (sample * 2) >= COVER_SIZE) sample *= 2
-        return sample
     }
 
     /**

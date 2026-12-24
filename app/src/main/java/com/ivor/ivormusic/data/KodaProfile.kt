@@ -2,9 +2,9 @@ package com.ivor.ivormusic.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import com.ivor.ivormusic.util.KLog
+import com.ivor.ivormusic.util.decodePickedPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -135,16 +135,9 @@ class KodaProfileStore(context: Context) {
      */
     suspend fun setPhoto(profileId: String, source: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            appContext.contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            val smaller = minOf(bounds.outWidth, bounds.outHeight)
-            if (smaller <= 0) return@withContext false
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = (smaller / PHOTO_SIZE_PX).coerceAtLeast(1)
-            }
-            val decoded = appContext.contentResolver.openInputStream(source)
-                ?.use { BitmapFactory.decodeStream(it, null, options) }
-                ?: return@withContext false
+            val decoded = decodePickedPhoto(appContext, source) { width, height ->
+                PHOTO_SIZE_PX.toFloat() / minOf(width, height)
+            } ?: return@withContext false
             val side = minOf(decoded.width, decoded.height)
             val square = Bitmap.createBitmap(
                 decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side
