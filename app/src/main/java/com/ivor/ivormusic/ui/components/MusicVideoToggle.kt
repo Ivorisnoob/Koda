@@ -76,7 +76,7 @@ fun rememberMusicVideoToggleState(videoMode: Boolean): MusicVideoToggleState {
 
 /**
  * Pill-shaped music/video mode switch matching the 44dp top bar icon buttons.
- * A primary-container thumb slides (and stretches) between the two segments
+ * A secondary thumb slides (and stretches) between the two segments
  * with expressive spring motion; the active icon pops in with a bounce.
  */
 @Composable
@@ -94,7 +94,8 @@ fun MusicVideoToggle(
     Surface(
         modifier = modifier.height(44.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        // The tone of the buttons beside it; the thumb is a tonal toggle's chosen one.
+        color = MaterialTheme.colorScheme.secondaryContainer
     ) {
         Box(modifier = Modifier.padding(4.dp)) {
             // Overshoot is clamped so the stretched thumb squashes against the
@@ -107,7 +108,7 @@ fun MusicVideoToggle(
                     .width(segmentWidth * (1f + end - start))
                     .height(segmentHeight)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .background(MaterialTheme.colorScheme.secondary)
             )
             Row {
                 ToggleSegment(
@@ -151,8 +152,8 @@ private fun ToggleSegment(
     onClick: () -> Unit
 ) {
     val tint by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (selected) MaterialTheme.colorScheme.onSecondary
+        else MaterialTheme.colorScheme.onSecondaryContainer,
         animationSpec = tween(durationMillis = 200),
         label = "segmentTint"
     )
