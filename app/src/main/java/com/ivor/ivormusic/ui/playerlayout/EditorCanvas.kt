@@ -520,7 +520,10 @@ internal fun EditorCanvas(
                                         val follow = (total.x * scale * 0.35f).coerceIn(-followMax, followMax)
                                         scope.launch { swipe.snapTo(follow) }
                                         val next = if (abs(total.x) > pagePx) {
-                                            start.background.step(if (total.x < 0f) 1 else -1)
+                                            start.background.step(
+                                                by = if (total.x < 0f) 1 else -1,
+                                                hasPhoto = start.paint.photo != null,
+                                            )
                                         } else {
                                             null
                                         }
@@ -963,10 +966,10 @@ private fun DrawScope.drawEditorChrome(
     }
 }
 
-/** The background after this one, or before it, round the list. */
-private fun LayoutBackground.step(by: Int): LayoutBackground {
-    val all = LayoutBackground.entries
-    return all[(ordinal + by).mod(all.size)]
+/** The background after this one, or before it, round the list; a photo only once there is one. */
+private fun LayoutBackground.step(by: Int, hasPhoto: Boolean): LayoutBackground {
+    val all = LayoutBackground.entries.filter { it != LayoutBackground.PHOTO || hasPhoto || it == this }
+    return all[(all.indexOf(this) + by).mod(all.size)]
 }
 
 /** A background's name, and where it sits among them. */

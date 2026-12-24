@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.data.PlayerStyle
 import com.ivor.ivormusic.data.playerlayout.LayoutBackground
+import com.ivor.ivormusic.data.playerlayout.LayoutGround
 import com.ivor.ivormusic.data.playerlayout.LayoutPreset
 import com.ivor.ivormusic.data.playerlayout.PlayerLayoutPresets
 import com.ivor.ivormusic.data.playerlayout.PlayerLayoutStore
@@ -123,7 +124,7 @@ internal class StageInk(val field: Color, val ink: Color, val accent: Color, val
 
 /** [layoutBackground] is the custom layout's, when [style] is a custom one. */
 @Composable
-internal fun rememberStageInk(style: PlayerStyle, layoutBackground: LayoutBackground?): StageInk {
+internal fun rememberStageInk(style: PlayerStyle, layoutBackground: LayoutGround?): StageInk {
     val scheme = MaterialTheme.colorScheme
     val target = when (style) {
         PlayerStyle.EDITORIAL -> StageInk(
@@ -132,10 +133,11 @@ internal fun rememberStageInk(style: PlayerStyle, layoutBackground: LayoutBackgr
         PlayerStyle.HERO -> rememberHeroColors().let { StageInk(it.field, it.ink, it.accent, it.onAccent) }
         PlayerStyle.POSTER -> StageInk(CanvasScrim, CanvasGlyph, CanvasGlyph, CanvasScrim)
         PlayerStyle.CUSTOM -> {
-            val background = layoutBackground ?: LayoutBackground.SOLID
-            val ink = rememberLayoutInk(background)
-            when (background) {
-                LayoutBackground.CONTAINER, LayoutBackground.CANVAS -> StageInk(ink.field, ink.ink, ink.ink, ink.field)
+            val ground = layoutBackground ?: LayoutGround(LayoutBackground.SOLID)
+            val ink = rememberLayoutInk(ground)
+            when (ground.kind) {
+                LayoutBackground.CONTAINER, LayoutBackground.CANVAS,
+                LayoutBackground.GRADIENT, LayoutBackground.PHOTO -> StageInk(ink.field, ink.ink, ink.ink, ink.field)
                 else -> StageInk(ink.field, ink.ink, scheme.primary, scheme.onPrimary)
             }
         }
@@ -194,11 +196,11 @@ internal class StagePaneOpener(private val open: () -> Unit) : MutableState<Bool
 
 /** The ground of the custom layout in use; Classic's preset while none is saved, as the player draws it. */
 @Composable
-internal fun currentLayoutBackground(): LayoutBackground {
+internal fun currentLayoutBackground(): LayoutGround {
     val context = LocalContext.current
     val store = remember(context) { PlayerLayoutStore(context) }
     val layouts by store.layouts.collectAsState()
     val activeId by store.activeId.collectAsState()
-    return PlayerLayoutStore.active(layouts, activeId)?.background
-        ?: PlayerLayoutPresets.backgroundFor(LayoutPreset.CLASSIC)
+    return PlayerLayoutStore.active(layouts, activeId)?.ground
+        ?: LayoutGround(PlayerLayoutPresets.backgroundFor(LayoutPreset.CLASSIC))
 }

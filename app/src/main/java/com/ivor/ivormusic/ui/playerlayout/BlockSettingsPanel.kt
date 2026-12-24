@@ -71,7 +71,7 @@ import com.ivor.ivormusic.data.playerlayout.lookGroups
 import com.ivor.ivormusic.data.playerlayout.workingSettings
 import com.ivor.ivormusic.data.playerlayout.BlockShape
 import com.ivor.ivormusic.data.playerlayout.LayoutAction
-import com.ivor.ivormusic.data.playerlayout.LayoutBackground
+import com.ivor.ivormusic.data.playerlayout.LayoutGround
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutBlockKind
 import com.ivor.ivormusic.data.playerlayout.LayoutSkin
@@ -99,7 +99,7 @@ private val STYLE_TILE_HEIGHT = 84.dp
 @Composable
 internal fun BlockSettingsPanel(
     block: LayoutBlock,
-    background: LayoutBackground,
+    background: LayoutGround,
     viewModel: PlayerViewModel,
     playerScheme: ColorScheme,
     /** The player's safe area at its real size, so previews are drawn at the block's own size. */
@@ -145,7 +145,7 @@ internal fun BlockSettingsPanel(
 @Composable
 private fun PanelPage(
     block: LayoutBlock,
-    background: LayoutBackground,
+    background: LayoutGround,
     viewModel: PlayerViewModel,
     playerScheme: ColorScheme,
     areaSize: DpSize,
@@ -313,7 +313,9 @@ private fun PanelPage(
                     }
                 }
             }
-            if (BlockSetting.COLOR in works) Padded { ColorSection(block, onChange) }
+            if (BlockSetting.COLOR in works || BlockSetting.INK in works) {
+                Padded { ColorSection(block, themed = BlockSetting.COLOR in works, onChange = onChange) }
+            }
 
             // A cover's or a card's shape is what it is for; a button's waits under More.
             val shapes = when (block.kind) {
@@ -457,6 +459,7 @@ private fun settingName(setting: BlockSetting, kind: LayoutBlockKind): String = 
         BlockSetting.ACTION -> R.string.cpl_cfg_action
         BlockSetting.LOOK -> R.string.cpl_set_look
         BlockSetting.COLOR -> R.string.cpl_set_color
+        BlockSetting.INK -> R.string.cpl_set_ink
         BlockSetting.SHAPE -> R.string.cpl_set_shape
         BlockSetting.TEXT_SIZE -> R.string.cpl_set_text_size
         BlockSetting.ALIGN -> R.string.cpl_set_align
@@ -483,7 +486,7 @@ private fun ButtonLook.label(): String = stringResource(
 
 /** What every preview in the panel is drawn with. */
 private class PreviewContext(
-    val background: LayoutBackground,
+    val background: LayoutGround,
     val host: LayoutHost,
     val playerScheme: ColorScheme,
     val areaSize: DpSize,
@@ -592,7 +595,7 @@ private fun StyleTile(
     block: LayoutBlock,
     label: String,
     selected: Boolean,
-    background: LayoutBackground,
+    background: LayoutGround,
     host: LayoutHost,
     playerScheme: ColorScheme,
     tileSize: DpSize,

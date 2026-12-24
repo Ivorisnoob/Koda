@@ -18,6 +18,25 @@ class PlayerLayoutCodecTest {
     }
 
     @Test
+    fun pickedColoursAndBackgroundsSurviveARoundTrip() {
+        val red = 0xFFFF0000.toInt()
+        val base = PlayerLayoutPresets.build(LayoutPreset.CLASSIC, "Mine")
+        val layout = base.copy(
+            background = LayoutBackground.PHOTO,
+            paint = BackgroundPaint(listOf(red, 0xFF00FF00.toInt()), 45f, "abc-123.jpg", 0.5f),
+            blocks = base.blocks.map { it.copy(ownColor = red, effects = BlockEffects(outline = 2f, ownColor = red)) },
+        )
+        assertEquals(layout, PlayerLayoutCodec.decodeOne(PlayerLayoutCodec.encodeOne(layout)))
+    }
+
+    @Test
+    fun aPhotoCanNeverNameAPath() {
+        listOf("../secret.jpg", "a/b.jpg", "c:\\x.jpg", ".jpg", "photo.png").forEach {
+            assertNull(it, BackgroundPaint(photo = it).sane().photo)
+        }
+    }
+
+    @Test
     fun severalLayoutsKeepTheirOrder() {
         val layouts = listOf(
             PlayerLayoutPresets.build(LayoutPreset.HERO, "One"),

@@ -18,6 +18,10 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import com.ivor.ivormusic.data.playerlayout.BlockShape
 import com.ivor.ivormusic.data.playerlayout.ButtonLook
+import androidx.compose.ui.graphics.luminance
+import com.ivor.ivormusic.ui.player.gradientBrush
+import com.ivor.ivormusic.ui.player.gradientColors
+import com.ivor.ivormusic.ui.player.readableOn
 import com.ivor.ivormusic.data.playerlayout.LayoutBackground
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutBlockKind
@@ -52,6 +56,9 @@ internal fun LayoutWireframe(layout: PlayerLayout, modifier: Modifier = Modifier
             LayoutBackground.TONAL, LayoutBackground.CONTAINER -> scheme.onPrimaryContainer
             // Canvas is white over its scrim in every theme.
             LayoutBackground.CANVAS -> CanvasGlyph
+            LayoutBackground.PHOTO -> if (layout.paint.photo != null) CanvasGlyph else scheme.onSurface
+            LayoutBackground.GRADIENT ->
+                readableOn(layout.paint.gradientColors(scheme).map { it.luminance() }.average().toFloat())
             else -> scheme.onSurface
         }
         when (layout.background) {
@@ -77,6 +84,10 @@ internal fun LayoutWireframe(layout: PlayerLayout, modifier: Modifier = Modifier
                 drawRect(ground)
                 drawRect(canvasScrimBrush(endY = size.height))
             }
+            LayoutBackground.GRADIENT ->
+                drawRect(gradientBrush(layout.paint.gradientColors(scheme), layout.paint.angle))
+            // Stands for the picture, which a drawing this small would not show.
+            LayoutBackground.PHOTO -> drawRect(if (layout.paint.photo != null) scheme.inverseSurface.takeIf { it.luminance() < 0.3f } ?: scheme.surfaceVariant else ground)
             else -> drawRect(ground)
         }
 
@@ -110,13 +121,14 @@ private fun DrawScope.drawBlock(
     ink: Color,
 ) {
     if (size.width <= 0f || size.height <= 0f) return
-    val accent = when (block.color) {
+    val own = block.ownColor?.let { Color(it) }
+    val accent = own ?: when (block.color) {
         LayoutColor.PRIMARY -> scheme.primary
         LayoutColor.SECONDARY -> scheme.secondary
         LayoutColor.TERTIARY -> scheme.tertiary
         LayoutColor.NEUTRAL -> ink
     }
-    val container = when (block.color) {
+    val container = own ?: when (block.color) {
         LayoutColor.PRIMARY -> scheme.primaryContainer
         LayoutColor.SECONDARY -> scheme.secondaryContainer
         LayoutColor.TERTIARY -> scheme.tertiaryContainer

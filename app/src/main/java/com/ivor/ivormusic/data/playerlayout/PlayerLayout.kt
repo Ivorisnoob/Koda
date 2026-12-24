@@ -20,7 +20,11 @@ data class PlayerLayout(
     val name: String,
     val background: LayoutBackground = LayoutBackground.AMBIENT,
     val blocks: List<LayoutBlock> = emptyList(),
+    /** What a gradient or a photo background is made of; the others ignore it. */
+    val paint: BackgroundPaint = BackgroundPaint(),
 ) {
+    val ground: LayoutGround get() = LayoutGround(background, paint)
+
     /** True when something on this screen plays and pauses. */
     val canPlayPause: Boolean
         get() = blocks.any {
@@ -51,10 +55,47 @@ enum class LayoutBackground(val id: String) {
     /** Two flat tones meeting on a hard edge, as Sticker's board. */
     SPLIT("split"),
     /** Canvas's field: the colour of the cover's own foot, under the art. */
-    CANVAS("canvas");
+    CANVAS("canvas"),
+    /** One to three colours, the theme's until the user picks their own. */
+    GRADIENT("gradient"),
+    /** A picture of the user's, dimmed under white text. */
+    PHOTO("photo");
 
     companion object {
         fun fromId(id: String?): LayoutBackground = entries.firstOrNull { it.id == id } ?: AMBIENT
+    }
+}
+
+/** A background with what it is painted with, for whoever draws on it. */
+data class LayoutGround(val kind: LayoutBackground, val paint: BackgroundPaint = BackgroundPaint())
+
+/**
+ * The user's own part of a background. Kept whatever background is on, so
+ * going back to a gradient finds it as it was left.
+ */
+data class BackgroundPaint(
+    /** Opaque ARGB, first to last. Empty means the theme's own colours. */
+    val colors: List<Int> = emptyList(),
+    /** Which way the colours run, in degrees clockwise from straight up. */
+    val angle: Float = 180f,
+    /** The name of a file in [LayoutPhotos], never a path. */
+    val photo: String? = null,
+    /** How far the photo is darkened, 0 to [MAX_DIM]. */
+    val dim: Float = 0.35f,
+) {
+    /** Every value pulled into its range, for one read from a file. */
+    fun sane(): BackgroundPaint = BackgroundPaint(
+        colors = colors.take(MAX_COLORS).map(::opaque),
+        angle = ((angle % 360f) + 360f) % 360f,
+        photo = photo?.takeIf(LayoutPhotos::isName),
+        dim = dim.coerceIn(0f, MAX_DIM),
+    )
+
+    companion object {
+        const val MAX_COLORS = 3
+        const val MAX_DIM = 0.85f
+
+        fun opaque(color: Int): Int = color or (0xFF shl 24)
     }
 }
 
@@ -250,6 +291,8 @@ data class BlockEffects(
     val glow: Float = 0f,
     /** The outline's and the glow's colour. */
     val color: LayoutColor = LayoutColor.NEUTRAL,
+    /** A colour the user picked, used instead of [color]; opaque ARGB. */
+    val ownColor: Int? = null,
     val move: BlockMove = BlockMove.NONE,
     /** How far, or how fast, it moves: 0 to 1. */
     val moveAmount: Float = 0.5f,
@@ -267,6 +310,7 @@ data class BlockEffects(
         shadow = shadow.coerceIn(0f, 1f),
         glow = glow.coerceIn(0f, 1f),
         color = color,
+        ownColor = ownColor?.let(BackgroundPaint::opaque),
         move = move,
         moveAmount = moveAmount.coerceIn(0f, 1f),
     )
@@ -305,6 +349,11 @@ data class LayoutBlock(
     val action: LayoutAction = defaultAction(kind),
     val look: ButtonLook = ButtonLook.TONAL,
     val color: LayoutColor = LayoutColor.PRIMARY,
+    /**
+     * A colour the user picked, used instead of [color]; opaque ARGB. It stays
+     * put when the song changes, which is the point of picking one.
+     */
+    val ownColor: Int? = null,
     val shape: BlockShape = defaultShape(kind),
     val align: LayoutTextAlign = LayoutTextAlign.START,
     val textSize: LayoutTextSize = LayoutTextSize.MEDIUM,

@@ -105,7 +105,7 @@ MVVM with StateFlow and **no DI framework**: ViewModels build repositories direc
 
 Breaking one is a bug even when it compiles. Reasons: `docs/rules.md`.
 
-1. **Never hardcode a color.** Everything routes through `ColorScheme`. Only four exceptions, where the color is the data: YouTube Super Chat colors, `SponsorCategory.color` swatches, the Koda avatar colourways (`KodaAvatarColors`), and the cover colours a Recap draws (`RecapCoverColours`: the pressing's arcs, the calendar, the ridgeline, the room's tint).
+1. **Never hardcode a color.** Everything routes through `ColorScheme`. Only five exceptions, where the color is the data: YouTube Super Chat colors, `SponsorCategory.color` swatches, the Koda avatar colourways (`KodaAvatarColors`), and the cover colours a Recap draws (`RecapCoverColours`: the pressing's arcs, the calendar, the ridgeline, the room's tint), and the colors a user picks in a custom player layout (`ownColor`, `BackgroundPaint`).
 2. **Never fetch a stream with the WEB client**, and never send a playback request whose User-Agent does not match the URL's `?c=` client (`uaForPlaybackUri()`), or googlevideo answers 403.
 3. **Every googlevideo media fetch is a bounded ranged request** (`ChunkedStreamDataSource`). Never a plain `DefaultHttpDataSource` or unbounded GET.
 4. **Never route a live stream through the progressive path.** The HLS manifest is the only usable source.

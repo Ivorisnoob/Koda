@@ -1,6 +1,21 @@
 package com.ivor.ivormusic.ui.playerlayout
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material3.Slider
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.ivor.ivormusic.data.playerlayout.LayoutPhotos
+import com.ivor.ivormusic.data.playerlayout.PlayerLayout
+import com.ivor.ivormusic.ui.player.gradientBrush
+import com.ivor.ivormusic.ui.player.gradientColors
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.stateDescription
 import com.ivor.ivormusic.data.playerlayout.BlockEffects
 import com.ivor.ivormusic.data.playerlayout.BlockMove
@@ -161,6 +176,8 @@ internal fun LayoutBackground.label(): String = stringResource(
         LayoutBackground.SOLID -> R.string.cpl_bg_solid
         LayoutBackground.TONAL -> R.string.cpl_bg_tonal
         LayoutBackground.COVER -> R.string.cpl_bg_cover
+        LayoutBackground.GRADIENT -> R.string.cpl_bg_gradient
+        LayoutBackground.PHOTO -> R.string.cpl_bg_photo
     }
 )
 
@@ -268,46 +285,65 @@ internal fun <T> ChoiceChips(
     }
 }
 
-/** Four swatches in the scheme's own colours; neutral is the ink on the ground. */
+/**
+ * The scheme's own colours, neutral being the ink on the ground, then one of
+ * the user's. Words and bars take the theme's ink or a picked colour only, so
+ * they show the one swatch ([themed] false).
+ */
 @Composable
-internal fun ColorSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) = ColorRow(
+internal fun ColorSection(block: LayoutBlock, themed: Boolean, onChange: (LayoutBlock) -> Unit) = ColorRow(
     title = stringResource(R.string.cpl_cfg_color),
-    selected = block.color,
-    onPick = { onChange(block.copy(color = it)) }
+    colors = if (themed) LayoutColor.entries else listOf(LayoutColor.NEUTRAL),
+    selected = if (themed) block.color else LayoutColor.NEUTRAL,
+    own = block.ownColor,
+    onPick = { onChange(block.copy(color = if (themed) it else block.color, ownColor = null)) },
+    onOwn = { onChange(block.copy(ownColor = it)) }
 )
 
 @Composable
-private fun ColorRow(title: String, selected: LayoutColor, onPick: (LayoutColor) -> Unit) {
+private fun ColorRow(
+    title: String,
+    colors: List<LayoutColor>,
+    selected: LayoutColor,
+    own: Int?,
+    onPick: (LayoutColor) -> Unit,
+    onOwn: (Int) -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
+    var picking by remember { mutableStateOf(false) }
     ConfigSection(title) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LayoutColor.entries.forEach { color ->
+            colors.forEach { color ->
                 val (fill, name) = when (color) {
                     LayoutColor.PRIMARY -> scheme.primary to stringResource(R.string.cpl_color_primary)
                     LayoutColor.SECONDARY -> scheme.secondary to stringResource(R.string.cpl_color_secondary)
                     LayoutColor.TERTIARY -> scheme.tertiary to stringResource(R.string.cpl_color_tertiary)
                     LayoutColor.NEUTRAL -> scheme.inverseSurface to stringResource(R.string.cpl_color_neutral)
                 }
-                val isSelected = color == selected
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (isSelected) {
-                                Modifier.border(3.dp, scheme.onSurface, CircleShape)
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(if (isSelected) 6.dp else 0.dp)
-                        .clip(CircleShape)
-                        .background(fill)
-                        .clickable(role = Role.RadioButton) { onPick(color) }
-                        .semantics { contentDescription = name }
+                ColorSwatch(
+                    fill = SolidColor(fill),
+                    name = name,
+                    selected = own == null && color == selected,
+                    onClick = { onPick(color) }
                 )
             }
+            ColorSwatch(
+                fill = own?.let { SolidColor(Color(it)) } ?: rainbow,
+                name = stringResource(R.string.cpl_color_own),
+                selected = own != null,
+                onClick = { picking = true }
+            )
         }
+    }
+    if (picking) {
+        ColorPickerDialog(
+            initial = own ?: scheme.primary.toArgb(),
+            onPick = {
+                picking = false
+                onOwn(it)
+            },
+            onDismiss = { picking = false }
+        )
     }
 }
 
@@ -412,8 +448,11 @@ internal fun EffectsSection(
         if (effects.outline > 0f || effects.glow > 0f) {
             ColorRow(
                 title = stringResource(R.string.cpl_fx_color),
+                colors = LayoutColor.entries,
                 selected = effects.color,
-                onPick = { onChange(block.copy(effects = effects.copy(color = it))) }
+                own = effects.ownColor,
+                onPick = { onChange(block.copy(effects = effects.copy(color = it, ownColor = null))) },
+                onOwn = { onChange(block.copy(effects = effects.copy(ownColor = it))) }
             )
         }
         ConfigSection(stringResource(R.string.cpl_move_title)) {
@@ -450,7 +489,7 @@ internal fun EffectsSection(
     }
 }
 
-private fun percent(fraction: Float) = "${(fraction * 100).roundToInt()}%"
+internal fun percent(fraction: Float) = "${(fraction * 100).roundToInt()}%"
 
 /** Upright and the eighths of a turn pull a little, so straight is easy to find again. */
 internal fun easeToEighths(degrees: Float, within: Float = 3f): Float {
@@ -459,7 +498,7 @@ internal fun easeToEighths(degrees: Float, within: Float = 3f): Float {
 }
 
 @Composable
-private fun ConfigSlider(
+internal fun ConfigSlider(
     title: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
@@ -538,11 +577,28 @@ internal fun ConfigToggle(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BackgroundSheet(
-    selected: LayoutBackground,
-    onSelect: (LayoutBackground) -> Unit,
+    layout: PlayerLayout,
+    onChange: (PlayerLayout) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val selected = layout.background
+    val latest by rememberUpdatedState(layout)
+    val change by rememberUpdatedState(onChange)
+    // What a slider is doing before it is let go, which is when it is one undo step.
+    var paint by remember(layout.paint) { mutableStateOf(layout.paint) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            LayoutPhotos.add(context, uri)?.let { name ->
+                change(latest.copy(background = LayoutBackground.PHOTO, paint = latest.paint.copy(photo = name)))
+            }
+        }
+    }
+    fun choosePhoto() = photoPicker.launch(
+        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+    )
     AdaptiveModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -557,6 +613,21 @@ internal fun BackgroundSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
+            if (selected == LayoutBackground.GRADIENT) {
+                GradientOptions(
+                    paint = paint,
+                    onPreview = { paint = it },
+                    onDone = { onChange(layout.copy(paint = it)) }
+                )
+            }
+            if (selected == LayoutBackground.PHOTO) {
+                PhotoOptions(
+                    paint = paint,
+                    onChoose = ::choosePhoto,
+                    onPreview = { paint = it },
+                    onDone = { onChange(layout.copy(paint = it)) }
+                )
+            }
             FlowRow(
                 maxItemsInEachRow = 2,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -572,7 +643,13 @@ internal fun BackgroundSheet(
                             .background(
                                 if (isSelected) scheme.secondaryContainer else scheme.surfaceContainerHigh
                             )
-                            .clickable(role = Role.RadioButton) { onSelect(background) }
+                            .clickable(role = Role.RadioButton) {
+                                if (background == LayoutBackground.PHOTO && layout.paint.photo == null) {
+                                    choosePhoto()
+                                } else {
+                                    onChange(layout.copy(background = background))
+                                }
+                            }
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -600,6 +677,10 @@ internal fun BackgroundSheet(
                                                 0.45f to scheme.surfaceContainerLowest, 1f to scheme.surfaceContainerLowest
                                             )
                                         )
+                                        LayoutBackground.GRADIENT -> Modifier.background(
+                                            gradientBrush(paint.gradientColors(scheme), paint.angle)
+                                        )
+                                        LayoutBackground.PHOTO -> Modifier.background(scheme.surfaceContainerHighest)
                                         LayoutBackground.COVER -> Modifier.background(
                                             Brush.verticalGradient(
                                                 listOf(scheme.primary, scheme.surface)
@@ -609,6 +690,25 @@ internal fun BackgroundSheet(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
+                            if (background == LayoutBackground.PHOTO) {
+                                val photo = paint.photo
+                                if (photo != null) {
+                                    coil3.compose.AsyncImage(
+                                        model = LayoutPhotos.file(context, photo),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(Modifier.fillMaxSize().background(scheme.scrim.copy(alpha = paint.dim)))
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
                             if (background == LayoutBackground.COVER) {
                                 Icon(
                                     Icons.Rounded.MusicNote,

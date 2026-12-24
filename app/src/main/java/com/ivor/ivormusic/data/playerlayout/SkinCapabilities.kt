@@ -1,7 +1,7 @@
 package com.ivor.ivormusic.data.playerlayout
 
 /** A choice the block settings panel can offer. */
-enum class BlockSetting { ACTION, LOOK, COLOR, SHAPE, TEXT_SIZE, ALIGN, DETAIL, MOTION, FADE, SWIPE }
+enum class BlockSetting { ACTION, LOOK, COLOR, /** The words' or the bars' colour: the theme's, or the user's own. */ INK, SHAPE, TEXT_SIZE, ALIGN, DETAIL, MOTION, FADE, SWIPE }
 
 /** The actions whose buttons are toggles: on and off rather than a press. */
 private val TOGGLE_ACTIONS = setOf(
@@ -34,13 +34,14 @@ private fun LayoutBlock.kodaSettings(): Set<BlockSetting> = when (kind) {
         // Only a round or shaped cover turns; a square one would not show it.
         if (shape == BlockShape.ROUND || shape.isPolygon) add(BlockSetting.MOTION)
     }
-    LayoutBlockKind.TITLE -> setOf(BlockSetting.TEXT_SIZE, BlockSetting.ALIGN, BlockSetting.DETAIL, BlockSetting.SWIPE)
+    LayoutBlockKind.TITLE -> setOf(BlockSetting.INK, BlockSetting.TEXT_SIZE, BlockSetting.ALIGN, BlockSetting.DETAIL, BlockSetting.SWIPE)
     LayoutBlockKind.SCRUBBER -> setOf(BlockSetting.COLOR, BlockSetting.DETAIL, BlockSetting.MOTION)
     LayoutBlockKind.TRANSPORT -> setOf(BlockSetting.LOOK, BlockSetting.COLOR, BlockSetting.SHAPE)
     LayoutBlockKind.BUTTON -> setOf(BlockSetting.ACTION, BlockSetting.LOOK, BlockSetting.COLOR, BlockSetting.SHAPE)
     LayoutBlockKind.UP_NEXT, LayoutBlockKind.PANEL -> setOf(BlockSetting.COLOR, BlockSetting.SHAPE)
     LayoutBlockKind.LYRICS, LayoutBlockKind.VISUALIZER, LayoutBlockKind.HEADER,
-    LayoutBlockKind.TOOLBAR, LayoutBlockKind.TIME -> emptySet()
+    LayoutBlockKind.TIME -> setOf(BlockSetting.INK)
+    LayoutBlockKind.TOOLBAR -> emptySet()
 }
 
 /** What the skin's own piece for this kind reads, or null when the skin draws Koda's block. */

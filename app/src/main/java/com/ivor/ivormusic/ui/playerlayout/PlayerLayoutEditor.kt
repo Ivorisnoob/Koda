@@ -613,7 +613,7 @@ private fun PlayerLayoutEditor(
                         AddBlockPanel(
                             templateFor = { newBlock(it, null) },
                             sizeOf = { DpSize(areaWidthDp * it.width, areaHeightDp * it.height) },
-                            background = draft.background,
+                            background = draft.ground,
                             viewModel = viewModel,
                             playerScheme = playerScheme,
                             onAdd = { addEntry(it) },
@@ -630,7 +630,7 @@ private fun PlayerLayoutEditor(
                     } else lastConfigBlock[0]?.let { block ->
                         BlockSettingsPanel(
                             block = configBlock ?: block,
-                            background = draft.background,
+                            background = draft.ground,
                             viewModel = viewModel,
                             playerScheme = playerScheme,
                             areaSize = DpSize(areaWidthDp, areaHeightDp),
@@ -671,7 +671,7 @@ private fun PlayerLayoutEditor(
                         block = drag.block,
                         blockSize = size,
                         scale = drag.scale,
-                        background = draft.background,
+                        background = draft.ground,
                         viewModel = viewModel,
                         playerScheme = playerScheme,
                     )
@@ -713,8 +713,8 @@ private fun PlayerLayoutEditor(
     }
     if (showBackground) {
         BackgroundSheet(
-            selected = draft.background,
-            onSelect = { commit(draft.copy(background = it)) },
+            layout = draft,
+            onChange = { commit(it) },
             onDismiss = { showBackground = false }
         )
     }

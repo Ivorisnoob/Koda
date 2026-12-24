@@ -3255,6 +3255,14 @@
     <string name="cpl_bg_solid">Solid</string>
     <string name="cpl_bg_tonal">Tonal</string>
     <string name="cpl_bg_cover">Cover</string>
+    <string name="cpl_bg_gradient">Gradient</string>
+    <string name="cpl_bg_photo">Photo</string>
+    <string name="cpl_bg_color_number">Color %1$d</string>
+    <string name="cpl_bg_add_color">Add a color</string>
+    <string name="cpl_bg_theme_colors">Use theme colors</string>
+    <string name="cpl_bg_direction">Direction</string>
+    <string name="cpl_bg_change_photo">Change photo</string>
+    <string name="cpl_bg_dim">Darken</string>
         <string name="cpl_duplicate">Duplicate</string>
             <string name="cpl_remove">Remove</string>
                         <string name="cpl_discard_title">Discard your changes?</string>
@@ -3273,6 +3281,10 @@
     <string name="cpl_color_secondary">Second accent</string>
     <string name="cpl_color_tertiary">Third accent</string>
     <string name="cpl_color_neutral">Neutral</string>
+    <string name="cpl_color_own">Your own color</string>
+    <string name="cpl_picker_title">Pick a color</string>
+    <string name="cpl_picker_code">Color code</string>
+    <string name="cpl_picker_remove">Remove this color</string>
     <string name="cpl_cfg_shape">Shape</string>
     <string name="cpl_shape_square">Square</string>
     <string name="cpl_shape_rounded">Rounded</string>
@@ -3314,7 +3326,7 @@
     <string name="cpl_fx_outline">Outline</string>
     <string name="cpl_fx_shadow">Shadow</string>
     <string name="cpl_fx_glow">Glow</string>
-    <string name="cpl_fx_color">Outline and glow colour</string>
+    <string name="cpl_fx_color">Outline and glow color</string>
     <string name="cpl_move_title">Move with the music</string>
     <string name="cpl_move_none">Still</string>
     <string name="cpl_move_pulse">Pulse</string>
@@ -3356,6 +3368,7 @@
     <string name="cpl_list_and">%1$s and %2$s</string>
     <string name="cpl_set_look">look</string>
     <string name="cpl_set_color">color</string>
+    <string name="cpl_set_ink">text color</string>
     <string name="cpl_set_shape">shape</string>
     <string name="cpl_set_text_size">text size</string>
     <string name="cpl_set_align">alignment</string>

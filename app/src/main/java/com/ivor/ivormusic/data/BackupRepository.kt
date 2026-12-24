@@ -142,7 +142,8 @@ class BackupRepository(context: Context) {
          * nothing to regenerate it from.
          */
         private val BACKED_UP_DIRECTORIES = listOf(
-            "playlist_covers"   // generated and chosen artwork
+            "playlist_covers",    // generated and chosen artwork
+            "player_backgrounds"  // photos behind custom player layouts (LayoutPhotos)
         )
 
         /** Like [BACKED_UP_DIRECTORIES], for each profile. */

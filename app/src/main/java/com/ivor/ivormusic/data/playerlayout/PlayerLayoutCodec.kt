@@ -40,6 +40,7 @@ object PlayerLayoutCodec {
         put("id", layout.id)
         put("name", layout.name)
         put("bg", layout.background.id)
+        if (layout.paint != BackgroundPaint()) put("paint", encodePaint(layout.paint))
         put("blocks", JSONArray().apply { layout.blocks.forEach { put(encodeBlock(it)) } })
     }
 
@@ -53,6 +54,7 @@ object PlayerLayoutCodec {
         put("action", block.action.id)
         put("look", block.look.id)
         put("color", block.color.id)
+        block.ownColor?.let { put("own", it) }
         put("shape", block.shape.id)
         put("align", block.align.id)
         put("size", block.textSize.id)
@@ -64,6 +66,27 @@ object PlayerLayoutCodec {
         if (block.effects != BlockEffects()) put("fx", encodeEffects(block.effects))
     }
 
+    private fun encodePaint(paint: BackgroundPaint): JSONObject = JSONObject().apply {
+        put("colors", JSONArray().apply { paint.colors.forEach { put(it) } })
+        put("angle", paint.angle.toDouble())
+        paint.photo?.let { put("photo", it) }
+        put("dim", paint.dim.toDouble())
+    }
+
+    private fun decodePaint(json: JSONObject?): BackgroundPaint {
+        if (json == null) return BackgroundPaint()
+        val defaults = BackgroundPaint()
+        val colors = json.optJSONArray("colors") ?: JSONArray()
+        return BackgroundPaint(
+            colors = (0 until colors.length()).mapNotNull { (colors.opt(it) as? Number)?.toInt() },
+            angle = json.fraction("angle", defaults.angle),
+            photo = json.optString("photo"),
+            dim = json.fraction("dim", defaults.dim),
+        ).sane()
+    }
+
+    private fun JSONObject.ownColor(): Int? = (opt("own") as? Number)?.toInt()?.let(BackgroundPaint::opaque)
+
     private fun encodeEffects(effects: BlockEffects): JSONObject = JSONObject().apply {
         put("rot", effects.rotation.toDouble())
         put("opacity", effects.opacity.toDouble())
@@ -71,6 +94,7 @@ object PlayerLayoutCodec {
         put("shadow", effects.shadow.toDouble())
         put("glow", effects.glow.toDouble())
         put("color", effects.color.id)
+        effects.ownColor?.let { put("own", it) }
         put("move", effects.move.id)
         put("amount", effects.moveAmount.toDouble())
     }
@@ -84,6 +108,7 @@ object PlayerLayoutCodec {
             shadow = json.fraction("shadow", 0f),
             glow = json.fraction("glow", 0f),
             color = LayoutColor.entries.firstOrNull { it.id == json.optString("color") } ?: LayoutColor.NEUTRAL,
+            ownColor = json.ownColor(),
             move = BlockMove.entries.firstOrNull { it.id == json.optString("move") } ?: BlockMove.NONE,
             moveAmount = json.fraction("amount", 0.5f),
         ).sane()
@@ -100,6 +125,7 @@ object PlayerLayoutCodec {
             name = json.optString("name"),
             background = LayoutBackground.fromId(json.optString("bg")),
             blocks = blocks,
+            paint = decodePaint(json.optJSONObject("paint")),
         )
     }
 
@@ -116,6 +142,7 @@ object PlayerLayoutCodec {
             action = LayoutAction.fromId(json.optString("action"), defaults.action),
             look = ButtonLook.fromId(json.optString("look")),
             color = LayoutColor.fromId(json.optString("color")),
+            ownColor = json.ownColor(),
             shape = BlockShape.fromId(json.optString("shape"), defaults.shape),
             align = LayoutTextAlign.fromId(json.optString("align")),
             textSize = LayoutTextSize.fromId(json.optString("size")),

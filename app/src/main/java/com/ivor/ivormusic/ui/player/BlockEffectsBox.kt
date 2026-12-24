@@ -60,7 +60,7 @@ private const val OUTLINE_STEPS = 20
 
 @Composable
 private fun Modifier.silhouetteEffects(effects: BlockEffects, ink: LayoutInk): Modifier {
-    val edge = roleColors(effects.color, ink).role
+    val edge = effects.ownColor?.let { androidx.compose.ui.graphics.Color(it) } ?: roleColors(effects.color, ink).role
     val shade = MaterialTheme.colorScheme.scrim
     val piece = rememberGraphicsLayer()
     val flat = rememberGraphicsLayer()

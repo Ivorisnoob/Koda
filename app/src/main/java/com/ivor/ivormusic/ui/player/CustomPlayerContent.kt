@@ -161,7 +161,7 @@ fun CustomPlayerSheetContent(
         classicPanel = classicPanel,
     )
     val safeArea = WindowInsets.safeDrawing.asPaddingValues()
-    val ink = rememberLayoutInk(layout.background)
+    val ink = rememberLayoutInk(layout.ground)
     // A hold on the background, where no block takes the touch, opens the
     // gallery of layouts the way a lock screen is held to change it.
     val holdHaptics = rememberKodaHaptics()

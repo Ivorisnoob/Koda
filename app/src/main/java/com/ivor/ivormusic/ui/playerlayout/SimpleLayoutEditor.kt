@@ -392,7 +392,7 @@ internal fun SimpleLayoutEditor(
                             players = queue.sortedBy { it.ordinal },
                             captured = captured,
                             inUse = inUse,
-                            background = current.background,
+                            background = current.ground,
                             host = host,
                             playerScheme = playerScheme,
                             areaSize = DpSize(areaWidthDp, areaHeightDp),
@@ -427,8 +427,8 @@ internal fun SimpleLayoutEditor(
     if (showBackground) {
         current?.let { layout ->
             BackgroundSheet(
-                selected = layout.background,
-                onSelect = { commit(layout.copy(background = it)) },
+                layout = layout,
+                onChange = { commit(it) },
                 onDismiss = { showBackground = false }
             )
         }
@@ -678,7 +678,7 @@ private fun PartChoices(
     players: List<LayoutPreset>,
     captured: Map<LayoutPreset, List<LayoutBlock>>,
     inUse: PlayerStyle?,
-    background: com.ivor.ivormusic.data.playerlayout.LayoutBackground,
+    background: com.ivor.ivormusic.data.playerlayout.LayoutGround,
     host: LayoutHost,
     playerScheme: ColorScheme,
     areaSize: DpSize,
@@ -755,7 +755,7 @@ private fun PartTile(
     blocks: List<LayoutBlock>,
     label: String,
     selected: Boolean,
-    background: com.ivor.ivormusic.data.playerlayout.LayoutBackground,
+    background: com.ivor.ivormusic.data.playerlayout.LayoutGround,
     host: LayoutHost,
     playerScheme: ColorScheme,
     areaSize: DpSize,

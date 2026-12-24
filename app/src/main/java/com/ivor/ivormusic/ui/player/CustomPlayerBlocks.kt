@@ -95,6 +95,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -119,7 +120,11 @@ import com.ivor.ivormusic.data.playerlayout.AreaInsets
 import com.ivor.ivormusic.data.playerlayout.BlockShape
 import com.ivor.ivormusic.data.playerlayout.ButtonLook
 import com.ivor.ivormusic.data.playerlayout.LayoutAction
+import com.ivor.ivormusic.data.playerlayout.BlockSetting
 import com.ivor.ivormusic.data.playerlayout.LayoutBackground
+import com.ivor.ivormusic.data.playerlayout.LayoutGround
+import com.ivor.ivormusic.data.playerlayout.LayoutPhotos
+import com.ivor.ivormusic.data.playerlayout.workingSettings
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutBlockKind
 import com.ivor.ivormusic.data.playerlayout.LayoutColor
@@ -162,9 +167,9 @@ private const val TONAL_DARK_FIELD_DEPTH = 0.5f
 internal class LayoutInk(val field: Color, val ink: Color)
 
 @Composable
-internal fun rememberLayoutInk(background: LayoutBackground): LayoutInk {
+internal fun rememberLayoutInk(ground: LayoutGround): LayoutInk {
     val scheme = MaterialTheme.colorScheme
-    return when (background) {
+    return when (ground.kind) {
         LayoutBackground.TONAL -> {
             val field = if (scheme.surface.luminance() < 0.5f) {
                 lerp(scheme.primaryContainer, scheme.surface, TONAL_DARK_FIELD_DEPTH)
@@ -180,6 +185,19 @@ internal fun rememberLayoutInk(background: LayoutBackground): LayoutInk {
             LayoutInk(scheme.surfaceContainerLowest, scheme.onSurface)
         // Canvas is white type over a dark scrim, whatever the theme.
         LayoutBackground.CANVAS -> LayoutInk(CanvasScrim, CanvasGlyph)
+        // So is a photo, which could be any colour under the words.
+        LayoutBackground.PHOTO -> if (ground.paint.photo != null) {
+            LayoutInk(CanvasScrim, CanvasGlyph)
+        } else {
+            LayoutInk(scheme.surface, scheme.onSurface)
+        }
+        LayoutBackground.GRADIENT -> {
+            val colors = ground.paint.gradientColors(scheme)
+            LayoutInk(
+                field = colors.reduce { mixed, next -> lerp(mixed, next, 0.5f) },
+                ink = readableOn(colors.map { it.luminance() }.average().toFloat()),
+            )
+        }
     }
 }
 
@@ -248,12 +266,12 @@ internal fun CustomPlayerCanvas(
     val playing by host.viewModel.isPlaying.collectAsState()
     val motion = rememberBlockMotion(layout.blocks, playing, moving)
     val song by host.viewModel.currentSong.collectAsState()
-    val ink = rememberLayoutInk(layout.background)
+    val ink = rememberLayoutInk(layout.ground)
     // One decoder for motion artwork: only the first cover may show it.
     val motionCoverId = layout.blocks.firstOrNull { it.kind == LayoutBlockKind.COVER }?.id
     Box(modifier = modifier.fillMaxSize()) {
         LayoutBackgroundLayer(
-            background = layout.background,
+            ground = layout.ground,
             song = song,
             ambientEnabled = ambientBackground,
             ink = ink,
@@ -360,7 +378,7 @@ internal fun areaInsetsPx(safeArea: PaddingValues, direction: LayoutDirection, d
 
 @Composable
 internal fun LayoutBackgroundLayer(
-    background: LayoutBackground,
+    ground: LayoutGround,
     song: Song?,
     ambientEnabled: Boolean,
     ink: LayoutInk,
@@ -369,7 +387,24 @@ internal fun LayoutBackgroundLayer(
     safeArea: PaddingValues = PaddingValues(),
 ) {
     val scheme = MaterialTheme.colorScheme
-    when (background) {
+    when (ground.kind) {
+        LayoutBackground.GRADIENT -> {
+            val colors = ground.paint.gradientColors(scheme)
+            val brush = remember(colors, ground.paint.angle) { gradientBrush(colors, ground.paint.angle) }
+            Box(modifier.fillMaxSize().background(brush))
+        }
+        LayoutBackground.PHOTO -> Box(modifier.fillMaxSize().background(ink.field)) {
+            ground.paint.photo?.let { photo ->
+                val context = LocalContext.current
+                coil3.compose.AsyncImage(
+                    model = remember(photo) { LayoutPhotos.file(context, photo) },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(CanvasScrim.copy(alpha = ground.paint.dim)))
+            }
+        }
         LayoutBackground.CONTAINER -> Box(modifier.fillMaxSize().background(scheme.primaryContainer))
         LayoutBackground.BOARD -> Box(modifier.fillMaxSize().background(scheme.surfaceContainerLowest))
         // Sticker's board: two flat tones meeting on a hard edge, no gradient.
@@ -444,8 +479,38 @@ internal fun LayoutBlockPreview(block: LayoutBlock, host: LayoutHost, ink: Layou
     LayoutBlockContent(block = block, host = host, ink = ink, motionArtwork = false)
 }
 
+/**
+ * A block in the user's own colour is the same block in a theme that has that
+ * colour for its accent, and words of it are drawn in it.
+ */
 @Composable
 private fun LayoutBlockContent(
+    block: LayoutBlock,
+    host: LayoutHost,
+    ink: LayoutInk,
+    motionArtwork: Boolean,
+) {
+    val works = block.workingSettings()
+    val own = block.ownColor
+        ?.takeIf { BlockSetting.COLOR in works || BlockSetting.INK in works }
+        ?.let(::Color)
+    val scheme = MaterialTheme.colorScheme
+    val painted = if (own == null) scheme else remember(scheme, own, block.kind) {
+        val solid = block.kind == LayoutBlockKind.PANEL || block.kind == LayoutBlockKind.UP_NEXT
+        scheme.paintedWith(own, solid)
+    }
+    MaterialTheme(colorScheme = painted) {
+        SkinnedBlockContent(
+            block = if (own == null) block else block.copy(color = LayoutColor.PRIMARY),
+            host = host,
+            ink = if (own != null && BlockSetting.INK in works) LayoutInk(ink.field, own) else ink,
+            motionArtwork = motionArtwork,
+        )
+    }
+}
+
+@Composable
+private fun SkinnedBlockContent(
     block: LayoutBlock,
     host: LayoutHost,
     ink: LayoutInk,

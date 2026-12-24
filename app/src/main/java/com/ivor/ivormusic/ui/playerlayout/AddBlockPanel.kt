@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.playerlayout.LayoutAction
-import com.ivor.ivormusic.data.playerlayout.LayoutBackground
+import com.ivor.ivormusic.data.playerlayout.LayoutGround
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutBlockKind
 import com.ivor.ivormusic.ui.player.LayoutBlockPreview
@@ -117,7 +117,7 @@ internal fun AddBlockPanel(
     templateFor: (AddEntry) -> LayoutBlock,
     /** A block's real size on the player. */
     sizeOf: (LayoutBlock) -> DpSize,
-    background: LayoutBackground,
+    background: LayoutGround,
     viewModel: PlayerViewModel,
     playerScheme: ColorScheme,
     onAdd: (AddEntry) -> Unit,
@@ -205,7 +205,7 @@ private fun AddGroup(
     entries: List<AddEntry>,
     templateFor: (AddEntry) -> LayoutBlock,
     sizeOf: (LayoutBlock) -> DpSize,
-    background: LayoutBackground,
+    background: LayoutGround,
     host: LayoutHost,
     playerScheme: ColorScheme,
     onAdd: (AddEntry) -> Unit,
@@ -256,7 +256,7 @@ private fun AddTile(
     entry: AddEntry,
     block: LayoutBlock,
     blockSize: DpSize,
-    background: LayoutBackground,
+    background: LayoutGround,
     host: LayoutHost,
     playerScheme: ColorScheme,
     onAdd: (AddEntry) -> Unit,
@@ -385,7 +385,7 @@ internal fun AddGhost(
     blockSize: DpSize,
     /** The player's scale on screen, so the piece is shown at its landing size. */
     scale: Float,
-    background: LayoutBackground,
+    background: LayoutGround,
     viewModel: PlayerViewModel,
     playerScheme: ColorScheme,
 ) {
