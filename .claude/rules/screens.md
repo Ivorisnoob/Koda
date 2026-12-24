@@ -15,7 +15,7 @@ paths:
 The rules most often needed in this area. The full reasoning, measurements and scars are in `docs/screens.md`: read it before
 changing code here.
 
-- `NavHost` in `MainActivity`; the `home` route has its own tab system (`AnimatedContent` keyed on `HomeTabKey(tab, videoMode)`) and a floating toolbar using M3's scroll behaviour. Read `hiddenFraction()` only in deferred lambdas.
+- `NavHost` in `MainActivity`; the `home` route has its own tab system (`AnimatedContent` keyed on `HomeTabKey(tab, videoMode)`) and a floating toolbar using M3's scroll behaviour. Read `hiddenFraction()` only in deferred lambdas. With the liquid navigation bar on, `HomeDock` stands in for that toolbar.
 - Both players are **overlays above the NavHost**. Something that owns the whole window must hide the other layer's mini bar (`miniBarHidden` via `isPlayerExpanded`). A mode switch pauses the other player, it does not dismantle it.
 - The Home top bars float over their lists (`FloatingTopBarHost`: hidden after a real scroll down, back on any scroll up, a spacer item where the bar was) and are a `Box`: profile picture, `HomeGreeting`, then `ModeMorphButton` and the buttons, with downloads shown only while downloading unless Customization keeps it there (`TopBarDownloadsButton`, which carries its own gap). The start screen (`getStartHomeTab`) and start mode (`applyStartMode`, fresh launcher launch only) are settings.
 - Library sub-screens are opened by hand-off (`initialArtist`/`initialPlaylist` + consumed callbacks). A YouTube album in the Albums tab opens its release page (`openAlbum`), not the songs the Library holds of it. A playlist's track sort is a per-playlist view (`PlaylistTrackSort`), never a rewrite.

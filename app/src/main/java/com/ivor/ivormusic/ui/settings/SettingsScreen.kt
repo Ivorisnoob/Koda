@@ -252,6 +252,7 @@ internal enum class SettingsPage {
     FESTIVE_SNOW,
     EQUALIZER,
     PLAYER_MENU,
+    BETA,
 
     // The eight groups behind All settings; what each holds is in SettingsGroup.
     GROUP_LOOK,
@@ -1114,6 +1115,8 @@ fun SettingsScreen(
         SettingsPage.STANDBY -> StandbySettingsPage(
             onBack = back
         )
+
+        SettingsPage.BETA -> BetaFeaturesPage(onBack = back)
 
         SettingsPage.FESTIVE_SNOW -> FestiveSnowSettingsPage(
             onBack = back

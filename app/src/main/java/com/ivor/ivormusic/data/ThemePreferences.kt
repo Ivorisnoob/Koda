@@ -542,7 +542,7 @@ class ThemePreferences(context: Context) {
             KEY_VIDEO_FEED_POSTS, KEY_VIDEO_FEED_LIVE, KEY_VIDEO_FEED_HIDE_WATCHED_HOME,
             KEY_VIDEO_FEED_EXPLORE, KEY_VIDEO_FEED_HIDE_RESTRICTED ->
                 _videoFeed.value = readVideoFeed()
-            KEY_START_TAB, KEY_START_MODE, KEY_NAV_TAB_LABELS, KEY_NAV_BAR_HIDES_ON_SCROLL,
+            KEY_START_TAB, KEY_START_MODE, KEY_NAV_TAB_LABELS, KEY_NAV_BAR_HIDES_ON_SCROLL, KEY_BETA_LIQUID_NAVIGATION,
             KEY_HOME_GREETING, KEY_HOME_ALWAYS_DOWNLOADS, KEY_SEARCH_OPENS_KEYBOARD,
             KEY_HOME_HIDDEN_SECTIONS, KEY_LIBRARY_HIDDEN_TABS, KEY_HOME_MIX_NAMES ->
                 _homeNavigation.value = readHomeNavigation()
@@ -725,6 +725,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_START_MODE = "start_mode"
         private const val KEY_NAV_TAB_LABELS = "nav_tab_labels"
         private const val KEY_NAV_BAR_HIDES_ON_SCROLL = "nav_bar_hides_on_scroll"
+        private const val KEY_BETA_LIQUID_NAVIGATION = "beta_liquid_navigation"
         private const val KEY_VIDEO_HOLD_SPEED_RATE = "video_gesture_hold_speed_rate"
         private const val KEY_VIDEO_CONTROLS_HIDE_SECONDS = "video_controls_hide_seconds"
         /** Frozen stored id. One of [VideoCentreButtons.id]. */
@@ -1872,6 +1873,7 @@ class ThemePreferences(context: Context) {
         startMode = StartMode.fromId(prefs.getString(KEY_START_MODE, null)),
         tabLabels = NavTabLabels.fromId(prefs.getString(KEY_NAV_TAB_LABELS, null)),
         barHidesOnScroll = prefs.getBoolean(KEY_NAV_BAR_HIDES_ON_SCROLL, true),
+        joinsMiniPlayer = prefs.getBoolean(KEY_BETA_LIQUID_NAVIGATION, false),
         showGreeting = prefs.getBoolean(KEY_HOME_GREETING, true),
         mixNames = prefs.getBoolean(KEY_HOME_MIX_NAMES, true),
         alwaysShowDownloads = prefs.getBoolean(KEY_HOME_ALWAYS_DOWNLOADS, false),
@@ -1887,6 +1889,7 @@ class ThemePreferences(context: Context) {
             .putString(KEY_START_MODE, customization.startMode.id)
             .putString(KEY_NAV_TAB_LABELS, customization.tabLabels.id)
             .putBoolean(KEY_NAV_BAR_HIDES_ON_SCROLL, customization.barHidesOnScroll)
+            .putBoolean(KEY_BETA_LIQUID_NAVIGATION, customization.joinsMiniPlayer)
             .putBoolean(KEY_HOME_GREETING, customization.showGreeting)
             .putBoolean(KEY_HOME_MIX_NAMES, customization.mixNames)
             .putBoolean(KEY_HOME_ALWAYS_DOWNLOADS, customization.alwaysShowDownloads)

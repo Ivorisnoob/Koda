@@ -192,6 +192,9 @@ private val MINI_PLAYER_RESTING_GAP = 16.dp
 /** The bubble's width plus its margin and a gap: what a bar beside it leaves free. */
 private val MINI_BUBBLE_END_RESERVE = 92.dp
 
+/** How long a folded dock names a new song. */
+private const val DOCK_PEEK_MS = 3_000L
+
 /** Scrolling down this far closes the music pill into its bubble. */
 private val MINI_BUBBLE_COLLAPSE_SCROLL = 56.dp
 
@@ -308,6 +311,8 @@ fun HomeScreen(
      */
     floatingToolbarState: androidx.compose.material3.FloatingToolbarState =
         androidx.compose.material3.rememberFloatingToolbarState(),
+    /** Hoisted for the same reader: where the joined bar and its song stand. */
+    dockState: HomeDockState = remember { HomeDockState() },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val homePreferences = remember(context) { com.ivor.ivormusic.data.ThemePreferences(context) }
@@ -1030,8 +1035,13 @@ fun HomeScreen(
         nonExpressiveNavigationBar -> 84.dp
         else -> 88.dp
     }
+    // The floating bar and the music pill as one shape. A song in it is a
+    // pill of either kind: this phone's, or another device's.
+    val dockMode = homeNavigation.joinsMiniPlayer && !nonExpressiveNavigationBar && !useRail
+    val dockHasSong = dockMode && musicPillVisible
     val miniPlayerCollapsedSpacing = when {
         useRail -> 12.dp
+        dockMode -> DOCK_SONG_SPACING
         nonExpressiveNavigationBar -> 96.dp
         else -> 100.dp
     }
@@ -1042,8 +1052,21 @@ fun HomeScreen(
         if (nonExpressiveNavigationBar || useRail) 0f
         else (miniPlayerCollapsedSpacing - MINI_PLAYER_RESTING_GAP).toPx()
     }
-    val miniPlayerFollowOffsetPx: () -> Float = {
-        miniPlayerFollowDistancePx * floatingToolbarState.hiddenFraction()
+    // How far the tabs alone slide to be gone. They hide as the separate bar
+    // does while nothing plays; with a song in it the dock folds instead.
+    val dockDensity = LocalDensity.current
+    val dockHidePx = with(dockDensity) {
+        (84.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).toPx()
+    }
+    val dockSlidePx: () -> Float = { dockHidePx * floatingToolbarState.hiddenFraction() }
+    if (dockMode) {
+        // The Material toolbar sets this when it is laid out; here nothing else does.
+        androidx.compose.runtime.SideEffect { floatingToolbarState.offsetLimit = -dockHidePx }
+    }
+    val miniPlayerFollowOffsetPx: () -> Float = if (dockMode) {
+        { dockState.songOffsetPx(dockDensity) + dockSlidePx() }
+    } else {
+        { miniPlayerFollowDistancePx * floatingToolbarState.hiddenFraction() }
     }
     // Whether the music pill is closed into its bubble. A latch with two
     // different distances rather than the toolbar's own hidden fraction: the
@@ -1088,16 +1111,94 @@ fun HomeScreen(
     // The user can also pin it either way: never a bubble, or always one.
     // Always still needs the floating toolbar, for the same reason.
     val miniShrinkContext = androidx.compose.ui.platform.LocalContext.current
-    val miniShrink = remember(miniShrinkContext) {
+    val miniCustomization by remember(miniShrinkContext) {
         com.ivor.ivormusic.data.ThemePreferences(miniShrinkContext)
-    }.miniPlayerCustomization.collectAsState().value.shrink
+    }.miniPlayerCustomization.collectAsState()
+    val miniShrink = miniCustomization.shrink
     val miniBubbleWanted = when (miniShrink) {
         com.ivor.ivormusic.data.MiniPlayerShrink.NEVER -> false
         com.ivor.ivormusic.data.MiniPlayerShrink.ALWAYS -> true
         com.ivor.ivormusic.data.MiniPlayerShrink.ON_SCROLL -> miniBubble
     }
+    // The joined bar folds where the separate pill closes into its bubble, on
+    // the same latch and the same setting. Its folded tab opens it by hand,
+    // until the next scroll down or tab.
+    var dockHeldOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(miniBubble, selectedTab, videoMode) { if (miniBubble) dockHeldOpen = false }
+    LaunchedEffect(selectedTab, videoMode) { dockHeldOpen = false }
+    val dockFolded = dockHasSong && !showsLiveRemote && !songSelection.isActive && !dockHeldOpen &&
+        when (miniShrink) {
+            com.ivor.ivormusic.data.MiniPlayerShrink.NEVER -> false
+            com.ivor.ivormusic.data.MiniPlayerShrink.ALWAYS -> true
+            com.ivor.ivormusic.data.MiniPlayerShrink.ON_SCROLL -> miniBubble && barHidesOnScroll
+        }
+    val dockFoldSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(dockFolded) { dockState.fold.animateTo(if (dockFolded) 1f else 0f, dockFoldSpec) }
+    LaunchedEffect(dockHasSong) {
+        if (dockHasSong) {
+            // The bar may have been scrolled away when the song started.
+            launch {
+                androidx.compose.animation.core.animate(floatingToolbarState.offset, 0f) { value, _ ->
+                    floatingToolbarState.offset = value
+                }
+            }
+            dockState.song.animateTo(1f, androidx.compose.animation.core.tween(720, easing = androidx.compose.animation.core.LinearEasing))
+        } else {
+            dockState.song.animateTo(0f, androidx.compose.animation.core.tween(460, easing = androidx.compose.animation.core.LinearEasing))
+        }
+    }
+    LaunchedEffect(dockMode && songSelection.isActive) {
+        dockState.apart.animateTo(if (dockMode && songSelection.isActive) 1f else 0f, dockFoldSpec)
+    }
+    // A folded dock has no room for a title, so it makes some for a new one.
+    val dockFoldedNow by rememberUpdatedState(dockFolded)
+    var dockNamedSong by remember { mutableStateOf(currentSong?.id) }
+    LaunchedEffect(currentSong?.id) {
+        val changed = currentSong != null && currentSong?.id != dockNamedSong
+        dockNamedSong = currentSong?.id
+        if (changed && dockFoldedNow) {
+            dockState.peek.animateTo(1f, dockFoldSpec)
+            kotlinx.coroutines.delay(DOCK_PEEK_MS)
+        }
+        dockState.peek.animateTo(0f, dockFoldSpec)
+    }
+    val dockHasButton = miniCustomization.orderedButtons.isNotEmpty()
+    androidx.compose.runtime.SideEffect { dockState.foldedHasButton = dockHasButton }
+    // Only counts the scroll, which the fold's latch reads; the bar itself
+    // stays where it is while it holds a song.
+    val dockScrollCounter = remember(floatingToolbarState) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): androidx.compose.ui.geometry.Offset {
+                floatingToolbarState.contentOffset += consumed.y
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    // The song that was playing, kept while it sinks back into the tabs.
+    var dockLastSong by remember { mutableStateOf(currentSong) }
+    androidx.compose.runtime.SideEffect { if (currentSong != null) dockLastSong = currentSong }
+    val dockSongOut by remember(dockState) {
+        androidx.compose.runtime.derivedStateOf { dockState.song.value > 0.02f }
+    }
+    val dockSongLeaving = dockMode && dockSongOut && !showPlayerSheet && !showsLiveRemote
+    val miniPlayerDock = remember(dockMode, dockState, dockDensity) {
+        if (!dockMode) null else com.ivor.ivormusic.ui.player.MiniPlayerDock(
+            sideMargin = DOCK_SIDE,
+            startCutPx = { dockState.songStartCutPx(dockDensity) },
+            endCutPx = { dockState.songEndCutPx(dockDensity) },
+            titleAlpha = { dockState.titleAlpha() },
+            openAlpha = { dockState.openAlpha() },
+            spread = { dockState.spread() },
+            scale = { dockState.dropScale() },
+            onExpandFraction = { dockState.expand = it },
+        )
+    }
     val miniBubbleFraction = androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (miniBubbleWanted && !nonExpressiveNavigationBar && !useRail) 1f else 0f,
+        targetValue = if (miniBubbleWanted && !nonExpressiveNavigationBar && !useRail && !dockMode) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "miniBubbleFraction"
     )
@@ -1105,8 +1206,10 @@ fun HomeScreen(
     val videoMiniReserve = com.ivor.ivormusic.ui.video.miniVideoCardSize().height + 20.dp
     val bottomOverlayInset by androidx.compose.animation.core.animateDpAsState(
         targetValue = when {
+            dockHasSong && hasVideoMiniPlayer -> DOCK_TOP + 20.dp + videoMiniReserve
             musicPillVisible && hasVideoMiniPlayer -> navigationOverlayInset + 88.dp + videoMiniReserve
             hasVideoMiniPlayer -> navigationOverlayInset + videoMiniReserve
+            dockHasSong -> DOCK_TOP + 20.dp
             musicPillVisible -> navigationOverlayInset + 100.dp
             else -> navigationOverlayInset
         },
@@ -1124,6 +1227,7 @@ fun HomeScreen(
     val overlayNavInset by rememberUpdatedState(navigationOverlayInset)
     val overlayHasMusicPill by rememberUpdatedState(musicPillVisible)
     val overlayRestingInset = rememberUpdatedState(bottomOverlayInset)
+    val overlayOnDock by rememberUpdatedState(dockHasSong)
     val bottomOverlayMotion = remember(floatingToolbarState, bubbleDensity) {
         com.ivor.ivormusic.ui.components.BottomOverlayMotion(
             bottomPx = {
@@ -1131,6 +1235,8 @@ fun HomeScreen(
                     val resting = overlayRestingInset.value
                     if (!overlaysMove) {
                         resting.toPx()
+                    } else if (overlayOnDock) {
+                        resting.toPx() - dockState.foldTravelPx(this)
                     } else {
                         val hidden = floatingToolbarState.hiddenFraction()
                         val bubble = miniBubbleFraction.value.coerceIn(0f, 1f)
@@ -1251,7 +1357,8 @@ fun HomeScreen(
             .fillMaxSize()
             .background(backgroundColor)
             .then(
-                if (nonExpressiveNavigationBar || useRail || !barHidesOnScroll) Modifier
+                if (dockHasSong) Modifier.nestedScroll(dockScrollCounter)
+                else if (nonExpressiveNavigationBar || useRail || !barHidesOnScroll) Modifier
                 else Modifier.nestedScroll(floatingToolbarScrollBehavior)
             )
             .nestedScroll(shelfEdgeFlick)
@@ -1984,6 +2091,9 @@ fun HomeScreen(
             Triple(1, stringResource(R.string.tab_search), Pair(Icons.Filled.Search, Icons.Outlined.Search)),
             Triple(2, stringResource(R.string.tab_library), Pair(Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic))
         )
+        val dockTabs = navTabs.map { (index, label, icons) ->
+            HomeNavTab(index, label, icons.first, icons.second)
+        }
         val selectNavTab: (Int) -> Unit = { index ->
             if (selectedTab == index) {
                 if (currentTabScrollState.canScrollBackward) {
@@ -2075,6 +2185,37 @@ fun HomeScreen(
                     )
                 }
             }
+        } else if (dockMode) {
+            // The pill's own colour (ExpandablePlayer); another device's is
+            // always the accent.
+            val dockAccented = showsLiveRemote ||
+                miniCustomization.color != com.ivor.ivormusic.data.MiniPlayerColor.NEUTRAL
+            HomeDock(
+                state = dockState,
+                tabs = dockTabs,
+                selectedTab = selectedTab,
+                labels = homeNavigation.tabLabels,
+                hasSong = dockHasSong,
+                songColor = if (dockAccented) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                accented = dockAccented,
+                folded = dockFolded,
+                interactive = !songSelection.isActive,
+                scrub = navScrub,
+                startInset = contentStartInset,
+                endInset = contentEndInset,
+                bottomInset = navBarInset,
+                slidePx = dockSlidePx,
+                onSelect = selectNavTab,
+                onUnfold = {
+                    navBarHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    miniBubble = false
+                    dockHeldOpen = true
+                },
+            )
         } else {
             // Gives way to the selection deck in the same place, so the bar
             // reads as changing what it holds rather than being replaced.
@@ -2240,7 +2381,8 @@ fun HomeScreen(
                         .padding(start = contentStartInset, end = contentEndInset)
                         .navigationBarsPadding()
                         .padding(bottom = miniPlayerCollapsedSpacing)
-                        .offset { androidx.compose.ui.unit.IntOffset(0, miniPlayerFollowOffsetPx().toInt()) },
+                        .offset { androidx.compose.ui.unit.IntOffset(0, miniPlayerFollowOffsetPx().toInt()) }
+                        .graphicsLayer { if (dockMode) alpha = dockState.spread() },
                     contentAlignment = Alignment.Center,
                 ) {
                     com.ivor.ivormusic.ui.cloud.LiveRemoteMiniPlayer(
@@ -2286,17 +2428,19 @@ fun HomeScreen(
         // handover can ask for it expanded, and that always wins. Another
         // device's pill (above) stands in for it while that device plays.
         androidx.compose.animation.AnimatedVisibility(
-            visible = (!musicMiniParked && !showsLiveRemote) || showPlayerSheet,
-            enter = androidx.compose.animation.fadeIn() +
+            visible = (!musicMiniParked && !showsLiveRemote) || showPlayerSheet || dockSongLeaving,
+            // In the joined bar the drop is the way in and out.
+            enter = if (dockMode) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn() +
                 androidx.compose.animation.scaleIn(initialScale = 0.85f),
-            exit = androidx.compose.animation.fadeOut() +
+            exit = if (dockMode) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut() +
                 androidx.compose.animation.scaleOut(targetScale = 0.85f),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             ExpandablePlayer(
                 isExpanded = showPlayerSheet,
-                onExpandChange = { showPlayerSheet = it },
-                currentSong = currentSong,
+                // Nothing to open once the song is on its way out.
+                onExpandChange = { if (!it || currentSong != null) showPlayerSheet = it },
+                currentSong = currentSong ?: dockLastSong.takeIf { dockSongLeaving },
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
                 playWhenReady = playWhenReady,
@@ -2317,6 +2461,8 @@ fun HomeScreen(
                 collapsedStartInset = contentStartInset,
                 collapsedEndInset = contentEndInset,
                 collapsedMaxWidth = if (useRail) MINI_PLAYER_MAX_WIDE_WIDTH else androidx.compose.ui.unit.Dp.Unspecified,
+                dock = miniPlayerDock,
+                dockFolded = dockFolded,
                 onWatchAsVideo = onWatchAsVideo,
                 onArtistClick = { artistName ->
                     // Collapse the player and open the artist inside the music

@@ -2,7 +2,13 @@ package com.ivor.ivormusic.ui.components
 import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -107,6 +113,13 @@ fun MiniPlayerContent(
      * Read in a layer, since it follows the page's scroll.
      */
     detailAlpha: () -> Float = { 1f },
+    /** The buttons' own opacity, where they stay while the title goes. */
+    buttonsAlpha: () -> Float = detailAlpha,
+    /**
+     * The progress fill's own opacity. The fill needs the pill to be the whole
+     * bar: inside a longer one, its start is a stray sliver in the middle.
+     */
+    fillAlpha: () -> Float = detailAlpha,
     /** The track's length, so the progress can be carried between the once-a-second samples. */
     durationMs: Long = 0L,
     /** The user's choices for the pill: which buttons, what the cover does, its colours. */
@@ -120,6 +133,8 @@ fun MiniPlayerContent(
     shuffleOn: Boolean,
     /** A `Player.REPEAT_MODE_*` constant. */
     repeatMode: Int,
+    /** Room for one button only: play, or the first one chosen without it. */
+    oneButton: Boolean = false,
 ) {
     val playerHaptics = rememberPlayerHaptics()
     // What sits on the pill. It follows the pill's own colour: the container
@@ -205,7 +220,7 @@ fun MiniPlayerContent(
         // Behind everything, clipped by the pill: a Surface stacks its
         // children, so this simply sits under the row.
         if (progressStyle.showsFill) {
-            MiniProgressFill(progress = progressNow, isPlaying = isPlaying, detailAlpha = detailAlpha)
+            MiniProgressFill(progress = progressNow, isPlaying = isPlaying, detailAlpha = fillAlpha)
         }
         Row(
             modifier = Modifier
@@ -283,7 +298,7 @@ fun MiniPlayerContent(
                             outlineAlpha = if (progressStyle.showsOutline) {
                                 { 1f }
                             } else {
-                                { 1f - detailAlpha() }
+                                { 1f - fillAlpha() }
                             },
                             coverModifier = Modifier.scale(artworkScale)
                         )
@@ -293,27 +308,40 @@ fun MiniPlayerContent(
 
             val buttons = customization.orderedButtons
             val loading = isBuffering && playWhenReady
-            if (buttons.isNotEmpty() || loading) {
+            if (buttons.isNotEmpty() || (loading && !oneButton)) {
                 Spacer(modifier = Modifier.width(8.dp))
             }
 
             // The buttons fade together as the pill closes. They are already
             // outside the bubble's bounds by then, so only the fade needs
             // handling; nothing invisible can be pressed.
+            //
+            // Three buttons sit closer, so the title keeps some room. The gap
+            // belongs to each button, so it closes with one that leaves.
+            val buttonGap = if (buttons.size >= MiniPlayerCustomization.MAX_BUTTONS) 4.dp else 8.dp
+            val keptButton = if (MiniPlayerButton.PLAY_PAUSE in buttons) MiniPlayerButton.PLAY_PAUSE else buttons.firstOrNull()
             Row(
-                modifier = Modifier.graphicsLayer { alpha = detailAlpha() },
-                // Three buttons sit closer, so the title keeps some room.
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-                    if (buttons.size >= MiniPlayerCustomization.MAX_BUTTONS) 4.dp else 8.dp
-                ),
+                modifier = Modifier.graphicsLayer { alpha = buttonsAlpha() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // With no play button chosen, a song still resolving has
                 // nowhere to say so; the indicator stands alone for that window.
-                if (loading && MiniPlayerButton.PLAY_PAUSE !in buttons) {
+                if (loading && !oneButton && MiniPlayerButton.PLAY_PAUSE !in buttons) {
                     MiniLoadingIndicator(contentColor)
+                    if (buttons.isNotEmpty()) Spacer(modifier = Modifier.width(buttonGap))
                 }
-                buttons.forEach { button ->
+                buttons.forEachIndexed { index, button ->
+                    AnimatedVisibility(
+                        visible = !oneButton || button == keptButton,
+                        enter = fadeIn() + expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                        exit = fadeOut() + shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                    ) {
+                    // Left on its own, a button has nothing to stand apart from.
+                    val gap by animateDpAsState(
+                        targetValue = if (index > 0 && !oneButton) buttonGap else 0.dp,
+                        label = "miniButtonGap"
+                    )
+                    Box(modifier = Modifier.padding(start = gap)) {
                     when (button) {
                         MiniPlayerButton.PLAY_PAUSE -> if (loading) {
                             MiniLoadingIndicator(contentColor)
@@ -387,6 +415,8 @@ fun MiniPlayerContent(
                             tint = contentColor,
                             onClick = { onButtonClick(button) }
                         )
+                    }
+                    }
                     }
                 }
             }

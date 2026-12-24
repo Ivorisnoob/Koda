@@ -602,6 +602,15 @@
     <string name="cz_tab_labels_always">Always</string>
     <string name="cz_tab_labels_selected">Open tab</string>
     <string name="cz_tab_labels_never">Never</string>
+    <string name="beta_section">Beta testing</string>
+    <string name="beta_title">Beta features</string>
+    <string name="beta_note">These are still being tested. They can change or have bugs, and may or may not make it into a final release.</string>
+    <string name="beta_summary_off">All off</string>
+    <string name="beta_summary_on">%1$d on</string>
+    <string name="beta_liquid_nav">Liquid navigation bar</string>
+    <string name="beta_liquid_nav_sub">The mini player and the navigation bar become one shape that flows as you switch tabs and shrinks to a small island as you scroll</string>
+    <string name="beta_liquid_nav_unavailable">Needs the floating navigation bar</string>
+    <string name="cd_dock_show_tabs">Show all tabs</string>
     <string name="cz_bar_hides">Hide while scrolling</string>
     <string name="cz_bar_hides_sub">The floating bar slides away as you scroll down and returns as you scroll up</string>
     <string name="cz_bar_hides_unavailable">Only the floating bar hides; the standard bar always stays</string>

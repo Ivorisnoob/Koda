@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -211,6 +212,7 @@ internal enum class SettingsGroup(
         SettingsPage.GROUP_APP, R.string.st_group_app, R.string.st_group_app_sub, Icons.Rounded.Info,
         listOf(
             SettingsGroupSection(null, listOf(SettingsPage.NOTIFICATIONS, SettingsPage.PROXY), listOf(SettingsExtra.TIME_LIMIT)),
+            SettingsGroupSection(R.string.beta_section, listOf(SettingsPage.BETA)),
             SettingsGroupSection(R.string.st_section_running, emptyList(), listOf(SettingsExtra.BATTERY, SettingsExtra.ANDROID_AUTO)),
             SettingsGroupSection(R.string.st_section_help, emptyList(), listOf(SettingsExtra.REPORT_BUG, SettingsExtra.ABOUT))
         )
@@ -644,6 +646,10 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
             scheme.primary, MaterialShapes.Bun.toShape(), stringResource(R.string.si_hub_notifications)
         )
         SettingsPage.PROXY -> ProxyHubRow(onClick)
+        SettingsPage.BETA -> SettingsHubRow(
+            Icons.Rounded.Science, stringResource(R.string.beta_title), betaFeaturesSummary(), onClick,
+            scheme.tertiary, MaterialShapes.SoftBurst.toShape(), stringResource(R.string.beta_note)
+        )
         else -> Unit
     }
 }

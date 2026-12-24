@@ -1296,10 +1296,17 @@ fun MusicApp(
         nonExpressiveNavigationBar -> NON_EXPRESSIVE_NAV_BAR_RESERVE
         else -> EXPRESSIVE_NAV_BAR_RESERVE
     }
+    // The joined bar (HomeDock) holds the music pill inside it, so the video
+    // bar stands on its top edge and comes down as it folds.
+    val homeDockState = remember { com.ivor.ivormusic.ui.home.HomeDockState() }
+    val homeDockHasSong = remember(context) { com.ivor.ivormusic.data.ThemePreferences(context) }
+        .homeNavigation.collectAsState().value.joinsMiniPlayer &&
+        musicPillVisible && !nonExpressiveNavigationBar && !homeUsesRail
     val videoMiniBottomChrome = when {
         !onHomeRoute -> 0.dp
         // Stacked above the music pill rather than on top of it, when both
         // players are alive at once.
+        homeDockHasSong -> com.ivor.ivormusic.ui.home.DOCK_TOP
         musicPillVisible -> navBarReserve + MUSIC_PILL_RESERVE
         else -> navBarReserve
     }
@@ -1323,9 +1330,11 @@ fun MusicApp(
         if (!onHomeRoute || nonExpressiveNavigationBar || homeUsesRail) 0f
         else navBarReserve.toPx()
     }
-    val videoMiniFollowOffsetPx: () -> Float = {
-        videoMiniFollowDistancePx *
-            floatingToolbarState.hiddenFraction()
+    val videoMiniDensity = androidx.compose.ui.platform.LocalDensity.current
+    val videoMiniFollowOffsetPx: () -> Float = if (onHomeRoute && homeDockHasSong) {
+        { homeDockState.foldTravelPx(videoMiniDensity) }
+    } else {
+        { videoMiniFollowDistancePx * floatingToolbarState.hiddenFraction() }
     }
 
     // Keep the Activity's PiP inputs current. It needs them outside the
@@ -1606,6 +1615,7 @@ fun MusicApp(
                     showModeToggle = homeModeToggleEnabled,
                     videoHomeConfiguration = videoHomeConfiguration,
                     floatingToolbarState = floatingToolbarState,
+                    dockState = homeDockState,
                     playerStyle = playerStyle,
                     onPlayerStyleChange = onPlayerStyleChange,
                     manualScan = manualScanEnabled,
