@@ -159,6 +159,15 @@ private fun DrawScope.drawBlock(
             square = block.shape == BlockShape.ROUND || block.shape.isPolygon
         )
         LayoutBlockKind.PANEL -> shapeIn(block.shape, origin, size, container, square = false)
+        LayoutBlockKind.TEXT ->
+            bar(origin.x + size.width * 0.08f, origin.y + size.height * 0.3f, size.width * 0.84f, size.height * 0.4f, accent)
+        LayoutBlockKind.PHOTO -> shapeIn(block.shape, origin, size, scheme.tertiary, square = block.shape.isPolygon)
+        LayoutBlockKind.SHAPE -> shapeIn(
+            block.shape, origin, size,
+            if (block.look == ButtonLook.TONAL) container else accent,
+            square = block.shape.isPolygon, outline = block.look == ButtonLook.OUTLINED
+        )
+        LayoutBlockKind.STICKER -> shapeIn(BlockShape.FLOWER, origin, size, accent, square = true)
         LayoutBlockKind.TITLE -> {
             val h = (size.height * 0.22f).coerceAtLeast(2f)
             val titleWidth = size.width * 0.8f

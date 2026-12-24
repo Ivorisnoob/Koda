@@ -241,8 +241,17 @@ private fun PanelPage(
                 }
             }
 
-            // How it looks: every player's piece, drawn for real.
-            if (OFFERED_SKINS.size > 1) {
+            // What it is made of, for a piece of the user's own.
+            when (block.kind) {
+                LayoutBlockKind.TEXT -> Padded { TextPieceSection(block, onChange) }
+                LayoutBlockKind.PHOTO -> Padded { PhotoPieceSection(block, onChange) }
+                LayoutBlockKind.STICKER -> Padded { StickerSection(block, onChange) }
+                else -> Unit
+            }
+
+            // How it looks: every player's piece, drawn for real. No player
+            // has a version of something the user made.
+            if (OFFERED_SKINS.size > 1 && !block.kind.isOwn) {
                 PreviewRow(
                     title = stringResource(R.string.cpl_cfg_skin),
                     block = block,
@@ -322,7 +331,8 @@ private fun PanelPage(
                 LayoutBlockKind.UP_NEXT -> listOf(BlockShape.SQUARE, BlockShape.ROUNDED, BlockShape.ROUND)
                 else -> BlockShape.entries
             }
-            val shapeUpFront = block.kind == LayoutBlockKind.COVER || block.kind == LayoutBlockKind.PANEL
+            val shapeUpFront = block.kind == LayoutBlockKind.COVER || block.kind == LayoutBlockKind.PANEL ||
+                block.kind.isOwn
             if (BlockSetting.SHAPE in works && shapeUpFront) Padded { ShapeSection(block, onChange, shapes) }
 
             when (block.kind) {
@@ -335,6 +345,17 @@ private fun PanelPage(
 
             val toggles = toggleRows(block, works, onChange)
             val shapeInMore = BlockSetting.SHAPE in works && !shapeUpFront
+            if (block.kind.isOwn) {
+                Padded {
+                    ConfigSection(stringResource(R.string.cpl_cfg_tap)) {
+                        ActionGrid(
+                            actions = LayoutAction.forOwn,
+                            selected = block.action,
+                            onSelect = { onChange(block.copy(action = it)) }
+                        )
+                    }
+                }
+            }
             if (toggles.isNotEmpty() || shapeInMore) {
                 Padded {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

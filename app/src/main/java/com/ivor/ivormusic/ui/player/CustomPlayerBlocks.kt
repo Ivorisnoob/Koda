@@ -111,6 +111,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import androidx.graphics.shapes.CornerRounding
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.TransformResult
+import androidx.graphics.shapes.star
 import androidx.media3.common.Player
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.Song
@@ -578,6 +582,10 @@ private fun GenericBlockContent(
         LayoutBlockKind.HEADER -> HeaderBlock(block, host, ink)
         LayoutBlockKind.TOOLBAR -> ToolbarBlock(host)
         LayoutBlockKind.TIME -> TimeBlock(host, ink)
+        LayoutBlockKind.TEXT -> OwnTextBlock(block, host, ink)
+        LayoutBlockKind.PHOTO -> OwnPhotoBlock(block, host)
+        LayoutBlockKind.SHAPE -> OwnShapeBlock(block, host, ink)
+        LayoutBlockKind.STICKER -> OwnStickerBlock(block, host, ink)
     }
 }
 
@@ -616,6 +624,23 @@ internal fun BlockShape.composeShape(): Shape = when (this) {
     BlockShape.SOFT_BURST -> MaterialShapes.SoftBurst.toShape()
     BlockShape.GEM -> MaterialShapes.Gem.toShape()
     BlockShape.SUNNY -> MaterialShapes.Sunny.toShape()
+    BlockShape.HEART -> MaterialShapes.Heart.toShape()
+    BlockShape.STAR -> StarPolygon.toShape()
+    BlockShape.DIAMOND -> MaterialShapes.Diamond.toShape()
+    BlockShape.TRIANGLE -> MaterialShapes.Triangle.toShape()
+    BlockShape.PUFFY -> MaterialShapes.Puffy.toShape()
+    BlockShape.BUN -> MaterialShapes.Bun.toShape()
+    BlockShape.GHOST -> MaterialShapes.Ghostish.toShape()
+    BlockShape.PIXEL -> MaterialShapes.PixelCircle.toShape()
+    BlockShape.BOOM -> MaterialShapes.SoftBoom.toShape()
+}
+
+/** The five-pointed star Material does not have, point up, with soft corners. */
+private val StarPolygon: RoundedPolygon by lazy {
+    RoundedPolygon.star(numVerticesPerRadius = 5, innerRadius = 0.5f, rounding = CornerRounding(0.14f))
+        // Built with its first point to the right.
+        .transformed { x, y -> TransformResult(y, -x) }
+        .normalized()
 }
 
 /** A colour family as its four roles. */

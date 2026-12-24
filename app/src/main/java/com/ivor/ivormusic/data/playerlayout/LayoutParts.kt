@@ -28,9 +28,10 @@ enum class LayoutPart {
  * A block is put in a part by what it is first ([coreOf]); a button that is
  * none of those joins the part whose row it sits in (its middle inside that
  * part's vertical span), so Hero's Like beside the title goes with the title
- * and its shuffle under the play disc goes with the controls. Panels and
- * lyrics belong to no part: a panel is something others sit on, and lyrics
- * fill what is left, so neither is swapped.
+ * and its shuffle under the play disc goes with the controls. Panels, lyrics
+ * and the user's own pieces belong to no part: a panel is something others sit
+ * on, lyrics fill what is left, and no player has the user's own, so none of
+ * them is swapped.
  */
 object LayoutParts {
 
@@ -55,7 +56,8 @@ object LayoutParts {
             LayoutAction.COLLAPSE -> LayoutPart.TOP_BAR
             else -> null
         }
-        LayoutBlockKind.PANEL, LayoutBlockKind.LYRICS -> null
+        LayoutBlockKind.PANEL, LayoutBlockKind.LYRICS,
+        LayoutBlockKind.TEXT, LayoutBlockKind.PHOTO, LayoutBlockKind.SHAPE, LayoutBlockKind.STICKER -> null
     }
 
     /** Every block that is in a part, by part. Parts with no blocks are left out. */
@@ -130,11 +132,11 @@ object LayoutParts {
         if (from.width <= 0f || from.height <= 0f) return null
 
         // The free band the part may use: up to the nearest piece above and
-        // below it that shares its columns, panels aside.
+        // below it that shares its columns, panels and decorations aside.
         var ceiling = 0f
         var floor = 1f
         layout.blocks.forEach { other ->
-            if (other.id in mineIds || other.kind == LayoutBlockKind.PANEL) return@forEach
+            if (other.id in mineIds || other.kind == LayoutBlockKind.PANEL || other.kind.isOwn) return@forEach
             val left = other.x * aspect
             val right = other.right * aspect
             if (right <= region.left || left >= region.right) return@forEach

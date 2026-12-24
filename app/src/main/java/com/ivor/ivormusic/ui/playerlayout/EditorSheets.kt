@@ -48,9 +48,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -126,6 +129,10 @@ internal fun LayoutBlockKind.label(): String = stringResource(
         LayoutBlockKind.VISUALIZER -> R.string.cpl_block_visualizer
         LayoutBlockKind.UP_NEXT -> R.string.cpl_block_up_next
         LayoutBlockKind.PANEL -> R.string.cpl_block_panel
+        LayoutBlockKind.TEXT -> R.string.cpl_block_text
+        LayoutBlockKind.PHOTO -> R.string.cpl_bg_photo
+        LayoutBlockKind.SHAPE -> R.string.cpl_cfg_shape
+        LayoutBlockKind.STICKER -> R.string.cpl_block_sticker
     }
 )
 
@@ -142,12 +149,19 @@ internal fun LayoutBlockKind.icon(): ImageVector = when (this) {
     LayoutBlockKind.VISUALIZER -> Icons.Rounded.GraphicEq
     LayoutBlockKind.UP_NEXT -> Icons.AutoMirrored.Rounded.QueueMusic
     LayoutBlockKind.PANEL -> Icons.Rounded.CropSquare
+    LayoutBlockKind.TEXT -> Icons.Rounded.TextFields
+    LayoutBlockKind.PHOTO -> Icons.Rounded.Image
+    LayoutBlockKind.SHAPE -> Icons.Rounded.Category
+    LayoutBlockKind.STICKER -> Icons.Rounded.EmojiEmotions
 }
 
 /** A block's name in the editor: a button is called by what it does. */
 @Composable
-internal fun LayoutBlock.editorLabel(): String =
-    if (kind == LayoutBlockKind.BUTTON) action.label() else kind.label()
+internal fun LayoutBlock.editorLabel(): String = when (kind) {
+    LayoutBlockKind.BUTTON -> action.label()
+    LayoutBlockKind.STICKER -> sticker.label()
+    else -> kind.label()
+}
 
 @Composable
 private fun BlockShape.label(): String = stringResource(
@@ -162,6 +176,15 @@ private fun BlockShape.label(): String = stringResource(
         BlockShape.SOFT_BURST -> R.string.cpl_shape_burst
         BlockShape.GEM -> R.string.cpl_shape_gem
         BlockShape.SUNNY -> R.string.cpl_shape_sunny
+        BlockShape.HEART -> R.string.cpl_shape_heart
+        BlockShape.STAR -> R.string.cpl_shape_star
+        BlockShape.DIAMOND -> R.string.cpl_shape_diamond
+        BlockShape.TRIANGLE -> R.string.cpl_shape_triangle
+        BlockShape.PUFFY -> R.string.cpl_shape_puffy
+        BlockShape.BUN -> R.string.cpl_shape_bun
+        BlockShape.GHOST -> R.string.cpl_shape_ghost
+        BlockShape.PIXEL -> R.string.cpl_shape_pixel
+        BlockShape.BOOM -> R.string.cpl_shape_boom
     }
 )
 

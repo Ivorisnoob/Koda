@@ -31,9 +31,44 @@ class PlayerLayoutCodecTest {
 
     @Test
     fun aPhotoCanNeverNameAPath() {
-        listOf("../secret.jpg", "a/b.jpg", "c:\\x.jpg", ".jpg", "photo.png").forEach {
+        listOf("../secret.jpg", "a/b.jpg", "c:\\x.jpg", ".jpg", "../x.png", "photo.gif").forEach {
             assertNull(it, BackgroundPaint(photo = it).sane().photo)
         }
+    }
+
+    @Test
+    fun ownPiecesSurviveARoundTrip() {
+        fun piece(kind: LayoutBlockKind) = LayoutBlock(kind.id, kind, 0.1f, 0.1f, 0.5f, 0.25f)
+        val layout = PlayerLayout(
+            id = "a",
+            name = "Mine",
+            blocks = listOf(
+                piece(LayoutBlockKind.TEXT).copy(text = "On repeat\n{title}", font = LayoutFont.HANDWRITTEN),
+                piece(LayoutBlockKind.PHOTO).copy(photo = "abc-1.png", shape = BlockShape.STAR, action = LayoutAction.LIKE),
+                piece(LayoutBlockKind.SHAPE).copy(shape = BlockShape.GHOST, look = ButtonLook.OUTLINED),
+                piece(LayoutBlockKind.STICKER).copy(sticker = LayoutSticker.CAT_SLEEPING),
+            ),
+        )
+        assertEquals(layout, PlayerLayoutCodec.decodeOne(PlayerLayoutCodec.encodeOne(layout)))
+        val sneaky = layout.copy(blocks = listOf(piece(LayoutBlockKind.PHOTO).copy(photo = "../a.png")))
+        assertNull(PlayerLayoutCodec.decodeOne(PlayerLayoutCodec.encodeOne(sneaky))?.blocks?.single()?.photo)
+    }
+
+    /** What this misses is deleted from the phone. */
+    @Test
+    fun everyPictureOnALayoutCountsAsUsed() {
+        val photo = LayoutBlock("p", LayoutBlockKind.PHOTO, 0f, 0f, 0.5f, 0.5f, photo = "on.jpg")
+        val layouts = listOf(
+            PlayerLayout("a", "A", blocks = listOf(photo)),
+            PlayerLayout("b", "B", paint = BackgroundPaint(photo = "behind.jpg")),
+        )
+        assertEquals(setOf("on.jpg", "behind.jpg"), LayoutPhotos.usedBy(layouts))
+    }
+
+    @Test
+    fun textNamesTheSongOnce() {
+        val filled = LayoutText.fill("{Title} by {artist} {nope}") { if (it == SongWord.TITLE) "{artist}" else "Ann" }
+        assertEquals("{artist} by Ann {nope}", filled)
     }
 
     @Test

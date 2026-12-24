@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.min
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.PlayerStyle
 import com.ivor.ivormusic.data.ThemePreferences
+import com.ivor.ivormusic.data.playerlayout.BlockEffects
 import com.ivor.ivormusic.data.playerlayout.BlockShape
 import com.ivor.ivormusic.data.playerlayout.ButtonLook
 import com.ivor.ivormusic.data.playerlayout.LayoutAction
@@ -96,8 +97,10 @@ import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutBlockKind
 import com.ivor.ivormusic.data.playerlayout.LayoutColor
 import com.ivor.ivormusic.data.playerlayout.LayoutHistory
+import com.ivor.ivormusic.data.playerlayout.LayoutPhotos
 import com.ivor.ivormusic.data.playerlayout.LayoutPreset
 import com.ivor.ivormusic.data.playerlayout.LayoutSkin
+import com.ivor.ivormusic.data.playerlayout.LayoutTextAlign
 import com.ivor.ivormusic.data.playerlayout.PlayerLayout
 import com.ivor.ivormusic.data.playerlayout.PlayerLayoutPresets
 import com.ivor.ivormusic.data.playerlayout.PlayerLayoutStore
@@ -270,6 +273,8 @@ private fun PlayerLayoutEditor(
     // [0] the editor's root, [1] the editing layer inside the scaled player.
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(2) }
     var showBackground by remember { mutableStateOf(false) }
+    // The text piece just added, which asks for its words straight away.
+    var wordsFor by remember { mutableStateOf<String?>(null) }
     var showRename by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     // A new layout opens on the "start from" picker, with the player it came
@@ -325,7 +330,7 @@ private fun PlayerLayoutEditor(
     // New pieces wear the look most of the layout already wears, so a
     // seek bar added to a layout started from Hero is Hero's.
     val dominantSkin = draft.blocks
-        .filter { it.kind != LayoutBlockKind.PANEL }
+        .filter { it.kind != LayoutBlockKind.PANEL && !it.kind.isOwn }
         .groupingBy { it.skin }.eachCount()
         .maxByOrNull { it.value }?.key ?: LayoutSkin.KODA
 
@@ -344,7 +349,14 @@ private fun PlayerLayoutEditor(
         LayoutBlockKind.VISUALIZER -> DpSize(areaWidthDp - 40.dp, 88.dp)
         LayoutBlockKind.UP_NEXT -> DpSize(areaWidthDp - 40.dp, 72.dp)
         LayoutBlockKind.PANEL -> DpSize(areaWidthDp - 32.dp, 160.dp)
+        LayoutBlockKind.TEXT -> DpSize(areaWidthDp * 0.7f, 64.dp)
+        LayoutBlockKind.PHOTO -> DpSize(areaWidthDp * 0.5f, areaWidthDp * 0.5f)
+        LayoutBlockKind.SHAPE -> DpSize(120.dp, 120.dp)
+        LayoutBlockKind.STICKER ->
+            if (entry.sticker?.isCat == true) DpSize(168.dp, 136.dp) else DpSize(104.dp, 104.dp)
     }
+
+    val sampleWords = stringResource(R.string.cpl_text_sample)
 
     /** The block [entry] adds, centred on [at] in the safe area's pixels (the middle when null). */
     fun newBlock(entry: AddEntry, at: Offset?): LayoutBlock {
@@ -361,7 +373,7 @@ private fun PlayerLayoutEditor(
             y = center.y / heightPx - height / 2f,
             width = width,
             height = height,
-            skin = if (entry.kind == LayoutBlockKind.PANEL) LayoutSkin.KODA else dominantSkin,
+            skin = if (entry.kind == LayoutBlockKind.PANEL || entry.kind.isOwn) LayoutSkin.KODA else dominantSkin,
         )
         return when {
             entry.kind == LayoutBlockKind.BUTTON && entry.action == LayoutAction.PLAY_PAUSE ->
@@ -375,17 +387,24 @@ private fun PlayerLayoutEditor(
                 base.copy(action = entry.action ?: base.action, look = ButtonLook.TONAL, color = LayoutColor.PRIMARY)
             entry.kind == LayoutBlockKind.TRANSPORT ->
                 base.copy(look = ButtonLook.TONAL, color = LayoutColor.PRIMARY)
+            entry.kind == LayoutBlockKind.TEXT ->
+                base.copy(text = sampleWords, color = LayoutColor.NEUTRAL, align = LayoutTextAlign.CENTER)
+            entry.kind == LayoutBlockKind.SHAPE -> base.copy(look = ButtonLook.FILLED)
+            entry.sticker != null -> base.copy(
+                sticker = entry.sticker,
+                // The die-cut edge that makes it a sticker. Not on the cat,
+                // whose every frame would have to be cut out again.
+                effects = if (entry.sticker.isCat) BlockEffects() else BlockEffects(outline = 3f),
+            )
             else -> base
         }.clampedToArea()
     }
 
-    /** Puts [entry] on the screen, centred on [at], and lets it grow into place. */
-    fun addEntry(entry: AddEntry, at: Offset? = null) {
-        if (areaWidthPx <= 0f || areaHeightPx <= 0f) return
-        val block = newBlock(entry, at)
+    /** Puts [block] on the screen and lets it grow into place. */
+    fun place(block: LayoutBlock) {
         // A card is something to put things on, so it goes under them.
         commit(
-            if (entry.kind == LayoutBlockKind.PANEL) {
+            if (block.kind == LayoutBlockKind.PANEL) {
                 draft.copy(blocks = listOf(block) + draft.blocks)
             } else {
                 draft.plusBlock(block)
@@ -395,6 +414,39 @@ private fun PlayerLayoutEditor(
         showAdd = false
         arrivingId = block.id
         selectedId = block.id
+    }
+
+    // Where the photo being chosen goes; it is only added once there is one.
+    val photoAt = remember { arrayOfNulls<Offset>(1) }
+    val choosePhoto = rememberPiecePhotoPicker { name, aspect ->
+        val spot = newBlock(AddEntry(LayoutBlockKind.PHOTO), photoAt[0])
+        // Its own proportions, about the same middle.
+        val side = areaWidthPx * 0.6f
+        val width = (if (aspect >= 1f) side else side * aspect) / areaWidthPx
+        val height = (if (aspect >= 1f) side / aspect else side) / areaHeightPx
+        place(
+            spot.copy(
+                photo = name,
+                shape = if (LayoutPhotos.isCutOut(name)) BlockShape.SQUARE else spot.shape,
+                x = spot.x + (spot.width - width) / 2f,
+                y = spot.y + (spot.height - height) / 2f,
+                width = width,
+                height = height,
+            ).clampedToArea()
+        )
+    }
+
+    /** Adds [entry], centred on [at] in the safe area's pixels (the middle when null). */
+    fun addEntry(entry: AddEntry, at: Offset? = null) {
+        if (areaWidthPx <= 0f || areaHeightPx <= 0f) return
+        if (entry.kind == LayoutBlockKind.PHOTO) {
+            photoAt[0] = at
+            choosePhoto()
+            return
+        }
+        val block = newBlock(entry, at)
+        place(block)
+        if (block.kind == LayoutBlockKind.TEXT) wordsFor = block.id
     }
 
     /** The fix for a screen that cannot play or pause: a big play button low and central. */
@@ -709,6 +761,16 @@ private fun PlayerLayoutEditor(
                 haptics.confirm()
             },
             onDismiss = { showStartFrom = false }
+        )
+    }
+    wordsFor?.let { id -> draft.blocks.firstOrNull { it.id == id } }?.let { block ->
+        TextPieceDialog(
+            text = block.text,
+            onDone = {
+                wordsFor = null
+                commit(draft.withBlock(block.copy(text = it)))
+            },
+            onDismiss = { wordsFor = null }
         )
     }
     if (showBackground) {

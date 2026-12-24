@@ -30,7 +30,8 @@ data class PlayerLayout(
         get() = blocks.any {
             it.kind == LayoutBlockKind.TRANSPORT ||
                 (it.kind == LayoutBlockKind.BUTTON && it.action == LayoutAction.PLAY_PAUSE) ||
-                (it.kind == LayoutBlockKind.COVER && it.action == LayoutAction.PLAY_PAUSE)
+                (it.kind == LayoutBlockKind.COVER && it.action == LayoutAction.PLAY_PAUSE) ||
+                (it.kind.isOwn && it.action == LayoutAction.PLAY_PAUSE)
         }
 
     companion object {
@@ -121,14 +122,29 @@ enum class LayoutBlockKind(val id: String) {
     /** A floating toolbar of actions with Like as its button. */
     TOOLBAR("toolbar"),
     /** The time read out as text. */
-    TIME("time");
+    TIME("time"),
+    /** The user's own words, which can name the song. */
+    TEXT("text"),
+    /** A picture of the user's, cut to a shape. */
+    PHOTO("photo"),
+    /** A shape in a colour. A [PANEL] is a card to put things on; this is a thing. */
+    SHAPE("shape"),
+    /** One of Koda's drawings. */
+    STICKER("sticker");
+
+    /**
+     * Something the user brought rather than part of a player: it has no
+     * player's version of itself, belongs to no part the simple editor swaps,
+     * and does nothing when tapped until it is told to.
+     */
+    val isOwn: Boolean get() = this == TEXT || this == PHOTO || this == SHAPE || this == STICKER
 
     /**
      * Whether this kind runs to the screen's edge when it touches the edge of
      * the safe area. A cover or a panel can sit under the status bar; a button
      * under the navigation bar could not be pressed.
      */
-    val bleeds: Boolean get() = this == COVER || this == PANEL
+    val bleeds: Boolean get() = this == COVER || this == PANEL || this == PHOTO || this == SHAPE
 
     companion object {
         fun fromId(id: String?): LayoutBlockKind? = entries.firstOrNull { it.id == id }
@@ -168,6 +184,9 @@ enum class LayoutAction(val id: String) {
 
         /** What a tap on the cover can do. Double tap stays the ten-second seek. */
         val forCover: List<LayoutAction> = listOf(NONE, PLAY_PAUSE, LYRICS, QUEUE, OPTIONS)
+
+        /** What a tap on one of the user's own pieces can do. */
+        val forOwn: List<LayoutAction> = listOf(NONE) + forButtons
     }
 }
 
@@ -209,7 +228,16 @@ enum class BlockShape(val id: String) {
     ARCH("arch"),
     SOFT_BURST("soft_burst"),
     GEM("gem"),
-    SUNNY("sunny");
+    SUNNY("sunny"),
+    HEART("heart"),
+    STAR("star"),
+    DIAMOND("diamond"),
+    TRIANGLE("triangle"),
+    PUFFY("puffy"),
+    BUN("bun"),
+    GHOST("ghost"),
+    PIXEL("pixel"),
+    BOOM("boom");
 
     /** A Material shape that only reads as itself in a square. */
     val isPolygon: Boolean get() = this !in setOf(SQUARE, ROUNDED, ROUND)
@@ -369,6 +397,12 @@ data class LayoutBlock(
     val skin: LayoutSkin = LayoutSkin.KODA,
     /** Tilt, see-through and what is drawn round the piece, in any skin. */
     val effects: BlockEffects = BlockEffects(),
+    /** What a text piece says; see [LayoutText]. */
+    val text: String = "",
+    val font: LayoutFont = LayoutFont.BOLD,
+    /** A photo piece's picture: the name of a file in [LayoutPhotos], never a path. */
+    val photo: String? = null,
+    val sticker: LayoutSticker = LayoutSticker.HEART,
 ) {
     val right: Float get() = x + width
     val bottom: Float get() = y + height
@@ -386,7 +420,8 @@ data class LayoutBlock(
 
         fun defaultShape(kind: LayoutBlockKind): BlockShape = when (kind) {
             LayoutBlockKind.COVER -> BlockShape.ROUNDED
-            LayoutBlockKind.PANEL -> BlockShape.ROUNDED
+            LayoutBlockKind.PANEL, LayoutBlockKind.PHOTO -> BlockShape.ROUNDED
+            LayoutBlockKind.SHAPE -> BlockShape.HEART
             else -> BlockShape.ROUND
         }
     }

@@ -73,7 +73,13 @@ enum class CatMood {
  * description, and with animations removed it simply sits still.
  */
 @Composable
-fun KodaCat(mood: CatMood, modifier: Modifier = Modifier, height: Dp = catHeight()) {
+fun KodaCat(
+    mood: CatMood,
+    modifier: Modifier = Modifier,
+    height: Dp = catHeight(),
+    /** False for a picture of the cat: it holds still and takes no touch. */
+    live: Boolean = true,
+) {
     val scheme = MaterialTheme.colorScheme
     val coat = remember(scheme) { CatCoat.from(scheme) }
     val haptics = rememberKodaHaptics()
@@ -83,8 +89,8 @@ fun KodaCat(mood: CatMood, modifier: Modifier = Modifier, height: Dp = catHeight
     // Seconds since it appeared; read only while drawing. The start is a
     // moment with the eyes open, which is what stands when nothing moves.
     var time by remember { mutableFloatStateOf(STILL_MOMENT) }
-    LaunchedEffect(Unit) {
-        if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+    LaunchedEffect(live) {
+        if (!live || !ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
@@ -113,7 +119,8 @@ fun KodaCat(mood: CatMood, modifier: Modifier = Modifier, height: Dp = catHeight
                 scaleX = 1f + squash.value * 0.05f
                 scaleY = 1f - squash.value * 0.07f
             }
-            .pointerInput(mood) {
+            .pointerInput(mood, live) {
+                if (!live) return@pointerInput
                 detectTapGestures {
                     haptics.tick()
                     tappedAt = time

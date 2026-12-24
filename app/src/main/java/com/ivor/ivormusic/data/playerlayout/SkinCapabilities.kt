@@ -42,6 +42,11 @@ private fun LayoutBlock.kodaSettings(): Set<BlockSetting> = when (kind) {
     LayoutBlockKind.LYRICS, LayoutBlockKind.VISUALIZER, LayoutBlockKind.HEADER,
     LayoutBlockKind.TIME -> setOf(BlockSetting.INK)
     LayoutBlockKind.TOOLBAR -> emptySet()
+    LayoutBlockKind.TEXT -> setOf(BlockSetting.ACTION, BlockSetting.COLOR, BlockSetting.ALIGN)
+    LayoutBlockKind.PHOTO -> setOf(BlockSetting.ACTION, BlockSetting.SHAPE)
+    LayoutBlockKind.SHAPE -> setOf(BlockSetting.ACTION, BlockSetting.LOOK, BlockSetting.COLOR, BlockSetting.SHAPE)
+    LayoutBlockKind.STICKER ->
+        if (sticker.isCat) setOf(BlockSetting.ACTION) else setOf(BlockSetting.ACTION, BlockSetting.COLOR)
 }
 
 /** What the skin's own piece for this kind reads, or null when the skin draws Koda's block. */
@@ -138,6 +143,8 @@ fun LayoutBlock.lookGroups(): List<List<ButtonLook>> {
     val o = ButtonLook.OUTLINED
     val p = ButtonLook.PLAIN
     val all = listOf(listOf(f), listOf(t), listOf(o), listOf(p))
+    // A shape with nothing drawn would be nothing at all.
+    if (kind == LayoutBlockKind.SHAPE) return listOf(listOf(f, p), listOf(t), listOf(o))
     if (kind != LayoutBlockKind.BUTTON) return all
     return when (skin) {
         LayoutSkin.KODA, LayoutSkin.GESTURE, LayoutSkin.CANVAS -> all

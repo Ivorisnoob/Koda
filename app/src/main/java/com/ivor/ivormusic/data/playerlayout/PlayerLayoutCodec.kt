@@ -64,6 +64,12 @@ object PlayerLayoutCodec {
         put("swipe", block.swipeToSkip)
         put("skin", block.skin.id)
         if (block.effects != BlockEffects()) put("fx", encodeEffects(block.effects))
+        when (block.kind) {
+            LayoutBlockKind.TEXT -> put("text", block.text).put("font", block.font.id)
+            LayoutBlockKind.PHOTO -> block.photo?.let { put("photo", it) }
+            LayoutBlockKind.STICKER -> put("sticker", block.sticker.id)
+            else -> Unit
+        }
     }
 
     private fun encodePaint(paint: BackgroundPaint): JSONObject = JSONObject().apply {
@@ -152,6 +158,10 @@ object PlayerLayoutCodec {
             swipeToSkip = json.optBoolean("swipe", defaults.swipeToSkip),
             skin = LayoutSkin.fromId(json.optString("skin")),
             effects = decodeEffects(json.optJSONObject("fx")),
+            text = json.optString("text").take(LayoutText.MAX_LENGTH),
+            font = LayoutFont.fromId(json.optString("font")),
+            photo = json.optString("photo").takeIf(LayoutPhotos::isName),
+            sticker = LayoutSticker.fromId(json.optString("sticker")),
         ).clampedToArea()
     }
 
