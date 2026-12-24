@@ -536,7 +536,7 @@ class ThemePreferences(context: Context) {
             KEY_VIDEO_SHADERS_ENABLED, KEY_VIDEO_SHADER_PRESET, KEY_VIDEO_SHADERS_SHARPNESS,
             KEY_VIDEO_SHADERS_CONTRAST, KEY_VIDEO_SHADERS_BRIGHTNESS,
             KEY_VIDEO_SHADERS_SATURATION, KEY_VIDEO_SHADERS_HIGHLIGHTS,
-            KEY_VIDEO_SHADERS_CUSTOM_CODE,
+            KEY_VIDEO_SHADERS_CUSTOM_CODE, KEY_VIDEO_SHADER_CUSTOM_LIST,
             KEY_VIDEO_SHADER_LAYERS, KEY_VIDEO_SHADER_SAVED_LOOKS ->
                 _videoShaders.value = readVideoShaders()
             KEY_VIDEO_FEED_POSTS, KEY_VIDEO_FEED_LIVE, KEY_VIDEO_FEED_HIDE_WATCHED_HOME,
@@ -920,6 +920,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_VIDEO_SHADERS_SATURATION = "video_shaders_saturation"
         private const val KEY_VIDEO_SHADERS_HIGHLIGHTS = "video_shaders_highlights"
         private const val KEY_VIDEO_SHADERS_CUSTOM_CODE = "video_shaders_custom_code"
+        private const val KEY_VIDEO_SHADER_CUSTOM_LIST = "video_shader_custom_list"
         private const val KEY_FRAME_INTERPOLATION = "video_frame_interpolation"
         private const val KEY_FRAME_INTERPOLATION_MAX_FPS = "video_frame_interpolation_max_fps"
         private const val KEY_FRAME_INTERPOLATION_PLAYER_ON = "video_frame_interpolation_player_on"
@@ -1788,31 +1789,39 @@ class ThemePreferences(context: Context) {
      * the picture sliders. Written by the Video shaders page and the player's
      * settings panel; the player reads it fresh when it is built.
      */
-    fun readVideoShaders(): VideoShaderCustomization = VideoShaderCustomization(
-        masterEnabled = prefs.getBoolean(KEY_VIDEO_SHADERS_ENABLED, false),
+    fun readVideoShaders(): VideoShaderCustomization {
         // The stack, or the single look an install from before stacks stored.
-        layers = if (prefs.contains(KEY_VIDEO_SHADER_LAYERS)) {
+        val layers = if (prefs.contains(KEY_VIDEO_SHADER_LAYERS)) {
             ShaderLayer.decode(prefs.getString(KEY_VIDEO_SHADER_LAYERS, null))
         } else {
             VideoShaderPreset.fromId(prefs.getString(KEY_VIDEO_SHADER_PRESET, null))
                 .takeIf { it != VideoShaderPreset.NONE }
                 ?.let { listOf(ShaderLayer(it)) }
                 .orEmpty()
-        },
-        savedLooks = decodeSavedShaderLooks(prefs.getString(KEY_VIDEO_SHADER_SAVED_LOOKS, null)),
-        sharpness = prefs.getFloat(KEY_VIDEO_SHADERS_SHARPNESS, VideoShaderCustomization.SHARPNESS_OFF)
-            .coerceIn(VideoShaderCustomization.SHARPNESS_RANGE),
-        contrast = prefs.getFloat(KEY_VIDEO_SHADERS_CONTRAST, VideoShaderCustomization.NEUTRAL_CONTRAST)
-            .coerceIn(VideoShaderCustomization.CONTRAST_RANGE),
-        brightness = prefs.getFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, VideoShaderCustomization.NEUTRAL_BRIGHTNESS)
-            .coerceIn(VideoShaderCustomization.BRIGHTNESS_RANGE),
-        highlights = prefs.getFloat(KEY_VIDEO_SHADERS_HIGHLIGHTS, VideoShaderCustomization.NEUTRAL_HIGHLIGHTS)
-            .coerceIn(VideoShaderCustomization.HIGHLIGHTS_RANGE),
-        saturation = prefs.getFloat(KEY_VIDEO_SHADERS_SATURATION, VideoShaderCustomization.NEUTRAL_SATURATION)
-            .coerceIn(VideoShaderCustomization.SATURATION_RANGE),
-        customShaderSource = prefs.getString(KEY_VIDEO_SHADERS_CUSTOM_CODE, null)
-            ?: VideoShaderCustomization.DEFAULT_CUSTOM_SHADER
-    )
+        }
+        val custom = resolveCustomShaders(
+            storedList = prefs.getString(KEY_VIDEO_SHADER_CUSTOM_LIST, null),
+            legacySource = prefs.getString(KEY_VIDEO_SHADERS_CUSTOM_CODE, null),
+            layers = layers,
+            looks = decodeSavedShaderLooks(prefs.getString(KEY_VIDEO_SHADER_SAVED_LOOKS, null))
+        )
+        return VideoShaderCustomization(
+            masterEnabled = prefs.getBoolean(KEY_VIDEO_SHADERS_ENABLED, false),
+            layers = custom.layers,
+            customShaders = custom.shaders,
+            savedLooks = custom.looks,
+            sharpness = prefs.getFloat(KEY_VIDEO_SHADERS_SHARPNESS, VideoShaderCustomization.SHARPNESS_OFF)
+                .coerceIn(VideoShaderCustomization.SHARPNESS_RANGE),
+            contrast = prefs.getFloat(KEY_VIDEO_SHADERS_CONTRAST, VideoShaderCustomization.NEUTRAL_CONTRAST)
+                .coerceIn(VideoShaderCustomization.CONTRAST_RANGE),
+            brightness = prefs.getFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, VideoShaderCustomization.NEUTRAL_BRIGHTNESS)
+                .coerceIn(VideoShaderCustomization.BRIGHTNESS_RANGE),
+            highlights = prefs.getFloat(KEY_VIDEO_SHADERS_HIGHLIGHTS, VideoShaderCustomization.NEUTRAL_HIGHLIGHTS)
+                .coerceIn(VideoShaderCustomization.HIGHLIGHTS_RANGE),
+            saturation = prefs.getFloat(KEY_VIDEO_SHADERS_SATURATION, VideoShaderCustomization.NEUTRAL_SATURATION)
+                .coerceIn(VideoShaderCustomization.SATURATION_RANGE)
+        )
+    }
 
     fun setVideoShaders(customization: VideoShaderCustomization) {
         prefs.edit()
@@ -1827,7 +1836,9 @@ class ThemePreferences(context: Context) {
             .putFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, customization.brightness)
             .putFloat(KEY_VIDEO_SHADERS_SATURATION, customization.saturation)
             .putFloat(KEY_VIDEO_SHADERS_HIGHLIGHTS, customization.highlights)
-            .putString(KEY_VIDEO_SHADERS_CUSTOM_CODE, customization.customShaderSource)
+            // One of them under the old key too, for the same older builds.
+            .putString(KEY_VIDEO_SHADERS_CUSTOM_CODE, customization.legacyCustomSource)
+            .putString(KEY_VIDEO_SHADER_CUSTOM_LIST, encodeCustomShaders(customization.customShaders))
             .apply()
         _videoShaders.value = customization
     }

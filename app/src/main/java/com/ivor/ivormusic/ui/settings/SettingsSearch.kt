@@ -363,7 +363,18 @@ internal fun buildSettingsSearchIndex(
     ) { onOpenPage(SettingsPage.VIDEO_SHADERS) }
     entry(
         "video_shaders_custom", stringResource(R.string.sp_video_shaders_custom), stringResource(R.string.sp_video_shaders), Icons.Rounded.Code,
-        listOf("custom shader", "glsl", "code", "fragment shader", "editor", "write", "programmable")
+        listOf(
+            "custom shader", "glsl", "code", "fragment shader", "editor", "write", "programmable",
+            "my shaders", "rename shader", "duplicate shader", "delete shader", "export shader", "share shader"
+        )
+    ) { onOpenPage(SettingsPage.VIDEO_SHADERS) }
+    entry(
+        "video_shaders_new", stringResource(R.string.vs_custom_new), stringResource(R.string.sp_video_shaders), Icons.Rounded.Code,
+        listOf("add shader", "create shader", "glsl", "template")
+    ) { onOpenPage(SettingsPage.VIDEO_SHADERS) }
+    entry(
+        "video_shaders_import", stringResource(R.string.vs_custom_import), stringResource(R.string.sp_video_shaders), Icons.Rounded.Code,
+        listOf("import shader", "load shader", "glsl", "frag", "file")
     ) { onOpenPage(SettingsPage.VIDEO_SHADERS) }
     entry(
         "video_feed", stringResource(R.string.cz_video_feed), stringResource(R.string.st_group_video), Icons.Rounded.PlayCircle,

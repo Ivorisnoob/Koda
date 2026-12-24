@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Audiotrack
 import com.ivor.ivormusic.service.FrameInterpolationStatus
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.ClosedCaptionOff
@@ -101,6 +103,8 @@ import com.ivor.ivormusic.data.VideoChapter
 import com.ivor.ivormusic.data.VideoItem
 import com.ivor.ivormusic.data.PlayerTrackOption
 import com.ivor.ivormusic.data.VideoQuality
+import com.ivor.ivormusic.data.CustomVideoShader
+import com.ivor.ivormusic.data.ShaderLayer
 import com.ivor.ivormusic.data.VideoShaderCustomization
 import com.ivor.ivormusic.data.VideoShaderPreset
 import kotlinx.coroutines.delay
@@ -627,6 +631,10 @@ fun VideoPlayerContent(
     // Playback-settings sheet state
     val videoShaders by viewModel.videoShaders.collectAsState()
     val videoShadersInstalled by viewModel.videoShadersInstalled.collectAsState()
+    // Here rather than in the panel, which is another one when the phone turns:
+    // a shader being written has to outlive it.
+    val customShaders = rememberCustomShaderActions(videoShaders, viewModel::setVideoShaders)
+    CustomShaderDialogs(videoShaders, customShaders)
     var showPlaybackSettings by remember { mutableStateOf(false) }
     val playbackSettingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     fun openPlaybackSettings(deck: SettingsPicker) {
@@ -1725,6 +1733,7 @@ fun VideoPlayerContent(
             videoShadersInstalled = videoShadersInstalled,
             onVideoShadersPreview = viewModel::previewVideoShaders,
             onVideoShadersChanged = viewModel::setVideoShaders,
+            customShaders = customShaders,
             // Picking a language leaves the panel open, as a quality does: in
             // fullscreen the captions appear beside it, and the style below is
             // judged on them.
@@ -1934,6 +1943,7 @@ private fun PlayerSettingsSections(
     /** A slider mid-drag: drawn, not stored. */
     onVideoShadersPreview: (VideoShaderCustomization) -> Unit,
     onVideoShadersChanged: (VideoShaderCustomization) -> Unit,
+    customShaders: CustomShaderActions,
     captions: CaptionsDeckState,
     onCaptionSelected: (CaptionTrack?) -> Unit,
     onTranslateCaptions: (String) -> Unit,
@@ -2229,7 +2239,8 @@ private fun PlayerSettingsSections(
                             settings = videoShaders,
                             installed = videoShadersInstalled,
                             onPreview = onVideoShadersPreview,
-                            onChange = onVideoShadersChanged
+                            onChange = onVideoShadersChanged,
+                            customShaders = customShaders
                         )
 
                         SettingsPicker.CAPTIONS -> CaptionsDeck(
@@ -3280,6 +3291,9 @@ internal fun formatChapterTime(millis: Long): String {
  * A preset is stored on the tap. A slider is drawn as it moves and stored when
  * the finger lifts ([ShaderPictureSliders]). The reset sits beside the switch
  * and only while there is something to reset, as the speed deck's does.
+ *
+ * The user's own shaders are cells after the built-in ones, then a cell that
+ * starts another and one that opens the list with the rest of what can be done.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -3287,7 +3301,8 @@ private fun ShaderDeck(
     settings: VideoShaderCustomization,
     installed: Boolean,
     onPreview: (VideoShaderCustomization) -> Unit,
-    onChange: (VideoShaderCustomization) -> Unit
+    onChange: (VideoShaderCustomization) -> Unit,
+    customShaders: CustomShaderActions
 ) {
     // The switch in Settings was turned on under this video: the stage joins
     // the next player, and presets shown now would draw nothing.
@@ -3377,8 +3392,8 @@ private fun ShaderDeck(
             )
         } else {
             ShaderCombineHint(settings = settings, modifier = Modifier.padding(bottom = 2.dp))
-            SettingsGrid(
-                VideoShaderPreset.entries.map { preset ->
+            val looks = VideoShaderPreset.entries.filter { it != VideoShaderPreset.CUSTOM }
+                .map<VideoShaderPreset, @Composable (Modifier) -> Unit> { preset ->
                     { modifier ->
                         val position = settings.layers.indexOfFirst { it.preset == preset }
                         val selected = if (preset == VideoShaderPreset.NONE) {
@@ -3386,7 +3401,7 @@ private fun ShaderDeck(
                         } else {
                             position >= 0
                         }
-                        val stacks = preset != VideoShaderPreset.NONE && preset != VideoShaderPreset.CUSTOM
+                        val stacks = preset != VideoShaderPreset.NONE
                         PresetCell(
                             icon = preset.icon,
                             label = stringResource(preset.titleRes),
@@ -3398,7 +3413,7 @@ private fun ShaderDeck(
                                 // In a stack, a tap on one of its looks keeps that one alone.
                                 if (!selected || settings.isCombined) {
                                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    onChange(settings.withOnly(preset))
+                                    customShaders.apply { it.withOnly(preset) }
                                 }
                             },
                             onLongClickLabel = if (stacks) {
@@ -3408,9 +3423,9 @@ private fun ShaderDeck(
                             },
                             onLongClick = if (stacks) {
                                 {
-                                    if (settings.canAdd(preset)) {
+                                    if (settings.canAdd(ShaderLayer(preset))) {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onChange(settings.withToggled(preset))
+                                        customShaders.apply { it.withToggled(ShaderLayer(preset)) }
                                     } else {
                                         haptics.performHapticFeedback(HapticFeedbackType.Reject)
                                     }
@@ -3421,7 +3436,50 @@ private fun ShaderDeck(
                         )
                     }
                 }
+            val own = settings.customShaders.map<CustomVideoShader, @Composable (Modifier) -> Unit> { shader ->
+                { modifier ->
+                    val position = settings.layers.indexOfFirst { it.customId == shader.id }
+                    PresetCell(
+                        icon = shader.icon,
+                        label = shader.displayName(),
+                        selected = position >= 0,
+                        order = if (settings.isCombined && position >= 0) position + 1 else null,
+                        modifier = modifier,
+                        onClick = { customShaders.use(shader) },
+                        onLongClickLabel = stringResource(
+                            if (position >= 0) R.string.vs_layer_remove else R.string.vs_layer_add
+                        ),
+                        onLongClick = { customShaders.toggle(shader) }
+                    )
+                }
+            }
+            val more = listOf<@Composable (Modifier) -> Unit>(
+                { modifier ->
+                    PresetCell(
+                        icon = Icons.Rounded.Add,
+                        label = stringResource(R.string.vs_custom_cell_new),
+                        selected = false,
+                        modifier = modifier,
+                        onClick = {
+                            haptics.subtle()
+                            customShaders.create()
+                        }
+                    )
+                },
+                { modifier ->
+                    PresetCell(
+                        icon = Icons.Rounded.Tune,
+                        label = stringResource(R.string.vs_custom_cell_manage),
+                        selected = false,
+                        modifier = modifier,
+                        onClick = {
+                            haptics.subtle()
+                            customShaders.managing = true
+                        }
+                    )
+                }
             )
+            SettingsGrid(looks + own + more)
             // Below the grid, so a row appearing never moves a tile under a finger.
             ShaderLayerStrengths(
                 settings = settings,
@@ -3432,6 +3490,7 @@ private fun ShaderDeck(
             SavedShaderLooks(
                 settings = settings,
                 onChange = onChange,
+                onApply = { look -> customShaders.apply { it.applying(look) } },
                 modifier = Modifier.padding(top = 6.dp)
             )
         }

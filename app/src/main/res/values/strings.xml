@@ -2761,7 +2761,7 @@
     <string name="si_video_shaders">Draws every video frame through a shader on your phone\'s graphics chip. Pick a preset, tune sharpness and colour, or write a shader of your own. It uses a little more battery, and HDR videos play in standard range while it is on.</string>
     <string name="sp_video_shaders_presets">Preset</string>
     <string name="sp_video_shaders_picture">Picture</string>
-    <string name="sp_video_shaders_custom">Custom shader</string>
+    <string name="sp_video_shaders_custom">Custom shaders</string>
     <string name="sp_video_shaders_custom_sub">Write a GLSL ES fragment shader or start from an example. Applying it makes it the Custom preset.</string>
     <string name="sp_video_shaders_custom_guide">Read the frame from uTex at vTexCoord and write the colour to gl_FragColor. uResolution is the frame size in pixels and uTime a clock in seconds.</string>
     <string name="sp_video_shaders_custom_template">Start from</string>
@@ -2770,6 +2770,42 @@
     <string name="sp_video_shaders_custom_ready">Compiled. Custom is now the preset.</string>
     <string name="sp_video_shaders_custom_error">This shader did not compile</string>
     <string name="cz_video_shaders_off">Off</string>
+
+    <!-- The user's own shaders, in Settings and in the player's settings panel -->
+    <string name="vs_custom_sub">Write GLSL ES fragment shaders, or import ones you were sent, and use them like any other look. Touch and hold one to add it on top.</string>
+    <string name="vs_custom_guide_strength">Read uStrength too and the shader gets a Strength slider.</string>
+    <string name="vs_custom_new">New shader</string>
+    <string name="vs_custom_new_sub">Starts from a small one that works</string>
+    <string name="vs_custom_import">Import shader</string>
+    <string name="vs_custom_import_sub">From a .glsl, .frag or text file</string>
+    <!-- Two cells in the player's panel, each a quarter of it wide -->
+    <string name="vs_custom_cell_new">New</string>
+    <string name="vs_custom_cell_manage">My shaders</string>
+    <string name="vs_custom_on">On</string>
+    <string name="vs_custom_ready">Tap to use</string>
+    <string name="vs_custom_draft">Draft. Tap to finish it.</string>
+    <string name="vs_custom_edited">Has edits that are not in use yet</string>
+    <!-- What a new shader is called until it is given a name. Numbered when it is taken: "My shader 2". -->
+    <string name="vs_custom_default_name">My shader</string>
+    <string name="vs_custom_edit_title">Edit shader</string>
+    <string name="vs_custom_save_use">Save and use</string>
+    <string name="vs_custom_discard">Discard edits</string>
+    <string name="vs_custom_kept">Your text is kept as a draft. It can be used once it compiles.</string>
+    <string name="vs_custom_too_long">A shader can be at most %1$d characters long.</string>
+    <string name="vs_custom_duplicate">Duplicate</string>
+    <string name="vs_custom_export">Save to file</string>
+    <string name="vs_custom_exported">Shader saved</string>
+    <string name="vs_custom_export_failed">Couldn\'t save the shader</string>
+    <string name="vs_custom_rename_title">Rename shader</string>
+    <string name="vs_custom_import_failed">Couldn\'t import that file</string>
+    <string name="vs_custom_import_unreadable">Koda wasn\'t able to open it. Try copying it to this device first.</string>
+    <string name="vs_custom_import_not_text">There is no shader text in it.</string>
+    <string name="vs_custom_full_title">No room for another shader</string>
+    <string name="vs_custom_full">Koda keeps up to %1$d. Delete one to add another.</string>
+    <plurals name="vs_custom_delete_looks">
+        <item quantity="one">%d of your looks uses it. It will be taken out of that look, and the look goes too if nothing else is in it.</item>
+        <item quantity="other">%d of your looks use it. It will be taken out of them, and a look with nothing else in it goes too.</item>
+    </plurals>
 
     <!-- The picture sliders, in Settings and in the player's settings panel -->
     <string name="vs_sharpen">Sharpen</string>
