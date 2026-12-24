@@ -37,7 +37,11 @@ fun pickStartingVideoQuality(
     }
 
     if (preferred == ThemePreferences.VIDEO_QUALITY_AUTO) {
-        return options.firstOrNull { height(it.resolution) > 0 } ?: options.first()
+        // The entry that follows the connection when the video has one, else the
+        // best this panel can show.
+        return options.firstOrNull { it.renditions.isNotEmpty() }
+            ?: options.firstOrNull { height(it.resolution) > 0 }
+            ?: options.first()
     }
     val targetHeight = height(preferred)
     return options.firstOrNull { height(it.resolution) in 1..targetHeight }

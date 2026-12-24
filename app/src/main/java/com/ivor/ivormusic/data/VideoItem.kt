@@ -360,6 +360,11 @@ data class VideoQuality(
     val width: Int = 0,
     val height: Int = 0,
     val frameRate: Int = 0,
+    /**
+     * Set only on a finished video's "Auto" entry: the renditions the player
+     * moves between as the connection changes. See [autoVideoQualities].
+     */
+    val renditions: List<VideoRendition> = emptyList(),
 ) {
     val isHdr: Boolean get() = dynamicRange != VideoDynamicRange.SDR
 
@@ -549,6 +554,12 @@ data class VideoStreamResult(
      * soundtrack stay independent choices.
      */
     val audioTracks: List<YouTubeAudioTrack> = emptyList(),
+    /**
+     * The "Auto" entries, HDR first, for the one surface that can adapt: the
+     * video player. Kept out of [qualities] because Shorts, card previews and
+     * downloads read that list too, and each needs one file it can name.
+     */
+    val autoQualities: List<VideoQuality> = emptyList(),
 )
 
 /** What YouTube says a soundtrack is, from the `acont` entry of its xtags. */

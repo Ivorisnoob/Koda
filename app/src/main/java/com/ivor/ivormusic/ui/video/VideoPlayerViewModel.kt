@@ -462,6 +462,15 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     private val _currentQuality = MutableStateFlow<VideoQuality?>(null)
     val currentQuality: StateFlow<VideoQuality?> = _currentQuality
 
+    /** The frame on screen, which on Auto says which rendition is playing. */
+    private val _frameSize = MutableStateFlow(0 to 0)
+
+    /** What Auto has settled on for now, e.g. "720p"; null on a fixed quality. */
+    val autoPlayingLabel: StateFlow<String?> =
+        combine(_currentQuality, _frameSize) { quality, (width, height) ->
+            quality?.renditions?.firstOrNull { it.width == width && it.height == height }?.label
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val notInterestedRepository =
         com.ivor.ivormusic.data.NotInterestedRepository(context)
 
@@ -1031,7 +1040,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                 } else if (enabled && !current.isHdr) {
                     val streamResult = videoLoader.resolveStreams(video.videoId)
                     if (_currentVideo.value?.videoId != video.videoId) return@collect
-                    _availableQualities.value = streamResult.qualities
+                    _availableQualities.value = streamResult.autoQualities + streamResult.qualities
                     applyYouTubeAudioTracks(streamResult.audioTracks)
                 }
             }
@@ -1219,6 +1228,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     val ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
                     _videoAspectRatio.value = ratio
+                    _frameSize.value = videoSize.width to videoSize.height
                     // Backstop for the parse-time read: authoritative, but
                     // only available once a frame has decoded.
                     _isPortraitVideo.value = ratio < 1f
@@ -1534,7 +1544,12 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                         pipelineInstalled = playerHasInterpolation,
                         currentVideoId = _currentVideo.value?.videoId,
                         qualityKey = quality?.let {
-                            "${it.resolution}|${it.width}x${it.height}@${it.frameRate}|${it.dynamicRange}"
+                            // Auto names no size of its own, and what a phone
+                            // can keep up with depends on the one playing.
+                            val size = player.videoFormat?.takeIf { _ -> it.renditions.isNotEmpty() }
+                                ?.let { playing -> "${playing.width}x${playing.height}" }
+                                ?: "${it.width}x${it.height}"
+                            "${it.resolution}|$size@${it.frameRate}|${it.dynamicRange}"
                         },
                         isLive = _isLive.value,
                         isHdr = quality?.isHdr == true,
@@ -1738,7 +1753,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             KLog.w("VideoPlayerVM", "Re-resolve failed for ${video.videoId}", e)
             VideoStreamResult(emptyList())
         }
-        val qualities = streamResult.qualities
+        val qualities = streamResult.autoQualities + streamResult.qualities
         if (_currentVideo.value?.videoId != video.videoId) {
             _isLoading.value = false
             return true
@@ -2850,6 +2865,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         // the same snap the parse-time read exists to avoid, just one video
         // late. 16:9 is the right thing to show while the shape is unknown.
         _videoAspectRatio.value = null
+        _frameSize.value = 0 to 0
 
         // Speed carries over like YouTube: the rate the user last picked is
         // re-applied to the next video. Live broadcasts always play at 1x
@@ -2946,7 +2962,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         result: VideoStreamResult,
         resume: com.ivor.ivormusic.video.VideoResume,
     ) {
-        val qualities = result.qualities
+        val qualities = result.autoQualities + result.qualities
         _availableQualities.value = qualities
         _seekPreview.value = result.seekPreview
         // Held now, published once a quality is loaded: the menu depends on
@@ -3091,14 +3107,32 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                 // preventing A/V desync when they don't begin at the same time.
                 // The merged source reports the *video* item's MediaItem, which
                 // is why the metadata rides on that one.
-                val videoSource = ProgressiveMediaSource.Factory(dataSourceFactory)
-                    .createMediaSource(
-                        cachedProgressiveMediaItem(
-                            uri = quality.url,
-                            stream = VideoPlaybackCacheStream.VIDEO,
-                            fallbackVariant = quality.cacheVariant,
+                val videoSource = if (quality.renditions.isNotEmpty()) {
+                    val videoId = _currentVideo.value?.videoId
+                    com.ivor.ivormusic.video.adaptiveVideoSource(
+                        renditions = quality.renditions,
+                        mediaItem = nowPlayingMediaItem(quality.url),
+                        dataSourceFactory = dataSourceFactory,
+                    ) { rendition ->
+                        videoId?.let {
+                            videoPlaybackCacheKey(
+                                videoId = it,
+                                stream = VideoPlaybackCacheStream.VIDEO,
+                                sourceUrl = rendition.url,
+                                fallbackVariant = "${rendition.label}-${rendition.codecs}",
+                            )
+                        }
+                    }
+                } else {
+                    ProgressiveMediaSource.Factory(dataSourceFactory)
+                        .createMediaSource(
+                            cachedProgressiveMediaItem(
+                                uri = quality.url,
+                                stream = VideoPlaybackCacheStream.VIDEO,
+                                fallbackVariant = quality.cacheVariant,
+                            )
                         )
-                    )
+                }
                 val audioSource = ProgressiveMediaSource.Factory(dataSourceFactory)
                     .createMediaSource(
                         cachedProgressiveMediaItem(

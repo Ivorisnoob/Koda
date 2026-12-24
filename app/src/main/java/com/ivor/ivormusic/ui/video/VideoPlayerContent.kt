@@ -265,6 +265,7 @@ fun VideoPlayerContent(
     val liveChatRestriction by liveSession.chatRestriction.collectAsState()
 
     val selectableQualities by viewModel.selectableQualities.collectAsState()
+    val autoPlayingLabel by viewModel.autoPlayingLabel.collectAsState()
 
     // "Listen as music" migrates into MusicService, which resolves YouTube
     // audio streams: live broadcasts, device files and one-off external
@@ -1652,6 +1653,7 @@ fun VideoPlayerContent(
             isLoading = isLoading,
             qualities = selectableQualities,
             currentQuality = currentQuality,
+            autoPlayingLabel = autoPlayingLabel,
             onQualitySelected = { viewModel.setQuality(it) },
             audioTracks = audioTracks,
             onAudioTrackSelected = { viewModel.setAudioTrack(it) },
@@ -1887,6 +1889,8 @@ private fun PlayerSettingsSections(
     isLoading: Boolean,
     qualities: List<VideoQuality>,
     currentQuality: VideoQuality?,
+    /** The quality Auto is showing right now, or null when a fixed one is chosen. */
+    autoPlayingLabel: String?,
     onQualitySelected: (VideoQuality) -> Unit,
     /**
      * Audio tracks to choose between: a device file's own tracks, or a YouTube
@@ -2186,7 +2190,9 @@ private fun PlayerSettingsSections(
                                         { modifier ->
                                             val selected = isQualitySelected(quality)
                                             DeckCell(
-                                                label = if (showDynamicRangePicker) {
+                                                label = if (selected && autoPlayingLabel != null) {
+                                                    stringResource(R.string.vpc_quality_auto_now, autoPlayingLabel)
+                                                } else if (showDynamicRangePicker) {
                                                     quality.resolution
                                                 } else {
                                                     quality.displayLabel

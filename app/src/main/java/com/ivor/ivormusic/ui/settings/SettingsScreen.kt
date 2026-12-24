@@ -1695,7 +1695,7 @@ fun SettingsScreen(
 
 /** Human-readable label for a stored default video quality value. */
 internal fun videoQualityLabel(value: String): String =
-    if (value == ThemePreferences.VIDEO_QUALITY_AUTO) "Auto (Highest)" else value
+    if (value == ThemePreferences.VIDEO_QUALITY_AUTO) "Auto" else value
 
 /** Human-readable label for a stored music quality value. */
 internal fun musicQualityLabel(value: String): String = when (value) {
@@ -1999,7 +1999,9 @@ private fun StreamQualityDialog(
                             index = index,
                             count = count,
                             label = if (target.isMusic) musicQualityOptionLabel(option)
-                                else videoQualityLabel(option)
+                                else if (option == ThemePreferences.VIDEO_QUALITY_AUTO) {
+                                    stringResource(R.string.qd_video_auto)
+                                } else videoQualityLabel(option)
                         )
                     }
                 }
