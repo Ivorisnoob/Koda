@@ -128,6 +128,8 @@ import kotlinx.coroutines.async
 import androidx.lifecycle.viewModelScope
 import androidx.compose.material.icons.rounded.CloudUpload
 import kotlin.math.roundToInt
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
 
 /**
  * Feeds the app synthesizes rather than fetches, and the account's own
@@ -1762,7 +1764,6 @@ fun AllSongsList(
         if (songs.isEmpty()) {
             item(key = "empty_state") {
                 EmptyLibraryState(
-                    icon = Icons.Rounded.MusicNote,
                     title = stringResource(R.string.library_empty_title),
                     subtitle = stringResource(R.string.library_empty_subtitle)
                 )
@@ -2238,7 +2239,7 @@ fun PlaylistsGrid(
         if (filtering && shownPlaylists.isEmpty() && shownFromVideoMode.isEmpty()) {
             item(key = "playlists_no_match", span = { GridItemSpan(maxLineSpan) }) {
                 EmptyLibraryState(
-                    icon = Icons.Rounded.Search,
+                    cat = CatMood.Puzzled,
                     title = stringResource(R.string.lib_find_none, filter.trim()),
                     subtitle = stringResource(R.string.lib_find_none_hint),
                     action = {
@@ -2252,7 +2253,6 @@ fun PlaylistsGrid(
         if (playlists.isEmpty()) {
             item(key = "playlists_empty", span = { GridItemSpan(maxLineSpan) }) {
                 EmptyLibraryState(
-                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                     title = stringResource(R.string.spotlight_empty_no_playlists),
                     subtitle = stringResource(R.string.library_start_playlist_hint),
                     action = {
@@ -2666,7 +2666,6 @@ fun ArtistsGrid(
 
     if (artists.isEmpty() && followed.isEmpty()) {
         EmptyLibraryState(
-            icon = Icons.Rounded.Person,
             title = stringResource(R.string.no_artists_yet),
             subtitle = stringResource(R.string.no_artists_yet_subtitle)
         )
@@ -2829,7 +2828,6 @@ fun AlbumsGrid(
 
     if (albums.isEmpty()) {
         EmptyLibraryState(
-            icon = Icons.Rounded.Album,
             title = stringResource(R.string.no_albums_yet),
             subtitle = stringResource(R.string.no_albums_yet_subtitle)
         )
@@ -2905,7 +2903,6 @@ fun GenresGrid(
 
     if (genres.isEmpty()) {
         EmptyLibraryState(
-            icon = Icons.Rounded.Category,
             title = stringResource(R.string.no_genres_yet),
             subtitle = stringResource(R.string.no_genres_yet_subtitle)
         )
@@ -3825,23 +3822,19 @@ private fun ManageModeToolbar(
 fun EmptyLibraryState(
     title: String,
     subtitle: String,
-    icon: ImageVector = Icons.AutoMirrored.Rounded.List,
+    /** Asleep where there is nothing yet, puzzled where something was looked for and not found. */
+    cat: CatMood = CatMood.Sleeping,
     /** Optional recovery action, e.g. a Retry button on a failed fetch. */
     action: (@Composable () -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 100.dp)
+            .padding(top = 48.dp)
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(80.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-        )
+        KodaCat(cat)
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
@@ -5779,7 +5772,7 @@ fun PlaylistDetailScreen(
 
                 filteredSongs.isEmpty() && searchQuery.isNotBlank() -> item {
                     EmptyLibraryState(
-                        icon = Icons.Rounded.SearchOff,
+                        cat = CatMood.Puzzled,
                         title = stringResource(R.string.search_no_results),
                         subtitle = "Nothing in this ${if (isAlbum) "album" else "playlist"} matches \"$searchQuery\""
                     )
@@ -5790,7 +5783,7 @@ fun PlaylistDetailScreen(
                     // failed fetch than a genuinely empty playlist, so this
                     // state offers the recovery instead of dead-ending.
                     EmptyLibraryState(
-                        icon = Icons.Rounded.CloudOff,
+                        cat = CatMood.Puzzled,
                         title = stringResource(R.string.lib_load_failed_title),
                         subtitle = stringResource(R.string.lib_load_failed_body),
                         action = {
@@ -5817,7 +5810,6 @@ fun PlaylistDetailScreen(
                     // A fresh local playlist's empty state offers the way to
                     // fill it rather than only reporting that it is empty.
                     EmptyLibraryState(
-                        icon = Icons.Rounded.MusicNote,
                         title = stringResource(if (isAlbum) R.string.lib_album_empty else R.string.lib_playlist_empty),
                         subtitle = "Songs you add to this ${if (isAlbum) "album" else "playlist"} will show up here",
                         action = if (isLocalPlaylist && onAddSongsRequest != null) {

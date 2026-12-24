@@ -183,6 +183,8 @@ import com.ivor.ivormusic.ui.components.segmentedRowShape
 import com.ivor.ivormusic.ui.video.VideoOptionsSheetHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
 
 /**
  * A result row's place in its segmented group. [hasMore] means a closing
@@ -1420,27 +1422,11 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(300.dp),
+                                .heightIn(min = 300.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = secondaryTextColor.copy(alpha = 0.1f),
-                                    modifier = Modifier.size(100.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Search,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(48.dp),
-                                            tint = secondaryTextColor.copy(alpha = 0.5f)
-                                        )
-                                    }
-                                }
+                                KodaCat(CatMood.Puzzled)
                                 Spacer(modifier = Modifier.height(20.dp))
                                 Text(
                                     stringResource(

@@ -44,7 +44,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkAdded
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
@@ -129,6 +128,7 @@ import com.ivor.ivormusic.ui.library.playlistRaisedSurface
 import com.ivor.ivormusic.ui.player.rememberArtworkColorScheme
 import com.ivor.ivormusic.ui.theme.MontserratFamily
 import kotlinx.coroutines.launch
+import com.ivor.ivormusic.ui.components.CatMood
 
 /**
  * Playlist contents page for video mode: the Library tab drill-in, video-mode
@@ -537,7 +537,7 @@ fun VideoPlaylistDetail(
                         // request is a fetch problem, not an empty playlist, so
                         // this state offers the recovery instead of dead-ending.
                         EmptyLibraryState(
-                            icon = Icons.Rounded.CloudOff,
+                            cat = CatMood.Puzzled,
                             title = stringResource(R.string.vpl_load_failed_title),
                             subtitle = stringResource(R.string.vpl_load_failed_body),
                             action = {
@@ -550,7 +550,6 @@ fun VideoPlaylistDetail(
 
                     videos.isEmpty() && !pageState.hasMore -> item(key = "playlist_empty") {
                         EmptyLibraryState(
-                            icon = Icons.Rounded.VideoLibrary,
                             title = stringResource(R.string.vl_no_videos),
                             subtitle = stringResource(R.string.vpl_empty_body)
                         )

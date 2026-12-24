@@ -93,6 +93,8 @@ import java.time.ZoneId
 import java.time.temporal.WeekFields
 import java.util.Locale
 import com.ivor.ivormusic.ui.home.HomeViewModel
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -227,12 +229,7 @@ fun VideoHistoryContent(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.padding(32.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.History,
-                    contentDescription = null,
-                    modifier = Modifier.size(80.dp),
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                )
+                KodaCat(CatMood.Sleeping)
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
                     text = stringResource(R.string.vl_watch_history),

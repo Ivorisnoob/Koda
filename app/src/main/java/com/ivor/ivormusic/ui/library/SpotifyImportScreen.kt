@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -76,6 +75,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ivor.ivormusic.ui.components.CatMood
 
 /**
  * Bring a Spotify playlist or album into Koda as a playlist of the same songs
@@ -339,7 +339,7 @@ fun SpotifyImportScreen(
                     if (loadFailed) {
                         item(key = "load_failed") {
                             EmptyLibraryState(
-                                icon = Icons.Rounded.LinkOff,
+                                cat = CatMood.Puzzled,
                                 title = stringResource(R.string.spotify_import_load_failed),
                                 subtitle = stringResource(R.string.spotify_import_load_failed_hint)
                             )

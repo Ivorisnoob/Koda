@@ -15,6 +15,7 @@ changing code here.
 - M3 Expressive first; springs for touch, `tween` for crossfades/progress. The interface scale is a `LocalDensity` override - never provide another one.
 - **The scheme is re-seated at the root** (`withTintedPages`): `background` is the old card tone and `surfaceContainer` is `surfaceBright`, so a screen painting `background` behind `surfaceContainer` cards gets a tinted page with brighter cards. Paint with roles and it follows; AMOLED is exempt and keeps true black.
 - **A window's shape is asked of `ui/theme/WindowLayout.kt`, and a modal has one home.** `currentWindowLayout()` classifies the window at Material's breakpoints (600 / 840 wide, 480 tall) through `windowDpSize()`, so the interface scale is respected; it answers with what a layout actually asks (`usesNavigationRail`, `supportsTwoPanes`, `columns(available, minCell)`) rather than a size class, and `AppOrientation` owns the rotate policy. A modal sheet is `ui/components/AdaptiveModalSheet.kt` - sheet below 600dp, a floating side panel above (rounded, clear of the bars and the end edge only, sliding in over a fading scrim) - which is why 21 option sheets and player menus did not each invent one, and a list that gains columns with width says so once (`rememberVideoGridColumns()`, `GridCells.Adaptive`) rather than per screen.
+- An empty state draws `KodaCat`: `Sleeping` where there is nothing yet, `Puzzled` where a search or a load found nothing.
 
 ## Silent failures
 

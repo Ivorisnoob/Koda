@@ -87,6 +87,8 @@ import com.ivor.ivormusic.data.DownloadRequest
 import com.ivor.ivormusic.data.DownloadStatus
 import com.ivor.ivormusic.data.DownloadedVideo
 import com.ivor.ivormusic.data.Song
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
 
 private enum class DownloadsTab(val label: String) {
     MUSIC("Music"),
@@ -534,7 +536,7 @@ private fun MusicTab(
         }
 
         if (songs.isEmpty() && progress.isEmpty() && offline.isEmpty()) {
-            item { EmptyState("No downloaded music", Icons.Rounded.MusicNote) }
+            item { EmptyState("No downloaded music") }
         }
     }
 }
@@ -592,7 +594,7 @@ private fun VideoTab(
         }
 
         if (videos.isEmpty() && progress.isEmpty()) {
-            item { EmptyState("No downloaded videos", Icons.Rounded.Videocam) }
+            item { EmptyState("No downloaded videos") }
         }
     }
 }
@@ -828,22 +830,14 @@ private fun DownloadedRow(
 }
 
 @Composable
-private fun EmptyState(
-    message: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
-) {
+private fun EmptyState(message: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 96.dp),
+            .padding(top = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(56.dp)
-        )
+        KodaCat(CatMood.Sleeping)
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = message,

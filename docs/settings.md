@@ -71,3 +71,5 @@ Theming beyond light/dark: `color_palette` (default `dynamic`) chooses between w
 **`SettingsCard` is a segmented list without touching any page.** [judgement September 2026] It delegates to `SegmentedColumn` with a 6dp content inset (the old card padding), so rows and the custom choosers, sliders and info blocks inside cards sit where they did; `SettingsDivider` draws nothing inside one. A new card needs no index or count. A child that is not a row still becomes its own segment, which is intended.
 
 **Open-source licences** are a NavHost route (`licenses`) from the About dialog, not a `SettingsPage`: AboutLibraries' Android plugin generates the `aboutlibraries` raw resource from the real dependency graph at build time. AboutLibraries 15.x is built on kotlin-stdlib 2.4, which is why Kotlin moved to 2.4.20 with it.
+
+**The logo in About is a toy.** [judgement December 2026] `AboutLogoToy.kt`: dragging round it spins it, and five quick taps burst it into shapes drawn by `AboutLogoPieces` over the whole dialog, which takes no touches. It is a secret on purpose: no hint in the interface and no line in a changelog.

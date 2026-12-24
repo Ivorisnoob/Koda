@@ -328,7 +328,6 @@ fun PlaylistImportScreen(
                     if (sources.isEmpty()) {
                         item(key = "no_sources") {
                             EmptyLibraryState(
-                                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                                 title = stringResource(R.string.import_no_source_playlists),
                                 subtitle = ""
                             )
@@ -354,13 +353,11 @@ fun PlaylistImportScreen(
                     }
 
                     sourceSongs.isEmpty() -> EmptyLibraryState(
-                        icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                         title = stringResource(R.string.import_source_empty),
                         subtitle = ""
                     )
 
                     addableIds.isEmpty() -> EmptyLibraryState(
-                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                         title = stringResource(R.string.import_all_added),
                         subtitle = ""
                     )

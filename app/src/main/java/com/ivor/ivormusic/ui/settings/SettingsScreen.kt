@@ -2050,6 +2050,7 @@ private fun ExpressiveAboutDialog(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
         ) {
+            val logoToy = remember { LogoToyState() }
             Column {
                 Row(
                     modifier = Modifier
@@ -2078,49 +2079,51 @@ private fun ExpressiveAboutDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(112.dp)
-                                    .clip(MaterialShapes.SoftBurst.toShape())
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                // A saved style has no drawable behind it -
-                                // it is colours, not a resource - so the one
-                                // place Koda draws its own mark at size gets
-                                // the live renderer when one is active, and
-                                // the preset's artwork otherwise. Without this
-                                // a style someone saved would change nothing
-                                // they could ever see.
-                                val themePrefs = remember { ThemePreferences(context) }
-                                val styleStore = remember {
-                                    com.ivor.ivormusic.data.AppIconStyleStore(context)
-                                }
-                                val currentAppIconId by themePrefs.appIcon.collectAsState()
-                                val activeStyleId by styleStore.activeStyleId.collectAsState()
-                                val savedStyles by styleStore.styles.collectAsState()
-                                val currentAppIcon = remember(currentAppIconId) {
-                                    AppIcon.fromId(currentAppIconId)
-                                }
-                                val activeStyle = remember(activeStyleId, savedStyles) {
-                                    savedStyles.firstOrNull { it.id == activeStyleId }
-                                }
-                                if (activeStyle != null) {
-                                    KodaAppIcon(
-                                        style = activeStyle.toIconStyle(),
-                                        shape = androidx.compose.foundation.shape
-                                            .RoundedCornerShape(20.dp),
-                                        animateColors = false,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    androidx.compose.foundation.Image(
-                                        painter = painterResource(
-                                            currentAppIcon.previewForegroundRes
-                                        ),
-                                        contentDescription = stringResource(R.string.app_name),
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
+                            AboutLogoToy(logoToy) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(112.dp)
+                                        .clip(MaterialShapes.SoftBurst.toShape())
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    // A saved style has no drawable behind it -
+                                    // it is colours, not a resource - so the one
+                                    // place Koda draws its own mark at size gets
+                                    // the live renderer when one is active, and
+                                    // the preset's artwork otherwise. Without this
+                                    // a style someone saved would change nothing
+                                    // they could ever see.
+                                    val themePrefs = remember { ThemePreferences(context) }
+                                    val styleStore = remember {
+                                        com.ivor.ivormusic.data.AppIconStyleStore(context)
+                                    }
+                                    val currentAppIconId by themePrefs.appIcon.collectAsState()
+                                    val activeStyleId by styleStore.activeStyleId.collectAsState()
+                                    val savedStyles by styleStore.styles.collectAsState()
+                                    val currentAppIcon = remember(currentAppIconId) {
+                                        AppIcon.fromId(currentAppIconId)
+                                    }
+                                    val activeStyle = remember(activeStyleId, savedStyles) {
+                                        savedStyles.firstOrNull { it.id == activeStyleId }
+                                    }
+                                    if (activeStyle != null) {
+                                        KodaAppIcon(
+                                            style = activeStyle.toIconStyle(),
+                                            shape = androidx.compose.foundation.shape
+                                                .RoundedCornerShape(20.dp),
+                                            animateColors = false,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        androidx.compose.foundation.Image(
+                                            painter = painterResource(
+                                                currentAppIcon.previewForegroundRes
+                                            ),
+                                            contentDescription = stringResource(R.string.app_name),
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(14.dp))
@@ -2342,6 +2345,7 @@ private fun ExpressiveAboutDialog(
                     }
                 }
             }
+            AboutLogoPieces(logoToy, Modifier.fillMaxSize())
         }
     }
 }

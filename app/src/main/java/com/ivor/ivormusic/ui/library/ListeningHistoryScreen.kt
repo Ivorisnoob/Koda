@@ -127,6 +127,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
 
 /**
  * How far back each range reaches. The three cover the questions people
@@ -1201,24 +1203,11 @@ private fun HistoryEmptyState(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 48.dp, bottom = 32.dp),
+            .padding(top = 36.dp, bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Surface(
-            shape = MaterialShapes.Clover4Leaf.toShape(),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.size(96.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    if (isPaused && !hasAnyHistory) Icons.Rounded.HistoryToggleOff
-                    else Icons.Rounded.History,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        // A range with nothing in it was looked through; the others have nothing yet.
+        KodaCat(if (hasAnyHistory) CatMood.Puzzled else CatMood.Sleeping)
         Spacer(Modifier.height(20.dp))
         Text(
             title,
