@@ -61,6 +61,32 @@ object PlayerLayoutCodec {
         put("fade", block.fade)
         put("swipe", block.swipeToSkip)
         put("skin", block.skin.id)
+        if (block.effects != BlockEffects()) put("fx", encodeEffects(block.effects))
+    }
+
+    private fun encodeEffects(effects: BlockEffects): JSONObject = JSONObject().apply {
+        put("rot", effects.rotation.toDouble())
+        put("opacity", effects.opacity.toDouble())
+        put("outline", effects.outline.toDouble())
+        put("shadow", effects.shadow.toDouble())
+        put("glow", effects.glow.toDouble())
+        put("color", effects.color.id)
+        put("move", effects.move.id)
+        put("amount", effects.moveAmount.toDouble())
+    }
+
+    private fun decodeEffects(json: JSONObject?): BlockEffects {
+        if (json == null) return BlockEffects()
+        return BlockEffects(
+            rotation = json.fraction("rot", 0f),
+            opacity = json.fraction("opacity", 1f),
+            outline = json.fraction("outline", 0f),
+            shadow = json.fraction("shadow", 0f),
+            glow = json.fraction("glow", 0f),
+            color = LayoutColor.entries.firstOrNull { it.id == json.optString("color") } ?: LayoutColor.NEUTRAL,
+            move = BlockMove.entries.firstOrNull { it.id == json.optString("move") } ?: BlockMove.NONE,
+            moveAmount = json.fraction("amount", 0.5f),
+        ).sane()
     }
 
     private fun decode(json: JSONObject): PlayerLayout? {
@@ -98,6 +124,7 @@ object PlayerLayoutCodec {
             fade = json.optBoolean("fade", defaults.fade),
             swipeToSkip = json.optBoolean("swipe", defaults.swipeToSkip),
             skin = LayoutSkin.fromId(json.optString("skin")),
+            effects = decodeEffects(json.optJSONObject("fx")),
         ).clampedToArea()
     }
 

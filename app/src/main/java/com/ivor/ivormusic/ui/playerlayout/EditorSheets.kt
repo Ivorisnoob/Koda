@@ -1,5 +1,12 @@
 package com.ivor.ivormusic.ui.playerlayout
 
+import androidx.compose.material3.Slider
+import androidx.compose.ui.semantics.stateDescription
+import com.ivor.ivormusic.data.playerlayout.BlockEffects
+import com.ivor.ivormusic.data.playerlayout.BlockMove
+import com.ivor.ivormusic.ui.player.glowBlurs
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -263,9 +270,16 @@ internal fun <T> ChoiceChips(
 
 /** Four swatches in the scheme's own colours; neutral is the ink on the ground. */
 @Composable
-internal fun ColorSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) {
+internal fun ColorSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) = ColorRow(
+    title = stringResource(R.string.cpl_cfg_color),
+    selected = block.color,
+    onPick = { onChange(block.copy(color = it)) }
+)
+
+@Composable
+private fun ColorRow(title: String, selected: LayoutColor, onPick: (LayoutColor) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    ConfigSection(stringResource(R.string.cpl_cfg_color)) {
+    ConfigSection(title) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             LayoutColor.entries.forEach { color ->
                 val (fill, name) = when (color) {
@@ -274,7 +288,7 @@ internal fun ColorSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) {
                     LayoutColor.TERTIARY -> scheme.tertiary to stringResource(R.string.cpl_color_tertiary)
                     LayoutColor.NEUTRAL -> scheme.inverseSurface to stringResource(R.string.cpl_color_neutral)
                 }
-                val isSelected = color == block.color
+                val isSelected = color == selected
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -289,7 +303,7 @@ internal fun ColorSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) {
                         .padding(if (isSelected) 6.dp else 0.dp)
                         .clip(CircleShape)
                         .background(fill)
-                        .clickable(role = Role.RadioButton) { onChange(block.copy(color = color)) }
+                        .clickable(role = Role.RadioButton) { onPick(color) }
                         .semantics { contentDescription = name }
                 )
             }
@@ -322,6 +336,158 @@ internal fun ShapeSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit, s
                 )
             }
         }
+    }
+}
+
+/**
+ * Tilt and effects, which every block takes in any style. The sliders draw as
+ * they move through [onPreview] and are one undo step a drag.
+ */
+@Composable
+internal fun EffectsSection(
+    block: LayoutBlock,
+    onChange: (LayoutBlock) -> Unit,
+    onPreview: (LayoutBlock) -> Unit,
+    onPreviewDone: () -> Unit,
+) {
+    val effects = block.effects
+    fun preview(next: BlockEffects) = onPreview(block.copy(effects = next))
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.cpl_fx_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            if (effects != BlockEffects()) {
+                TextButton(onClick = { onChange(block.copy(effects = BlockEffects())) }) {
+                    Text(stringResource(R.string.cpl_fx_reset))
+                }
+            }
+        }
+        ConfigSlider(
+            title = stringResource(R.string.cpl_fx_tilt),
+            value = effects.rotation,
+            range = -180f..180f,
+            text = stringResource(R.string.cpl_fx_degrees, effects.rotation.roundToInt()),
+            onChange = { preview(effects.copy(rotation = easeToEighths(it))) },
+            onDone = onPreviewDone,
+        )
+        ConfigSlider(
+            title = stringResource(R.string.cpl_fx_opacity),
+            value = effects.opacity,
+            range = BlockEffects.MIN_OPACITY..1f,
+            text = percent(effects.opacity),
+            onChange = { preview(effects.copy(opacity = if (it > 0.985f) 1f else it)) },
+            onDone = onPreviewDone,
+        )
+        ConfigSlider(
+            title = stringResource(R.string.cpl_fx_outline),
+            value = effects.outline,
+            range = 0f..BlockEffects.MAX_OUTLINE,
+            text = percent(effects.outline / BlockEffects.MAX_OUTLINE),
+            onChange = { preview(effects.copy(outline = if (it < 0.2f) 0f else it)) },
+            onDone = onPreviewDone,
+        )
+        ConfigSlider(
+            title = stringResource(R.string.cpl_fx_shadow),
+            value = effects.shadow,
+            range = 0f..1f,
+            text = percent(effects.shadow),
+            onChange = { preview(effects.copy(shadow = if (it < 0.02f) 0f else it)) },
+            onDone = onPreviewDone,
+        )
+        if (glowBlurs) {
+            ConfigSlider(
+                title = stringResource(R.string.cpl_fx_glow),
+                value = effects.glow,
+                range = 0f..1f,
+                text = percent(effects.glow),
+                onChange = { preview(effects.copy(glow = if (it < 0.02f) 0f else it)) },
+                onDone = onPreviewDone,
+            )
+        }
+        // Only once there is an edge or a glow to colour.
+        if (effects.outline > 0f || effects.glow > 0f) {
+            ColorRow(
+                title = stringResource(R.string.cpl_fx_color),
+                selected = effects.color,
+                onPick = { onChange(block.copy(effects = effects.copy(color = it))) }
+            )
+        }
+        ConfigSection(stringResource(R.string.cpl_move_title)) {
+            ChoiceChips(
+                options = BlockMove.entries,
+                selected = effects.move,
+                label = {
+                    stringResource(
+                        when (it) {
+                            BlockMove.NONE -> R.string.cpl_move_none
+                            BlockMove.PULSE -> R.string.cpl_move_pulse
+                            BlockMove.FLOAT -> R.string.cpl_move_float
+                            BlockMove.SWAY -> R.string.cpl_move_sway
+                            BlockMove.SPIN -> R.string.cpl_move_spin
+                        }
+                    )
+                },
+                onSelect = { onChange(block.copy(effects = effects.copy(move = it))) }
+            )
+        }
+        if (effects.move != BlockMove.NONE) {
+            ConfigSlider(
+                title = stringResource(
+                    if (effects.move == BlockMove.SPIN) R.string.cpl_move_speed else R.string.cpl_move_amount
+                ),
+                value = effects.moveAmount,
+                range = 0f..1f,
+                text = percent(effects.moveAmount),
+                onChange = { preview(effects.copy(moveAmount = it)) },
+                onDone = onPreviewDone,
+            )
+            ConfigNote(stringResource(R.string.cpl_move_note))
+        }
+    }
+}
+
+private fun percent(fraction: Float) = "${(fraction * 100).roundToInt()}%"
+
+/** Upright and the eighths of a turn pull a little, so straight is easy to find again. */
+internal fun easeToEighths(degrees: Float, within: Float = 3f): Float {
+    val nearest = (degrees / 45f).roundToInt() * 45f
+    return if (abs(degrees - nearest) <= within) nearest else degrees
+}
+
+@Composable
+private fun ConfigSlider(
+    title: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    text: String,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            onValueChangeFinished = onDone,
+            valueRange = range,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = title
+                    stateDescription = text
+                }
+        )
     }
 }
 

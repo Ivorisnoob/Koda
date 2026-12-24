@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -860,8 +861,10 @@ internal fun CanvasSkinBlock(
 
 /**
  * Canvas's cover: the art with its dissolving foot, the screen's scrim drawn
- * over it the way Canvas lays the scrim over its art, and the lyrics opened
- * over the whole screen beneath the chrome.
+ * over it the way Canvas lays the scrim over its art, and the lyrics opened on
+ * the art. Canvas itself can run them over the whole screen; here the cover is
+ * wherever it was put, so they keep to it, and to the part of it that no title
+ * or button sits on.
  */
 @Composable
 private fun CanvasSkinCover(block: LayoutBlock, host: LayoutHost, song: Song?, primary: Boolean) {
@@ -888,18 +891,26 @@ private fun CanvasSkinCover(block: LayoutBlock, host: LayoutHost, song: Song?, p
                 visible = showLyrics,
                 enter = fadeIn(),
                 exit = fadeOut(),
-                modifier = Modifier.screenSized(frame)
+                modifier = Modifier.fillMaxSize()
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(CanvasScrim.copy(alpha = 0.6f))
+                        // Gives out with the art's own foot, so it leaves no edge.
+                        .background(
+                            Brush.verticalGradient(
+                                0.72f to CanvasScrim.copy(alpha = 0.6f),
+                                0.88f to CanvasScrim.copy(alpha = 0.21f),
+                                1f to Color.Transparent,
+                            )
+                        )
                 ) {
                     CoverLyrics(
                         host = host,
                         primary = CanvasGlyph,
                         ink = CanvasGlyph.copy(alpha = 0.9f),
-                        inkVariant = CanvasGlyph.copy(alpha = 0.6f)
+                        inkVariant = CanvasGlyph.copy(alpha = 0.6f),
+                        modifier = Modifier.inClearBand(frame).clipToBounds()
                     )
                 }
             }

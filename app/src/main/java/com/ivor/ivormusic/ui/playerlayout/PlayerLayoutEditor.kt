@@ -259,6 +259,8 @@ private fun PlayerLayoutEditor(
     val history = remember(request) { LayoutHistory() }
     // Bumped on every step so undo and redo re-read whether they can go.
     var historyVersion by remember { mutableIntStateOf(0) }
+    // A slider in the block's settings is being dragged: one undo step for all of it.
+    var sliding by remember { mutableStateOf(false) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     // The block just added or copied, which grows into place.
     var arrivingId by remember { mutableStateOf<String?>(null) }
@@ -633,6 +635,15 @@ private fun PlayerLayoutEditor(
                             playerScheme = playerScheme,
                             areaSize = DpSize(areaWidthDp, areaHeightDp),
                             onChange = { commit(draft.withBlock(it)) },
+                            onPreview = {
+                                if (!sliding) {
+                                    sliding = true
+                                    history.record(draft)
+                                    historyVersion++
+                                }
+                                draft = draft.withBlock(it)
+                            },
+                            onPreviewDone = { sliding = false },
                             onClose = { configFor = null },
                             modifier = Modifier
                                 .fillMaxWidth()

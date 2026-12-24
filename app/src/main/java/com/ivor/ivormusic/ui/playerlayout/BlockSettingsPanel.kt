@@ -105,6 +105,9 @@ internal fun BlockSettingsPanel(
     /** The player's safe area at its real size, so previews are drawn at the block's own size. */
     areaSize: DpSize,
     onChange: (LayoutBlock) -> Unit,
+    /** Every step of a slider being dragged; [onPreviewDone] when it is let go. */
+    onPreview: (LayoutBlock) -> Unit,
+    onPreviewDone: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -131,6 +134,8 @@ internal fun BlockSettingsPanel(
                 playerScheme = playerScheme,
                 areaSize = areaSize,
                 onChange = onChange,
+                onPreview = onPreview,
+                onPreviewDone = onPreviewDone,
                 onClose = onClose,
             )
         }
@@ -145,6 +150,8 @@ private fun PanelPage(
     playerScheme: ColorScheme,
     areaSize: DpSize,
     onChange: (LayoutBlock) -> Unit,
+    onPreview: (LayoutBlock) -> Unit,
+    onPreviewDone: () -> Unit,
     onClose: () -> Unit,
 ) {
     var showMore by remember(block.id) { mutableStateOf(false) }
@@ -321,6 +328,8 @@ private fun PanelPage(
                 LayoutBlockKind.VISUALIZER -> Padded { ConfigNote(stringResource(R.string.cpl_cfg_visualizer_note)) }
                 else -> Unit
             }
+
+            Padded { EffectsSection(block, onChange, onPreview, onPreviewDone) }
 
             val toggles = toggleRows(block, works, onChange)
             val shapeInMore = BlockSetting.SHAPE in works && !shapeUpFront

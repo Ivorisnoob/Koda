@@ -205,25 +205,25 @@ internal class LayoutHost(
 
 /** Where a block sits on the whole screen, for pieces drawn against the screen (Canvas's scrim). */
 @Immutable
-internal class BlockFrame(val rect: SnapRect, val screenWidth: Float, val screenHeight: Float)
+internal class BlockFrame(
+    val rect: SnapRect,
+    val screenWidth: Float,
+    val screenHeight: Float,
+    /** For a cover, the part of [rect] no other block sits on: where its lyrics go. */
+    val clear: SnapRect = rect,
+)
+
+/** About three lines of lyrics; a shorter gap between blocks is no place to read them. */
+private val MinLyricsHeight = 128.dp
 
 internal val LocalBlockFrame = compositionLocalOf<BlockFrame?> { null }
 
-/**
- * Lays a piece out over the whole screen from inside a block, for a block
- * whose player draws that piece full screen (Canvas's lyrics). It still draws
- * where the block sits in the stack, so blocks above it stay above it.
- */
-internal fun Modifier.screenSized(frame: BlockFrame): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(
-        Constraints.fixed(
-            frame.screenWidth.roundToInt().coerceAtLeast(0),
-            frame.screenHeight.roundToInt().coerceAtLeast(0)
-        )
-    )
-    layout(constraints.maxWidth, constraints.maxHeight) {
-        placeable.place(-frame.rect.left.roundToInt(), -frame.rect.top.roundToInt())
-    }
+/** Lays a piece out over only the part of its block that no other block covers. */
+internal fun Modifier.inClearBand(frame: BlockFrame): Modifier = layout { measurable, constraints ->
+    val top = (frame.clear.top - frame.rect.top).roundToInt().coerceIn(0, constraints.maxHeight)
+    val height = frame.clear.height.roundToInt().coerceIn(0, constraints.maxHeight - top)
+    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
 }
 
 /** The background, then every block where it was put. */
@@ -242,7 +242,11 @@ internal fun CustomPlayerCanvas(
      * lambda (`graphicsLayer { }`), so a moving value never recomposes.
      */
     blockModifier: (LayoutBlock) -> Modifier = { Modifier },
+    /** Whether pieces set to move do. Off in a gallery's cards, which would be a page of clocks. */
+    moving: Boolean = !LocalPlayerMiniature.current,
 ) {
+    val playing by host.viewModel.isPlaying.collectAsState()
+    val motion = rememberBlockMotion(layout.blocks, playing, moving)
     val song by host.viewModel.currentSong.collectAsState()
     val ink = rememberLayoutInk(layout.background)
     // One decoder for motion artwork: only the first cover may show it.
@@ -263,12 +267,16 @@ internal fun CustomPlayerCanvas(
             modifier = blocksModifier,
             blockModifier = blockModifier,
         ) { block ->
-            LayoutBlockContent(
-                block = block,
-                host = host,
-                ink = ink,
-                motionArtwork = block.id == motionCoverId,
-            )
+            CompositionLocalProvider(LocalBlockMotion provides motion) {
+                BlockEffectsBox(block.effects, ink, seed = block.id.hashCode()) {
+                    LayoutBlockContent(
+                        block = block,
+                        host = host,
+                        ink = ink,
+                        motionArtwork = block.id == motionCoverId,
+                    )
+                }
+            }
         }
     }
 }
@@ -296,10 +304,17 @@ internal fun LayoutBlocks(
         content = {
             blocks.forEach { block ->
                 key(block.id) {
+                    val rect = LayoutGeometry.bounds(block, screenWidth, screenHeight, frameInsets)
                     val frame = BlockFrame(
-                        LayoutGeometry.bounds(block, screenWidth, screenHeight, frameInsets),
+                        rect,
                         screenWidth,
-                        screenHeight
+                        screenHeight,
+                        clear = if (block.kind == LayoutBlockKind.COVER) {
+                            LayoutGeometry.clearBand(
+                                block, blocks, screenWidth, screenHeight, frameInsets,
+                                minHeight = with(density) { MinLyricsHeight.toPx() }
+                            )
+                        } else rect
                     )
                     Box(modifier = Modifier.layoutId(block.id).then(blockModifier(block))) {
                         CompositionLocalProvider(LocalBlockFrame provides frame) { content(block) }
@@ -540,10 +555,10 @@ internal fun BlockShape.composeShape(): Shape = when (this) {
 
 /** A colour family as its four roles. */
 @Immutable
-private class RoleColors(val role: Color, val onRole: Color, val container: Color, val onContainer: Color)
+internal class RoleColors(val role: Color, val onRole: Color, val container: Color, val onContainer: Color)
 
 @Composable
-private fun roleColors(color: LayoutColor, ink: LayoutInk): RoleColors {
+internal fun roleColors(color: LayoutColor, ink: LayoutInk): RoleColors {
     val scheme = MaterialTheme.colorScheme
     return when (color) {
         LayoutColor.PRIMARY -> RoleColors(

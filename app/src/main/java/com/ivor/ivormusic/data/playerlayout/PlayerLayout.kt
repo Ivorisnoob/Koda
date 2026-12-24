@@ -223,6 +223,65 @@ enum class LayoutTextSize(val id: String) {
     }
 }
 
+/** How a block moves while a song plays. Ids are saved. */
+enum class BlockMove(val id: String) {
+    NONE("none"),
+    /** Swells on the beat. */
+    PULSE("pulse"),
+    FLOAT("float"),
+    SWAY("sway"),
+    SPIN("spin"),
+}
+
+/**
+ * What can be done to any block whatever it is, drawn round it rather than by
+ * it, so it works the same on Koda's own blocks and on every player's pieces.
+ */
+data class BlockEffects(
+    /** Degrees clockwise about the block's middle, -180 to 180. */
+    val rotation: Float = 0f,
+    /** 1 is solid. Never fully clear: a block nobody can see is one nobody can find. */
+    val opacity: Float = 1f,
+    /** An edge round the piece's own silhouette, in dp. */
+    val outline: Float = 0f,
+    /** 0 to 1. */
+    val shadow: Float = 0f,
+    /** 0 to 1. */
+    val glow: Float = 0f,
+    /** The outline's and the glow's colour. */
+    val color: LayoutColor = LayoutColor.NEUTRAL,
+    val move: BlockMove = BlockMove.NONE,
+    /** How far, or how fast, it moves: 0 to 1. */
+    val moveAmount: Float = 0.5f,
+) {
+    /** Whether the piece has to be drawn aside first, which costs layers. */
+    val needsLayers: Boolean get() = opacity < 1f || outline > 0f || shadow > 0f || glow > 0f
+
+    fun turnedTo(degrees: Float): BlockEffects = copy(rotation = wrapDegrees(degrees))
+
+    /** Every value pulled into its range, for one read from a file. */
+    fun sane(): BlockEffects = BlockEffects(
+        rotation = wrapDegrees(rotation),
+        opacity = opacity.coerceIn(MIN_OPACITY, 1f),
+        outline = outline.coerceIn(0f, MAX_OUTLINE),
+        shadow = shadow.coerceIn(0f, 1f),
+        glow = glow.coerceIn(0f, 1f),
+        color = color,
+        move = move,
+        moveAmount = moveAmount.coerceIn(0f, 1f),
+    )
+
+    companion object {
+        const val MIN_OPACITY = 0.1f
+        const val MAX_OUTLINE = 10f
+
+        fun wrapDegrees(degrees: Float): Float {
+            val turned = ((degrees % 360f) + 540f) % 360f - 180f
+            return if (turned == -180f) 180f else turned
+        }
+    }
+}
+
 /**
  * One thing on a custom player, and where it is.
  *
@@ -259,6 +318,8 @@ data class LayoutBlock(
     val swipeToSkip: Boolean = true,
     /** Whose look the block wears. */
     val skin: LayoutSkin = LayoutSkin.KODA,
+    /** Tilt, see-through and what is drawn round the piece, in any skin. */
+    val effects: BlockEffects = BlockEffects(),
 ) {
     val right: Float get() = x + width
     val bottom: Float get() = y + height

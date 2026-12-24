@@ -125,4 +125,24 @@ class PlayerLayoutCodecTest {
         assertTrue(PlayerLayoutCodec.decodeAll(null).isEmpty())
         assertNull(PlayerLayoutCodec.decodeOne("{\"name\":\"no id\"}"))
     }
+
+    @Test
+    fun effectsSurviveARoundTripAndBadOnesArePulledIntoRange() {
+        val effects = BlockEffects(rotation = -30f, opacity = 0.5f, outline = 4f, shadow = 0.25f, glow = 0.75f, color = LayoutColor.TERTIARY, move = BlockMove.SWAY, moveAmount = 0.25f)
+        val layout = PlayerLayoutPresets.build(LayoutPreset.CLASSIC, "Tilted").let { made ->
+            made.copy(blocks = made.blocks.map { it.copy(effects = effects) })
+        }
+        assertEquals(layout, PlayerLayoutCodec.decodeOne(PlayerLayoutCodec.encodeOne(layout)))
+
+        val wild = """
+            {"id":"a","name":"Mine","blocks":[
+              {"id":"1","kind":"title","x":0.1,"y":0.1,"w":0.5,"h":0.1,
+               "fx":{"rot":450,"opacity":0,"outline":999,"shadow":-4,"color":"plaid"}}
+            ]}
+        """.trimIndent()
+        assertEquals(
+            BlockEffects(rotation = 90f, opacity = BlockEffects.MIN_OPACITY, outline = BlockEffects.MAX_OUTLINE),
+            PlayerLayoutCodec.decodeOne(wild)!!.blocks.single().effects
+        )
+    }
 }

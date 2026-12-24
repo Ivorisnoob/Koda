@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import com.ivor.ivormusic.data.playerlayout.BlockShape
@@ -93,7 +94,9 @@ internal fun LayoutWireframe(layout: PlayerLayout, modifier: Modifier = Modifier
                 if (block.right >= 0.998f) right = size.width
                 if (block.bottom >= 0.998f) bottom = size.height
             }
-            drawBlock(block, Offset(left, y), Size(right - left, bottom - y), shapes, scheme, ink)
+            rotate(block.effects.rotation, pivot = Offset((left + right) / 2f, (y + bottom) / 2f)) {
+                drawBlock(block, Offset(left, y), Size(right - left, bottom - y), shapes, scheme, ink)
+            }
         }
     }
 }
