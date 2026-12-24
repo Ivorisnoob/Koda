@@ -56,26 +56,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.toPath
 import com.ivor.ivormusic.data.MiniCoverMotion
 import com.ivor.ivormusic.data.MiniCoverTap
 import com.ivor.ivormusic.data.MiniPlayerButton
@@ -617,7 +610,8 @@ private const val MINI_SHAPE_MORPH_SECONDS = 0.9f
  * **One fixed geometry.** [scar] Each morph was also fitted to its own bounds,
  * which differ slightly between pairs of shapes, so the cover and the line
  * popped in size at every step. The Material shapes are normalised to a unit
- * square; both are mapped from that square and nothing is re-measured.
+ * square; both are mapped from that square and nothing is re-measured. How one
+ * turns into the next is [MiniCoverShapes].
  *
  * **Everything moving lives in the draw phase.** The angle and the shape clock
  * are states written from a frame loop, and [progress] is read through an
@@ -640,15 +634,16 @@ private fun MiniPlayingArtwork(
     coverModifier: Modifier = Modifier
 ) {
     // Each shape and the move to the one after it, the last back to the first.
-    val morphs = remember {
-        val shapes = listOf(
+    val shapes = remember {
+        MiniCoverShapes(
+        listOf(
             MaterialShapes.Cookie9Sided,
             MaterialShapes.Clover4Leaf,
             MaterialShapes.Cookie6Sided,
             MaterialShapes.Flower,
             MaterialShapes.Cookie4Sided
         ).map(::fittedToCircle)
-        shapes.indices.map { index -> Morph(shapes[index], shapes[(index + 1) % shapes.size]) }
+        )
     }
     val angle = remember { mutableFloatStateOf(0f) }
     val shapeSeconds = remember { mutableFloatStateOf(0f) }
@@ -671,14 +666,14 @@ private fun MiniPlayingArtwork(
                     angle.floatValue = (angle.floatValue + seconds * MINI_SPIN_DEGREES_PER_SECOND) % 360f
                 }
                 if (motion.morphs) {
-                    shapeSeconds.floatValue = (shapeSeconds.floatValue + seconds) % (step * morphs.size)
+                    shapeSeconds.floatValue = (shapeSeconds.floatValue + seconds) % (step * shapes.count)
                 }
             }
         }
     }
 
     // Which morph, and how far through it. Read in draw and layer scopes only.
-    fun morphIndex(): Int = (shapeSeconds.floatValue / step).toInt().coerceIn(0, morphs.lastIndex)
+    fun morphIndex(): Int = (shapeSeconds.floatValue / step).toInt().coerceIn(0, shapes.count - 1)
     fun morphProgress(): Float {
         val clock = shapeSeconds.floatValue
         val moving = ((clock - morphIndex() * step - MINI_SHAPE_HOLD_SECONDS) / MINI_SHAPE_MORPH_SECONDS)
@@ -699,11 +694,9 @@ private fun MiniPlayingArtwork(
                 val strokeWidth = MINI_OUTLINE_WIDTH.toPx()
                 // The unit-square shape, fitted inside the slot by half a
                 // stroke so the line is not cut by the slot's edge.
-                val outline = morphs[morphIndex()].toPath(morphProgress()).asComposePath()
-                val matrix = Matrix()
-                matrix.translate(strokeWidth / 2f, strokeWidth / 2f)
-                matrix.scale(size.width - strokeWidth, size.height - strokeWidth)
-                outline.transform(matrix)
+                val outline = shapes.path(
+                    morphIndex(), morphProgress(), side = size.minDimension - strokeWidth, inset = strokeWidth / 2f
+                )
                 val stroke = Stroke(width = strokeWidth, join = StrokeJoin.Round)
                 val turn = angle.floatValue
 
@@ -737,7 +730,7 @@ private fun MiniPlayingArtwork(
                 .size(MINI_COVER_SIZE)
                 .graphicsLayer {
                     rotationZ = angle.floatValue
-                    shape = UnitMorphShape(morphs[morphIndex()], morphProgress())
+                    shape = shapes.shape(morphIndex(), morphProgress())
                     clip = true
                 }
         ) {
@@ -775,20 +768,6 @@ private fun fittedToCircle(polygon: androidx.graphics.shapes.RoundedPolygon): an
 
 /** Radius the shapes are fitted to, of the unit square's 0.5: a little inside it. */
 private const val MINI_SHAPE_FIT = 0.48f
-
-/**
- * A [Morph] between two unit-square shapes, stretched to the composable's
- * size. No bounds are measured: see the fixed-geometry note above.
- */
-private class UnitMorphShape(private val morph: Morph, private val progress: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val path = morph.toPath(progress).asComposePath()
-        val matrix = Matrix()
-        matrix.scale(size.width, size.height)
-        path.transform(matrix)
-        return Outline.Generic(path)
-    }
-}
 
 /**
  * The cover at rest, in the same slot and the same scalloped outline the
