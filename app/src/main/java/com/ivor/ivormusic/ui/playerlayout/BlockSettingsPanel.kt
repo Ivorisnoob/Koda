@@ -246,6 +246,7 @@ private fun PanelPage(
                 LayoutBlockKind.TEXT -> Padded { TextPieceSection(block, onChange) }
                 LayoutBlockKind.PHOTO -> Padded { PhotoPieceSection(block, onChange) }
                 LayoutBlockKind.STICKER -> Padded { StickerSection(block, onChange) }
+                LayoutBlockKind.SVG -> Padded { SvgPieceSection(block, onChange) }
                 else -> Unit
             }
 
@@ -355,6 +356,7 @@ private fun PanelPage(
                         )
                     }
                 }
+                if (block.kind == LayoutBlockKind.SVG) Padded { SecondSvgSection(block, onChange) }
             }
             if (toggles.isNotEmpty() || shapeInMore) {
                 Padded {

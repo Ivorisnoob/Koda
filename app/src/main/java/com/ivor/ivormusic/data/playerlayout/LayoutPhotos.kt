@@ -29,8 +29,11 @@ object LayoutPhotos {
 
     /** Whether [name] is one of ours. A layout read from a backup must not name a path. */
     fun isName(name: String): Boolean =
-        (name.endsWith(PHOTO) || name.endsWith(CUT_OUT)) && name.length > 4 &&
-            name.dropLast(4).all { it in 'a'..'z' || it in '0'..'9' || it == '-' }
+        (name.endsWith(PHOTO) || name.endsWith(CUT_OUT)) && isPlainStem(name.dropLast(4))
+
+    /** The part before the dot in a name we made: never a separator, never a dot. */
+    internal fun isPlainStem(stem: String): Boolean =
+        stem.isNotEmpty() && stem.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }
 
     fun file(context: Context, name: String): File = File(File(context.filesDir, DIRECTORY), name)
 
@@ -79,9 +82,11 @@ object LayoutPhotos {
         return false
     }
 
-    /** Every picture [layouts] show, behind them or on them. */
+    /** Every picture and drawing [layouts] show, behind them or on them. */
     fun usedBy(layouts: List<PlayerLayout>): Set<String> =
-        layouts.flatMap { layout -> layout.blocks.mapNotNull { it.photo } + listOfNotNull(layout.paint.photo) }.toSet()
+        layouts.flatMap { layout ->
+            layout.blocks.flatMap { listOfNotNull(it.photo, it.svg, it.svgOn) } + listOfNotNull(layout.paint.photo)
+        }.toSet()
 
     /**
      * Deletes the pictures no saved layout uses. A recent one is left alone:

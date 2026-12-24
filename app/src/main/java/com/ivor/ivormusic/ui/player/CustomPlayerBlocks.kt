@@ -586,6 +586,7 @@ private fun GenericBlockContent(
         LayoutBlockKind.PHOTO -> OwnPhotoBlock(block, host)
         LayoutBlockKind.SHAPE -> OwnShapeBlock(block, host, ink)
         LayoutBlockKind.STICKER -> OwnStickerBlock(block, host, ink)
+        LayoutBlockKind.SVG -> OwnSvgBlock(block, host, ink)
     }
 }
 

@@ -130,14 +130,16 @@ enum class LayoutBlockKind(val id: String) {
     /** A shape in a colour. A [PANEL] is a card to put things on; this is a thing. */
     SHAPE("shape"),
     /** One of Koda's drawings. */
-    STICKER("sticker");
+    STICKER("sticker"),
+    /** A drawing of the user's, or two that swap as its job goes on and off. */
+    SVG("svg");
 
     /**
      * Something the user brought rather than part of a player: it has no
      * player's version of itself, belongs to no part the simple editor swaps,
      * and does nothing when tapped until it is told to.
      */
-    val isOwn: Boolean get() = this == TEXT || this == PHOTO || this == SHAPE || this == STICKER
+    val isOwn: Boolean get() = this == TEXT || this == PHOTO || this == SHAPE || this == STICKER || this == SVG
 
     /**
      * Whether this kind runs to the screen's edge when it touches the edge of
@@ -403,6 +405,12 @@ data class LayoutBlock(
     /** A photo piece's picture: the name of a file in [LayoutPhotos], never a path. */
     val photo: String? = null,
     val sticker: LayoutSticker = LayoutSticker.HEART,
+    /** An SVG piece's drawing: the name of a file in [LayoutDrawings], never a path. */
+    val svg: String? = null,
+    /** What it shows instead while its job is on: playing, liked, shuffling. */
+    val svgOn: String? = null,
+    /** Whether the drawing is painted in the block's colour rather than its own. */
+    val tinted: Boolean = false,
 ) {
     val right: Float get() = x + width
     val bottom: Float get() = y + height

@@ -168,6 +168,7 @@ private fun DrawScope.drawBlock(
             square = block.shape.isPolygon, outline = block.look == ButtonLook.OUTLINED
         )
         LayoutBlockKind.STICKER -> shapeIn(BlockShape.FLOWER, origin, size, accent, square = true)
+        LayoutBlockKind.SVG -> shapeIn(BlockShape.GEM, origin, size, accent, square = true)
         LayoutBlockKind.TITLE -> {
             val h = (size.height * 0.22f).coerceAtLeast(2f)
             val titleWidth = size.width * 0.8f

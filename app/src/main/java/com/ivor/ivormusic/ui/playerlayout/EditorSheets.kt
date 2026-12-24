@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
@@ -133,6 +134,7 @@ internal fun LayoutBlockKind.label(): String = stringResource(
         LayoutBlockKind.PHOTO -> R.string.cpl_bg_photo
         LayoutBlockKind.SHAPE -> R.string.cpl_cfg_shape
         LayoutBlockKind.STICKER -> R.string.cpl_block_sticker
+        LayoutBlockKind.SVG -> R.string.cpl_block_svg
     }
 )
 
@@ -153,6 +155,7 @@ internal fun LayoutBlockKind.icon(): ImageVector = when (this) {
     LayoutBlockKind.PHOTO -> Icons.Rounded.Image
     LayoutBlockKind.SHAPE -> Icons.Rounded.Category
     LayoutBlockKind.STICKER -> Icons.Rounded.EmojiEmotions
+    LayoutBlockKind.SVG -> Icons.Rounded.Draw
 }
 
 /** A block's name in the editor: a button is called by what it does. */

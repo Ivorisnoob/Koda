@@ -9,6 +9,10 @@ private val TOGGLE_ACTIONS = setOf(
     LayoutAction.LYRICS, LayoutAction.SLEEP_TIMER,
 )
 
+/** Whether this job is something that goes on and off, so a drawing of it can have two pictures. */
+val LayoutAction.hasTwoStates: Boolean
+    get() = this == LayoutAction.PLAY_PAUSE || this == LayoutAction.DOWNLOAD || this in TOGGLE_ACTIONS
+
 /**
  * The settings that change this block as it is drawn now.
  *
@@ -47,6 +51,8 @@ private fun LayoutBlock.kodaSettings(): Set<BlockSetting> = when (kind) {
     LayoutBlockKind.SHAPE -> setOf(BlockSetting.ACTION, BlockSetting.LOOK, BlockSetting.COLOR, BlockSetting.SHAPE)
     LayoutBlockKind.STICKER ->
         if (sticker.isCat) setOf(BlockSetting.ACTION) else setOf(BlockSetting.ACTION, BlockSetting.COLOR)
+    LayoutBlockKind.SVG ->
+        if (tinted) setOf(BlockSetting.ACTION, BlockSetting.COLOR) else setOf(BlockSetting.ACTION)
 }
 
 /** What the skin's own piece for this kind reads, or null when the skin draws Koda's block. */

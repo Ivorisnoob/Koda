@@ -351,7 +351,7 @@ private fun PlayerLayoutEditor(
         LayoutBlockKind.PANEL -> DpSize(areaWidthDp - 32.dp, 160.dp)
         LayoutBlockKind.TEXT -> DpSize(areaWidthDp * 0.7f, 64.dp)
         LayoutBlockKind.PHOTO -> DpSize(areaWidthDp * 0.5f, areaWidthDp * 0.5f)
-        LayoutBlockKind.SHAPE -> DpSize(120.dp, 120.dp)
+        LayoutBlockKind.SHAPE, LayoutBlockKind.SVG -> DpSize(120.dp, 120.dp)
         LayoutBlockKind.STICKER ->
             if (entry.sticker?.isCat == true) DpSize(168.dp, 136.dp) else DpSize(104.dp, 104.dp)
     }
@@ -416,32 +416,36 @@ private fun PlayerLayoutEditor(
         selectedId = block.id
     }
 
-    // Where the photo being chosen goes; it is only added once there is one.
-    val photoAt = remember { arrayOfNulls<Offset>(1) }
-    val choosePhoto = rememberPiecePhotoPicker { name, aspect ->
-        val spot = newBlock(AddEntry(LayoutBlockKind.PHOTO), photoAt[0])
-        // Its own proportions, about the same middle.
-        val side = areaWidthPx * 0.6f
+    /** [spot] at a picture's own proportions, [side] pixels the longer way, about the same middle. */
+    fun fitted(spot: LayoutBlock, aspect: Float, side: Float): LayoutBlock {
         val width = (if (aspect >= 1f) side else side * aspect) / areaWidthPx
         val height = (if (aspect >= 1f) side / aspect else side) / areaHeightPx
-        place(
-            spot.copy(
-                photo = name,
-                shape = if (LayoutPhotos.isCutOut(name)) BlockShape.SQUARE else spot.shape,
-                x = spot.x + (spot.width - width) / 2f,
-                y = spot.y + (spot.height - height) / 2f,
-                width = width,
-                height = height,
-            ).clampedToArea()
-        )
+        return spot.copy(
+            x = spot.x + (spot.width - width) / 2f,
+            y = spot.y + (spot.height - height) / 2f,
+            width = width,
+            height = height,
+        ).clampedToArea()
+    }
+
+    // Where the picture being chosen goes; it is only added once there is one.
+    val pictureAt = remember { arrayOfNulls<Offset>(1) }
+    val choosePhoto = rememberPiecePhotoPicker { name, aspect ->
+        val spot = newBlock(AddEntry(LayoutBlockKind.PHOTO), pictureAt[0])
+        val shape = if (LayoutPhotos.isCutOut(name)) BlockShape.SQUARE else spot.shape
+        place(fitted(spot.copy(photo = name, shape = shape), aspect, areaWidthPx * 0.6f))
+    }
+    val chooseSvg = rememberSvgPicker { drawing ->
+        val spot = newBlock(AddEntry(LayoutBlockKind.SVG), pictureAt[0])
+        place(fitted(spot.copy(svg = drawing.name, tinted = drawing.oneColor), drawing.aspect, areaWidthPx * 0.36f))
     }
 
     /** Adds [entry], centred on [at] in the safe area's pixels (the middle when null). */
     fun addEntry(entry: AddEntry, at: Offset? = null) {
         if (areaWidthPx <= 0f || areaHeightPx <= 0f) return
-        if (entry.kind == LayoutBlockKind.PHOTO) {
-            photoAt[0] = at
-            choosePhoto()
+        if (entry.kind == LayoutBlockKind.PHOTO || entry.kind == LayoutBlockKind.SVG) {
+            pictureAt[0] = at
+            if (entry.kind == LayoutBlockKind.PHOTO) choosePhoto() else chooseSvg()
             return
         }
         val block = newBlock(entry, at)

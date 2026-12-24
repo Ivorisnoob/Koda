@@ -219,6 +219,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.coil.network.cache.control)
+    implementation(libs.androidsvg)
     // The home screen widget. Compose-shaped (Glance), which is why the
     // widget can share the app's design language without RemoteViews XML.
     implementation(libs.androidx.glance.appwidget)

@@ -68,6 +68,11 @@ object PlayerLayoutCodec {
             LayoutBlockKind.TEXT -> put("text", block.text).put("font", block.font.id)
             LayoutBlockKind.PHOTO -> block.photo?.let { put("photo", it) }
             LayoutBlockKind.STICKER -> put("sticker", block.sticker.id)
+            LayoutBlockKind.SVG -> {
+                block.svg?.let { put("svg", it) }
+                block.svgOn?.let { put("svg_on", it) }
+                put("tint", block.tinted)
+            }
             else -> Unit
         }
     }
@@ -162,6 +167,9 @@ object PlayerLayoutCodec {
             font = LayoutFont.fromId(json.optString("font")),
             photo = json.optString("photo").takeIf(LayoutPhotos::isName),
             sticker = LayoutSticker.fromId(json.optString("sticker")),
+            svg = json.optString("svg").takeIf(LayoutDrawings::isName),
+            svgOn = json.optString("svg_on").takeIf(LayoutDrawings::isName),
+            tinted = json.optBoolean("tint", defaults.tinted),
         ).clampedToArea()
     }
 

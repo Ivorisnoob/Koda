@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -56,15 +57,19 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.data.playerlayout.LayoutAction
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
+import com.ivor.ivormusic.data.playerlayout.LayoutDrawings
 import com.ivor.ivormusic.data.playerlayout.LayoutFont
 import com.ivor.ivormusic.data.playerlayout.LayoutPhotos
 import com.ivor.ivormusic.data.playerlayout.LayoutSticker
 import com.ivor.ivormusic.data.playerlayout.LayoutText
 import com.ivor.ivormusic.data.playerlayout.SongWord
+import com.ivor.ivormusic.data.playerlayout.hasTwoStates
 import com.ivor.ivormusic.ui.components.CatMood
 import com.ivor.ivormusic.ui.components.KodaCat
 import com.ivor.ivormusic.ui.player.RoleColors
+import com.ivor.ivormusic.ui.player.SvgPicture
 import com.ivor.ivormusic.ui.player.drawSticker
 import com.ivor.ivormusic.ui.player.stickerColors
 import com.ivor.ivormusic.ui.player.style
@@ -260,6 +265,93 @@ internal fun PhotoPieceSection(block: LayoutBlock, onChange: (LayoutBlock) -> Un
             text = stringResource(if (block.photo == null) R.string.cpl_photo_choose else R.string.cpl_bg_change_photo),
             modifier = Modifier.padding(start = 8.dp)
         )
+    }
+}
+
+/** Asks for an SVG file, and says why when it cannot be used. */
+@Composable
+internal fun rememberSvgPicker(onPicked: (LayoutDrawings.Added.Drawing) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val picked by rememberUpdatedState(onPicked)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            when (val added = LayoutDrawings.add(context, uri)) {
+                is LayoutDrawings.Added.Drawing -> picked(added)
+                LayoutDrawings.Added.TooLarge ->
+                    Toast.makeText(context, R.string.cpl_svg_too_large, Toast.LENGTH_LONG).show()
+                LayoutDrawings.Added.Unreadable ->
+                    Toast.makeText(context, R.string.cpl_svg_failed, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    return { launcher.launch(SVG_TYPES) }
+}
+
+/** What file apps call an SVG; some know only that it is XML, or nothing at all. */
+private val SVG_TYPES = arrayOf("image/svg+xml", "text/xml", "application/xml", "application/octet-stream")
+
+@Composable
+internal fun SvgPieceSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) {
+    val choose = rememberSvgPicker { onChange(block.copy(svg = it.name, tinted = it.oneColor)) }
+    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        FilledTonalButton(onClick = choose) {
+            Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(
+                text = stringResource(if (block.svg == null) R.string.cpl_svg_choose else R.string.cpl_svg_change),
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+        ConfigSection(stringResource(R.string.cpl_svg_colors)) {
+            ChoiceChips(
+                options = listOf(false, true),
+                selected = block.tinted,
+                label = { stringResource(if (it) R.string.cpl_svg_one_color else R.string.cpl_svg_own_colors) },
+                onSelect = { onChange(block.copy(tinted = it)) }
+            )
+        }
+    }
+}
+
+/** The drawing to swap to while the piece's job is on, for a job that has an on. */
+@Composable
+internal fun SecondSvgSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) {
+    if (!block.action.hasTwoStates) {
+        ConfigNote(stringResource(R.string.cpl_svg_second_hint))
+        return
+    }
+    val scheme = MaterialTheme.colorScheme
+    val choose = rememberSvgPicker { onChange(block.copy(svgOn = it.name)) }
+    val second = block.svgOn
+    ConfigSection(
+        stringResource(
+            if (block.action == LayoutAction.PLAY_PAUSE) R.string.cpl_svg_while_playing else R.string.cpl_svg_while_on
+        )
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (second != null) {
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(scheme.surfaceContainerHighest)
+                        .padding(10.dp)
+                ) {
+                    SvgPicture(second, tint = scheme.primary.takeIf { block.tinted }, modifier = Modifier.fillMaxSize())
+                }
+            }
+            FilledTonalButton(onClick = choose) {
+                Text(stringResource(if (second == null) R.string.cpl_svg_add_second else R.string.cpl_svg_change))
+            }
+            if (second != null) {
+                TextButton(onClick = { onChange(block.copy(svgOn = null)) }) {
+                    Text(stringResource(R.string.cpl_remove))
+                }
+            }
+        }
     }
 }
 

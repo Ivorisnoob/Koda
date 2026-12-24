@@ -47,11 +47,15 @@ class PlayerLayoutCodecTest {
                 piece(LayoutBlockKind.PHOTO).copy(photo = "abc-1.png", shape = BlockShape.STAR, action = LayoutAction.LIKE),
                 piece(LayoutBlockKind.SHAPE).copy(shape = BlockShape.GHOST, look = ButtonLook.OUTLINED),
                 piece(LayoutBlockKind.STICKER).copy(sticker = LayoutSticker.CAT_SLEEPING),
+                piece(LayoutBlockKind.SVG).copy(svg = "a-1.svg", svgOn = "b-2.svg", tinted = true),
             ),
         )
         assertEquals(layout, PlayerLayoutCodec.decodeOne(PlayerLayoutCodec.encodeOne(layout)))
         val sneaky = layout.copy(blocks = listOf(piece(LayoutBlockKind.PHOTO).copy(photo = "../a.png")))
         assertNull(PlayerLayoutCodec.decodeOne(PlayerLayoutCodec.encodeOne(sneaky))?.blocks?.single()?.photo)
+        listOf("../a.svg", "a/b.svg", ".svg", "a.jpg").forEach {
+            assertEquals(it, false, LayoutDrawings.isName(it))
+        }
     }
 
     /** What this misses is deleted from the phone. */
@@ -59,10 +63,28 @@ class PlayerLayoutCodecTest {
     fun everyPictureOnALayoutCountsAsUsed() {
         val photo = LayoutBlock("p", LayoutBlockKind.PHOTO, 0f, 0f, 0.5f, 0.5f, photo = "on.jpg")
         val layouts = listOf(
-            PlayerLayout("a", "A", blocks = listOf(photo)),
+            PlayerLayout("a", "A", blocks = listOf(photo, photo.copy(photo = null, svg = "off.svg", svgOn = "on.svg"))),
             PlayerLayout("b", "B", paint = BackgroundPaint(photo = "behind.jpg")),
         )
-        assertEquals(setOf("on.jpg", "behind.jpg"), LayoutPhotos.usedBy(layouts))
+        assertEquals(setOf("on.jpg", "behind.jpg", "off.svg", "on.svg"), LayoutPhotos.usedBy(layouts))
+    }
+
+    @Test
+    fun aPlainIconIsToldFromAColourfulDrawing() {
+        val clear = 0
+        val black = 0xFF000000.toInt()
+        val softEdge = 0x60000000
+        assertTrue(LayoutDrawings.isOneColor(intArrayOf(clear, black, softEdge, 0xFF0A0A0A.toInt())))
+        assertEquals(false, LayoutDrawings.isOneColor(intArrayOf(clear, black, 0xFFFF0000.toInt())))
+    }
+
+    @Test
+    fun onlyEntitiesMadeOfEntitiesAreRefused() {
+        assertTrue(LayoutDrawings.hasNestedEntities("<!ENTITY a \"x\"><!ENTITY b \"&a;&a;\">"))
+        assertEquals(
+            false,
+            LayoutDrawings.hasNestedEntities("<!ENTITY ns_svg \"http://www.w3.org/2000/svg\"><svg xmlns=\"&ns_svg;\"/>")
+        )
     }
 
     @Test

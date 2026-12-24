@@ -97,6 +97,7 @@ private val OWN = listOf(
     AddEntry(LayoutBlockKind.TEXT),
     AddEntry(LayoutBlockKind.PHOTO),
     AddEntry(LayoutBlockKind.SHAPE),
+    AddEntry(LayoutBlockKind.SVG),
 )
 
 private val STICKERS = LayoutSticker.entries.map { AddEntry(LayoutBlockKind.STICKER, sticker = it) }

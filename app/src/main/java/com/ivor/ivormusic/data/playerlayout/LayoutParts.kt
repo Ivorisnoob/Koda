@@ -57,7 +57,8 @@ object LayoutParts {
             else -> null
         }
         LayoutBlockKind.PANEL, LayoutBlockKind.LYRICS,
-        LayoutBlockKind.TEXT, LayoutBlockKind.PHOTO, LayoutBlockKind.SHAPE, LayoutBlockKind.STICKER -> null
+        LayoutBlockKind.TEXT, LayoutBlockKind.PHOTO, LayoutBlockKind.SHAPE, LayoutBlockKind.STICKER,
+        LayoutBlockKind.SVG -> null
     }
 
     /** Every block that is in a part, by part. Parts with no blocks are left out. */

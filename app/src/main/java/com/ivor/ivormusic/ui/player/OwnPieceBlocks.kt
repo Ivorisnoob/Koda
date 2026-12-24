@@ -71,7 +71,7 @@ import com.ivor.ivormusic.ui.theme.MontserratFamily
 
 /** Makes a piece a button once it has a job. Without one it takes no touch at all. */
 @Composable
-private fun Modifier.ownPieceTap(block: LayoutBlock, host: LayoutHost): Modifier {
+internal fun Modifier.ownPieceTap(block: LayoutBlock, host: LayoutHost): Modifier {
     if (!host.interactive || block.action == LayoutAction.NONE) return this
     val label = block.action.label()
     val onClick = rememberLayoutCallback(host, block.action)
