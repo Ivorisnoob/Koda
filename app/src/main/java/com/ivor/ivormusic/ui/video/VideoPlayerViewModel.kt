@@ -629,6 +629,14 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         _miniVideoSurfaceBounds.asStateFlow()
 
     /**
+     * A video was opened with nothing on screen to open it from, and the
+     * overlay has not shown it arriving yet. Told apart here because the
+     * overlay is also composed afresh, already open, after PiP and a restart
+     * of the activity, where the video has not just been opened.
+     */
+    internal var entrancePending = false
+
+    /**
      * Where the collapsed card was last left, or null while it has not been
      * moved. Here rather than in the overlay, which leaves the composition in
      * PiP and whenever the player closes. Snapshot state and not a flow: the
@@ -2745,6 +2753,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         val localSource = localSourcesById[video.videoId]
         _isLocalPlayback.value = localSource != null
 
+        entrancePending = expand && _currentVideo.value == null
         _currentVideo.value = video
         if (video.isLive) {
             // Live broadcasts have no stable resume position. Clear the VOD

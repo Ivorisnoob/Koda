@@ -380,12 +380,22 @@ fun VideoPlayerOverlay(
         val fullHeightPx = with(density) { fullHeight.toPx() }
         val scope = rememberCoroutineScope()
 
-        // 0 = mini player, 1 = expanded. Always begin at the collapsed end so
-        // opening a brand-new video gets the same reveal as tapping an existing
-        // mini player. Initialising this from isExpanded skipped every entrance
-        // frame when a video was first opened. Progress never changes layout:
-        // the Android video surface is swapped once, then cheap layers animate.
-        val expandProgress = remember { Animatable(0f) }
+        // 0 = mini player, 1 = expanded. A video opened just now begins at 0
+        // and plays its entrance; one that was already open when this was
+        // composed (back from PiP, the activity rebuilt) begins where it is.
+        // Progress never changes layout: the Android video surface is swapped
+        // once, then cheap layers animate.
+        val entering = remember { viewModel.entrancePending }
+        val expandProgress = remember {
+            Animatable(if (viewModel.isExpanded.value && !entering) 1f else 0f)
+        }
+        // 1 while a video opened with no mini player on screen is arriving: it
+        // rises from the foot of the window, at the window's width, instead of
+        // growing out of a card that was never there. It only moves the
+        // collapsed end of the transform, so it is over once the page is open,
+        // and gives way to the card when the page is pulled down before that.
+        val freshOpening = remember { Animatable(if (entering) 1f else 0f) }
+        LaunchedEffect(Unit) { viewModel.entrancePending = false }
         // Keep the expanded surface mounted through the closing curtain. Swapping
         // it on the Boolean edge removed the entire exit animation.
         var retainExpanded by remember { mutableStateOf(isExpanded) }
@@ -471,6 +481,9 @@ fun VideoPlayerOverlay(
                 (!isExpanded || isDragging) && containerMiniAlpha(transformProgress()) > 0f
             }
         }
+        val miniLayerAlpha = remember {
+            { containerMiniAlpha(transformProgress()) * (1f - freshOpening.value).coerceIn(0f, 1f) }
+        }
         val barHoldsSurfaceNow = remember { { barHoldsSurface.value } }
         val pageHoldsSurface: () -> Boolean = remember(animatedHost) {
             if (animatedHost) {
@@ -514,8 +527,15 @@ fun VideoPlayerOverlay(
             // animateTo and never gets here.
             val travelled = abs(expandProgress.value - target) > SETTLE_HAPTIC_MIN_TRAVEL
             expandProgress.animateTo(target, MINIMIZE_SETTLE_SPRING)
+            if (isExpanded && !isDragging) freshOpening.snapTo(0f)
             if (travelled) haptics.subtle()
             if (!isExpanded) retainExpanded = false
+        }
+
+        LaunchedEffect(isExpanded, isDragging) {
+            if ((!isExpanded || isDragging) && freshOpening.value > 0f) {
+                freshOpening.animateTo(0f, MINIMIZE_SETTLE_SPRING)
+            }
         }
 
         // The collapsed card's resting rectangle, which the container transform
@@ -1006,16 +1026,18 @@ fun VideoPlayerOverlay(
             val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             val frame = {
                 val rest = cardRest()
+                // A fresh opening's collapsed end is the window's bottom edge.
+                val card = 1f - freshOpening.value
                 playerContainerFrame(
                     progress = transformProgress(),
                     windowWidth = windowWidthPx,
                     windowHeight = fullHeightPx,
-                    collapsedHeight = barHeightPx,
+                    collapsedHeight = barHeightPx * card,
                     collapsedSideInset = 0f,
-                    collapsedBottomInset = fullHeightPx - barHeightPx - rest.y,
+                    collapsedBottomInset = (fullHeightPx - barHeightPx - rest.y) * card,
                     collapsedCornerRadius = barCornerPx,
-                    collapsedWidth = cardWidthPx,
-                    collapsedLeft = rest.x,
+                    collapsedWidth = windowWidthPx + (cardWidthPx - windowWidthPx) * card,
+                    collapsedLeft = rest.x * card,
                 )
             }
 
@@ -1084,7 +1106,7 @@ fun VideoPlayerOverlay(
                         width = miniCard.width,
                         height = miniHeight,
                         seat = cardSeat,
-                        progress = transformProgress,
+                        opacity = miniLayerAlpha,
                         holdsSurface = barHoldsSurfaceNow,
                     )
                     if (!showExpandedSurface) {
@@ -1104,7 +1126,11 @@ fun VideoPlayerOverlay(
                                 // Alpha only. The page already rises with the
                                 // container's top edge, and a lift of its own
                                 // would put two speeds on one object.
-                                .graphicsLayer { alpha = containerFullAlpha(transformProgress()) }
+                                // With no card to fade over, a fresh opening
+                                // is solid from its first frame.
+                                .graphicsLayer {
+                                    alpha = maxOf(containerFullAlpha(transformProgress()), freshOpening.value)
+                                }
                         ) {
                             expandedPage()
                         }
@@ -1130,11 +1156,11 @@ private fun BoxScope.ContainerMiniLayer(
     width: Dp,
     height: Dp,
     seat: MiniCardSeat,
-    progress: () -> Float,
+    opacity: () -> Float,
     holdsSurface: () -> Boolean,
 ) {
-    val visible by remember(progress) {
-        derivedStateOf { containerMiniAlpha(progress()) > 0f }
+    val visible by remember(opacity) {
+        derivedStateOf { opacity() > 0f }
     }
     if (!visible) return
     Box(
@@ -1146,7 +1172,7 @@ private fun BoxScope.ContainerMiniLayer(
             // the container on every frame.
             .requiredWidth(width)
             .height(height)
-            .graphicsLayer { alpha = containerMiniAlpha(progress()) }
+            .graphicsLayer { alpha = opacity() }
     ) {
         MiniVideoPlayerContent(
             viewModel = viewModel,
