@@ -497,7 +497,8 @@ class ThemePreferences(context: Context) {
     // called on one instance must still reach the flows of every other instance.
     // All instances share the same process-wide SharedPreferences object, so a
     // change listener gives us that propagation. Must be a field: SharedPreferences
-    // only holds listeners weakly and would otherwise garbage-collect it.
+    // only holds listeners weakly and would otherwise garbage-collect it. R8 sees
+    // a field nothing reads, so proguard-rules.pro keeps it.
     private val prefChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             KEY_LYRICS_PROVIDER_ORDER, KEY_LYRICS_DISABLED_PROVIDERS, KEY_LYRICS_REMOTE_ENABLED, KEY_LYRICS_PREFER_SYNCED, KEY_LYRICS_ALLOW_PLAIN_TEXT ->

@@ -62,3 +62,10 @@
 
 # Koda Cloud: the client's JNI entry point is found by its class and method name.
 -keep class com.ivor.ivormusic.cloud.KodaCloudNative { native <methods>; }
+
+# Android holds a settings listener weakly, so whoever registers one keeps it in
+# a field. Nothing reads that field, and R8 dropped it: at the next garbage
+# collection the screen stopped hearing about settings changed anywhere else.
+-keepclassmembers class com.ivor.ivormusic.** {
+    android.content.SharedPreferences$OnSharedPreferenceChangeListener *;
+}
