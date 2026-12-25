@@ -8,3 +8,17 @@ Markdown. Newest at the top. Never reuse an id.
 
 Edit this file on main. Every entry here reaches every user.
 -->
+
+---
+id: christmas-2026
+type: dated
+date: 2026-12-25
+until: 2026-12-27
+title: Merry Christmas from Koda
+style: celebrate
+---
+No update, no news. Just a little note to say thank you for being here this year.
+
+It's snowing on Home, so tilt your phone and watch it slide around.
+
+Eat something nice, hug someone you like, and play the good songs loud. Koda will handle the music.
