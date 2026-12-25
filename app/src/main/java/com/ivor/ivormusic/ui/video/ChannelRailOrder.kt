@@ -29,30 +29,62 @@ internal fun arrangeChannels(
  * The Arrange list brought up to date with the rail after the subscriptions
  * changed underneath it. The draft keeps its own order for every channel still
  * followed, so a drag in progress is not undone; channels no longer followed
- * leave it; channels followed since join at the end, in the rail's order; and
- * every row takes the rail's current copy, so a renamed channel or a new
- * avatar shows. Returns [draft] itself when nothing changed, so a caller can
- * skip the write.
+ * leave it; a channel that [savedOrder] already places, such as an account's
+ * arriving after the device's own, goes back to that place; channels followed
+ * since join at the end, in the rail's order; and every row takes the rail's
+ * current copy, so a renamed channel or a new avatar shows. Returns [draft]
+ * itself when nothing changed, so a caller can skip the write.
  */
 internal fun refreshReorderDraft(
     draft: List<SubscribedChannel>,
-    rail: List<SubscribedChannel>
+    rail: List<SubscribedChannel>,
+    savedOrder: List<String> = emptyList()
 ): List<SubscribedChannel> {
     if (draft.isEmpty()) return rail
     val railById = rail.associateBy { it.channelId }
-    val kept = draft.mapNotNull { railById[it.channelId] }.distinctBy { it.channelId }
-    val keptIds = kept.mapTo(HashSet()) { it.channelId }
-    val refreshed = kept + rail.filter { it.channelId !in keptIds }
+    val kept = draft.map { it.channelId }.filter { it in railById }.distinct()
+    val placed = withSavedPlaces(kept, savedOrder.filter { it in railById }, savedOrder)
+    val placedIds = placed.toHashSet()
+    val refreshed = placed.map { railById.getValue(it) } + rail.filter { it.channelId !in placedIds }
     return if (refreshed == draft) draft else refreshed
 }
 
 /**
- * The ids to save for [order]: duplicates removed, and, once the
- * subscriptions have loaded, only channels still followed, so the saved order
- * does not keep growing with channels unfollowed long ago. An empty [followed]
- * set means the list has not loaded yet, and then nothing is dropped.
+ * The ids to save for [order], duplicates removed. When [complete] says the
+ * subscriptions are all here, only channels in [followed] are kept, so the
+ * saved order does not keep growing with channels unfollowed long ago. When
+ * they are not, a channel in [saved] but missing from [order] may only be
+ * waiting for the account to load, so it keeps its place.
  */
-internal fun channelOrderToSave(order: List<String>, followed: Set<String>): List<String> {
+internal fun channelOrderToSave(
+    order: List<String>,
+    saved: List<String>,
+    followed: Set<String>,
+    complete: Boolean
+): List<String> {
     val ids = order.filter { it.isNotBlank() }.distinct()
-    return if (followed.isEmpty()) ids else ids.filter { it in followed }
+    return if (complete) ids.filter { it in followed } else withSavedPlaces(ids, saved, saved)
+}
+
+/**
+ * [ids] with each of [missing] put back right after the nearest channel ahead
+ * of it in [savedOrder], or first when there is none.
+ */
+private fun withSavedPlaces(
+    ids: List<String>,
+    missing: List<String>,
+    savedOrder: List<String>
+): List<String> {
+    val wanted = missing.toHashSet()
+    val present = ids.toHashSet()
+    val result = ids.toMutableList()
+    var previous: String? = null
+    for (id in savedOrder) {
+        if (id.isBlank()) continue
+        if (id in wanted && present.add(id)) {
+            result.add(previous?.let { result.indexOf(it) + 1 } ?: 0, id)
+        }
+        if (id in present) previous = id
+    }
+    return result
 }

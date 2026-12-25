@@ -2707,6 +2707,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             com.ivor.ivormusic.data.ThemePreferences.SUBSCRIPTIONS_LOCAL &&
             sessionManager.isLoggedIn()
 
+    /**
+     * Whether [subscribedChannels] holds everything followed right now. It does
+     * not while the account's half is missing (still loading, offline, or a
+     * failed fetch, which all leave it empty) or while the source setting hides
+     * one half, and then a channel absent from it has not been unfollowed.
+     */
+    fun hasEverySubscription(): Boolean =
+        themePreferences.currentSubscriptionSource() ==
+            com.ivor.ivormusic.data.ThemePreferences.SUBSCRIPTIONS_AUTO &&
+            (!sessionManager.isLoggedIn() || _accountChannels.value.isNotEmpty())
+
     /** Filter the feed by a group. Passing null clears the filter. */
     fun selectSubscriptionGroup(groupId: String?) {
         if (_selectedGroupId.value == groupId) return

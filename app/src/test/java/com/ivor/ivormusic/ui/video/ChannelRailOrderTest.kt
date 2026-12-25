@@ -42,25 +42,42 @@ class ChannelRailOrderTest {
         assertEquals(listOf("b", "a"), ids(rail))
     }
 
+    private fun save(
+        order: List<String>,
+        saved: List<String> = emptyList(),
+        followed: Set<String> = order.toSet(),
+        complete: Boolean = true
+    ) = channelOrderToSave(order, saved, followed, complete)
+
     @Test
     fun savingDropsUnfollowedChannels() {
         assertEquals(
             listOf("c", "a"),
-            channelOrderToSave(listOf("c", "gone", "a", "also-gone"), followed = setOf("a", "c"))
+            save(listOf("c", "gone", "a"), saved = listOf("also-gone", "a", "c"), followed = setOf("a", "c"))
         )
     }
 
     @Test
     fun savingDropsDuplicatesAndBlanks() {
+        assertEquals(listOf("a", "b"), save(listOf("a", "", "b", "a")))
+        assertEquals(listOf("a", "b"), save(listOf("a", "", "b", "a"), complete = false))
+    }
+
+    @Test
+    fun savingWhileTheAccountIsMissingKeepsItsChannelsInPlace() {
+        // "x", "y" and "z" are account channels that have not loaded yet.
         assertEquals(
-            listOf("a", "b"),
-            channelOrderToSave(listOf("a", "", "b", "a"), followed = setOf("a", "b"))
+            listOf("x", "b", "z", "a", "y"),
+            save(listOf("b", "a"), saved = listOf("x", "a", "y", "b", "z"), complete = false)
         )
     }
 
     @Test
-    fun savingBeforeTheSubscriptionsLoadDropsNothing() {
-        assertEquals(listOf("a", "b"), channelOrderToSave(listOf("a", "b"), followed = emptySet()))
+    fun accountChannelsArrivingLateReturnToTheirSavedPlacesInTheDraft() {
+        val draft = listOf(channel("b"), channel("a"))
+        val rail = listOf(channel("x"), channel("b"), channel("z"), channel("a"), channel("new"))
+        val refreshed = refreshReorderDraft(draft, rail, savedOrder = listOf("x", "b", "z", "a"))
+        assertEquals(listOf("x", "b", "z", "a", "new"), ids(refreshed))
     }
 
     @Test

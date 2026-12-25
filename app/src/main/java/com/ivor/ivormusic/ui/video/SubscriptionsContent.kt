@@ -479,11 +479,16 @@ fun SubscriptionsContent(
     // written out once the finger lifts.
     var reorderDraft by remember { mutableStateOf<List<SubscribedChannel>>(emptyList()) }
     fun saveCustomOrder(order: List<SubscribedChannel>) {
-        // Only channels still followed are kept, so the saved order does not
-        // keep growing with channels unfollowed since it was last written.
+        // Channels no longer followed are dropped, but only when the whole list
+        // is here: offline or while the account loads, the ones missing from it
+        // keep their places. Old pins stand in for an order never saved.
         val ids = channelOrderToSave(
             order = order.map { it.channelId },
-            followed = channels.mapTo(HashSet()) { it.channelId }
+            saved = customChannelOrder.toList().ifEmpty {
+                legacyPinnedPositions.entries.sortedBy { it.value }.map { it.key }
+            },
+            followed = channels.mapTo(HashSet()) { it.channelId },
+            complete = viewModel.hasEverySubscription()
         )
         customChannelOrder.clear()
         customChannelOrder.addAll(ids)
@@ -512,7 +517,7 @@ fun SubscriptionsContent(
     // survives and the draft does not.
     LaunchedEffect(isReorderingChannels, recentlyUploadingChannels) {
         if (isReorderingChannels) {
-            reorderDraft = refreshReorderDraft(reorderDraft, recentlyUploadingChannels)
+            reorderDraft = refreshReorderDraft(reorderDraft, recentlyUploadingChannels, customChannelOrder.toList())
         }
     }
 
