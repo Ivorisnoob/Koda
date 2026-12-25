@@ -10,6 +10,22 @@ Edit this file on main. Every entry here reaches every user.
 -->
 
 ---
+id: github-star-2026
+type: dated
+date: 2026-12-28
+until: 2027-01-10
+title: One tiny present for Koda?
+style: celebrate
+button: Star Koda on GitHub
+link: https://github.com/Ivorisnoob/Koda
+---
+Hope your holidays are warm and full of good music.
+
+If Koda has kept you company, you can give it a star on GitHub. It's free, takes a few seconds, and helps more people find Koda.
+
+No star? No worries. We're just happy you're here.
+
+---
 id: christmas-2026
 type: dated
 date: 2026-12-25
