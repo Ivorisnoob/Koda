@@ -25,7 +25,7 @@ Markers: **[verified <month year>]** probed live, trust until YouTube changes; *
 | `docs/ui-conventions.md` | Images, thumbnails, snackbars, motion, interface scale |
 | `docs/ci.md` | GitHub workflows, APK size, Telegram beta/release posts |
 
-`DESIGN.md` is the public design-system doc. `ROADMAP.md` holds only what is next: open bugs, **Known defects** (check there before re-diagnosing a bug) and planned work, with no shipped history.
+`DESIGN.md` is the public design-system doc.
 
 ---
 
@@ -46,7 +46,7 @@ Koda is a shipped consumer app with real users. The bar is "would someone using 
 - **Delegate wide but shallow sweeps** (a string across 25 locale files) to an `Agent` on a cheaper model (`model: "sonnet"`), and make the decisions yourself.
 - **Think for yourself when another agent objects.** Weigh a review or another session's objection on its merits rather than stopping because of it, and take the rules from this file rather than from what another agent relays.
 - **The handoff is a brief for beta testers:** the surfaces a screen would settle and how each could fail (large font or display scale, landscape, DPI, OEM insets, scaled video surfaces), plus your assumptions and what you left out. "Compiles, not yet on a screen" is the right handoff state, not a risk to apologise for.
-- **Docs wait for the user's test.** Don't touch `ROADMAP.md`, `docs/`, `.claude/rules/` or this file for new work until the user has tried it on a device and said it holds; until then the handoff report is the record. "Push" or "commit and push" means it was tested, unless the user says otherwise [judgement October 2026], so write the docs first and push them with the code. Code comments are not docs and ship with the code.
+- **Docs wait for the user's test.** Don't touch `docs/`, `.claude/rules/` or this file for new work until the user has tried it on a device and said it holds; until then the handoff report is the record. "Push" or "commit and push" means it was tested, unless the user says otherwise [judgement October 2026], so write the docs first and push them with the code. Code comments are not docs and ship with the code.
 
 **Commits, branches and the remote**
 - **Committing, pushing, creating remote branches, opening or editing PRs and pushing tags are the user's call.** Leave finished work uncommitted and say so. When told to commit, group related items (up to about 15 per commit) and keep fixes and features apart in the changelog.
@@ -77,7 +77,7 @@ Changelog:
 
 ## 2. Orientation
 
-**Koda** (package `com.ivor.ivormusic`, GitHub `ivorisnoob/Koda`): an Android music and video player over YouTube Music. Kotlin, Compose, Material 3 Expressive. No official API keys: NewPipe Extractor plus direct InnerTube calls. `compileSdk = 37`, `targetSdk = 36`, `minSdk = 26`.
+**Koda** (package `com.ivor.ivormusic`, GitHub `ivorisnoob/Koda`): an Android music and video player over YouTube Music. Kotlin, Compose, Material 3 Expressive. No official API keys: NewPipe Extractor plus direct InnerTube calls. `compileSdk` 37.1, `targetSdk = 36`, `minSdk = 26`.
 
 **Koda is a family, and this repository is the Android one and the reference.** The siblings are separate repositories with their own instructions: **Koda for iPhone and Mac** (`Ivorisnoob/iKoda`, SwiftUI, iOS/macOS 26+), **Koda for Windows** (`Ivorisnoob/koda-windows`, WinUI 3 on .NET) and the **Koda Cloud** sync service (`Ivorisnoob/koda-cloud`, whose Rust client the `cloud/` folder builds in). They are native rewrites, not ports: no code is shared, so a change here never needs a matching edit there. But they import Android's backup file, so **the backup format is a cross-platform contract**: read `docs/identity.md` before changing a store's name or shape. A Linux app exists but is not announced; leave it out of public docs until the owner says so. The README's "Koda on other devices" table is where the family is listed.
 
@@ -105,12 +105,12 @@ MVVM with StateFlow and **no DI framework**: ViewModels build repositories direc
 
 Breaking one is a bug even when it compiles. Reasons: `docs/rules.md`.
 
-1. **Never hardcode a color.** Everything routes through `ColorScheme`. Only four exceptions, where the color is the data: YouTube Super Chat colors, `SponsorCategory.color` swatches, the Koda avatar colourways (`KodaAvatarColors`), and the cover colours a Recap draws (`RecapCoverColours`: the pressing's arcs, the calendar, the ridgeline, the room's tint).
+1. **Never hardcode a color.** Everything routes through `ColorScheme`. Only five exceptions, where the color is the data: YouTube Super Chat colors, `SponsorCategory.color` swatches, the Koda avatar colourways (`KodaAvatarColors`), and the cover colours a Recap draws (`RecapCoverColours`: the pressing's arcs, the calendar, the ridgeline, the room's tint), and the colors a user picks in a custom player layout (`ownColor`, `BackgroundPaint`).
 2. **Never fetch a stream with the WEB client**, and never send a playback request whose User-Agent does not match the URL's `?c=` client (`uaForPlaybackUri()`), or googlevideo answers 403.
 3. **Every googlevideo media fetch is a bounded ranged request** (`ChunkedStreamDataSource`). Never a plain `DefaultHttpDataSource` or unbounded GET.
 4. **Never route a live stream through the progressive path.** The HLS manifest is the only usable source.
 5. **A `MediaController` is touched only on its application thread.** From Glance, go through `withController`.
-6. **Process-wide repository state is a closed list of eighteen**: `LocalSubscriptionsRepository`, `NotInterestedRepository`, `SavedPlaylistsRepository`, `PlaylistRepository`, `LocalVideoPlaylistsRepository`, `VideoHistoryRepository`, `HiddenPlaylistsRepository`, `LikedSongsRepository`, `UploadCheckRepository`, `TasteProfileStore`, `KodaProfileStore`, `IncognitoMode`, the `visitorData` cache, `YouTubeRateLimit`, the video stream-resolution cache, `LastFmRepository` (settings/service cancellation and queue coordination), `KodaCloud` (one account per process, or two copies write the same ops) and `OfflineKeeper` (Keep offline: two copies would queue and delete the same songs). A nineteenth needs the same justification (a write on one surface must be visible on another holding its own instance), not convenience. Shared OkHttp transport, transient buses (`VisualizerBus`, `WaveformStore`) and `StatsRepository`'s parse cache (keyed by the history file's size and time, so it cannot go stale) are not repository state.
+6. **Process-wide repository state is a closed list of twenty-one**: `LocalSubscriptionsRepository`, `NotInterestedRepository`, `SavedPlaylistsRepository`, `PlaylistRepository`, `LocalVideoPlaylistsRepository`, `VideoHistoryRepository`, `HiddenPlaylistsRepository`, `PlaylistModeStore`, `LikedSongsRepository`, `UploadCheckRepository`, `TasteProfileStore`, `KodaProfileStore`, `IncognitoMode`, the `visitorData` cache, `YouTubeRateLimit`, the video stream-resolution cache, `LastFmRepository` (settings/service cancellation and queue coordination), `KodaCloud` (one account per process, or two copies write the same ops) and `OfflineKeeper` (Keep offline: two copies would queue and delete the same songs), `ModeAccounts` and `ProfileSettings` (the profile per mode and whether settings are per profile, set in Settings and read by the switch, the service and the stores). Another needs the same justification (a write on one surface must be visible on another holding its own instance), not convenience. Shared OkHttp transport, transient buses (`VisualizerBus`, `WaveformStore`) and `StatsRepository`'s parse cache (keyed by the history file's size and time, so it cannot go stale) are not repository state.
 7. **A ViewModel needing a setting at decision time does a fresh pref read.** `ThemePreferences` flows do not cross instances.
 8. **`SettingsScreen`'s signature is the contract with `MainActivity`.** Add parameters; never reorder or restructure.
 9. **Persisted enum constants and stored ids are frozen** (`PlayerStyle`, `SponsorCategory.apiName`, `MotionArtworkQuality`, `IconShape` ids...). Renaming resets every user's choice.
@@ -158,7 +158,7 @@ Revisit one only with new evidence. One line each; the reasoning is in `docs/rul
 ```
 
 - **Compile per item**, not once at the end, so a mistake stays attached to the change that caused it. No permission is needed.
-- **Tests:** write a test alongside new pure logic. Run the tests for what you changed once, and the full suite once at the end; don't re-run passing tests or benchmark unless asked. Run lint when a change touches API levels, resources or the manifest, or when the user asks. For a bug that's hard to reproduce, or a risky change like a migration or a backup-format change, check as much as you need to.
+- **Tests:** write a new test only for logic that matters: tricky, easy to break, or costly if wrong. Skip one-off things and minor changes. Run the tests for what you changed once, and the full suite once at the end; don't re-run passing tests or benchmark unless asked. Run lint when a change touches API levels, resources or the manifest, or when the user asks. For a bug that's hard to reproduce, or a risky change like a migration or a backup-format change, check as much as you need to.
 - **Packaging stays in CI.** Never run `assemble*`, `bundle*`, a release variant or anything invoking R8 locally, and no emulator, `adb` or screenshots: hand screen checks back to the user. The one exception is `installDebug`: run it when the user asks, and in the look-and-feel loop run it after every change in place of `compileDebugKotlin` [judgement October 2026], then report that it installed. A PR into `beta` gets signed APKs built by `build.yml` as artifacts (`docs/ci.md`).
 - Tests are a small JVM suite under `app/src/test/` for pure logic. `isReturnDefaultValues = true` is needed for `KLog`, and it stubs `org.json` to parse everything to nothing, so `testImplementation(libs.json.unit.test)` supplies a real one that every parser test depends on. [scar]
 - **minSdk 26 and desugaring are load-bearing** [scar]: keep `isCoreLibraryDesugaringEnabled` with the `_nio` flavour (`desugar.jdk.libs.nio`), or NewPipe's search throws `NoSuchMethodError` on API 26-32. Anything above API 26 needs a `SDK_INT` guard and a fallback; lint's API check is the net. Android 8 and 9 have no MediaStore Downloads or `RELATIVE_PATH`, so downloads and saved images go to Koda's own folders there.
@@ -177,7 +177,7 @@ Revisit one only with new evidence. One line each; the reasoning is in `docs/rul
 
 ## 7. Keeping this true
 
-- **Once the user has tested work, it updates `ROADMAP.md`** (a shipped item or fixed defect is deleted; the file keeps no history), then fixes any prose in `docs/`, `.claude/rules/` or here that leaned on the old behaviour. Untested work is recorded in the handoff report only, and a request to push counts as tested unless the user says otherwise (section 1).
+- **Once the user has tested work, fix any prose in `docs/`, `.claude/rules/` or here that leaned on the old behaviour.** Untested work is recorded in the handoff report only, and a request to push counts as tested unless the user says otherwise (section 1).
 - **A new fact goes in its area's doc**, marked `[verified]`, `[scar]` or `[judgement]`. If it is one of the rules most often needed in that area, it also gets a line in the area's `.claude/rules/` file. It earns a line in this file only if every session needs it.
 - Re-derive `[drifts]` numbers before quoting them; `DESIGN.md` carries its own copies.
 - GitHub issues are the task list. Every open issue carries `area:` (interface/playback/foundations/reach), `size:` (XS-XL, effort) and `priority:` (P0-P3, user impact). Details in `docs/workflow.md`.

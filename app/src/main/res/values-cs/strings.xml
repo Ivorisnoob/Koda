@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Režim videa potřebuje internet. Vypněte režim Jen offline v nastavení, abyste mohli sledovat videa.</string>
     <string name="local_only_video_search_subtitle">Vyhledávání videí potřebuje internet. Vypněte režim Jen offline v nastavení, abyste mohli videa hledat.</string>
     <string name="local_only_subscriptions_subtitle">Odběry potřebují internet. Vypněte režim Jen offline v nastavení, abyste je viděli.</string>
-    <string name="local_only_video_library_subtitle">Video knihovna potřebuje internet. Vypněte režim Jen offline v nastavení, abyste ji viděli.</string>
     <string name="local_only_update_subtitle">Kontrola aktualizací potřebuje internet. Vypněte režim Jen offline v nastavení, abyste zkontrolovali aktualizace.</string>
 
     <string name="crash_dialog_title">Koda se naposledy zhroutil</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Nedávná alba</string>
     <string name="home_section_jump_back_in">Pokračovat v poslechu</string>
-    <string name="your_mix_line1">Vaše</string>
-    <string name="your_mix_line2">mixy</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profil</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Rychlé tipy</string>
     <string name="spotlight_your_playlists">Vaše playlisty</string>
-    <string name="spotlight_from_your_library">Z vaší knihovny</string>
     <string name="spotlight_caption_liked">Ze skladeb, které se vám líbí</string>
     <string name="spotlight_caption_recent">Z toho, co jste nedávno poslouchali</string>
     <string name="shortcut_liked_songs">Oblíbené skladby</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Přepnout do hudebního režimu</string>
     <string name="cd_switch_to_video">Přepnout do video režimu</string>
-    <string name="cd_drag_to_reorder">Přetažením změníte pořadí</string>
     <string name="cd_favorite">Oblíbené</string>
     <string name="cd_clear_search">Vymazat hledání</string>
     <string name="queue_removed_snackbar">Odstraněno: %1$s</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Nelze uložit</string>
     <string name="cd_in_this_playlist">Již je v tomto playlistu</string>
 
-    <string name="settings_section_you">Vy</string>
-    <string name="settings_section_look_and_feel">Vzhled</string>
-    <string name="settings_section_playback_and_content">Přehrávání a obsah</string>
-    <string name="settings_section_system">Systém</string>
     <string name="settings_section_about">O aplikaci</string>
     <string name="settings_account">Účet</string>
     <string name="settings_appearance">Vzhled</string>
     <string name="settings_player">Přehrávač</string>
     <string name="settings_playback_and_quality">Přehrávání a kvalita</string>
-    <string name="settings_content_and_feeds">Obsah a kanály</string>
     <string name="settings_subscriptions">Odběry</string>
-    <string name="settings_storage_and_cache">Úložiště a mezipaměť</string>
     <string name="settings_notifications">Upozornění</string>
-    <string name="settings_local_library">Místní knihovna</string>
     <string name="settings_backup_and_restore">Zálohování a obnovení</string>
-    <string name="settings_advanced">Rozšířené</string>
-    <string name="settings_advanced_value_xiaomi">Doporučeno pro toto zařízení</string>
-    <string name="settings_advanced_value_other">Opravy skenování a baterie</string>
     <string name="settings_version_subtitle">Verze %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Upřednostňovat video v HDR</string>
     <string name="sp_prefer_hdr_sub">Použít HDR pouze tehdy, když ho podporuje displej i dekodér</string>
@@ -153,7 +138,6 @@
     <string name="vpc_quality_standard">Standardní</string>
 
     <string name="profiles_title">Profily</string>
-    <string name="profiles_description">Odběry a skrytá doporučení se uchovávají podle profilu. Playlisty, oblíbené skladby a stažené soubory jsou sdílené.</string>
     <string name="add_youtube_account">Přidat účet YouTube</string>
     <string name="add_youtube_account_subtitle">Přihlaste se pomocí jiného účtu Google</string>
     <string name="add_device_profile">Přidat profil do tohoto zařízení</string>
@@ -204,7 +188,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube omezuje počet požadavků z této sítě. Zkuste to znovu za chvíli.</string>
 
     <string name="vhc_title">Domovská obrazovka videa</string>
-    <string name="vhc_summary">Informační kanál, cíle a jejich pořadí</string>
     <string name="vhc_feed_section">Domovský kanál</string>
     <string name="vhc_recommendations">Doporučení a návrhy</string>
     <string name="vhc_recommendations_sub">Načítat doporučená videa na Domů</string>
@@ -212,11 +195,8 @@
     <string name="vhc_navigation_hint">Skryjte libovolný cíl, který nepoužíváte. Alespoň jeden zůstane viditelný.</string>
     <string name="vhc_move_up">Přesunout %1$s nahoru</string>
     <string name="vhc_move_down">Přesunout %1$s dolů</string>
-    <string name="vh_recommendations_off">Doporučení jsou vypnutá</string>
-    <string name="vh_recommendations_off_sub">Shorts se tu mohou zobrazit, pokud jsou povolené.</string>
     <string name="vp_resumed_from">Pokračuje od %1$s</string>
     <string name="vp_play_from_start">Přehrát od začátku</string>
-    <string name="section_releases">Vydané nahrávky</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Klepněte pro poslech</string>
@@ -231,10 +211,6 @@
     <string name="widget_action_pause">Pozastavit</string>
     <string name="widget_action_next">Další</string>
     <string name="widget_action_previous">Předchozí</string>
-    <string name="widget_action_shuffle">Náhodně</string>
-    <string name="widget_action_repeat">Opakovat</string>
-    <string name="widget_action_repeat_one">Opakovat jednu</string>
-    <string name="widget_action_repeat_all">Opakovat vše</string>
     <string name="widget_nothing_up_next">Dál nic není</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -249,7 +225,6 @@
     <string name="action_check_updates">Zkontrolovat aktualizace</string>
     <string name="action_got_it">Rozumím</string>
     <string name="action_like">Líbí se mi</string>
-    <string name="action_refresh">Obnovit</string>
     <string name="spotlight_new_for_you">Nové pro vás</string>
     <string name="spotlight_new_for_you_caption">Skladby, které jste ještě nehráli, od interpretů, které posloucháte</string>
     <string name="spotlight_discovery_empty">Zatím žádná nová doporučení</string>
@@ -267,7 +242,6 @@
     <string name="song_options_block_artist">Nedoporučovat %1$s</string>
     <string name="song_options_speed">Rychlost přehrávání</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Normální rychlost</string>
     <string name="cd_speed_reset">Obnovit normální rychlost</string>
     <string name="np_tile_radio">Rádio</string>
     <string name="np_tile_playlist">Playlist</string>
@@ -285,7 +259,6 @@
     <string name="ps_lyrics">Texty</string>
     <string name="ps_up_next">Další na řadě</string>
     <string name="ps_queue_empty">Fronta je prázdná</string>
-    <string name="ps_queue">FRONTA</string>
     <string name="queue_save_as_playlist">Uložit frontu jako playlist</string>
     <string name="queue_save_default_name">Fronta · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -316,7 +289,6 @@
     <string name="vh_available_offline">Dostupné offline</string>
     <string name="vh_recommended_for_you">Doporučeno pro vás</string>
     <string name="vh_trending_videos">Trendující videa</string>
-    <string name="vh_from_subscriptions">Z vašich odběrů</string>
     <string name="vh_no_subscriptions">Zatím žádné odběry</string>
     <string name="vh_no_subscriptions_sub">Odebírejte kanály, aby se jejich nejnovější videa zobrazovala na Domů</string>
     <string name="vh_youre_offline">Jste offline</string>

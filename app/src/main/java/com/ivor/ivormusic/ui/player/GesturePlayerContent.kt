@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.MusicQueueItem
 import com.ivor.ivormusic.ui.components.QueueDragHandle
@@ -144,7 +144,7 @@ fun GesturePlayerSheetContent(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(surfaceColor)
+            .stageGround(surfaceColor)
     ) {
         // Don't render anything if dimensions are too small
         if (maxWidth < 200.dp || maxHeight < 200.dp) {
@@ -316,7 +316,7 @@ private fun GestureNowPlayingView(
             ChromaticMistBackground(
                 albumArtUrl = albumArtUrl,
                 enabled = ambientBackground,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.stageBleed().fillMaxSize()
             )
             
             Column(
@@ -811,6 +811,7 @@ internal fun SwipeableAlbumCarousel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(albumSize)
+                .stageClipSides()
                 .pointerInput(queue.size) {
                     detectHorizontalDragGestures(
                         onDragStart = { 
@@ -1717,7 +1718,8 @@ internal fun GestureTitle(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.songTitleHold()
         )
         Spacer(modifier = Modifier.height(4.dp))
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) } ?: "Unknown Artist"

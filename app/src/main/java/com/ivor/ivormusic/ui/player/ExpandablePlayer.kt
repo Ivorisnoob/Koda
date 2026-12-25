@@ -93,6 +93,29 @@ private class CappedRoundedShape(private val radius: androidx.compose.ui.unit.Dp
     override fun hashCode(): Int = radius.hashCode()
 }
 
+/**
+ * The collapsed pill's place inside the joined navigation bar (`HomeDock`),
+ * which owns every value here. All of them are read in layout and draw.
+ */
+class MiniPlayerDock(
+    /** What the pill keeps from each side of the page. */
+    val sideMargin: androidx.compose.ui.unit.Dp,
+    /** What the folded bar's tab takes from the pill's start, in pixels. */
+    val startCutPx: () -> Float,
+    /** What the folded bar takes from the pill's end as it closes to the middle, in pixels. */
+    val endCutPx: () -> Float,
+    /** The title's opacity: gone in the folded bar, except to name a new song. */
+    val titleAlpha: () -> Float,
+    /** The opacity of what only the open bar shows: the progress fill. */
+    val openAlpha: () -> Float,
+    /** 0 is a round drop holding the cover, 1 the full pill. */
+    val spread: () -> Float,
+    /** The drop's size as it leaves the tabs, up to 1. */
+    val scale: () -> Float,
+    /** Told how far the player has opened, 0 to 1, on every frame it moves. */
+    val onExpandFraction: (Float) -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpandablePlayer(
@@ -136,11 +159,17 @@ fun ExpandablePlayer(
     collapsedEndInset: androidx.compose.ui.unit.Dp = 0.dp,
     /** The widest the collapsed pill may grow; unspecified is the full page. */
     collapsedMaxWidth: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
+    /** Set while the pill sits in the joined navigation bar, null on its own. */
+    dock: MiniPlayerDock? = null,
+    /** The joined bar is folded, so the pill keeps a single button. */
+    dockFolded: Boolean = false,
     onArtistClick: (String) -> Unit = {},
     /** Hand the playing song to the video player; null where there is none. */
     onWatchAsVideo: (() -> Unit)? = null,
     onAlbumClick: (String) -> Unit = {},
     onOpenAlbum: (com.ivor.ivormusic.data.PlaylistDisplayItem) -> Unit = {},
+    /** The song's name was held: open the menu a held song row opens. */
+    onSongLongPress: (Song) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (currentSong == null) return
@@ -252,6 +281,12 @@ fun ExpandablePlayer(
         expand.animateTo(if (isExpanded) 1f else 0f, expandSpec)
     }
     val expandProgress = expand.value.coerceIn(0f, 1f)
+    // After composition and before layout, so the bar round the pill is laid
+    // out from the same frame's value.
+    androidx.compose.runtime.SideEffect { dock?.onExpandFraction?.invoke(expandProgress) }
+    androidx.compose.runtime.DisposableEffect(dock) {
+        onDispose { dock?.onExpandFraction?.invoke(0f) }
+    }
 
     /**
      * Back on the expanded player previews the collapse it is going to do.
@@ -279,6 +314,21 @@ fun ExpandablePlayer(
     // The lyrics likewise: back from them returns to the cover. The queue
     // closes first when both are open, being the one drawn on top.
     val lyricsOpen = remember { mutableStateOf(false) }
+    // On a stage both live in the panel beside the style, so nothing is left
+    // open inside it for back to close: a window that becomes one with the
+    // queue or lyrics up turns the panel to them instead.
+    val stagePane = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(CompanionPane.UP_NEXT) }
+    val stageQueueOpen = remember { StagePaneOpener { stagePane.value = CompanionPane.UP_NEXT } }
+    val stageLyricsOpen = remember { StagePaneOpener { stagePane.value = CompanionPane.LYRICS } }
+    val onStage = playerFrame.kind == PlayerFrameKind.STAGE
+    LaunchedEffect(onStage) {
+        if (onStage) {
+            if (queueOpen.value) stagePane.value = CompanionPane.UP_NEXT
+            else if (lyricsOpen.value) stagePane.value = CompanionPane.LYRICS
+            queueOpen.value = false
+            lyricsOpen.value = false
+        }
+    }
     LaunchedEffect(isExpanded) {
         if (!isExpanded) {
             queueOpen.value = false
@@ -310,7 +360,7 @@ fun ExpandablePlayer(
     // Derive all properties from the single progress value
     // The bubble's own size, so closing into it only ever changes the width.
     val collapsedHeight = MINI_BUBBLE_SIZE
-    val collapsedWidthPadding = 16.dp
+    val collapsedWidthPadding = dock?.sideMargin ?: 16.dp
     // The pill's resting width and where it starts, inside the page area. A
     // cap only ever narrows it, and the leftover is split either side so the
     // pill centres over the page rather than hugging the rail.
@@ -460,6 +510,13 @@ fun ExpandablePlayer(
                     val fadeLimit = if (isDismissing) 1f else 0.5f
                     alpha = 1f - (miniOffsetY().coerceAtLeast(0f) / (miniDismissThresholdPx * 2f))
                         .coerceIn(0f, fadeLimit)
+                    if (dock != null) {
+                        // A drop on its way out of the tabs, or back in.
+                        val drop = dock.scale()
+                        scaleX = drop
+                        scaleY = drop
+                        alpha *= ((drop - 0.15f) * 5f).coerceIn(0f, 1f)
+                    }
                 }
                 .fillMaxWidth()
                 .height(height.coerceAtLeast(0.dp))
@@ -469,21 +526,30 @@ fun ExpandablePlayer(
                 // click, the surface itself) takes the smaller bounds.
                 .layout { measurable, constraints ->
                     val fraction = bubbleFraction()
+                    // In the joined bar the pill gives up its start to the
+                    // folded tab, and is a drop in the middle as it arrives.
+                    val endCut = (dock?.endCutPx?.invoke() ?: 0f) * (1f - expandProgress)
+                    val cut = (dock?.startCutPx?.invoke() ?: 0f) * (1f - expandProgress) + endCut
+                    val narrowing = if (dock == null) 0f else {
+                        ((constraints.maxWidth - cut - bubbleSizePx) * (1f - dock.spread()))
+                            .coerceAtLeast(0f)
+                    }
                     val width = androidx.compose.ui.util.lerp(
-                        constraints.maxWidth.toFloat(), bubbleSizePx, fraction
-                    ).roundToInt().coerceAtMost(constraints.maxWidth)
+                        constraints.maxWidth - cut - narrowing, bubbleSizePx, fraction
+                    ).roundToInt().coerceIn(0, constraints.maxWidth)
                     val height = androidx.compose.ui.util.lerp(
                         constraints.maxHeight.toFloat(), bubbleSizePx, fraction
                     ).roundToInt().coerceAtMost(constraints.maxHeight)
                     val placeable = measurable.measure(Constraints.fixed(width, height))
                     layout(constraints.maxWidth, constraints.maxHeight) {
                         placeable.placeRelative(
-                            constraints.maxWidth - width,
+                            constraints.maxWidth - width - (endCut + narrowing / 2f).roundToInt(),
                             constraints.maxHeight - height
                         )
                     }
                 }
-                .snowLedgePart(pillSnow)
+                // The bar round it holds the snow for both.
+                .snowLedgePart(if (dock == null) pillSnow else null)
                 .pointerInput(isExpanded) {
                     if (isExpanded) {
                         // Expanded: Only handle vertical drag for collapse
@@ -513,7 +579,7 @@ fun ExpandablePlayer(
                 .miniSkipGesture(miniSkip, enabled = !isExpanded && miniCustomization.swipeToSkip)
                 .pointerInput(
                     isExpanded, miniDismissThresholdPx, miniFlingVelocityPx,
-                    miniCustomization.swipeToDismiss
+                    miniCustomization.swipeToDismiss, dock
                 ) {
                     if (!isExpanded) {
                         // With the dismiss turned off the pill does not follow
@@ -555,6 +621,13 @@ fun ExpandablePlayer(
                                         settleHome()
                                         onExpandChange(true)
                                     }
+                                    // In the joined bar the song goes back
+                                    // into the tabs the way it came out.
+                                    dismiss && dock != null -> {
+                                        if (!thresholdFeedbackSent) haptics.confirm()
+                                        settleHome()
+                                        viewModel.clearPlayer()
+                                    }
                                     dismiss -> {
                                         if (!thresholdFeedbackSent) haptics.confirm()
                                         isDismissing = true
@@ -592,7 +665,10 @@ fun ExpandablePlayer(
                                     change.uptimeMillis,
                                     androidx.compose.ui.geometry.Offset(0f, verticalDragOffset)
                                 )
-                                miniDragY = if (canDismiss) verticalDragOffset.coerceAtLeast(0f) else 0f
+                                // Held back in the joined bar, whose tabs are
+                                // right under it.
+                                val give = if (dock == null) 1f else 0.35f
+                                miniDragY = if (canDismiss) verticalDragOffset.coerceAtLeast(0f) * give else 0f
                                 // Only the dismiss edge ticks, and it re-arms if
                                 // the finger comes back inside it.
                                 val crossed = canDismiss && verticalDragOffset >= miniDismissThresholdPx
@@ -648,13 +724,18 @@ fun ExpandablePlayer(
                             // at the row's start rides with that edge and ends
                             // up centred in the circle.
                             .layout { measurable, constraints ->
+                                // Beside a folded tab the row is laid out again
+                                // at its own width: its buttons stay in reach.
+                                val cut = if (dock == null) 0f else dock.startCutPx() + dock.endCutPx()
+                                val rowWidthPx = (miniWidthPx - cut * (1f - expandProgress))
+                                    .roundToInt().coerceAtLeast(0)
                                 val placeable = measurable.measure(
-                                    Constraints.fixed(miniWidthPx, miniHeightPx)
+                                    Constraints.fixed(rowWidthPx, miniHeightPx)
                                 )
                                 val fraction = bubbleFraction()
                                 val x = androidx.compose.ui.util.lerp(
-                                    (constraints.maxWidth - miniWidthPx) / 2f, 0f, fraction
-                                )
+                                    (constraints.maxWidth - rowWidthPx) / 2f, 0f, fraction
+                                ).let { if (dock == null) it else it.coerceAtLeast(0f) }
                                 val y = androidx.compose.ui.util.lerp(
                                     (constraints.maxHeight - miniHeightPx).toFloat(),
                                     (constraints.maxHeight - miniHeightPx) / 2f,
@@ -666,8 +747,12 @@ fun ExpandablePlayer(
                             }
                             .graphicsLayer { alpha = miniAlpha }
                     ) {
+                        // Listening together, the pill's second line is who with.
+                        val miniRoom = com.ivor.ivormusic.ui.friends.rememberRoomOf(video = false)
                         MiniPlayerContent(
-                            currentSong = currentSong,
+                            currentSong = miniRoom?.let { room ->
+                                currentSong.copy(artist = com.ivor.ivormusic.ui.friends.roomCompany(room))
+                            } ?: currentSong,
                             isPlaying = isPlaying,
                             isBuffering = isBuffering,
                             playWhenReady = playWhenReady,
@@ -692,7 +777,13 @@ fun ExpandablePlayer(
                             skipState = miniSkip,
                             previousSong = previousItem?.song,
                             nextSong = nextItem?.song,
-                            detailAlpha = { 1f - bubbleFraction() },
+                            detailAlpha = {
+                                (1f - bubbleFraction()) * (if (dock == null) 1f else dock.spread() * dock.titleAlpha())
+                            },
+                            fillAlpha = {
+                                (1f - bubbleFraction()) * (if (dock == null) 1f else dock.spread() * dock.openAlpha())
+                            },
+                            buttonsAlpha = { (1f - bubbleFraction()) * (dock?.spread?.invoke() ?: 1f) },
                             durationMs = duration,
                             customization = miniCustomization,
                             onButtonClick = { button ->
@@ -712,7 +803,8 @@ fun ExpandablePlayer(
                             },
                             isLiked = miniIsLiked,
                             shuffleOn = miniShuffleOn,
-                            repeatMode = miniRepeatMode
+                            repeatMode = miniRepeatMode,
+                            oneButton = dockFolded
                         )
                     }
                 }
@@ -773,6 +865,10 @@ fun ExpandablePlayer(
                         val lyricLongPress = remember(viewModel) {
                             { index: Int -> viewModel.openLyricsShare(index) }
                         }
+                        // The same for the song's name, in every style and on its side.
+                        val heldSong by androidx.compose.runtime.rememberUpdatedState(currentSong)
+                        val latestSongLongPress by androidx.compose.runtime.rememberUpdatedState(onSongLongPress)
+                        val titleHold = remember { { latestSongLongPress(heldSong) } }
                         val coverSeekContext = LocalContext.current
                         val coverSeekEnabled by remember(coverSeekContext) {
                             com.ivor.ivormusic.data.ThemePreferences(coverSeekContext)
@@ -782,6 +878,7 @@ fun ExpandablePlayer(
                             LocalMixStyle provides playerStyle,
                             LocalPlayerStyleWheelController provides styleWheel,
                             LocalLyricLongPress provides lyricLongPress,
+                            LocalSongTitleHold provides titleHold,
                             LocalCoverSeek provides coverSeek.takeIf { coverSeekEnabled }
                         ) {
                         if (playerFrame.kind == PlayerFrameKind.LANDSCAPE) {
@@ -813,25 +910,19 @@ fun ExpandablePlayer(
                                 )
                             }
                         } else
-                        Row(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
                         // FULL: the style is the window. STAGE: the style keeps
-                        // a phone-shaped column and the companion panel takes
-                        // the rest of the width.
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .then(
-                                    if (playerFrame.kind == PlayerFrameKind.STAGE) {
-                                        Modifier.width(playerFrame.stageWidth)
-                                    } else {
-                                        Modifier.weight(1f)
-                                    }
-                                )
-                        ) {
+                        // a column, its ground runs under the whole window
+                        // (LocalStageBleed), and the companion panel is drawn
+                        // on that same ground beside it.
+                        val stageBleed = if (onStage) screenWidth - playerFrame.stageWidth else 0.dp
                         // Crossfade makes a live style swap (from the style
                         // wheel or Settings) a soft morph instead of a cut.
                         Crossfade(
                             targetState = playerStyle,
+                            // The window's size, not the column's: a layer that is
+                            // fading clips to its bounds, ground and all.
+                            modifier = Modifier.fillMaxSize(),
                             animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
                             label = "PlayerStyleSwap"
                         ) { activeStyle ->
@@ -847,8 +938,14 @@ fun ExpandablePlayer(
                             LocalPlaybackAudioQuality provides audioQuality,
                             LocalOpenAudioQuality provides openAudioQuality,
                             LocalNowPlayingOptionsOpen provides nowPlayingOptionsOpen,
-                            LocalPlayerQueueOpen provides queueOpen,
-                            LocalPlayerLyricsOpen provides lyricsOpen,
+                            LocalPlayerQueueOpen provides if (onStage) stageQueueOpen else queueOpen,
+                            LocalPlayerLyricsOpen provides if (onStage) stageLyricsOpen else lyricsOpen,
+                            LocalStageBleed provides stageBleed,
+                        ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .then(if (onStage) Modifier.width(playerFrame.stageWidth) else Modifier.fillMaxWidth())
                         ) {
                         when (activeStyle) {
                             PlayerStyle.CLASSIC -> {
@@ -995,22 +1092,39 @@ fun ExpandablePlayer(
                         }
                         }
                         }
-                        if (playerFrame.kind == PlayerFrameKind.STAGE) {
+                        if (onStage) {
+                            val layoutBackground = if (playerStyle == PlayerStyle.CUSTOM) currentLayoutBackground() else null
                             PlayerCompanionPanel(
                                 viewModel = viewModel,
                                 onLoadMore = { viewModel.loadMoreRecommendations() },
-                                ambientBackground = ambientBackground,
+                                pane = stagePane,
+                                ink = rememberStageInk(playerStyle, layoutBackground),
                                 // The stage already keeps the start edge clear.
                                 insets = WindowInsets.safeDrawing.only(
                                     WindowInsetsSides.Vertical + WindowInsetsSides.End
                                 ),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .align(Alignment.CenterEnd)
+                                    .width(stageBleed)
                                     .fillMaxHeight()
                             )
                         }
                         }
                         }
+                        }
+
+                        // Listening together: who with, floating under whichever
+                        // top bar this style has, and what they throw.
+                        com.ivor.ivormusic.ui.friends.RoomReactions(Modifier.fillMaxSize())
+                        com.ivor.ivormusic.ui.friends.rememberRoomOf(video = false)?.let { room ->
+                            val sideways = com.ivor.ivormusic.ui.theme.currentWindowLayout().isLandscape
+                            com.ivor.ivormusic.ui.friends.RoomPill(
+                                room,
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                    .padding(top = if (sideways) 8.dp else 64.dp)
+                            )
                         }
 
                         androidx.compose.animation.AnimatedVisibility(

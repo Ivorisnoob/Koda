@@ -107,6 +107,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -136,7 +137,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ivor.ivormusic.ui.settings.openExternal
 import com.ivor.ivormusic.ui.festive.snowLedge
 import com.ivor.ivormusic.ui.festive.snowLedgePart
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.ui.library.songRowClick
 import com.ivor.ivormusic.data.PlayerStyle
@@ -190,6 +191,9 @@ private val MINI_PLAYER_RESTING_GAP = 16.dp
 
 /** The bubble's width plus its margin and a gap: what a bar beside it leaves free. */
 private val MINI_BUBBLE_END_RESERVE = 92.dp
+
+/** How long a folded dock names a new song. */
+private const val DOCK_PEEK_MS = 3_000L
 
 /** Scrolling down this far closes the music pill into its bubble. */
 private val MINI_BUBBLE_COLLAPSE_SCROLL = 56.dp
@@ -307,6 +311,8 @@ fun HomeScreen(
      */
     floatingToolbarState: androidx.compose.material3.FloatingToolbarState =
         androidx.compose.material3.rememberFloatingToolbarState(),
+    /** Hoisted for the same reader: where the joined bar and its song stand. */
+    dockState: HomeDockState = remember { HomeDockState() },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val homePreferences = remember(context) { com.ivor.ivormusic.data.ThemePreferences(context) }
@@ -540,6 +546,13 @@ fun HomeScreen(
     var spotlightFilter by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(SpotlightFilter.All)
     }
+    // The shelf page open over music Home, and where it is scrolled to. Up here
+    // like the two above: an album opened from the page is shown by the
+    // Library, and back from it must find the page as it was left.
+    var homeShelf by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf<HomeShelf?>(null)
+    }
+    val homeShelfGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     // Search is one screen in both modes, but a mode switch on it has the
     // outgoing and the incoming copy composed together for the length of the
     // cross-fade, and a LazyListState can drive only one list (see the tab
@@ -711,6 +724,8 @@ fun HomeScreen(
     // per screen: the sheet acts on the PlayerViewModel, which lives at this
     // level, and the Library's sub-routes would each otherwise need their own.
     var songOptionsTarget by remember { mutableStateOf<Song?>(null) }
+    // The same for a playlist, an album or an artist on a Home shelf.
+    var heldCollection by remember { mutableStateOf<HeldCollection?>(null) }
 
     // Songs picked to act on together. It belongs to the page it was started
     // on, so another tab, the other mode or the full player ends it; and while
@@ -957,6 +972,29 @@ fun HomeScreen(
             }
         }
     }
+    // Opened by a shelf header's arrow on either music Home. The listening
+    // history and the user's playlists already have a fuller page in the
+    // Library, so those go there; the rest open over Home.
+    var historyFromHome by remember { mutableStateOf(false) }
+    fun openHomeShelf(shelf: HomeShelf) {
+        val playlistsTab = com.ivor.ivormusic.ui.library.LibraryTab.Playlists.name
+        when {
+            shelf == HomeShelf.Recent -> {
+                noteLibraryReturn()
+                historyFromHome = true
+                selectedTab = 2
+            }
+            // A Playlists tab switched off in settings cannot be landed on.
+            shelf == HomeShelf.Playlists && playlistsTab !in homeNavigation.hiddenLibraryTabs -> {
+                homePreferences.setLibraryTab(playlistsTab)
+                selectedTab = 2
+            }
+            else -> {
+                homeShelfGridState.requestScrollToItem(0)
+                homeShelf = shelf
+            }
+        }
+    }
     val showsLiveRemote = liveRemote != null && !musicMiniParked && !showPlayerSheet
     val musicPillVisible = (currentSong != null || liveRemote != null) && !musicMiniParked
     // From 600dp across, navigation moves to a rail on the start edge and the
@@ -997,8 +1035,13 @@ fun HomeScreen(
         nonExpressiveNavigationBar -> 84.dp
         else -> 88.dp
     }
+    // The floating bar and the music pill as one shape. A song in it is a
+    // pill of either kind: this phone's, or another device's.
+    val dockMode = homeNavigation.joinsMiniPlayer && !nonExpressiveNavigationBar && !useRail
+    val dockHasSong = dockMode && musicPillVisible
     val miniPlayerCollapsedSpacing = when {
         useRail -> 12.dp
+        dockMode -> DOCK_SONG_SPACING
         nonExpressiveNavigationBar -> 96.dp
         else -> 100.dp
     }
@@ -1009,8 +1052,21 @@ fun HomeScreen(
         if (nonExpressiveNavigationBar || useRail) 0f
         else (miniPlayerCollapsedSpacing - MINI_PLAYER_RESTING_GAP).toPx()
     }
-    val miniPlayerFollowOffsetPx: () -> Float = {
-        miniPlayerFollowDistancePx * floatingToolbarState.hiddenFraction()
+    // How far the tabs alone slide to be gone. They hide as the separate bar
+    // does while nothing plays; with a song in it the dock folds instead.
+    val dockDensity = LocalDensity.current
+    val dockHidePx = with(dockDensity) {
+        (84.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).toPx()
+    }
+    val dockSlidePx: () -> Float = { dockHidePx * floatingToolbarState.hiddenFraction() }
+    if (dockMode) {
+        // The Material toolbar sets this when it is laid out; here nothing else does.
+        androidx.compose.runtime.SideEffect { floatingToolbarState.offsetLimit = -dockHidePx }
+    }
+    val miniPlayerFollowOffsetPx: () -> Float = if (dockMode) {
+        { dockState.songOffsetPx(dockDensity) + dockSlidePx() }
+    } else {
+        { miniPlayerFollowDistancePx * floatingToolbarState.hiddenFraction() }
     }
     // Whether the music pill is closed into its bubble. A latch with two
     // different distances rather than the toolbar's own hidden fraction: the
@@ -1055,23 +1111,105 @@ fun HomeScreen(
     // The user can also pin it either way: never a bubble, or always one.
     // Always still needs the floating toolbar, for the same reason.
     val miniShrinkContext = androidx.compose.ui.platform.LocalContext.current
-    val miniShrink = remember(miniShrinkContext) {
+    val miniCustomization by remember(miniShrinkContext) {
         com.ivor.ivormusic.data.ThemePreferences(miniShrinkContext)
-    }.miniPlayerCustomization.collectAsState().value.shrink
+    }.miniPlayerCustomization.collectAsState()
+    val miniShrink = miniCustomization.shrink
     val miniBubbleWanted = when (miniShrink) {
         com.ivor.ivormusic.data.MiniPlayerShrink.NEVER -> false
         com.ivor.ivormusic.data.MiniPlayerShrink.ALWAYS -> true
         com.ivor.ivormusic.data.MiniPlayerShrink.ON_SCROLL -> miniBubble
     }
+    // The joined bar folds where the separate pill closes into its bubble, on
+    // the same latch and the same setting. Its folded tab opens it by hand,
+    // until the next scroll down or tab.
+    var dockHeldOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(miniBubble, selectedTab, videoMode) { if (miniBubble) dockHeldOpen = false }
+    LaunchedEffect(selectedTab, videoMode) { dockHeldOpen = false }
+    val dockFolded = dockHasSong && !showsLiveRemote && !songSelection.isActive && !dockHeldOpen &&
+        when (miniShrink) {
+            com.ivor.ivormusic.data.MiniPlayerShrink.NEVER -> false
+            com.ivor.ivormusic.data.MiniPlayerShrink.ALWAYS -> true
+            com.ivor.ivormusic.data.MiniPlayerShrink.ON_SCROLL -> miniBubble && barHidesOnScroll
+        }
+    val dockFoldSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(dockFolded) { dockState.fold.animateTo(if (dockFolded) 1f else 0f, dockFoldSpec) }
+    LaunchedEffect(dockHasSong) {
+        if (dockHasSong) {
+            // The bar may have been scrolled away when the song started.
+            launch {
+                androidx.compose.animation.core.animate(floatingToolbarState.offset, 0f) { value, _ ->
+                    floatingToolbarState.offset = value
+                }
+            }
+            dockState.song.animateTo(1f, androidx.compose.animation.core.tween(720, easing = androidx.compose.animation.core.LinearEasing))
+        } else {
+            dockState.song.animateTo(0f, androidx.compose.animation.core.tween(460, easing = androidx.compose.animation.core.LinearEasing))
+        }
+    }
+    LaunchedEffect(dockMode && songSelection.isActive) {
+        dockState.apart.animateTo(if (dockMode && songSelection.isActive) 1f else 0f, dockFoldSpec)
+    }
+    // A folded dock has no room for a title, so it makes some for a new one.
+    val dockFoldedNow by rememberUpdatedState(dockFolded)
+    var dockNamedSong by remember { mutableStateOf(currentSong?.id) }
+    LaunchedEffect(currentSong?.id) {
+        val changed = currentSong != null && currentSong?.id != dockNamedSong
+        dockNamedSong = currentSong?.id
+        if (changed && dockFoldedNow) {
+            dockState.peek.animateTo(1f, dockFoldSpec)
+            kotlinx.coroutines.delay(DOCK_PEEK_MS)
+        }
+        dockState.peek.animateTo(0f, dockFoldSpec)
+    }
+    val dockHasButton = miniCustomization.orderedButtons.isNotEmpty()
+    androidx.compose.runtime.SideEffect { dockState.foldedHasButton = dockHasButton }
+    // Only counts the scroll, which the fold's latch reads; the bar itself
+    // stays where it is while it holds a song.
+    val dockScrollCounter = remember(floatingToolbarState) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): androidx.compose.ui.geometry.Offset {
+                floatingToolbarState.contentOffset += consumed.y
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    // The song that was playing, kept while it sinks back into the tabs.
+    var dockLastSong by remember { mutableStateOf(currentSong) }
+    androidx.compose.runtime.SideEffect { if (currentSong != null) dockLastSong = currentSong }
+    val dockSongOut by remember(dockState) {
+        androidx.compose.runtime.derivedStateOf { dockState.song.value > 0.02f }
+    }
+    val dockSongLeaving = dockMode && dockSongOut && !showPlayerSheet && !showsLiveRemote
+    val miniPlayerDock = remember(dockMode, dockState, dockDensity) {
+        if (!dockMode) null else com.ivor.ivormusic.ui.player.MiniPlayerDock(
+            sideMargin = DOCK_SIDE,
+            startCutPx = { dockState.songStartCutPx(dockDensity) },
+            endCutPx = { dockState.songEndCutPx(dockDensity) },
+            titleAlpha = { dockState.titleAlpha() },
+            openAlpha = { dockState.openAlpha() },
+            spread = { dockState.spread() },
+            scale = { dockState.dropScale() },
+            onExpandFraction = { dockState.expand = it },
+        )
+    }
     val miniBubbleFraction = androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (miniBubbleWanted && !nonExpressiveNavigationBar && !useRail) 1f else 0f,
+        targetValue = if (miniBubbleWanted && !nonExpressiveNavigationBar && !useRail && !dockMode) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "miniBubbleFraction"
     )
+    // The video card's height and the gap under it, with a little air above.
+    val videoMiniReserve = com.ivor.ivormusic.ui.video.miniVideoCardSize().height + 20.dp
     val bottomOverlayInset by androidx.compose.animation.core.animateDpAsState(
         targetValue = when {
-            musicPillVisible && hasVideoMiniPlayer -> navigationOverlayInset + 196.dp
-            hasVideoMiniPlayer -> navigationOverlayInset + 108.dp
+            dockHasSong && hasVideoMiniPlayer -> DOCK_TOP + 20.dp + videoMiniReserve
+            musicPillVisible && hasVideoMiniPlayer -> navigationOverlayInset + 88.dp + videoMiniReserve
+            hasVideoMiniPlayer -> navigationOverlayInset + videoMiniReserve
+            dockHasSong -> DOCK_TOP + 20.dp
             musicPillVisible -> navigationOverlayInset + 100.dp
             else -> navigationOverlayInset
         },
@@ -1089,6 +1227,7 @@ fun HomeScreen(
     val overlayNavInset by rememberUpdatedState(navigationOverlayInset)
     val overlayHasMusicPill by rememberUpdatedState(musicPillVisible)
     val overlayRestingInset = rememberUpdatedState(bottomOverlayInset)
+    val overlayOnDock by rememberUpdatedState(dockHasSong)
     val bottomOverlayMotion = remember(floatingToolbarState, bubbleDensity) {
         com.ivor.ivormusic.ui.components.BottomOverlayMotion(
             bottomPx = {
@@ -1096,6 +1235,8 @@ fun HomeScreen(
                     val resting = overlayRestingInset.value
                     if (!overlaysMove) {
                         resting.toPx()
+                    } else if (overlayOnDock) {
+                        resting.toPx() - dockState.foldTravelPx(this)
                     } else {
                         val hidden = floatingToolbarState.hiddenFraction()
                         val bubble = miniBubbleFraction.value.coerceIn(0f, 1f)
@@ -1216,7 +1357,8 @@ fun HomeScreen(
             .fillMaxSize()
             .background(backgroundColor)
             .then(
-                if (nonExpressiveNavigationBar || useRail || !barHidesOnScroll) Modifier
+                if (dockHasSong) Modifier.nestedScroll(dockScrollCounter)
+                else if (nonExpressiveNavigationBar || useRail || !barHidesOnScroll) Modifier
                 else Modifier.nestedScroll(floatingToolbarScrollBehavior)
             )
             .nestedScroll(shelfEdgeFlick)
@@ -1395,8 +1537,8 @@ fun HomeScreen(
                                 var spinOpen by remember { mutableStateOf(false) }
                                 var spinSource by remember { mutableStateOf(SpinSource.Mix) }
                                 com.ivor.ivormusic.ui.components.PredictiveBackStack(
-                                    childOpen = spinOpen,
-                                    onBack = { spinOpen = false },
+                                    childOpen = spinOpen || homeShelf != null,
+                                    onBack = { if (spinOpen) spinOpen = false else homeShelf = null },
                                     background = {
                                         // Music Mode, Spotlight: the shortcut-grid and
                                         // shelves alternative. Same flows, same overlays,
@@ -1457,10 +1599,9 @@ fun HomeScreen(
                                                     )
                                                     selectedTab = 2
                                                 },
-                                                onShowAllInLibrary = {
-                                                    noteLibraryReturn()
-                                                    selectedTab = 2
-                                                },
+                                                onOpenShelf = ::openHomeShelf,
+                                                onHoldCollection = { heldCollection = it },
+                                                handlesBack = !spinOpen && homeShelf == null,
                                                 onSpinClick = { source ->
                                                     spinSource = source
                                                     spinOpen = true
@@ -1543,7 +1684,8 @@ fun HomeScreen(
                                                     showPlayerSheet = true
                                                 },
                                                 hiddenSections = homeNavigation.hiddenHomeSections,
-                                                onShowAllInLibrary = { selectedTab = 2 },
+                                                onOpenShelf = ::openHomeShelf,
+                                                onHoldCollection = { heldCollection = it },
                                                 onSpinClick = {
                                                     spinSource = SpinSource.Mix
                                                     spinOpen = true
@@ -1590,6 +1732,36 @@ fun HomeScreen(
                                         },
                                         onSongLongPress = { song -> songOptionsTarget = song },
                                         onBack = { spinOpen = false }
+                                    )
+                                    val shelfDownloads by viewModel.downloadedSongs.collectAsState()
+                                    val shelfReadyOffline by viewModel.readyOffline.collectAsState()
+                                    HomeShelfOverlay(
+                                        shelf = homeShelf,
+                                        committedByGesture = committedByGesture,
+                                        mix = songs,
+                                        offlineSongs = remember(shelfDownloads, shelfReadyOffline) {
+                                            (shelfDownloads + shelfReadyOffline.songs).distinctBy { it.id }
+                                        },
+                                        viewModel = viewModel,
+                                        gridState = homeShelfGridState,
+                                        contentPadding = listContentPadding,
+                                        onPlay = { queue, start ->
+                                            playerViewModel.playQueue(queue, start)
+                                            showPlayerSheet = true
+                                        },
+                                        onShuffle = { queue ->
+                                            playerViewModel.playQueueShuffled(queue)
+                                            showPlayerSheet = true
+                                        },
+                                        onSongLongPress = { song -> songOptionsTarget = song },
+                                        onPlaylistClick = { playlist ->
+                                            noteLibraryReturn()
+                                            viewedPlaylistFromHome = playlist
+                                            selectedTab = 2
+                                        },
+                                        onRecentAlbumClick = { album -> openRecentAlbum(album) },
+                                        onHoldCollection = { heldCollection = it },
+                                        onBack = { homeShelf = null }
                                     )
                                 }
                             }
@@ -1707,6 +1879,8 @@ fun HomeScreen(
                                 },
                                 initialPlaylist = viewedPlaylistFromHome,
                                 onInitialPlaylistConsumed = { viewedPlaylistFromHome = null },
+                                initialHistory = historyFromHome,
+                                onInitialHistoryConsumed = { historyFromHome = false },
                                 initialAlbum = viewedAlbumFromPlayer,
                                 onInitialAlbumConsumed = { viewedAlbumFromPlayer = null },
                                 onStatsClick = onNavigateToStats,
@@ -1917,11 +2091,18 @@ fun HomeScreen(
             Triple(1, stringResource(R.string.tab_search), Pair(Icons.Filled.Search, Icons.Outlined.Search)),
             Triple(2, stringResource(R.string.tab_library), Pair(Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic))
         )
+        val dockTabs = navTabs.map { (index, label, icons) ->
+            HomeNavTab(index, label, icons.first, icons.second)
+        }
         val selectNavTab: (Int) -> Unit = { index ->
             if (selectedTab == index) {
                 if (currentTabScrollState.canScrollBackward) {
                     navBarHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    scope.launch { currentTabScrollState.scrollToTop() }
+                    if (selectedTab == 0 && !videoMode && homeShelf != null) {
+                        homeShelf = null
+                    } else {
+                        scope.launch { currentTabScrollState.scrollToTop() }
+                    }
                 }
             } else {
                 navBarHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -2004,6 +2185,37 @@ fun HomeScreen(
                     )
                 }
             }
+        } else if (dockMode) {
+            // The pill's own colour (ExpandablePlayer); another device's is
+            // always the accent.
+            val dockAccented = showsLiveRemote ||
+                miniCustomization.color != com.ivor.ivormusic.data.MiniPlayerColor.NEUTRAL
+            HomeDock(
+                state = dockState,
+                tabs = dockTabs,
+                selectedTab = selectedTab,
+                labels = homeNavigation.tabLabels,
+                hasSong = dockHasSong,
+                songColor = if (dockAccented) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                accented = dockAccented,
+                folded = dockFolded,
+                interactive = !songSelection.isActive,
+                scrub = navScrub,
+                startInset = contentStartInset,
+                endInset = contentEndInset,
+                bottomInset = navBarInset,
+                slidePx = dockSlidePx,
+                onSelect = selectNavTab,
+                onUnfold = {
+                    navBarHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    miniBubble = false
+                    dockHeldOpen = true
+                },
+            )
         } else {
             // Gives way to the selection deck in the same place, so the bar
             // reads as changing what it holds rather than being replaced.
@@ -2169,7 +2381,8 @@ fun HomeScreen(
                         .padding(start = contentStartInset, end = contentEndInset)
                         .navigationBarsPadding()
                         .padding(bottom = miniPlayerCollapsedSpacing)
-                        .offset { androidx.compose.ui.unit.IntOffset(0, miniPlayerFollowOffsetPx().toInt()) },
+                        .offset { androidx.compose.ui.unit.IntOffset(0, miniPlayerFollowOffsetPx().toInt()) }
+                        .graphicsLayer { if (dockMode) alpha = dockState.spread() },
                     contentAlignment = Alignment.Center,
                 ) {
                     com.ivor.ivormusic.ui.cloud.LiveRemoteMiniPlayer(
@@ -2215,17 +2428,19 @@ fun HomeScreen(
         // handover can ask for it expanded, and that always wins. Another
         // device's pill (above) stands in for it while that device plays.
         androidx.compose.animation.AnimatedVisibility(
-            visible = (!musicMiniParked && !showsLiveRemote) || showPlayerSheet,
-            enter = androidx.compose.animation.fadeIn() +
+            visible = (!musicMiniParked && !showsLiveRemote) || showPlayerSheet || dockSongLeaving,
+            // In the joined bar the drop is the way in and out.
+            enter = if (dockMode) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn() +
                 androidx.compose.animation.scaleIn(initialScale = 0.85f),
-            exit = androidx.compose.animation.fadeOut() +
+            exit = if (dockMode) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut() +
                 androidx.compose.animation.scaleOut(targetScale = 0.85f),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             ExpandablePlayer(
                 isExpanded = showPlayerSheet,
-                onExpandChange = { showPlayerSheet = it },
-                currentSong = currentSong,
+                // Nothing to open once the song is on its way out.
+                onExpandChange = { if (!it || currentSong != null) showPlayerSheet = it },
+                currentSong = currentSong ?: dockLastSong.takeIf { dockSongLeaving },
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
                 playWhenReady = playWhenReady,
@@ -2246,6 +2461,8 @@ fun HomeScreen(
                 collapsedStartInset = contentStartInset,
                 collapsedEndInset = contentEndInset,
                 collapsedMaxWidth = if (useRail) MINI_PLAYER_MAX_WIDE_WIDTH else androidx.compose.ui.unit.Dp.Unspecified,
+                dock = miniPlayerDock,
+                dockFolded = dockFolded,
                 onWatchAsVideo = onWatchAsVideo,
                 onArtistClick = { artistName ->
                     // Collapse the player and open the artist inside the music
@@ -2288,6 +2505,7 @@ fun HomeScreen(
                     viewedPlaylistFromHome = albumItem
                     goToTab(2)
                 },
+                onSongLongPress = { song -> songOptionsTarget = song },
             )
         }
         
@@ -2390,6 +2608,8 @@ fun HomeScreen(
                 when (val tap = com.ivor.ivormusic.ui.artist.resolveArtistTap(artist, song.artistCredits)) {
                     is com.ivor.ivormusic.ui.artist.ArtistTap.Open -> {
                         noteLibraryReturn()
+                        // Open when the song's name was held in the player.
+                        showPlayerSheet = false
                         viewedArtistIdFromPlayer = tap.id
                         viewedArtistFromPlayer = tap.name
                         goToTab(2)
@@ -2399,6 +2619,7 @@ fun HomeScreen(
             },
             onOpenAlbum = { albumItem ->
                 noteLibraryReturn()
+                showPlayerSheet = false
                 viewedPlaylistFromHome = albumItem
                 goToTab(2)
             },
@@ -2412,7 +2633,18 @@ fun HomeScreen(
             onBlockArtist = if (song.source == com.ivor.ivormusic.data.SongSource.YOUTUBE) {
                 { viewModel.blockArtist(song) }
             } else null,
-            onSelect = { songSelection.start(song) }
+            // Picking happens in the lists, which the open player covers.
+            onSelect = if (showPlayerSheet) null else { { songSelection.start(song) } }
+        )
+    }
+
+    heldCollection?.let { held ->
+        CollectionOptionsSheet(
+            held = held,
+            viewModel = viewModel,
+            playerViewModel = playerViewModel,
+            onPlaybackStarted = { showPlayerSheet = true },
+            onDismiss = { heldCollection = null },
         )
     }
 
@@ -2546,12 +2778,12 @@ fun YourMixContent(
     offlineSongs: List<Song>,
     onOfflineSongClick: (Song) -> Unit,
     /**
-     * Carousels on a vertically-scrolling page need a way to reach every item
-     * without scrolling sideways; this backs the arrow button in each header.
-     * The Library tab is that page - it renders the same [songs] list
-     * vertically, plus its own recently-played rail.
+     * The arrow in each shelf's header: opens that shelf's own screen.
+     * Required: a shelf arrow left unwired is a dead button.
      */
-    onShowAllInLibrary: () -> Unit = {},
+    onOpenShelf: (HomeShelf) -> Unit,
+    /** Hold a playlist, an album or an artist. Required: a card without it ignores the hold. */
+    onHoldCollection: (HeldCollection) -> Unit,
     onSongClick: (Song) -> Unit,
     onSongLongPress: ((Song) -> Unit)? = null,
     onPlayClick: () -> Unit,
@@ -2674,6 +2906,9 @@ fun YourMixContent(
                 }
             }
 
+            // Friends listening now, invitations and what was sent; nothing otherwise.
+            item(key = "friends") { com.ivor.ivormusic.ui.friends.HomeFriendsStrip() }
+
             // Offline, the mix below is mostly songs that need a connection.
             // What will actually play goes first, and only while it is true.
             if (isOffline && offlineSongs.isNotEmpty()) {
@@ -2684,7 +2919,7 @@ fun YourMixContent(
                             songs = offlineSongs,
                             onSongClick = onOfflineSongClick,
                             onSongLongPress = onSongLongPress,
-                            onShowAll = onShowAllInLibrary,
+                            onShowAll = { onOpenShelf(HomeShelf.Offline) },
                             title = stringResource(R.string.ready_offline),
                             subtitle = stringResource(R.string.home_offline_subtitle)
                         )
@@ -2717,6 +2952,7 @@ fun YourMixContent(
                         songs = speedDial,
                         onSongClick = onSpeedDialClick,
                         onSongLongPress = onSongLongPress,
+                        onShowAll = { onOpenShelf(HomeShelf.SpeedDial) },
                     )
                 }
             }
@@ -2744,7 +2980,8 @@ fun YourMixContent(
                         ShapesRecentAlbums(
                             albums = recentAlbums,
                             onAlbumClick = onRecentAlbumClick,
-                            onShowAll = onShowAllInLibrary
+                            onAlbumHold = { onHoldCollection(HeldCollection.Album(it)) },
+                            onShowAll = { onOpenShelf(HomeShelf.RecentAlbums) }
                         )
                     }
                 }
@@ -2761,7 +2998,8 @@ fun YourMixContent(
                             title = stringResource(R.string.spotlight_your_playlists),
                             playlists = ownPlaylists,
                             onPlaylistClick = onPlaylistClick,
-                            onShowAll = onShowAllInLibrary,
+                            onHold = onHoldCollection,
+                            onShowAll = { onOpenShelf(HomeShelf.Playlists) },
                             likedCount = likedCount,
                             onLikedClick = onLikedClick
                         )
@@ -2776,7 +3014,9 @@ fun YourMixContent(
                         ShapesArtists(
                             artists = topArtists,
                             photos = artistPhotos,
-                            onArtistClick = onArtistClick
+                            onArtistClick = onArtistClick,
+                            onArtistHold = { onHoldCollection(HeldCollection.Artist(it.name, null, artistPhotos[it.name])) },
+                            onShowAll = { onOpenShelf(HomeShelf.TopArtists) }
                         )
                     }
                 }
@@ -2794,7 +3034,8 @@ fun YourMixContent(
                             title = stringResource(R.string.home_section_mixes),
                             playlists = mixes,
                             onPlaylistClick = onPlaylistClick,
-                            onShowAll = null,
+                            onHold = onHoldCollection,
+                            onShowAll = { onOpenShelf(HomeShelf.Mixes) },
                             mixes = true
                         )
                     }
@@ -2824,7 +3065,7 @@ fun YourMixContent(
                             songs = recentlyPlayed,
                             onSongClick = onRecentClick,
                             onSongLongPress = onSongLongPress,
-                            onShowAll = onShowAllInLibrary
+                            onShowAll = { onOpenShelf(HomeShelf.Recent) }
                         )
                     }
                 }
@@ -2881,7 +3122,8 @@ fun TopBarSection(
         }
         val isSwitching by accountSwitcher.switching.collectAsState()
         val openAccountSwitcher = com.ivor.ivormusic.ui.profile.LocalOpenAccountSwitcher.current
-        Box(modifier = Modifier.align(Alignment.CenterStart)) {
+        // Above the buttons, which the name shown during a swipe can reach.
+        Box(modifier = Modifier.align(Alignment.CenterStart).zIndex(1f)) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -2921,7 +3163,7 @@ fun TopBarSection(
                 // The active profile's own picture: its photo, its Koda
                 // avatar, or the account's. A device-only profile used to
                 // be a grey person icon here.
-                com.ivor.ivormusic.ui.profile.ActiveProfileAvatar(
+                com.ivor.ivormusic.ui.profile.SwipeProfileAvatar(
                     modifier = Modifier
                         .fillMaxSize()
                         .semantics { contentDescription = profileLabel },
@@ -2942,6 +3184,10 @@ fun TopBarSection(
                     )
                 }
             }
+            // What waits from friends, counted on the way to them.
+            com.ivor.ivormusic.ui.friends.FriendsAvatarBadge(
+                Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp)
+            )
             // The history-paused mark. Tonal fill so it reads as "a mode is on"
             // without taking over the bar; the badge itself carries the label,
             // so a screen reader announces it alongside the profile button.
@@ -3361,19 +3607,26 @@ internal fun HomeSectionHeader(
             }
         }
         if (onShowAll != null) {
-            // Default size on purpose: M3's own 40dp container carries a 48dp
-            // touch target, and pinning it smaller would break that.
-            FilledTonalIconButton(
-                onClick = onShowAll,
-                shapes = IconButtonDefaults.shapes()
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = stringResource(R.string.cd_show_all, title),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            ShelfArrowButton(title, onShowAll)
         }
+    }
+}
+
+/** Opens the screen of the shelf called [title]; the same button on both music Homes. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ShelfArrowButton(title: String, onClick: () -> Unit) {
+    // Default size on purpose: M3's own 40dp container carries a 48dp
+    // touch target, and pinning it smaller would break that.
+    FilledTonalIconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes()
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = stringResource(R.string.cd_show_all, title),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 

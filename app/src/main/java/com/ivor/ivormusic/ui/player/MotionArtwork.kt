@@ -48,7 +48,12 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.delay
 
-internal val LocalMotionArtwork = staticCompositionLocalOf<MotionArtworkSession?> { null }
+/** A moving cover for one song: Apple's ([MotionArtworkSession]) or the listener's own file ([LocalMotion]). */
+internal interface HeroMotion {
+    val songId: String
+}
+
+internal val LocalMotionArtwork = staticCompositionLocalOf<HeroMotion?> { null }
 
 /** Whether the motion loop should be advancing; false freezes it on its last frame. */
 internal val LocalMotionArtworkPlaying = staticCompositionLocalOf { true }
@@ -62,21 +67,30 @@ internal fun PlayerArtwork(
     contentScale: ContentScale = ContentScale.Crop,
     motionEligible: Boolean = true,
     landscape: Boolean = false,
+    /** The style fills the screen, so a `cover-tall.webp` suits it better than the square one. */
+    tall: Boolean = false,
 ) {
-    val session = LocalMotionArtwork.current?.takeIf { it.songId == song.id && motionEligible }
+    val motion = LocalMotionArtwork.current?.takeIf { it.songId == song.id && motionEligible }
     val motionPlaying = LocalMotionArtworkPlaying.current
     MixingArtwork(song.id, contentScale, landscape, motionEligible, modifier) {
         SongArtwork(song, contentDescription, Modifier.matchParentSize(), contentScale)
-        if (session != null && !session.failed) {
-            key(session) {
-                MotionArtworkSurface(session, motionPlaying, contentScale, Modifier.matchParentSize())
+        when (motion) {
+            is MotionArtworkSession -> if (!motion.failed) key(motion) {
+                MotionArtworkSurface(motion, motionPlaying, contentScale, Modifier.matchParentSize())
+            }
+            is LocalMotion -> motion.file(tall)?.let {
+                LocalMotionSurface(it, motionPlaying, contentScale, Modifier.matchParentSize())
             }
         }
     }
 }
 
 @Composable
-internal fun rememberMotionArtworkSession(song: Song, active: Boolean): MotionArtworkSession? {
+internal fun rememberMotionArtworkSession(song: Song, active: Boolean): HeroMotion? {
+    // A cover kept beside the song wins, and spares the lookup.
+    val own = rememberLocalMotion(song, active)
+    if (!own.checked) return null
+    own.motion?.let { return it }
     val context = LocalContext.current.applicationContext
     val preferences = remember(context) { ThemePreferences(context) }
     val enabled by preferences.motionArtwork.collectAsState()
@@ -105,7 +119,7 @@ internal fun rememberMotionArtworkSession(song: Song, active: Boolean): MotionAr
 
 /** Observe changes, not a one-time Wi-Fi check: switching to mobile data stops artwork immediately. */
 @Composable
-private fun rememberMotionArtworkAllowed(wifiOnly: Boolean): Boolean {
+internal fun rememberMotionArtworkAllowed(wifiOnly: Boolean, online: Boolean = true): Boolean {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var allowed by remember(wifiOnly, lifecycle) { mutableStateOf(false) }
@@ -121,8 +135,9 @@ private fun rememberMotionArtworkAllowed(wifiOnly: Boolean): Boolean {
             val wifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
             val reducedMotion = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-            allowed = connected && (!wifiOnly || wifi) && !power.isPowerSaveMode && !reducedMotion &&
-                connectivity.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED &&
+            val network = !online || connected && (!wifiOnly || wifi) &&
+                connectivity.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+            allowed = network && !power.isPowerSaveMode && !reducedMotion &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         }
         val network = object : ConnectivityManager.NetworkCallback() {
@@ -160,12 +175,12 @@ private fun rememberMotionArtworkAllowed(wifiOnly: Boolean): Boolean {
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class MotionArtworkSession private constructor(
     context: Context,
-    val songId: String,
+    override val songId: String,
     private val chain: List<String>,
     quality: MotionArtworkQuality,
     private val database: StandaloneDatabaseProvider,
     private val cache: SimpleCache,
-) {
+) : HeroMotion {
     var firstFrame by mutableStateOf(false)
         private set
     var failed by mutableStateOf(false)

@@ -307,6 +307,7 @@ object CloudLive {
     private var retryAfterMs = 0L
     private var renewal: Job? = null
     private var heartbeat: Job? = null
+    private var clock: Job? = null
     private var presenceSoon: Job? = null
     private var forgetting: Job? = null
 
@@ -430,8 +431,27 @@ object CloudLive {
             reconsider()
             publishSoon()
             startHeartbeat()
+            // Friends hear it their own way, those this account shares with.
+            CloudFriends.playerChanged()
         }
     }
+
+    /** A room began or ended: its connection stays up with Koda off the screen and paused. */
+    internal fun roomChanged() {
+        if (started) scope.launch { reconsider() }
+    }
+
+    /** Frames the client made for friends, onto the connection as they are; dropped when it is down, as it asks. */
+    internal fun sendFrames(frames: List<ByteArray>) {
+        scope.launch {
+            val ws = socket?.takeIf { _state.value.status == Status.CONNECTED } ?: return@launch
+            for (frame in frames) ws.send(frame.toByteString())
+        }
+    }
+
+    /** What plays on this device, for friends: presence without the queue's length and the volume; null when idle. */
+    internal fun friendsPresence(): JSONObject? =
+        if (!started) null else presence().takeIf { !it.isNull("item") }?.put("queue_length", 0)?.put("volume_percent", 0)
 
     private fun isPlayingHere(): Boolean {
         val player = playback?.player ?: return false
@@ -441,7 +461,7 @@ object CloudLive {
 
     /** Connects or disconnects as the screen, the player and the account say. */
     private fun reconsider() {
-        val want = (foreground || _state.value.isPlayingHere) && KodaCloud.liveAllowed()
+        val want = (foreground || _state.value.isPlayingHere || CloudRoom.isInRoom) && KodaCloud.liveAllowed()
         if (want) connect() else disconnect()
     }
 
@@ -575,6 +595,7 @@ object CloudLive {
         socket = null
         renewal?.cancel()
         heartbeat?.cancel()
+        clock?.cancel()
         presenceSoon?.cancel()
         if (_state.value.peers.isNotEmpty()) _state.update { it.copy(peers = emptyList()) }
     }
@@ -588,7 +609,7 @@ object CloudLive {
     private val nowMs: Long get() = System.currentTimeMillis()
 
     /** The server's clock as this device estimates it. */
-    private fun serverNow(): Long {
+    fun serverNow(): Long {
         val account = KodaCloud.accountHandle ?: return nowMs
         return runCatching {
             CloudCore.call("live.server_now", "account" to account, "now_ms" to nowMs).optLong("server_ms", nowMs)
@@ -618,7 +639,14 @@ object CloudLive {
                 scheduleRenewal(frame.optLong("session_expires_ms"))
                 publishSoon(0)
                 startHeartbeat()
+                startClock(ws)
+                CloudFriends.wake("start")
+                CloudFriends.playerChanged()
             }
+            "clock" -> offsetMs = serverNow() - nowMs
+            "mail_hint" -> CloudFriends.wake("mail")
+            "friends_hint" -> CloudFriends.wake("friends")
+            "friends" -> CloudFriends.heard(frame)
             "peers" -> {
                 val before = _state.value.peers.map { it.id }.toSet()
                 setOnline(CloudCore.strings(frame.optJSONArray("online")))
@@ -660,6 +688,22 @@ object CloudLive {
                     }
                 }
                 ws.close(1000, null)
+            }
+        }
+    }
+
+    /**
+     * Asks for the server's clock a few times in a row and then every minute;
+     * the client keeps the answer that was quickest. The welcome's is late by
+     * its way here, and in a room that is how far apart two phones would play.
+     */
+    private fun startClock(ws: WebSocket) {
+        clock?.cancel()
+        clock = scope.launch {
+            var asked = 0
+            while (true) {
+                runCatching { ws.send(frame("live.clock", JSONObject().put("now_ms", nowMs)).toByteString()) }
+                delay(if (++asked < 5) 400 else 60_000)
             }
         }
     }
@@ -1414,11 +1458,11 @@ object CloudLive {
     private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
     /** A queue occurrence id (a UUID) as 16 bytes of hex; null for anything else. */
-    private fun hexOfUuid(id: String): String? =
+    internal fun hexOfUuid(id: String): String? =
         runCatching { UUID.fromString(id) }.getOrNull()?.toString()?.replace("-", "")
 
     /** 16 bytes of hex as the UUID a queue occurrence is known by here. */
-    private fun uuid(hex: String?): String? {
+    internal fun uuid(hex: String?): String? {
         if (hex == null || hex.length != 32 || !hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
         val h = hex.lowercase()
         return "${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}"

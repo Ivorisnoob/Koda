@@ -37,7 +37,11 @@ class SpectrumAnalysisTest {
         return FloatArray(n) { re[it] / n }
     }
 
-    private fun measure(sampleRate: Int, windows: Int = 120, amplitude: (Int, Double) -> Double): Pair<QualityEvidence, QualityAssessment> {
+    /** A little more audio than a verdict asks for: windows are shorter the higher the sample rate. */
+    private fun enoughWindows(sampleRate: Int): Int =
+        ((SpectrumAnalysis.SECONDS_FOR_VERDICT + 1) * sampleRate / n).toInt().coerceAtLeast(120)
+
+    private fun measure(sampleRate: Int, windows: Int = enoughWindows(sampleRate), amplitude: (Int, Double) -> Double): Pair<QualityEvidence, QualityAssessment> {
         val random = Random(7)
         val acc = SpectrumAccumulator(sampleRate)
         repeat(windows) { w -> acc.add(window(sampleRate, random) { hz -> amplitude(w, hz) }) }

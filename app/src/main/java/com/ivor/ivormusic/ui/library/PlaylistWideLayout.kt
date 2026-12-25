@@ -133,6 +133,8 @@ internal fun PlaylistSideCover(
     isAlbum: Boolean,
     onPickCover: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** A song of the album, for a moving cover kept in its folder. */
+    motionSong: com.ivor.ivormusic.data.Song? = null,
 ) {
     Box(
         modifier = modifier
@@ -163,6 +165,7 @@ internal fun PlaylistSideCover(
                     .size(72.dp)
             )
         }
+        if (isAlbum) com.ivor.ivormusic.ui.player.AlbumMotionCover(motionSong, Modifier.matchParentSize())
         if (onPickCover != null) {
             Surface(
                 shape = CircleShape,

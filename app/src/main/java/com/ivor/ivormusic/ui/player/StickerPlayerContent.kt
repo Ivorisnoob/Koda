@@ -177,7 +177,7 @@ fun StickerPlayerSheetContent(
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Board background: hard two-block split, no gradient.
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.stageBleed().fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -822,6 +822,7 @@ internal fun StickerTitle(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .songTitleHold()
                 .padding(horizontal = 24.dp)
         )
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) } ?: "Unknown Artist"

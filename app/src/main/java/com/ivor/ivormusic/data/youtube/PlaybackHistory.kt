@@ -47,7 +47,7 @@ internal class PlaybackHistory(
      * 2. Call the videostatsPlaybackUrl to register the play in history
      */
     suspend fun reportPlayback(videoId: String) = withContext(Dispatchers.IO) {
-        if (!sessionManager.isLoggedIn()) return@withContext
+        if (sessionManager.captureMusicSession() == null) return@withContext
         // Incognito covers the account's own history too, not only Koda's.
         // Gated here rather than at the call sites so nothing that starts
         // playback later has to remember. The music history switch does not:
@@ -56,7 +56,7 @@ internal class PlaybackHistory(
         if (IncognitoMode.isEnabled(context)) return@withContext
 
         try {
-            val session = sessionManager.captureSession() ?: return@withContext
+            val session = sessionManager.captureMusicSession() ?: return@withContext
             val cpn = generateCpn()
 
             // This install's own token, which every other InnerTube call rides
@@ -169,11 +169,11 @@ internal class PlaybackHistory(
             // The /player call above blocks, and the switch can be flipped or
             // the account changed while it does. This ping is the write that
             // reaches the account, so both are rechecked against live state
-            // here rather than only at the top. currentSession also hands back
+            // here rather than only at the top. currentMusicSession also hands back
             // the cookies as they are now, which /player itself may have
             // rotated on the way through.
             if (IncognitoMode.isEnabled(context)) return@withContext
-            val live = sessionManager.currentSession(session) ?: run {
+            val live = sessionManager.currentMusicSession(session) ?: run {
                 KLog.w(YOUTUBE_TAG, "History sync: login changed before the ping for $videoId")
                 return@withContext
             }

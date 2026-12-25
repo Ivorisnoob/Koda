@@ -29,6 +29,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ivor.ivormusic.ui.video.VideoCardCorner
+import com.ivor.ivormusic.ui.video.VideoCardFrameGap
 
 /**
  * Loading placeholders that stand in for content at its real size and shape.
@@ -109,22 +111,23 @@ fun VideoCardSkeleton(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(VideoCardCorner),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 1.dp
     ) {
         Column {
             SkeletonBox(
                 modifier = Modifier
+                    .padding(start = VideoCardFrameGap, top = VideoCardFrameGap, end = VideoCardFrameGap)
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f),
-                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                shape = RoundedCornerShape(VideoCardCorner - VideoCardFrameGap),
                 alpha = alpha
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 SkeletonBox(
@@ -148,7 +151,8 @@ fun VideoCardSkeleton(
                         shape = RoundedCornerShape(7.dp),
                         alpha = alpha
                     )
-                    SkeletonTextLine(width = 120.dp, height = 11.dp, alpha = alpha)
+                    SkeletonTextLine(width = 120.dp, height = 12.dp, alpha = alpha)
+                    SkeletonTextLine(width = 88.dp, height = 11.dp, alpha = alpha)
                 }
             }
         }

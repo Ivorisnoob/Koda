@@ -60,9 +60,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.playerlayout.LayoutAction
-import com.ivor.ivormusic.data.playerlayout.LayoutBackground
+import com.ivor.ivormusic.data.playerlayout.LayoutGround
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutBlockKind
+import com.ivor.ivormusic.data.playerlayout.LayoutSticker
 import com.ivor.ivormusic.ui.player.LayoutBlockPreview
 import com.ivor.ivormusic.ui.player.LayoutHost
 import com.ivor.ivormusic.ui.player.LocalPlayerMiniature
@@ -71,8 +72,12 @@ import com.ivor.ivormusic.ui.player.label
 import com.ivor.ivormusic.ui.player.rememberLayoutInk
 import kotlin.math.hypot
 
-/** One thing the Add gallery offers: a kind of block, and for a button, its job. */
-internal data class AddEntry(val kind: LayoutBlockKind, val action: LayoutAction? = null)
+/** One thing the Add gallery offers: a kind of block, for a button its job, and which sticker. */
+internal data class AddEntry(
+    val kind: LayoutBlockKind,
+    val action: LayoutAction? = null,
+    val sticker: LayoutSticker? = null,
+)
 
 private val ESSENTIALS = listOf(
     AddEntry(LayoutBlockKind.COVER),
@@ -87,6 +92,15 @@ private val BUTTONS = listOf(
     LayoutAction.QUEUE, LayoutAction.LYRICS, LayoutAction.DOWNLOAD,
     LayoutAction.SLEEP_TIMER, LayoutAction.SEEK_BACK, LayoutAction.SEEK_FORWARD,
 ).map { AddEntry(LayoutBlockKind.BUTTON, it) }
+
+private val OWN = listOf(
+    AddEntry(LayoutBlockKind.TEXT),
+    AddEntry(LayoutBlockKind.PHOTO),
+    AddEntry(LayoutBlockKind.SHAPE),
+    AddEntry(LayoutBlockKind.SVG),
+)
+
+private val STICKERS = LayoutSticker.entries.map { AddEntry(LayoutBlockKind.STICKER, sticker = it) }
 
 private val EXTRAS = listOf(
     AddEntry(LayoutBlockKind.LYRICS),
@@ -105,7 +119,7 @@ private val TILE_PREVIEW_HEIGHT = 84.dp
 
 /**
  * Everything that can go on the player, drawn for real in the look the
- * layout already wears, in three groups. A tap puts a piece in the middle; a
+ * layout already wears, in groups. A tap puts a piece in the middle; a
  * hold picks it up to drag onto the player, the way a widget is placed.
  *
  * Docked in the editor's own window rather than a sheet, because a sheet is
@@ -117,7 +131,7 @@ internal fun AddBlockPanel(
     templateFor: (AddEntry) -> LayoutBlock,
     /** A block's real size on the player. */
     sizeOf: (LayoutBlock) -> DpSize,
-    background: LayoutBackground,
+    background: LayoutGround,
     viewModel: PlayerViewModel,
     playerScheme: ColorScheme,
     onAdd: (AddEntry) -> Unit,
@@ -179,7 +193,9 @@ internal fun AddBlockPanel(
             ) {
                 listOf(
                     R.string.cpl_add_essentials to ESSENTIALS,
+                    R.string.cpl_add_own to OWN,
                     R.string.cpl_add_buttons to BUTTONS,
+                    R.string.cpl_add_stickers to STICKERS,
                     R.string.cpl_add_extras to EXTRAS,
                 ).forEach { (title, entries) ->
                     AddGroup(
@@ -205,7 +221,7 @@ private fun AddGroup(
     entries: List<AddEntry>,
     templateFor: (AddEntry) -> LayoutBlock,
     sizeOf: (LayoutBlock) -> DpSize,
-    background: LayoutBackground,
+    background: LayoutGround,
     host: LayoutHost,
     playerScheme: ColorScheme,
     onAdd: (AddEntry) -> Unit,
@@ -248,15 +264,18 @@ private fun AddGroup(
 }
 
 @Composable
-internal fun AddEntry.label(): String =
-    if (kind == LayoutBlockKind.BUTTON && action != null) action.label() else kind.label()
+internal fun AddEntry.label(): String = when {
+    kind == LayoutBlockKind.BUTTON && action != null -> action.label()
+    sticker != null -> sticker.label()
+    else -> kind.label()
+}
 
 @Composable
 private fun AddTile(
     entry: AddEntry,
     block: LayoutBlock,
     blockSize: DpSize,
-    background: LayoutBackground,
+    background: LayoutGround,
     host: LayoutHost,
     playerScheme: ColorScheme,
     onAdd: (AddEntry) -> Unit,
@@ -385,7 +404,7 @@ internal fun AddGhost(
     blockSize: DpSize,
     /** The player's scale on screen, so the piece is shown at its landing size. */
     scale: Float,
-    background: LayoutBackground,
+    background: LayoutGround,
     viewModel: PlayerViewModel,
     playerScheme: ColorScheme,
 ) {

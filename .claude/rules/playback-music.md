@@ -39,3 +39,4 @@ Compile-clean traps in this area that fail at runtime; the doc has each story.
 | A start song absent from the list it is played from | Clamped to index 0, so a tap on one song plays another |
 | A lyrics cascade hold-back set after the list jumps | One frame draws every line already moved: the whole lyrics flash on each line change |
 | Media library session grants only session commands, or search omits its completion notification | Auto cannot browse, or search stays loading |
+| Filters set straight to the equalizer's handle values, or `EqualizerAudioProcessor` missing from a chain | Neighbours add up and the sound overshoots the drawn curve; one side of a crossfade changes tone. Use `EqMath.solve`, and keep it in both music players and video |

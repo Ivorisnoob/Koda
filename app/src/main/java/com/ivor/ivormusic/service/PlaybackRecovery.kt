@@ -48,6 +48,8 @@ internal class PlaybackRecovery(
     private val announce: (failed: MediaItem, outcome: String) -> Unit,
     /** The lossless stream of this song id failed: let YouTube have it for a while. */
     private val losslessFailed: (videoId: String) -> Unit = {},
+    /** In a room, a song that won't play here keeps its place; true when it did. */
+    private val held: (failed: MediaItem) -> Boolean = { false },
 ) {
     // Per-song retries. Reset on successful playback so a song can't
     // permanently exhaust its budget over the lifetime of the service.
@@ -141,6 +143,7 @@ internal class PlaybackRecovery(
         // normally.
         if (uri?.scheme == "error" && YouTubeRepository.isBotCheckVerdictActive()) {
             KLog.w(TAG, "Error: $videoId refused by YouTube's bot check; not retrying or skipping")
+            held(currentItem)
             announce(currentItem, MusicService.FAILURE_REFUSED)
             return
         }
@@ -302,6 +305,11 @@ internal class PlaybackRecovery(
      */
     private fun skipAfterFailure(failed: MediaItem) {
         val player = player()
+        if (held(failed)) {
+            // The room goes on without this song here, and says so itself.
+            player.stop()
+            return
+        }
         if (player.hasNextMediaItem()) {
             player.seekToNext()
             player.play()

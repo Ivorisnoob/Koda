@@ -20,13 +20,18 @@ data class PlayerLayout(
     val name: String,
     val background: LayoutBackground = LayoutBackground.AMBIENT,
     val blocks: List<LayoutBlock> = emptyList(),
+    /** What a gradient or a photo background is made of; the others ignore it. */
+    val paint: BackgroundPaint = BackgroundPaint(),
 ) {
+    val ground: LayoutGround get() = LayoutGround(background, paint)
+
     /** True when something on this screen plays and pauses. */
     val canPlayPause: Boolean
         get() = blocks.any {
             it.kind == LayoutBlockKind.TRANSPORT ||
                 (it.kind == LayoutBlockKind.BUTTON && it.action == LayoutAction.PLAY_PAUSE) ||
-                (it.kind == LayoutBlockKind.COVER && it.action == LayoutAction.PLAY_PAUSE)
+                (it.kind == LayoutBlockKind.COVER && it.action == LayoutAction.PLAY_PAUSE) ||
+                (it.kind.isOwn && it.action == LayoutAction.PLAY_PAUSE)
         }
 
     companion object {
@@ -51,10 +56,47 @@ enum class LayoutBackground(val id: String) {
     /** Two flat tones meeting on a hard edge, as Sticker's board. */
     SPLIT("split"),
     /** Canvas's field: the colour of the cover's own foot, under the art. */
-    CANVAS("canvas");
+    CANVAS("canvas"),
+    /** One to three colours, the theme's until the user picks their own. */
+    GRADIENT("gradient"),
+    /** A picture of the user's, dimmed under white text. */
+    PHOTO("photo");
 
     companion object {
         fun fromId(id: String?): LayoutBackground = entries.firstOrNull { it.id == id } ?: AMBIENT
+    }
+}
+
+/** A background with what it is painted with, for whoever draws on it. */
+data class LayoutGround(val kind: LayoutBackground, val paint: BackgroundPaint = BackgroundPaint())
+
+/**
+ * The user's own part of a background. Kept whatever background is on, so
+ * going back to a gradient finds it as it was left.
+ */
+data class BackgroundPaint(
+    /** Opaque ARGB, first to last. Empty means the theme's own colours. */
+    val colors: List<Int> = emptyList(),
+    /** Which way the colours run, in degrees clockwise from straight up. */
+    val angle: Float = 180f,
+    /** The name of a file in [LayoutPhotos], never a path. */
+    val photo: String? = null,
+    /** How far the photo is darkened, 0 to [MAX_DIM]. */
+    val dim: Float = 0.35f,
+) {
+    /** Every value pulled into its range, for one read from a file. */
+    fun sane(): BackgroundPaint = BackgroundPaint(
+        colors = colors.take(MAX_COLORS).map(::opaque),
+        angle = ((angle % 360f) + 360f) % 360f,
+        photo = photo?.takeIf(LayoutPhotos::isName),
+        dim = dim.coerceIn(0f, MAX_DIM),
+    )
+
+    companion object {
+        const val MAX_COLORS = 3
+        const val MAX_DIM = 0.85f
+
+        fun opaque(color: Int): Int = color or (0xFF shl 24)
     }
 }
 
@@ -80,14 +122,31 @@ enum class LayoutBlockKind(val id: String) {
     /** A floating toolbar of actions with Like as its button. */
     TOOLBAR("toolbar"),
     /** The time read out as text. */
-    TIME("time");
+    TIME("time"),
+    /** The user's own words, which can name the song. */
+    TEXT("text"),
+    /** A picture of the user's, cut to a shape. */
+    PHOTO("photo"),
+    /** A shape in a colour. A [PANEL] is a card to put things on; this is a thing. */
+    SHAPE("shape"),
+    /** One of Koda's drawings. */
+    STICKER("sticker"),
+    /** A drawing of the user's, or two that swap as its job goes on and off. */
+    SVG("svg");
+
+    /**
+     * Something the user brought rather than part of a player: it has no
+     * player's version of itself, belongs to no part the simple editor swaps,
+     * and does nothing when tapped until it is told to.
+     */
+    val isOwn: Boolean get() = this == TEXT || this == PHOTO || this == SHAPE || this == STICKER || this == SVG
 
     /**
      * Whether this kind runs to the screen's edge when it touches the edge of
      * the safe area. A cover or a panel can sit under the status bar; a button
      * under the navigation bar could not be pressed.
      */
-    val bleeds: Boolean get() = this == COVER || this == PANEL
+    val bleeds: Boolean get() = this == COVER || this == PANEL || this == PHOTO || this == SHAPE
 
     companion object {
         fun fromId(id: String?): LayoutBlockKind? = entries.firstOrNull { it.id == id }
@@ -127,6 +186,9 @@ enum class LayoutAction(val id: String) {
 
         /** What a tap on the cover can do. Double tap stays the ten-second seek. */
         val forCover: List<LayoutAction> = listOf(NONE, PLAY_PAUSE, LYRICS, QUEUE, OPTIONS)
+
+        /** What a tap on one of the user's own pieces can do. */
+        val forOwn: List<LayoutAction> = listOf(NONE) + forButtons
     }
 }
 
@@ -168,7 +230,16 @@ enum class BlockShape(val id: String) {
     ARCH("arch"),
     SOFT_BURST("soft_burst"),
     GEM("gem"),
-    SUNNY("sunny");
+    SUNNY("sunny"),
+    HEART("heart"),
+    STAR("star"),
+    DIAMOND("diamond"),
+    TRIANGLE("triangle"),
+    PUFFY("puffy"),
+    BUN("bun"),
+    GHOST("ghost"),
+    PIXEL("pixel"),
+    BOOM("boom");
 
     /** A Material shape that only reads as itself in a square. */
     val isPolygon: Boolean get() = this !in setOf(SQUARE, ROUNDED, ROUND)
@@ -223,6 +294,68 @@ enum class LayoutTextSize(val id: String) {
     }
 }
 
+/** How a block moves while a song plays. Ids are saved. */
+enum class BlockMove(val id: String) {
+    NONE("none"),
+    /** Swells on the beat. */
+    PULSE("pulse"),
+    FLOAT("float"),
+    SWAY("sway"),
+    SPIN("spin"),
+}
+
+/**
+ * What can be done to any block whatever it is, drawn round it rather than by
+ * it, so it works the same on Koda's own blocks and on every player's pieces.
+ */
+data class BlockEffects(
+    /** Degrees clockwise about the block's middle, -180 to 180. */
+    val rotation: Float = 0f,
+    /** 1 is solid. Never fully clear: a block nobody can see is one nobody can find. */
+    val opacity: Float = 1f,
+    /** An edge round the piece's own silhouette, in dp. */
+    val outline: Float = 0f,
+    /** 0 to 1. */
+    val shadow: Float = 0f,
+    /** 0 to 1. */
+    val glow: Float = 0f,
+    /** The outline's and the glow's colour. */
+    val color: LayoutColor = LayoutColor.NEUTRAL,
+    /** A colour the user picked, used instead of [color]; opaque ARGB. */
+    val ownColor: Int? = null,
+    val move: BlockMove = BlockMove.NONE,
+    /** How far, or how fast, it moves: 0 to 1. */
+    val moveAmount: Float = 0.5f,
+) {
+    /** Whether the piece has to be drawn aside first, which costs layers. */
+    val needsLayers: Boolean get() = opacity < 1f || outline > 0f || shadow > 0f || glow > 0f
+
+    fun turnedTo(degrees: Float): BlockEffects = copy(rotation = wrapDegrees(degrees))
+
+    /** Every value pulled into its range, for one read from a file. */
+    fun sane(): BlockEffects = BlockEffects(
+        rotation = wrapDegrees(rotation),
+        opacity = opacity.coerceIn(MIN_OPACITY, 1f),
+        outline = outline.coerceIn(0f, MAX_OUTLINE),
+        shadow = shadow.coerceIn(0f, 1f),
+        glow = glow.coerceIn(0f, 1f),
+        color = color,
+        ownColor = ownColor?.let(BackgroundPaint::opaque),
+        move = move,
+        moveAmount = moveAmount.coerceIn(0f, 1f),
+    )
+
+    companion object {
+        const val MIN_OPACITY = 0.1f
+        const val MAX_OUTLINE = 10f
+
+        fun wrapDegrees(degrees: Float): Float {
+            val turned = ((degrees % 360f) + 540f) % 360f - 180f
+            return if (turned == -180f) 180f else turned
+        }
+    }
+}
+
 /**
  * One thing on a custom player, and where it is.
  *
@@ -246,6 +379,11 @@ data class LayoutBlock(
     val action: LayoutAction = defaultAction(kind),
     val look: ButtonLook = ButtonLook.TONAL,
     val color: LayoutColor = LayoutColor.PRIMARY,
+    /**
+     * A colour the user picked, used instead of [color]; opaque ARGB. It stays
+     * put when the song changes, which is the point of picking one.
+     */
+    val ownColor: Int? = null,
     val shape: BlockShape = defaultShape(kind),
     val align: LayoutTextAlign = LayoutTextAlign.START,
     val textSize: LayoutTextSize = LayoutTextSize.MEDIUM,
@@ -259,6 +397,20 @@ data class LayoutBlock(
     val swipeToSkip: Boolean = true,
     /** Whose look the block wears. */
     val skin: LayoutSkin = LayoutSkin.KODA,
+    /** Tilt, see-through and what is drawn round the piece, in any skin. */
+    val effects: BlockEffects = BlockEffects(),
+    /** What a text piece says; see [LayoutText]. */
+    val text: String = "",
+    val font: LayoutFont = LayoutFont.BOLD,
+    /** A photo piece's picture: the name of a file in [LayoutPhotos], never a path. */
+    val photo: String? = null,
+    val sticker: LayoutSticker = LayoutSticker.HEART,
+    /** An SVG piece's drawing: the name of a file in [LayoutDrawings], never a path. */
+    val svg: String? = null,
+    /** What it shows instead while its job is on: playing, liked, shuffling. */
+    val svgOn: String? = null,
+    /** Whether the drawing is painted in the block's colour rather than its own. */
+    val tinted: Boolean = false,
 ) {
     val right: Float get() = x + width
     val bottom: Float get() = y + height
@@ -276,7 +428,8 @@ data class LayoutBlock(
 
         fun defaultShape(kind: LayoutBlockKind): BlockShape = when (kind) {
             LayoutBlockKind.COVER -> BlockShape.ROUNDED
-            LayoutBlockKind.PANEL -> BlockShape.ROUNDED
+            LayoutBlockKind.PANEL, LayoutBlockKind.PHOTO -> BlockShape.ROUNDED
+            LayoutBlockKind.SHAPE -> BlockShape.HEART
             else -> BlockShape.ROUND
         }
     }

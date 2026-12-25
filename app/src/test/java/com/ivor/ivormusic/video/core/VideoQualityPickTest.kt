@@ -47,6 +47,19 @@ class VideoQualityPickTest {
     }
 
     @Test
+    fun `auto takes the adapting entry when the video has one`() {
+        val rendition = com.ivor.ivormusic.data.VideoRendition(
+            "720p", "u", "video/mp4", "avc1.4d401f", 1, 1280, 720, 30, 0L..1L, 2L..3L, 1L, 4L,
+        )
+        val adapting = quality("Auto").copy(renditions = listOf(rendition))
+        val hdr = adapting.copy(dynamicRange = VideoDynamicRange.HDR10)
+        val options = listOf(hdr, adapting) + ladder
+        assertEquals(hdr, pickStartingVideoQuality(options, auto, isExpanded = true))
+        assertEquals(adapting, pickStartingVideoQuality(options, auto, isExpanded = false))
+        assertEquals("720p", pickStartingVideoQuality(options, "720p", isExpanded = true).resolution)
+    }
+
+    @Test
     fun `a live ladder keeps its Auto entry`() {
         val live = listOf(quality("Auto", isLive = true), quality("720p", isLive = true))
         assertEquals("Auto", pickStartingVideoQuality(live, auto, isExpanded = true).resolution)

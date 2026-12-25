@@ -63,7 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.PlaylistDisplayItem
 import com.ivor.ivormusic.data.Song
@@ -328,7 +328,6 @@ fun PlaylistImportScreen(
                     if (sources.isEmpty()) {
                         item(key = "no_sources") {
                             EmptyLibraryState(
-                                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                                 title = stringResource(R.string.import_no_source_playlists),
                                 subtitle = ""
                             )
@@ -354,13 +353,11 @@ fun PlaylistImportScreen(
                     }
 
                     sourceSongs.isEmpty() -> EmptyLibraryState(
-                        icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                         title = stringResource(R.string.import_source_empty),
                         subtitle = ""
                     )
 
                     addableIds.isEmpty() -> EmptyLibraryState(
-                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                         title = stringResource(R.string.import_all_added),
                         subtitle = ""
                     )

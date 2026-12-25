@@ -72,7 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.PlaylistDisplayItem
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.ui.library.songRowClick
@@ -130,7 +130,12 @@ fun SpotlightHomeContent(
     onRecentClick: (Song) -> Unit,
     onPlaylistClick: (PlaylistDisplayItem) -> Unit = {},
     onOpenLiked: () -> Unit = {},
-    onShowAllInLibrary: () -> Unit = {},
+    /** The arrow in each shelf's header. Required: left unwired it is a dead button. */
+    onOpenShelf: (HomeShelf) -> Unit,
+    /** Hold a playlist, an album or an artist. Required: a card without it ignores the hold. */
+    onHoldCollection: (HeldCollection) -> Unit,
+    /** False while a page is open over this one: back is then that page's. */
+    handlesBack: Boolean,
     /** Opens Spin on the pool the quick picks are showing. */
     onSpinClick: (SpinSource) -> Unit,
     onProfileClick: () -> Unit,
@@ -239,7 +244,7 @@ fun SpotlightHomeContent(
     val closeView: () -> Unit = {
         if (moodOpen) viewModel.closeMood() else onFilterChange(SpotlightFilter.All)
     }
-    androidx.activity.compose.BackHandler(enabled = filter != SpotlightFilter.All, onBack = closeView)
+    androidx.activity.compose.BackHandler(enabled = handlesBack && filter != SpotlightFilter.All, onBack = closeView)
     // A view opens at its top, and the page comes back at its top. Only on a
     // change made while shown: coming back to Home keeps where it was.
     var shownFilter by remember { mutableStateOf(filter) }
@@ -320,6 +325,11 @@ fun SpotlightHomeContent(
                 }
             }
 
+            // Friends listening now, invitations and what was sent; nothing otherwise.
+            if (filter == SpotlightFilter.All) {
+                item(key = "friends") { com.ivor.ivormusic.ui.friends.HomeFriendsStrip(sidePadding = 16.dp) }
+            }
+
             // Your rotation only makes sense unfiltered: "the things you
             // reach for" is not a thing you scope.
             if (showsRotation) {
@@ -327,7 +337,18 @@ fun SpotlightHomeContent(
                     SpotlightSectionHeader(title = stringResource(R.string.spotlight_rotation))
                 }
                 item(key = "rotation") {
+                    val likedName = stringResource(R.string.liked_songs)
                     SpotlightRotation(
+                        onHold = { item ->
+                            when (item) {
+                                is RotationItem.Liked -> onHoldCollection(likedCollection(likedName, item.count))
+                                is RotationItem.Playlist -> onHoldCollection(HeldCollection.Playlist(item.playlist))
+                                is RotationItem.Track -> onSongLongPress?.invoke(item.song)
+                                is RotationItem.Album -> onHoldCollection(HeldCollection.Album(item.album))
+                                is RotationItem.Artist ->
+                                    onHoldCollection(HeldCollection.Artist(item.artist.name, null, item.photo))
+                            }
+                        },
                         items = rotation,
                         onClick = { item ->
                             when (item) {
@@ -338,7 +359,6 @@ fun SpotlightHomeContent(
                                 is RotationItem.Artist -> viewModel.requestArtistPage(item.artist.name)
                             }
                         },
-                        onSongLongPress = onSongLongPress,
                     )
                 }
             }
@@ -354,6 +374,7 @@ fun SpotlightHomeContent(
                         subtitle = stringResource(R.string.home_offline_subtitle),
                         actionLabel = stringResource(R.string.action_play_all),
                         onAction = { onPlaySongs(offlineSongs, offlineSongs.firstOrNull()) },
+                        onShowAll = { onOpenShelf(HomeShelf.Offline) },
                     )
                 }
                 item(key = "offline-songs") {
@@ -414,6 +435,14 @@ fun SpotlightHomeContent(
                             haptics.tick()
                             onPlaySongs(quickPickPool, quickPickPool.random())
                         },
+                        onShowAll = {
+                            when (filter) {
+                                SpotlightFilter.Recommended -> onOpenShelf(HomeShelf.NewForYou)
+                                SpotlightFilter.Liked -> onOpenLiked()
+                                SpotlightFilter.Recent -> onOpenShelf(HomeShelf.Recent)
+                                else -> onOpenShelf(HomeShelf.QuickPicks)
+                            }
+                        },
                         prominent = true,
                     )
                 }
@@ -448,6 +477,7 @@ fun SpotlightHomeContent(
                     SpotlightSectionHeader(
                         title = stringResource(R.string.spotlight_on_repeat),
                         subtitle = stringResource(R.string.spotlight_on_repeat_sub),
+                        onShowAll = { onOpenShelf(HomeShelf.OnRepeat) },
                     )
                 }
                 item(key = "repeat-shelf") {
@@ -468,6 +498,7 @@ fun SpotlightHomeContent(
                         onClick = { id ->
                             speedDial.find { it.id == id }?.let { onPlaySongs(speedDial, it) }
                         },
+                        onHold = { id -> speedDial.find { it.id == id }?.let { onSongLongPress?.invoke(it) } },
                     )
                 }
             }
@@ -504,6 +535,7 @@ fun SpotlightHomeContent(
                             subtitle = stringResource(R.string.spotlight_new_for_you_caption),
                             actionLabel = stringResource(R.string.action_play_all),
                             onAction = { onPlaySongs(discoverySongs, discoverySongs.firstOrNull()) },
+                            onShowAll = { onOpenShelf(HomeShelf.NewForYou) },
                         )
                     }
                     item(key = "discovery-songs") {
@@ -521,6 +553,7 @@ fun SpotlightHomeContent(
                             onClick = { id ->
                                 discoverySongs.find { it.id == id }?.let { onPlaySongs(discoverySongs, it) }
                             },
+                            onHold = { id -> discoverySongs.find { it.id == id }?.let { onSongLongPress?.invoke(it) } },
                         )
                     }
                 }
@@ -529,6 +562,7 @@ fun SpotlightHomeContent(
                         SpotlightSectionHeader(
                             title = stringResource(R.string.spotlight_albums_to_explore),
                             subtitle = stringResource(R.string.spotlight_albums_to_explore_sub),
+                            onShowAll = { onOpenShelf(HomeShelf.AlbumsToExplore) },
                         )
                     }
                     item(key = "discovery-albums") {
@@ -537,6 +571,10 @@ fun SpotlightHomeContent(
                             onClick = { id ->
                                 discoveryCollections.albums.find { it.id == id }
                                     ?.let(onPlaylistClick)
+                            },
+                            onHold = { id ->
+                                discoveryCollections.albums.find { it.id == id }
+                                    ?.let { onHoldCollection(HeldCollection.Playlist(it)) }
                             },
                         )
                     }
@@ -549,6 +587,7 @@ fun SpotlightHomeContent(
                         SpotlightSectionHeader(
                             title = stringResource(R.string.spotlight_artists_for_you),
                             subtitle = stringResource(R.string.spotlight_artists_for_you_sub),
+                            onShowAll = { onOpenShelf(HomeShelf.ArtistsForYou) },
                         )
                     }
                     item(key = "discovery-artists") {
@@ -558,6 +597,7 @@ fun SpotlightHomeContent(
                             // is the hand-off the player and the channel page
                             // already use rather than a route of its own.
                             onClick = { viewModel.requestArtistPage(it.name) },
+                            onHold = { onHoldCollection(HeldCollection.Artist(it.name, it.id, it.thumbnailUrl)) },
                         )
                     }
                 }
@@ -567,6 +607,7 @@ fun SpotlightHomeContent(
                         SpotlightSectionHeader(
                             title = stringResource(R.string.spotlight_playlists_to_try),
                             subtitle = stringResource(R.string.spotlight_playlists_to_try_sub),
+                            onShowAll = { onOpenShelf(HomeShelf.PlaylistsToTry) },
                         )
                     }
                     item(key = "discovery-playlists") {
@@ -575,6 +616,10 @@ fun SpotlightHomeContent(
                             onClick = { id ->
                                 discoveryCollections.playlists.find { it.id == id }
                                     ?.let(onPlaylistClick)
+                            },
+                            onHold = { id ->
+                                discoveryCollections.playlists.find { it.id == id }
+                                    ?.let { onHoldCollection(HeldCollection.Playlist(it)) }
                             },
                         )
                     }
@@ -588,7 +633,10 @@ fun SpotlightHomeContent(
                 com.ivor.ivormusic.data.HomeSection.JUMP_BACK_IN !in hiddenSections
             ) {
                 item(key = "recent-header") {
-                    SpotlightSectionHeader(title = stringResource(R.string.home_section_jump_back_in))
+                    SpotlightSectionHeader(
+                        title = stringResource(R.string.home_section_jump_back_in),
+                        onShowAll = { onOpenShelf(HomeShelf.Recent) },
+                    )
                 }
                 item(key = "recent-shelf") {
                     SpotlightShelf(
@@ -605,6 +653,7 @@ fun SpotlightHomeContent(
                         onClick = { id ->
                             recentlyPlayed.find { it.id == id }?.let(onRecentClick)
                         },
+                        onHold = { id -> recentlyPlayed.find { it.id == id }?.let { onSongLongPress?.invoke(it) } },
                     )
                 }
             }
@@ -612,7 +661,10 @@ fun SpotlightHomeContent(
             if (filter == SpotlightFilter.All || filter == SpotlightFilter.Playlists) {
                 if (ownPlaylists.isNotEmpty()) {
                     item(key = "playlists-header") {
-                        SpotlightSectionHeader(title = stringResource(R.string.spotlight_your_playlists))
+                        SpotlightSectionHeader(
+                            title = stringResource(R.string.spotlight_your_playlists),
+                            onShowAll = { onOpenShelf(HomeShelf.Playlists) },
+                        )
                     }
                     item(key = "playlists-shelf") {
                         SpotlightShelf(
@@ -627,6 +679,9 @@ fun SpotlightHomeContent(
                             },
                             onClick = { id ->
                                 ownPlaylists.find { it.id == id }?.let(onPlaylistClick)
+                            },
+                            onHold = { id ->
+                                ownPlaylists.find { it.id == id }?.let { onHoldCollection(HeldCollection.Playlist(it)) }
                             },
                         )
                     }
@@ -648,6 +703,7 @@ fun SpotlightHomeContent(
                     onArtistClick = { viewModel.requestArtistPage(it.name) },
                     onPlayTracks = onPlaySongs,
                     onMoodClick = { viewModel.openMood(it) },
+                    onHoldCollection = onHoldCollection,
                     onSongLongPress = onSongLongPress,
                 )
             }
@@ -866,7 +922,7 @@ private fun rotationShape(item: RotationItem): androidx.compose.ui.graphics.Shap
 private fun SpotlightRotation(
     items: List<RotationItem>,
     onClick: (RotationItem) -> Unit,
-    onSongLongPress: ((Song) -> Unit)?,
+    onHold: (RotationItem) -> Unit,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -881,7 +937,7 @@ private fun SpotlightRotation(
                     .clip(RoundedCornerShape(20.dp))
                     .songRowClick(
                         onClick = { onClick(item) },
-                        onLongClick = if (song != null) onSongLongPress?.let { press -> { press(song) } } else null,
+                        onLongClick = { onHold(item) },
                     )
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1596,7 +1652,12 @@ internal data class ShelfItem(
  * between a shelf and a list with pictures.
  */
 @Composable
-internal fun SpotlightShelf(items: List<ShelfItem>, onClick: (String) -> Unit) {
+internal fun SpotlightShelf(
+    items: List<ShelfItem>,
+    onClick: (String) -> Unit,
+    /** Required: a card without it ignores the hold every other card answers. */
+    onHold: (String) -> Unit,
+) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1606,7 +1667,7 @@ internal fun SpotlightShelf(items: List<ShelfItem>, onClick: (String) -> Unit) {
                 modifier = Modifier
                     .width(140.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .clickable { onClick(item.id) }
+                    .songRowClick(onClick = { onClick(item.id) }, onLongClick = { onHold(item.id) })
                     .padding(bottom = 4.dp),
             ) {
                 Box(
@@ -1690,6 +1751,7 @@ private fun PlaylistDisplayItem.toShelfItem(): ShelfItem = ShelfItem(
 internal fun SpotlightArtistRail(
     artists: List<com.ivor.ivormusic.data.ArtistItem>,
     onClick: (com.ivor.ivormusic.data.ArtistItem) -> Unit,
+    onHold: (com.ivor.ivormusic.data.ArtistItem) -> Unit,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -1700,7 +1762,7 @@ internal fun SpotlightArtistRail(
                 modifier = Modifier
                     .width(112.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .clickable { onClick(artist) }
+                    .songRowClick(onClick = { onClick(artist) }, onLongClick = { onHold(artist) })
                     // Sides as well as ends: a name or subscriber count long
                     // enough to span the card otherwise ran into the rounded
                     // clip, which shaved its first and last letters.
@@ -1759,14 +1821,16 @@ internal fun SpotlightSectionHeader(
     onSpin: (() -> Unit)? = null,
     /** Plays one song of the section at random, straight away; no wheel. */
     onRandom: (() -> Unit)? = null,
+    /** The arrow at the end of the row, for a shelf with a screen of its own. */
+    onShowAll: (() -> Unit)? = null,
     /**
-     * The page's main block: a larger title and a filled Play all, which
-     * folds to its icon where three buttons and the title would not fit.
+     * The page's main block: a filled Play all, with the buttons on a line of
+     * their own where they would not fit beside the title.
      */
     prominent: Boolean = false,
 ) {
     if (prominent && actionLabel != null && onAction != null) {
-        ProminentSectionHeader(title, subtitle, actionLabel, onAction, onSpin, onRandom)
+        ProminentSectionHeader(title, subtitle, actionLabel, onAction, onSpin, onRandom, onShowAll)
         return
     }
     Row(
@@ -1823,10 +1887,18 @@ internal fun SpotlightSectionHeader(
                 }
             }
         }
+        if (onShowAll != null) {
+            Spacer(Modifier.width(4.dp))
+            ShelfArrowButton(title, onShowAll)
+        }
     }
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Title and arrow on one line, the ways to start the block under them. A
+ * phone has no room for the title beside four buttons; from
+ * [PROMINENT_ONE_ROW_WIDTH] across everything shares one line.
+ */
 @Composable
 private fun ProminentSectionHeader(
     title: String,
@@ -1835,66 +1907,78 @@ private fun ProminentSectionHeader(
     onAction: () -> Unit,
     onSpin: (() -> Unit)?,
     onRandom: (() -> Unit)?,
+    onShowAll: (() -> Unit)?,
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 16.dp, top = 28.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 28.dp, bottom = 12.dp),
     ) {
-        // Title, three 44dp buttons and a labelled Play all need about 340dp
-        // inside the padding; under that (a narrow phone, a large Display
-        // size) Play all keeps only its icon.
-        val labelled = maxWidth >= 340.dp
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (subtitle != null) {
+        val oneRow = maxWidth >= PROMINENT_ONE_ROW_WIDTH
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (oneRow) {
+                    Spacer(Modifier.width(8.dp))
+                    ProminentActions(actionLabel, onAction, onSpin, onRandom)
+                }
+                if (onShowAll != null) {
+                    Spacer(Modifier.width(8.dp))
+                    ShelfArrowButton(title, onShowAll)
                 }
             }
-            if (onSpin != null) {
-                Spacer(Modifier.width(8.dp))
-                SpinButton(onClick = onSpin, size = 44.dp)
-            }
-            if (onRandom != null) {
-                Spacer(Modifier.width(8.dp))
-                RandomSongButton(onClick = onRandom, size = 44.dp)
-            }
-            Spacer(Modifier.width(8.dp))
-            if (labelled) {
-                androidx.compose.material3.Button(
-                    onClick = onAction,
-                    shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
-                    modifier = Modifier.height(44.dp),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(actionLabel, maxLines = 1)
-                }
-            } else {
-                androidx.compose.material3.FilledIconButton(
-                    onClick = onAction,
-                    shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = actionLabel, modifier = Modifier.size(24.dp))
-                }
+            if (!oneRow) {
+                Spacer(Modifier.height(10.dp))
+                ProminentActions(actionLabel, onAction, onSpin, onRandom)
             }
         }
+    }
+}
+
+private val PROMINENT_ONE_ROW_WIDTH = 480.dp
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ProminentActions(
+    actionLabel: String,
+    onAction: () -> Unit,
+    onSpin: (() -> Unit)?,
+    onRandom: (() -> Unit)?,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Button(
+            onClick = onAction,
+            shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+            contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+            modifier = Modifier.height(44.dp),
+        ) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(actionLabel, maxLines = 1)
+        }
+        if (onSpin != null) SpinButton(onClick = onSpin, size = 44.dp)
+        if (onRandom != null) RandomSongButton(onClick = onRandom, size = 44.dp)
     }
 }
 

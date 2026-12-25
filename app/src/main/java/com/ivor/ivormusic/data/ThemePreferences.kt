@@ -93,6 +93,9 @@ class ThemePreferences(context: Context) {
     val motionArtwork: StateFlow<Boolean> = _motionArtwork.asStateFlow()
     private val _motionArtworkWifiOnly = MutableStateFlow(getMotionArtworkWifiOnlyPreference())
     val motionArtworkWifiOnly: StateFlow<Boolean> = _motionArtworkWifiOnly.asStateFlow()
+    /** Animated `cover.webp` files kept beside the songs. */
+    private val _localMotionCovers = MutableStateFlow(prefs.getBoolean(KEY_LOCAL_MOTION_COVERS, false))
+    val localMotionCovers: StateFlow<Boolean> = _localMotionCovers.asStateFlow()
     private val _motionArtworkQuality = MutableStateFlow(getMotionArtworkQualityPreference())
     val motionArtworkQuality: StateFlow<MotionArtworkQuality> = _motionArtworkQuality.asStateFlow()
     private val _waveformSeekBar = MutableStateFlow(getWaveformSeekBarPreference())
@@ -231,9 +234,6 @@ class ThemePreferences(context: Context) {
     private val _captionsEnabled = MutableStateFlow(prefs.getBoolean(KEY_CAPTIONS_ENABLED, false))
     val captionsEnabled: StateFlow<Boolean> = _captionsEnabled.asStateFlow()
 
-    private val _captionLanguageCode =
-        MutableStateFlow(prefs.getString(KEY_CAPTION_LANGUAGE_CODE, null))
-    val captionLanguageCode: StateFlow<String?> = _captionLanguageCode.asStateFlow()
 
     private val _musicQualityWifi = MutableStateFlow(getMusicQualityWifiPreference())
     val musicQualityWifi: StateFlow<String> = _musicQualityWifi.asStateFlow()
@@ -322,6 +322,13 @@ class ThemePreferences(context: Context) {
     private val _maxCacheSizeMb = MutableStateFlow(getMaxCacheSizeMbPreference())
     val maxCacheSizeMb: StateFlow<Long> = _maxCacheSizeMb.asStateFlow()
     
+    private val _stopWhenCleared = MutableStateFlow(prefs.getBoolean(KEY_STOP_WHEN_CLEARED, false))
+    val stopWhenCleared: StateFlow<Boolean> = _stopWhenCleared.asStateFlow()
+
+    /** What the player's menu holds and in what order; the menu and its editor each hold an instance. */
+    private val _playerMenu = MutableStateFlow(readPlayerMenu())
+    val playerMenu: StateFlow<PlayerMenuCustomization> = _playerMenu.asStateFlow()
+
     // Pitch: a control offered in the player's menu only when this is on.
     private val _pitchControlEnabled = MutableStateFlow(prefs.getBoolean(KEY_PITCH_CONTROL, false))
     val pitchControlEnabled: StateFlow<Boolean> = _pitchControlEnabled.asStateFlow()
@@ -503,6 +510,7 @@ class ThemePreferences(context: Context) {
             KEY_LOAD_LOCAL_SONGS -> _loadLocalSongs.value = getLoadLocalSongsPreference()
             KEY_AMBIENT_BACKGROUND -> _ambientBackground.value = getAmbientBackgroundPreference()
             KEY_MOTION_ARTWORK -> _motionArtwork.value = getMotionArtworkPreference()
+            KEY_LOCAL_MOTION_COVERS -> _localMotionCovers.value = prefs.getBoolean(KEY_LOCAL_MOTION_COVERS, false)
             KEY_MOTION_ARTWORK_WIFI_ONLY -> _motionArtworkWifiOnly.value = getMotionArtworkWifiOnlyPreference()
             KEY_MOTION_ARTWORK_QUALITY -> _motionArtworkQuality.value = getMotionArtworkQualityPreference()
             KEY_WAVEFORM_SEEK_BAR -> _waveformSeekBar.value = getWaveformSeekBarPreference()
@@ -523,20 +531,20 @@ class ThemePreferences(context: Context) {
             KEY_VIDEO_CENTRE_BUTTONS, KEY_VIDEO_SKIP_SECONDS, KEY_VIDEO_TIME_DISPLAY,
             KEY_VIDEO_DOUBLE_TAP_PAUSE,
             KEY_VIDEO_SHOW_CAPTIONS, KEY_VIDEO_SHOW_FULLSCREEN, KEY_VIDEO_SHOW_SCREEN_LOCK,
-            KEY_VIDEO_SHOW_PIP_BUTTON, KEY_VIDEO_SHOW_SPEED_SHORTCUT ->
+            KEY_VIDEO_SHOW_PIP_BUTTON, KEY_VIDEO_SHOW_SPEED_SHORTCUT, KEY_VIDEO_SKIP_SILENCE ->
                 _videoGestures.value = readVideoGestures()
             KEY_VIDEO_SHADERS_ENABLED, KEY_VIDEO_SHADER_PRESET, KEY_VIDEO_SHADERS_SHARPNESS,
             KEY_VIDEO_SHADERS_CONTRAST, KEY_VIDEO_SHADERS_BRIGHTNESS,
             KEY_VIDEO_SHADERS_SATURATION, KEY_VIDEO_SHADERS_HIGHLIGHTS,
-            KEY_VIDEO_SHADERS_CUSTOM_CODE,
+            KEY_VIDEO_SHADERS_CUSTOM_CODE, KEY_VIDEO_SHADER_CUSTOM_LIST,
             KEY_VIDEO_SHADER_LAYERS, KEY_VIDEO_SHADER_SAVED_LOOKS ->
                 _videoShaders.value = readVideoShaders()
             KEY_VIDEO_FEED_POSTS, KEY_VIDEO_FEED_LIVE, KEY_VIDEO_FEED_HIDE_WATCHED_HOME,
             KEY_VIDEO_FEED_EXPLORE, KEY_VIDEO_FEED_HIDE_RESTRICTED ->
                 _videoFeed.value = readVideoFeed()
-            KEY_START_TAB, KEY_START_MODE, KEY_NAV_TAB_LABELS, KEY_NAV_BAR_HIDES_ON_SCROLL,
+            KEY_START_TAB, KEY_START_MODE, KEY_NAV_TAB_LABELS, KEY_NAV_BAR_HIDES_ON_SCROLL, KEY_BETA_LIQUID_NAVIGATION,
             KEY_HOME_GREETING, KEY_HOME_ALWAYS_DOWNLOADS, KEY_SEARCH_OPENS_KEYBOARD,
-            KEY_HOME_HIDDEN_SECTIONS, KEY_LIBRARY_HIDDEN_TABS ->
+            KEY_HOME_HIDDEN_SECTIONS, KEY_LIBRARY_HIDDEN_TABS, KEY_HOME_MIX_NAMES ->
                 _homeNavigation.value = readHomeNavigation()
             KEY_VIDEO_MODE -> _videoMode.value = getVideoModePreference()
             KEY_HOME_MODE_TOGGLE_ENABLED -> _homeModeToggleEnabled.value = getHomeModeToggleEnabledPreference()
@@ -597,6 +605,8 @@ class ThemePreferences(context: Context) {
             KEY_MAX_CACHE_SIZE_MB -> _maxCacheSizeMb.value = getMaxCacheSizeMbPreference()
             KEY_AUTO_LOAD_QUEUE -> _autoLoadQueue.value = getAutoLoadQueuePreference()
             KEY_QUEUE_SKIP_RECENT -> _queueSkipRecent.value = prefs.getBoolean(KEY_QUEUE_SKIP_RECENT, false)
+            KEY_STOP_WHEN_CLEARED -> _stopWhenCleared.value = prefs.getBoolean(KEY_STOP_WHEN_CLEARED, false)
+            KEY_PLAYER_MENU_ORDER, KEY_PLAYER_MENU_HIDDEN -> _playerMenu.value = readPlayerMenu()
             KEY_PITCH_CONTROL -> _pitchControlEnabled.value = prefs.getBoolean(KEY_PITCH_CONTROL, false)
             KEY_CROSSFADE_ENABLED -> _crossfadeEnabled.value = getCrossfadeEnabledPreference()
             KEY_CROSSFADE_AUTO -> _crossfadeAuto.value = getCrossfadeAutoPreference()
@@ -685,7 +695,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_LYRICS_REMOTE_ENABLED = "lyrics_remote_enabled"
         private const val KEY_LYRICS_PREFER_SYNCED = "lyrics_prefer_synced"
         private const val KEY_LYRICS_ALLOW_PLAIN_TEXT = "lyrics_allow_plain_text"
-        private const val PREFS_NAME = "ivor_music_theme_prefs"
+        internal const val PREFS_NAME = "ivor_music_theme_prefs"
         private const val KEY_THEME_MODE = "theme_mode_enum"
         private const val KEY_OLD_DARK_MODE = "dark_mode" // For migration
         private const val KEY_AMOLED_THEME = "amoled_theme"
@@ -701,6 +711,7 @@ class ThemePreferences(context: Context) {
             "load_local_songs_default_migrated"
         private const val KEY_AMBIENT_BACKGROUND = "ambient_background"
         private const val KEY_MOTION_ARTWORK = "motion_artwork"
+        private const val KEY_LOCAL_MOTION_COVERS = "motion_artwork_local_files"
         private const val KEY_MOTION_ARTWORK_WIFI_ONLY = "motion_artwork_wifi_only"
         private const val KEY_MOTION_ARTWORK_QUALITY = "motion_artwork_quality"
         private const val KEY_WAVEFORM_SEEK_BAR = "waveform_seek_bar"
@@ -714,6 +725,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_START_MODE = "start_mode"
         private const val KEY_NAV_TAB_LABELS = "nav_tab_labels"
         private const val KEY_NAV_BAR_HIDES_ON_SCROLL = "nav_bar_hides_on_scroll"
+        private const val KEY_BETA_LIQUID_NAVIGATION = "beta_liquid_navigation"
         private const val KEY_VIDEO_HOLD_SPEED_RATE = "video_gesture_hold_speed_rate"
         private const val KEY_VIDEO_CONTROLS_HIDE_SECONDS = "video_controls_hide_seconds"
         /** Frozen stored id. One of [VideoCentreButtons.id]. */
@@ -728,6 +740,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_VIDEO_SHOW_SCREEN_LOCK = "video_show_screen_lock"
         private const val KEY_VIDEO_SHOW_PIP_BUTTON = "video_show_pip_button"
         private const val KEY_VIDEO_SHOW_SPEED_SHORTCUT = "video_show_speed_shortcut"
+        private const val KEY_VIDEO_SKIP_SILENCE = "video_skip_silence"
         private const val KEY_VIDEO_FEED_POSTS = "video_feed_posts"
         private const val KEY_VIDEO_FEED_LIVE = "video_feed_live"
         private const val KEY_VIDEO_FEED_HIDE_WATCHED_HOME = "video_feed_hide_watched_home"
@@ -908,6 +921,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_VIDEO_SHADERS_SATURATION = "video_shaders_saturation"
         private const val KEY_VIDEO_SHADERS_HIGHLIGHTS = "video_shaders_highlights"
         private const val KEY_VIDEO_SHADERS_CUSTOM_CODE = "video_shaders_custom_code"
+        private const val KEY_VIDEO_SHADER_CUSTOM_LIST = "video_shader_custom_list"
         private const val KEY_FRAME_INTERPOLATION = "video_frame_interpolation"
         private const val KEY_FRAME_INTERPOLATION_MAX_FPS = "video_frame_interpolation_max_fps"
         private const val KEY_FRAME_INTERPOLATION_PLAYER_ON = "video_frame_interpolation_player_on"
@@ -916,6 +930,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_CAPTION_BACKGROUND = "caption_background"
         private const val KEY_CAPTIONS_ENABLED = "captions_enabled"
         private const val KEY_CAPTION_LANGUAGE_CODE = "caption_language_code"
+        private const val KEY_CAPTION_TRANSLATION_LANGUAGE = "caption_translation_language"
 
         /** Sentinel meaning "highest available quality". */
         const val VIDEO_QUALITY_AUTO = "auto"
@@ -1172,11 +1187,11 @@ class ThemePreferences(context: Context) {
         const val VIDEO_BRIGHTNESS_UNSET = -1f
 
         private const val KEY_EXCLUDED_FOLDERS = "excluded_folders"
-        private const val KEY_CACHE_ENABLED = "cache_enabled"
+        internal const val KEY_CACHE_ENABLED = "cache_enabled"
         private const val KEY_VIDEO_CACHE_ENABLED = "video_cache_enabled"
         private const val KEY_SHORTS_CACHE_ENABLED = "shorts_cache_enabled"
         private const val KEY_SHORTS_AUTO_ADVANCE = "shorts_auto_advance"
-        private const val KEY_PLAYBACK_PRELOAD_ENABLED = "playback_preload_enabled"
+        internal const val KEY_PLAYBACK_PRELOAD_ENABLED = "playback_preload_enabled"
 
         /**
          * Read a switch without holding an instance.
@@ -1199,7 +1214,14 @@ class ThemePreferences(context: Context) {
             switch(context, KEY_SHORTS_CACHE_ENABLED, true)
 
         fun isPlaybackPreloadEnabled(context: Context): Boolean =
-            switch(context, KEY_PLAYBACK_PRELOAD_ENABLED, true)
+            switch(context, KEY_PLAYBACK_PRELOAD_ENABLED, true) && preloadNetworkAllowed(context)
+
+        /** Shorts read ahead on their own switch; see [CacheChoices.preloadShorts]. */
+        fun isShortsPreloadEnabled(context: Context): Boolean =
+            CacheChoices.read(context).preloadShorts && preloadNetworkAllowed(context)
+
+        private fun preloadNetworkAllowed(context: Context): Boolean =
+            !CacheChoices.read(context).preloadWifiOnly || !isNetworkMetered(context)
 
         private const val KEY_MAX_CACHE_SIZE_MB = "max_cache_size_mb"
         private const val KEY_AUTO_LOAD_QUEUE = "auto_load_queue"
@@ -1211,6 +1233,10 @@ class ThemePreferences(context: Context) {
         private const val KEY_PLAYBACK_REPEAT_MODE = "playback_repeat_mode"
         private const val KEY_PLAYBACK_SPEED = "playback_speed"
         private const val KEY_PITCH_CONTROL = "pitch_control_enabled"
+        private const val KEY_STOP_WHEN_CLEARED = "stop_when_cleared"
+        private const val KEY_PLAYER_MENU_ORDER = "player_menu_order"
+        private const val KEY_PLAYER_MENU_HIDDEN = "player_menu_hidden"
+        private const val KEY_HOME_MIX_NAMES = "home_mix_names"
         private const val KEY_PLAYBACK_PITCH = "playback_pitch_semitones"
 
         /** An octave either way: past that a voice is a cartoon, not a key change. */
@@ -1351,6 +1377,11 @@ class ThemePreferences(context: Context) {
          * which lives in the UI layer because it carries a label.
          */
         private const val LIBRARY_TAB_DEFAULT = "All"
+
+        /** Fresh read of the mode Koda is in, for code that only holds a Context. */
+        fun isVideoMode(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_VIDEO_MODE, false)
 
         /**
          * Static fresh read of the local-only preference for network layers
@@ -1565,6 +1596,11 @@ class ThemePreferences(context: Context) {
         _motionArtwork.value = enabled
     }
 
+    fun setLocalMotionCovers(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LOCAL_MOTION_COVERS, enabled).apply()
+        _localMotionCovers.value = enabled
+    }
+
     fun setMotionArtworkWifiOnly(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_MOTION_ARTWORK_WIFI_ONLY, enabled).apply()
         _motionArtworkWifiOnly.value = enabled
@@ -1695,6 +1731,8 @@ class ThemePreferences(context: Context) {
     fun setVideoMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_VIDEO_MODE, enabled).apply()
         _videoMode.value = enabled
+        // Last, so whatever resets for the other profile reads the new mode.
+        ModeAccounts.modeChanged(appContext, enabled)
     }
     
     /**
@@ -1723,6 +1761,7 @@ class ThemePreferences(context: Context) {
         showScreenLock = prefs.getBoolean(KEY_VIDEO_SHOW_SCREEN_LOCK, true),
         showPipButton = prefs.getBoolean(KEY_VIDEO_SHOW_PIP_BUTTON, false),
         showSpeedShortcut = prefs.getBoolean(KEY_VIDEO_SHOW_SPEED_SHORTCUT, false),
+        skipSilence = prefs.getBoolean(KEY_VIDEO_SKIP_SILENCE, false),
     )
 
     fun setVideoGestures(customization: VideoGestureCustomization) {
@@ -1741,6 +1780,7 @@ class ThemePreferences(context: Context) {
             .putBoolean(KEY_VIDEO_SHOW_SCREEN_LOCK, customization.showScreenLock)
             .putBoolean(KEY_VIDEO_SHOW_PIP_BUTTON, customization.showPipButton)
             .putBoolean(KEY_VIDEO_SHOW_SPEED_SHORTCUT, customization.showSpeedShortcut)
+            .putBoolean(KEY_VIDEO_SKIP_SILENCE, customization.skipSilence)
             .apply()
         _videoGestures.value = customization
     }
@@ -1750,31 +1790,39 @@ class ThemePreferences(context: Context) {
      * the picture sliders. Written by the Video shaders page and the player's
      * settings panel; the player reads it fresh when it is built.
      */
-    fun readVideoShaders(): VideoShaderCustomization = VideoShaderCustomization(
-        masterEnabled = prefs.getBoolean(KEY_VIDEO_SHADERS_ENABLED, false),
+    fun readVideoShaders(): VideoShaderCustomization {
         // The stack, or the single look an install from before stacks stored.
-        layers = if (prefs.contains(KEY_VIDEO_SHADER_LAYERS)) {
+        val layers = if (prefs.contains(KEY_VIDEO_SHADER_LAYERS)) {
             ShaderLayer.decode(prefs.getString(KEY_VIDEO_SHADER_LAYERS, null))
         } else {
             VideoShaderPreset.fromId(prefs.getString(KEY_VIDEO_SHADER_PRESET, null))
                 .takeIf { it != VideoShaderPreset.NONE }
                 ?.let { listOf(ShaderLayer(it)) }
                 .orEmpty()
-        },
-        savedLooks = decodeSavedShaderLooks(prefs.getString(KEY_VIDEO_SHADER_SAVED_LOOKS, null)),
-        sharpness = prefs.getFloat(KEY_VIDEO_SHADERS_SHARPNESS, VideoShaderCustomization.SHARPNESS_OFF)
-            .coerceIn(VideoShaderCustomization.SHARPNESS_RANGE),
-        contrast = prefs.getFloat(KEY_VIDEO_SHADERS_CONTRAST, VideoShaderCustomization.NEUTRAL_CONTRAST)
-            .coerceIn(VideoShaderCustomization.CONTRAST_RANGE),
-        brightness = prefs.getFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, VideoShaderCustomization.NEUTRAL_BRIGHTNESS)
-            .coerceIn(VideoShaderCustomization.BRIGHTNESS_RANGE),
-        highlights = prefs.getFloat(KEY_VIDEO_SHADERS_HIGHLIGHTS, VideoShaderCustomization.NEUTRAL_HIGHLIGHTS)
-            .coerceIn(VideoShaderCustomization.HIGHLIGHTS_RANGE),
-        saturation = prefs.getFloat(KEY_VIDEO_SHADERS_SATURATION, VideoShaderCustomization.NEUTRAL_SATURATION)
-            .coerceIn(VideoShaderCustomization.SATURATION_RANGE),
-        customShaderSource = prefs.getString(KEY_VIDEO_SHADERS_CUSTOM_CODE, null)
-            ?: VideoShaderCustomization.DEFAULT_CUSTOM_SHADER
-    )
+        }
+        val custom = resolveCustomShaders(
+            storedList = prefs.getString(KEY_VIDEO_SHADER_CUSTOM_LIST, null),
+            legacySource = prefs.getString(KEY_VIDEO_SHADERS_CUSTOM_CODE, null),
+            layers = layers,
+            looks = decodeSavedShaderLooks(prefs.getString(KEY_VIDEO_SHADER_SAVED_LOOKS, null))
+        )
+        return VideoShaderCustomization(
+            masterEnabled = prefs.getBoolean(KEY_VIDEO_SHADERS_ENABLED, false),
+            layers = custom.layers,
+            customShaders = custom.shaders,
+            savedLooks = custom.looks,
+            sharpness = prefs.getFloat(KEY_VIDEO_SHADERS_SHARPNESS, VideoShaderCustomization.SHARPNESS_OFF)
+                .coerceIn(VideoShaderCustomization.SHARPNESS_RANGE),
+            contrast = prefs.getFloat(KEY_VIDEO_SHADERS_CONTRAST, VideoShaderCustomization.NEUTRAL_CONTRAST)
+                .coerceIn(VideoShaderCustomization.CONTRAST_RANGE),
+            brightness = prefs.getFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, VideoShaderCustomization.NEUTRAL_BRIGHTNESS)
+                .coerceIn(VideoShaderCustomization.BRIGHTNESS_RANGE),
+            highlights = prefs.getFloat(KEY_VIDEO_SHADERS_HIGHLIGHTS, VideoShaderCustomization.NEUTRAL_HIGHLIGHTS)
+                .coerceIn(VideoShaderCustomization.HIGHLIGHTS_RANGE),
+            saturation = prefs.getFloat(KEY_VIDEO_SHADERS_SATURATION, VideoShaderCustomization.NEUTRAL_SATURATION)
+                .coerceIn(VideoShaderCustomization.SATURATION_RANGE)
+        )
+    }
 
     fun setVideoShaders(customization: VideoShaderCustomization) {
         prefs.edit()
@@ -1789,7 +1837,9 @@ class ThemePreferences(context: Context) {
             .putFloat(KEY_VIDEO_SHADERS_BRIGHTNESS, customization.brightness)
             .putFloat(KEY_VIDEO_SHADERS_SATURATION, customization.saturation)
             .putFloat(KEY_VIDEO_SHADERS_HIGHLIGHTS, customization.highlights)
-            .putString(KEY_VIDEO_SHADERS_CUSTOM_CODE, customization.customShaderSource)
+            // One of them under the old key too, for the same older builds.
+            .putString(KEY_VIDEO_SHADERS_CUSTOM_CODE, customization.legacyCustomSource)
+            .putString(KEY_VIDEO_SHADER_CUSTOM_LIST, encodeCustomShaders(customization.customShaders))
             .apply()
         _videoShaders.value = customization
     }
@@ -1823,7 +1873,9 @@ class ThemePreferences(context: Context) {
         startMode = StartMode.fromId(prefs.getString(KEY_START_MODE, null)),
         tabLabels = NavTabLabels.fromId(prefs.getString(KEY_NAV_TAB_LABELS, null)),
         barHidesOnScroll = prefs.getBoolean(KEY_NAV_BAR_HIDES_ON_SCROLL, true),
+        joinsMiniPlayer = prefs.getBoolean(KEY_BETA_LIQUID_NAVIGATION, false),
         showGreeting = prefs.getBoolean(KEY_HOME_GREETING, true),
+        mixNames = prefs.getBoolean(KEY_HOME_MIX_NAMES, true),
         alwaysShowDownloads = prefs.getBoolean(KEY_HOME_ALWAYS_DOWNLOADS, false),
         searchOpensKeyboard = prefs.getBoolean(KEY_SEARCH_OPENS_KEYBOARD, true),
         hiddenHomeSections = HomeSection.fromIds(prefs.getString(KEY_HOME_HIDDEN_SECTIONS, null)),
@@ -1837,7 +1889,9 @@ class ThemePreferences(context: Context) {
             .putString(KEY_START_MODE, customization.startMode.id)
             .putString(KEY_NAV_TAB_LABELS, customization.tabLabels.id)
             .putBoolean(KEY_NAV_BAR_HIDES_ON_SCROLL, customization.barHidesOnScroll)
+            .putBoolean(KEY_BETA_LIQUID_NAVIGATION, customization.joinsMiniPlayer)
             .putBoolean(KEY_HOME_GREETING, customization.showGreeting)
+            .putBoolean(KEY_HOME_MIX_NAMES, customization.mixNames)
             .putBoolean(KEY_HOME_ALWAYS_DOWNLOADS, customization.alwaysShowDownloads)
             .putBoolean(KEY_SEARCH_OPENS_KEYBOARD, customization.searchOpensKeyboard)
             .putString(KEY_HOME_HIDDEN_SECTIONS, customization.hiddenHomeSections.joinToString(",") { it.id })
@@ -2310,13 +2364,19 @@ class ThemePreferences(context: Context) {
 
     fun getCaptionLanguageCode(): String? = prefs.getString(KEY_CAPTION_LANGUAGE_CODE, null)
 
+    /** The language captions were last auto-translated into; it leads that menu. */
+    fun getCaptionTranslationLanguage(): String? = prefs.getString(KEY_CAPTION_TRANSLATION_LANGUAGE, null)
+
+    fun setCaptionTranslationLanguage(languageCode: String) {
+        prefs.edit().putString(KEY_CAPTION_TRANSLATION_LANGUAGE, languageCode).apply()
+    }
+
     fun setCaptionLanguageCode(languageCode: String?) {
         if (languageCode == null) {
             prefs.edit().remove(KEY_CAPTION_LANGUAGE_CODE).apply()
         } else {
             prefs.edit().putString(KEY_CAPTION_LANGUAGE_CODE, languageCode).apply()
         }
-        _captionLanguageCode.value = languageCode
     }
 
     // ---------------- Subscriptions ----------------
@@ -2483,8 +2543,6 @@ class ThemePreferences(context: Context) {
 
     fun sponsorBlockActionsNow(): Map<SponsorCategory, SegmentAction> =
         getSponsorBlockActionsPreference()
-
-    fun sponsorBlockMinDurationNow(): Long = getSponsorBlockMinDurationPreference()
 
     /**
      * Save the interface scale and update the flow.
@@ -2770,6 +2828,27 @@ class ThemePreferences(context: Context) {
     // --- Pitch ---
 
     /** Fresh read: whether the pitch control is offered, and so whether a stored pitch applies. */
+    private fun readPlayerMenu(): PlayerMenuCustomization = PlayerMenuCustomization(
+        order = PlayerMenuCustomization.orderFromIds(prefs.getString(KEY_PLAYER_MENU_ORDER, null)),
+        hidden = PlayerMenuCustomization.itemsFromIds(prefs.getString(KEY_PLAYER_MENU_HIDDEN, null)).toSet(),
+    )
+
+    fun setPlayerMenu(menu: PlayerMenuCustomization) {
+        prefs.edit()
+            .putString(KEY_PLAYER_MENU_ORDER, menu.order.joinToString(",") { it.id })
+            .putString(KEY_PLAYER_MENU_HIDDEN, menu.hidden.joinToString(",") { it.id })
+            .apply()
+        _playerMenu.value = menu
+    }
+
+    /** Read fresh by the service at the moment the app is swiped away. */
+    fun isStopWhenCleared(): Boolean = prefs.getBoolean(KEY_STOP_WHEN_CLEARED, false)
+
+    fun setStopWhenCleared(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_STOP_WHEN_CLEARED, enabled).apply()
+        _stopWhenCleared.value = enabled
+    }
+
     fun isPitchControlEnabled(): Boolean = prefs.getBoolean(KEY_PITCH_CONTROL, false)
 
     /**
@@ -3235,11 +3314,6 @@ class ThemePreferences(context: Context) {
             .putBoolean(KEY_FESTIVE_ICON_AUTO, true)
             .putBoolean(KEY_FESTIVE_ICON_NOTICE, true)
             .commit()
-    }
-
-    /** Koda dressed its icon while away; the next time it is opened, it says so. */
-    fun setFestiveIconNotice(pending: Boolean) {
-        prefs.edit().putBoolean(KEY_FESTIVE_ICON_NOTICE, pending).apply()
     }
 
     /** Whether the notice is owed, clearing it in the same breath so it is shown once. */

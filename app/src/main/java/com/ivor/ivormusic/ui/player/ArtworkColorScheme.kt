@@ -1,7 +1,6 @@
 package com.ivor.ivormusic.ui.player
 
 import android.content.Context
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,11 +13,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.BitmapImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import coil3.request.allowHardware
 
 /** Accent seed colors pulled from one album cover. */
 private data class ArtworkSeeds(val primary: Color, val secondary: Color)
@@ -172,7 +173,7 @@ private suspend fun extractArtworkSeeds(
             .size(128)
             .build()
         val result = loader.execute(request)
-        val bitmap = (result as? SuccessResult)?.let { (it.drawable as? BitmapDrawable)?.bitmap }
+        val bitmap = (result as? SuccessResult)?.let { (it.image as? BitmapImage)?.bitmap }
             ?: return@withContext null
         val palette = Palette.from(bitmap).generate()
 

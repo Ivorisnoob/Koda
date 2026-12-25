@@ -95,6 +95,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -110,6 +111,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import androidx.graphics.shapes.CornerRounding
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.TransformResult
+import androidx.graphics.shapes.star
 import androidx.media3.common.Player
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.Song
@@ -119,7 +124,11 @@ import com.ivor.ivormusic.data.playerlayout.AreaInsets
 import com.ivor.ivormusic.data.playerlayout.BlockShape
 import com.ivor.ivormusic.data.playerlayout.ButtonLook
 import com.ivor.ivormusic.data.playerlayout.LayoutAction
+import com.ivor.ivormusic.data.playerlayout.BlockSetting
 import com.ivor.ivormusic.data.playerlayout.LayoutBackground
+import com.ivor.ivormusic.data.playerlayout.LayoutGround
+import com.ivor.ivormusic.data.playerlayout.LayoutPhotos
+import com.ivor.ivormusic.data.playerlayout.workingSettings
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutBlockKind
 import com.ivor.ivormusic.data.playerlayout.LayoutColor
@@ -162,9 +171,9 @@ private const val TONAL_DARK_FIELD_DEPTH = 0.5f
 internal class LayoutInk(val field: Color, val ink: Color)
 
 @Composable
-internal fun rememberLayoutInk(background: LayoutBackground): LayoutInk {
+internal fun rememberLayoutInk(ground: LayoutGround): LayoutInk {
     val scheme = MaterialTheme.colorScheme
-    return when (background) {
+    return when (ground.kind) {
         LayoutBackground.TONAL -> {
             val field = if (scheme.surface.luminance() < 0.5f) {
                 lerp(scheme.primaryContainer, scheme.surface, TONAL_DARK_FIELD_DEPTH)
@@ -180,6 +189,19 @@ internal fun rememberLayoutInk(background: LayoutBackground): LayoutInk {
             LayoutInk(scheme.surfaceContainerLowest, scheme.onSurface)
         // Canvas is white type over a dark scrim, whatever the theme.
         LayoutBackground.CANVAS -> LayoutInk(CanvasScrim, CanvasGlyph)
+        // So is a photo, which could be any colour under the words.
+        LayoutBackground.PHOTO -> if (ground.paint.photo != null) {
+            LayoutInk(CanvasScrim, CanvasGlyph)
+        } else {
+            LayoutInk(scheme.surface, scheme.onSurface)
+        }
+        LayoutBackground.GRADIENT -> {
+            val colors = ground.paint.gradientColors(scheme)
+            LayoutInk(
+                field = colors.reduce { mixed, next -> lerp(mixed, next, 0.5f) },
+                ink = readableOn(colors.map { it.luminance() }.average().toFloat()),
+            )
+        }
     }
 }
 
@@ -205,25 +227,25 @@ internal class LayoutHost(
 
 /** Where a block sits on the whole screen, for pieces drawn against the screen (Canvas's scrim). */
 @Immutable
-internal class BlockFrame(val rect: SnapRect, val screenWidth: Float, val screenHeight: Float)
+internal class BlockFrame(
+    val rect: SnapRect,
+    val screenWidth: Float,
+    val screenHeight: Float,
+    /** For a cover, the part of [rect] no other block sits on: where its lyrics go. */
+    val clear: SnapRect = rect,
+)
+
+/** About three lines of lyrics; a shorter gap between blocks is no place to read them. */
+private val MinLyricsHeight = 128.dp
 
 internal val LocalBlockFrame = compositionLocalOf<BlockFrame?> { null }
 
-/**
- * Lays a piece out over the whole screen from inside a block, for a block
- * whose player draws that piece full screen (Canvas's lyrics). It still draws
- * where the block sits in the stack, so blocks above it stay above it.
- */
-internal fun Modifier.screenSized(frame: BlockFrame): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(
-        Constraints.fixed(
-            frame.screenWidth.roundToInt().coerceAtLeast(0),
-            frame.screenHeight.roundToInt().coerceAtLeast(0)
-        )
-    )
-    layout(constraints.maxWidth, constraints.maxHeight) {
-        placeable.place(-frame.rect.left.roundToInt(), -frame.rect.top.roundToInt())
-    }
+/** Lays a piece out over only the part of its block that no other block covers. */
+internal fun Modifier.inClearBand(frame: BlockFrame): Modifier = layout { measurable, constraints ->
+    val top = (frame.clear.top - frame.rect.top).roundToInt().coerceIn(0, constraints.maxHeight)
+    val height = frame.clear.height.roundToInt().coerceIn(0, constraints.maxHeight - top)
+    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
 }
 
 /** The background, then every block where it was put. */
@@ -242,17 +264,22 @@ internal fun CustomPlayerCanvas(
      * lambda (`graphicsLayer { }`), so a moving value never recomposes.
      */
     blockModifier: (LayoutBlock) -> Modifier = { Modifier },
+    /** Whether pieces set to move do. Off in a gallery's cards, which would be a page of clocks. */
+    moving: Boolean = !LocalPlayerMiniature.current,
 ) {
+    val playing by host.viewModel.isPlaying.collectAsState()
+    val motion = rememberBlockMotion(layout.blocks, playing, moving)
     val song by host.viewModel.currentSong.collectAsState()
-    val ink = rememberLayoutInk(layout.background)
+    val ink = rememberLayoutInk(layout.ground)
     // One decoder for motion artwork: only the first cover may show it.
     val motionCoverId = layout.blocks.firstOrNull { it.kind == LayoutBlockKind.COVER }?.id
     Box(modifier = modifier.fillMaxSize()) {
         LayoutBackgroundLayer(
-            background = layout.background,
+            ground = layout.ground,
             song = song,
             ambientEnabled = ambientBackground,
             ink = ink,
+            modifier = Modifier.stageBleed(),
             layout = layout,
             safeArea = safeArea,
         )
@@ -262,12 +289,16 @@ internal fun CustomPlayerCanvas(
             modifier = blocksModifier,
             blockModifier = blockModifier,
         ) { block ->
-            LayoutBlockContent(
-                block = block,
-                host = host,
-                ink = ink,
-                motionArtwork = block.id == motionCoverId,
-            )
+            CompositionLocalProvider(LocalBlockMotion provides motion) {
+                BlockEffectsBox(block.effects, ink, seed = block.id.hashCode()) {
+                    LayoutBlockContent(
+                        block = block,
+                        host = host,
+                        ink = ink,
+                        motionArtwork = block.id == motionCoverId,
+                    )
+                }
+            }
         }
     }
 }
@@ -295,10 +326,17 @@ internal fun LayoutBlocks(
         content = {
             blocks.forEach { block ->
                 key(block.id) {
+                    val rect = LayoutGeometry.bounds(block, screenWidth, screenHeight, frameInsets)
                     val frame = BlockFrame(
-                        LayoutGeometry.bounds(block, screenWidth, screenHeight, frameInsets),
+                        rect,
                         screenWidth,
-                        screenHeight
+                        screenHeight,
+                        clear = if (block.kind == LayoutBlockKind.COVER) {
+                            LayoutGeometry.clearBand(
+                                block, blocks, screenWidth, screenHeight, frameInsets,
+                                minHeight = with(density) { MinLyricsHeight.toPx() }
+                            )
+                        } else rect
                     )
                     Box(modifier = Modifier.layoutId(block.id).then(blockModifier(block))) {
                         CompositionLocalProvider(LocalBlockFrame provides frame) { content(block) }
@@ -344,7 +382,7 @@ internal fun areaInsetsPx(safeArea: PaddingValues, direction: LayoutDirection, d
 
 @Composable
 internal fun LayoutBackgroundLayer(
-    background: LayoutBackground,
+    ground: LayoutGround,
     song: Song?,
     ambientEnabled: Boolean,
     ink: LayoutInk,
@@ -353,7 +391,24 @@ internal fun LayoutBackgroundLayer(
     safeArea: PaddingValues = PaddingValues(),
 ) {
     val scheme = MaterialTheme.colorScheme
-    when (background) {
+    when (ground.kind) {
+        LayoutBackground.GRADIENT -> {
+            val colors = ground.paint.gradientColors(scheme)
+            val brush = remember(colors, ground.paint.angle) { gradientBrush(colors, ground.paint.angle) }
+            Box(modifier.fillMaxSize().background(brush))
+        }
+        LayoutBackground.PHOTO -> Box(modifier.fillMaxSize().background(ink.field)) {
+            ground.paint.photo?.let { photo ->
+                val context = LocalContext.current
+                coil3.compose.AsyncImage(
+                    model = remember(photo) { LayoutPhotos.file(context, photo) },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(CanvasScrim.copy(alpha = ground.paint.dim)))
+            }
+        }
         LayoutBackground.CONTAINER -> Box(modifier.fillMaxSize().background(scheme.primaryContainer))
         LayoutBackground.BOARD -> Box(modifier.fillMaxSize().background(scheme.surfaceContainerLowest))
         // Sticker's board: two flat tones meeting on a hard edge, no gradient.
@@ -366,7 +421,8 @@ internal fun LayoutBackgroundLayer(
         LayoutBackground.CANVAS -> BoxWithConstraints(
             modifier.fillMaxSize().background(scheme.surfaceContainerLowest)
         ) {
-            val width = constraints.maxWidth.toFloat()
+            // The layout's own width: on a stage this ground is wider than it.
+            val width = constraints.maxWidth - with(LocalDensity.current) { LocalStageBleed.current.toPx() }
             val height = constraints.maxHeight.toFloat().coerceAtLeast(1f)
             val insets = areaInsetsPx(safeArea, LocalLayoutDirection.current, LocalDensity.current)
             val joinAt = layout?.blocks?.firstOrNull { it.kind == LayoutBlockKind.COVER }
@@ -427,8 +483,38 @@ internal fun LayoutBlockPreview(block: LayoutBlock, host: LayoutHost, ink: Layou
     LayoutBlockContent(block = block, host = host, ink = ink, motionArtwork = false)
 }
 
+/**
+ * A block in the user's own colour is the same block in a theme that has that
+ * colour for its accent, and words of it are drawn in it.
+ */
 @Composable
 private fun LayoutBlockContent(
+    block: LayoutBlock,
+    host: LayoutHost,
+    ink: LayoutInk,
+    motionArtwork: Boolean,
+) {
+    val works = block.workingSettings()
+    val own = block.ownColor
+        ?.takeIf { BlockSetting.COLOR in works || BlockSetting.INK in works }
+        ?.let(::Color)
+    val scheme = MaterialTheme.colorScheme
+    val painted = if (own == null) scheme else remember(scheme, own, block.kind) {
+        val solid = block.kind == LayoutBlockKind.PANEL || block.kind == LayoutBlockKind.UP_NEXT
+        scheme.paintedWith(own, solid)
+    }
+    MaterialTheme(colorScheme = painted) {
+        SkinnedBlockContent(
+            block = if (own == null) block else block.copy(color = LayoutColor.PRIMARY),
+            host = host,
+            ink = if (own != null && BlockSetting.INK in works) LayoutInk(ink.field, own) else ink,
+            motionArtwork = motionArtwork,
+        )
+    }
+}
+
+@Composable
+private fun SkinnedBlockContent(
     block: LayoutBlock,
     host: LayoutHost,
     ink: LayoutInk,
@@ -496,6 +582,11 @@ private fun GenericBlockContent(
         LayoutBlockKind.HEADER -> HeaderBlock(block, host, ink)
         LayoutBlockKind.TOOLBAR -> ToolbarBlock(host)
         LayoutBlockKind.TIME -> TimeBlock(host, ink)
+        LayoutBlockKind.TEXT -> OwnTextBlock(block, host, ink)
+        LayoutBlockKind.PHOTO -> OwnPhotoBlock(block, host)
+        LayoutBlockKind.SHAPE -> OwnShapeBlock(block, host, ink)
+        LayoutBlockKind.STICKER -> OwnStickerBlock(block, host, ink)
+        LayoutBlockKind.SVG -> OwnSvgBlock(block, host, ink)
     }
 }
 
@@ -534,14 +625,31 @@ internal fun BlockShape.composeShape(): Shape = when (this) {
     BlockShape.SOFT_BURST -> MaterialShapes.SoftBurst.toShape()
     BlockShape.GEM -> MaterialShapes.Gem.toShape()
     BlockShape.SUNNY -> MaterialShapes.Sunny.toShape()
+    BlockShape.HEART -> MaterialShapes.Heart.toShape()
+    BlockShape.STAR -> StarPolygon.toShape()
+    BlockShape.DIAMOND -> MaterialShapes.Diamond.toShape()
+    BlockShape.TRIANGLE -> MaterialShapes.Triangle.toShape()
+    BlockShape.PUFFY -> MaterialShapes.Puffy.toShape()
+    BlockShape.BUN -> MaterialShapes.Bun.toShape()
+    BlockShape.GHOST -> MaterialShapes.Ghostish.toShape()
+    BlockShape.PIXEL -> MaterialShapes.PixelCircle.toShape()
+    BlockShape.BOOM -> MaterialShapes.SoftBoom.toShape()
+}
+
+/** The five-pointed star Material does not have, point up, with soft corners. */
+private val StarPolygon: RoundedPolygon by lazy {
+    RoundedPolygon.star(numVerticesPerRadius = 5, innerRadius = 0.5f, rounding = CornerRounding(0.14f))
+        // Built with its first point to the right.
+        .transformed { x, y -> TransformResult(y, -x) }
+        .normalized()
 }
 
 /** A colour family as its four roles. */
 @Immutable
-private class RoleColors(val role: Color, val onRole: Color, val container: Color, val onContainer: Color)
+internal class RoleColors(val role: Color, val onRole: Color, val container: Color, val onContainer: Color)
 
 @Composable
-private fun roleColors(color: LayoutColor, ink: LayoutInk): RoleColors {
+internal fun roleColors(color: LayoutColor, ink: LayoutInk): RoleColors {
     val scheme = MaterialTheme.colorScheme
     return when (color) {
         LayoutColor.PRIMARY -> RoleColors(
@@ -1101,7 +1209,9 @@ private fun TitleBlock(block: LayoutBlock, host: LayoutHost, ink: LayoutInk) {
                     maxFontSize = maxSize.sp,
                     stepSize = 1.sp
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .songTitleHold()
             )
         }
         if (block.showDetail) {

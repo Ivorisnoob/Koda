@@ -1,6 +1,7 @@
 package com.ivor.ivormusic.data.stream
 
 import com.ivor.ivormusic.data.VideoQuality
+import com.ivor.ivormusic.data.autoVideoQualities
 import com.ivor.ivormusic.data.VideoSeekPreview
 import com.ivor.ivormusic.data.VideoStreamResolutionCache
 import com.ivor.ivormusic.data.VideoStreamResult
@@ -108,7 +109,12 @@ internal class VideoStreamResolver(
                 // the stream.
                 val seekPreview =
                     runCatching { parseStoryboardSeekPreview(answer.root) }.getOrNull()
-                return@withContext VideoStreamResult(qualities, seekPreview, audioTracks)
+                return@withContext VideoStreamResult(
+                    qualities,
+                    seekPreview,
+                    audioTracks,
+                    autoVideoQualities(answer.streamingData, qualities, includeHdr),
+                )
             }
             KLog.w(STREAM_TAG, "visionOS answered with no usable formats for $videoId")
         }

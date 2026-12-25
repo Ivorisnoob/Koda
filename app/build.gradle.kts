@@ -21,7 +21,9 @@ fun signingCredential(envName: String, propName: String): String? =
 
 android {
     namespace = "com.ivor.ivormusic"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.ivor.ivormusic"
@@ -172,6 +174,16 @@ android.defaultConfig.apply {
     buildConfigField("String", "GITHUB_USERNAME", "\"ivorisnoob\"")
 }
 
+// OkHttp 5 ships an Android and a JVM build. The Android one reads its public
+// suffix list (used to parse Set-Cookie) from the APK's assets through a
+// Context, which a plain JVM unit test does not have; give tests the JVM build.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.squareup.okhttp3:okhttp-android"))
+            .using(module("com.squareup.okhttp3:okhttp-jvm:${libs.versions.okhttp.get()}"))
+    }
+}
+
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 
@@ -205,6 +217,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.coil.network.cache.control)
+    implementation(libs.androidsvg)
     // The home screen widget. Compose-shaped (Glance), which is why the
     // widget can share the app's design language without RemoteViews XML.
     implementation(libs.androidx.glance.appwidget)
@@ -217,6 +232,7 @@ dependencies {
     implementation(libs.androidx.graphics.shapes)
     implementation(libs.androidx.ui.text.google.fonts)
     implementation(libs.androidx.palette)
+    implementation(libs.androidx.documentfile)
 
     // YouTube Music Integration
     implementation(libs.newpipe.extractor) {

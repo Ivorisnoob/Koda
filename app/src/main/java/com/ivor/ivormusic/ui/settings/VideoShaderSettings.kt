@@ -1,6 +1,5 @@
 package com.ivor.ivormusic.ui.settings
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -16,8 +15,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,39 +22,26 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,9 +54,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -80,20 +62,19 @@ import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.data.ShaderLayer
 import com.ivor.ivormusic.data.ThemePreferences
-import com.ivor.ivormusic.data.VideoShaderCustomization
 import com.ivor.ivormusic.data.VideoShaderPreset
-import com.ivor.ivormusic.service.VideoShaderValidator
+import com.ivor.ivormusic.ui.video.CustomShaderDialogs
+import com.ivor.ivormusic.ui.video.CustomShaderRows
 import com.ivor.ivormusic.ui.video.ShaderPictureSliders
 import com.ivor.ivormusic.ui.video.icon
+import com.ivor.ivormusic.ui.video.rememberCustomShaderActions
 import com.ivor.ivormusic.util.rememberKodaHaptics
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Video shaders: the switch that builds players with the shader stage, and,
- * once it is on, the preset, the picture sliders and the custom shader.
+ * once it is on, the preset, the picture sliders and the custom shaders.
  *
  * Read and written through the page's own `ThemePreferences`, as the video
  * player's page is. The player follows the stored value, so a preset chosen
@@ -106,6 +87,8 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
     val haptics = rememberKodaHaptics()
     val prefs = remember(context) { ThemePreferences(context) }
     val shaders by prefs.videoShaders.collectAsState()
+    val customShaders = rememberCustomShaderActions(shaders, prefs::setVideoShaders)
+    CustomShaderDialogs(shaders, customShaders)
 
     SettingsDetailScaffold(
         title = stringResource(R.string.sp_video_shaders),
@@ -141,7 +124,7 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                     // description that wraps at a large font is never cut.
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         com.ivor.ivormusic.ui.video.ShaderCombineHint(settings = shaders)
-                        VideoShaderPreset.entries.chunked(2).forEach { pair ->
+                        (VideoShaderPreset.entries - VideoShaderPreset.CUSTOM).chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -155,8 +138,7 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                                     } else {
                                         position >= 0
                                     }
-                                    val stacks = preset != VideoShaderPreset.NONE &&
-                                        preset != VideoShaderPreset.CUSTOM
+                                    val stacks = preset != VideoShaderPreset.NONE
                                     PresetTile(
                                         preset = preset,
                                         selected = selected,
@@ -164,7 +146,7 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                                         onClick = {
                                             if (!selected || shaders.isCombined) {
                                                 haptics.confirm()
-                                                prefs.setVideoShaders(shaders.withOnly(preset))
+                                                customShaders.apply { it.withOnly(preset) }
                                             }
                                         },
                                         onLongClickLabel = if (stacks) {
@@ -176,9 +158,9 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                                         },
                                         onLongClick = if (stacks) {
                                             {
-                                                if (shaders.canAdd(preset)) {
+                                                if (shaders.canAdd(ShaderLayer(preset))) {
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    prefs.setVideoShaders(shaders.withToggled(preset))
+                                                    customShaders.apply { it.withToggled(ShaderLayer(preset)) }
                                                 } else {
                                                     haptics.performHapticFeedback(HapticFeedbackType.Reject)
                                                 }
@@ -198,7 +180,7 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                 }
             }
 
-            if (shaders.layers.isNotEmpty() && shaders.activePreset != VideoShaderPreset.CUSTOM) {
+            if (shaders.showsStrengths) {
                 item {
                     SettingsCard {
                         // Nothing to draw a drag on here: stored on release.
@@ -217,6 +199,7 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
                     com.ivor.ivormusic.ui.video.SavedShaderLooks(
                         settings = shaders,
                         onChange = prefs::setVideoShaders,
+                        onApply = { look -> customShaders.apply { it.applying(look) } },
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
@@ -260,7 +243,11 @@ internal fun VideoShaderSettingsPage(onBack: () -> Unit) {
 
             item {
                 SettingsSection(title = stringResource(R.string.sp_video_shaders_custom)) {
-                    CustomShaderCard(shaders = shaders, onSave = prefs::setVideoShaders)
+                    SettingsCard { CustomShaderRows(shaders, customShaders) }
+                    SettingsFootnote(
+                        icon = Icons.Rounded.Info,
+                        text = stringResource(R.string.vs_custom_sub)
+                    )
                 }
             }
         }
@@ -410,201 +397,6 @@ private class BadgeMorph(private val morph: Morph, private val progress: Float) 
         matrix.scale(size.width, size.height)
         path.transform(matrix)
         return Outline.Generic(path)
-    }
-}
-
-/** What Apply found: the shader built, or the driver's reason it did not. */
-private sealed interface ShaderCheck {
-    data object Built : ShaderCheck
-    data class Failed(val log: String) : ShaderCheck
-}
-
-/**
- * The custom shader's editor.
- *
- * Apply compiles the text off-screen first ([VideoShaderValidator]) and says
- * what the driver said, because a shader that fails inside the player only
- * shows as a video that did not change. The text is stored either way, so
- * leaving the page never loses work; it becomes the preset only once it
- * builds. An example fills the editor and nothing else, so it cannot replace
- * a stored shader until Apply does.
- */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun CustomShaderCard(
-    shaders: VideoShaderCustomization,
-    onSave: (VideoShaderCustomization) -> Unit
-) {
-    val haptics = rememberKodaHaptics()
-    val scope = rememberCoroutineScope()
-    val stored by rememberUpdatedState(shaders)
-    var draft by rememberSaveable(shaders.customShaderSource) {
-        mutableStateOf(shaders.customShaderSource)
-    }
-    var checking by remember { mutableStateOf(false) }
-    // Kept apart from whether it is showing, so the line fading out after
-    // an edit still reads what it read.
-    var check by remember { mutableStateOf<ShaderCheck>(ShaderCheck.Built) }
-    var checkShown by remember { mutableStateOf(false) }
-    val canApply = draft.isNotBlank() && !checking &&
-        (draft != shaders.customShaderSource || shaders.activePreset != VideoShaderPreset.CUSTOM)
-
-    SettingsCard {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.sp_video_shaders_custom_sub),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.sp_video_shaders_custom_template),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                // Wrapping rather than scrolling sideways, so no example is off the edge.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VideoShaderCustomization.STARTER_TEMPLATES.forEach { template ->
-                        AssistChip(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                draft = template.source
-                                checkShown = false
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(template.titleRes),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = draft,
-                onValueChange = {
-                    draft = it
-                    checkShown = false
-                },
-                label = { Text(stringResource(R.string.sp_video_shaders_custom_field)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 200.dp, max = 340.dp),
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                // Code: a keyboard that capitalises or corrects it breaks it.
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false
-                ),
-                shape = RoundedCornerShape(20.dp)
-            )
-
-            Text(
-                text = stringResource(R.string.sp_video_shaders_custom_guide),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            AnimatedVisibility(visible = checkShown) {
-                when (val result = check) {
-                    is ShaderCheck.Failed -> Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ErrorOutline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = stringResource(R.string.sp_video_shaders_custom_error),
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                            if (result.log.isNotBlank()) {
-                                Text(
-                                    text = result.log,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                )
-                            }
-                        }
-                    }
-                    ShaderCheck.Built -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.sp_video_shaders_custom_ready),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
-            Button(
-                onClick = {
-                    val source = draft
-                    checking = true
-                    scope.launch {
-                        val problem = withContext(Dispatchers.Default) {
-                            VideoShaderValidator.check(source)
-                        }
-                        checking = false
-                        check = if (problem == null) ShaderCheck.Built else ShaderCheck.Failed(problem)
-                        checkShown = true
-                        haptics.performHapticFeedback(
-                            if (problem == null) HapticFeedbackType.Confirm else HapticFeedbackType.Reject
-                        )
-                        val withSource = stored.copy(customShaderSource = source)
-                        onSave(
-                            if (problem == null) withSource.withOnly(VideoShaderPreset.CUSTOM) else withSource
-                        )
-                    }
-                },
-                enabled = canApply,
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                if (checking) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = LocalContentColor.current
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.sp_video_shaders_custom_compile),
-                    maxLines = 1
-                )
-            }
-        }
     }
 }
 

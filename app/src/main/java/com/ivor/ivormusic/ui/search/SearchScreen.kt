@@ -134,7 +134,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.TextButton
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.ui.library.songRowClick
 import com.ivor.ivormusic.data.VideoItem
@@ -183,6 +183,8 @@ import com.ivor.ivormusic.ui.components.segmentedRowShape
 import com.ivor.ivormusic.ui.video.VideoOptionsSheetHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
 
 /**
  * A result row's place in its segmented group. [hasMore] means a closing
@@ -251,8 +253,7 @@ fun SearchScreen(
     // Saveable, not just remembered: this composable is disposed and rebuilt
     // both on a tab switch (AnimatedContent in HomeScreen only keeps the
     // target tab's subtree composed) and on process death, and a plainly-
-    // remembered query silently threw away what was typed either way - see
-    // ROADMAP.md, Surviving process death. Only the query and the filters
+    // remembered query silently threw away what was typed either way. Only the query and the filters
     // that shape it are saved; the result lists stay plain remember and are
     // re-fetched by the LaunchedEffect below once query is restored, which
     // avoids needing a Parcelable/serializer story for every result type.
@@ -1421,27 +1422,11 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(300.dp),
+                                .heightIn(min = 300.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = secondaryTextColor.copy(alpha = 0.1f),
-                                    modifier = Modifier.size(100.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Search,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(48.dp),
-                                            tint = secondaryTextColor.copy(alpha = 0.5f)
-                                        )
-                                    }
-                                }
+                                KodaCat(CatMood.Puzzled)
                                 Spacer(modifier = Modifier.height(20.dp))
                                 Text(
                                     stringResource(
@@ -2581,8 +2566,6 @@ fun SearchFilterChips(
         }
     }
 }
-
-private fun String.capitalize() = replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }
 
 @Composable
 fun VideoFilterChipRow(

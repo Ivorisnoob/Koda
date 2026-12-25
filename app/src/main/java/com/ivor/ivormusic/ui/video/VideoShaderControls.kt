@@ -80,8 +80,8 @@ import kotlin.math.roundToInt
  * for the same reason: a picture is judged by watching, and a preference write
  * per frame of a drag is forty writes for one decision.
  *
- * A custom shader is the whole picture and reads none of these, so under it
- * they are disabled and say why. Sharpen is the same under the looks that
+ * A custom shader is the whole picture and reads none of these, so under
+ * custom shaders alone they are disabled and say why. Sharpen is the same under the looks that
  * rebuild the picture ([VideoShaderPreset.sharpens]).
  */
 @Composable
@@ -103,7 +103,7 @@ internal fun ShaderPictureSliders(
         dragged = null
     }
 
-    val custom = shown.activePreset == VideoShaderPreset.CUSTOM
+    val custom = !shown.pictureUsed
     val unused = stringResource(R.string.vs_not_used)
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -248,9 +248,9 @@ internal fun shaderLookName(settings: VideoShaderCustomization): String {
             if (settings.isPictureNeutral) R.string.vsp_preset_none else R.string.vpc_shaders_adjusted
         )
     }
-    var name = stringResource(layers[0].preset.titleRes)
+    var name = settings.layerName(layers[0])
     for (index in 1 until layers.size) {
-        name = stringResource(R.string.vs_layer_join, name, stringResource(layers[index].preset.titleRes))
+        name = stringResource(R.string.vs_layer_join, name, settings.layerName(layers[index]))
     }
     return name
 }
@@ -278,7 +278,8 @@ internal fun ShaderCombineHint(settings: VideoShaderCustomization, modifier: Mod
 /**
  * One strength slider per chosen look, drawn as it moves and stored on
  * release like the picture sliders. With more than one look each row can take
- * its look off; a single look is changed from the grid instead.
+ * its look off; a single look is changed from the grid instead. A custom shader
+ * that does not read its strength keeps its row in a stack, to be taken off by.
  */
 @Composable
 internal fun ShaderLayerStrengths(
@@ -289,7 +290,7 @@ internal fun ShaderLayerStrengths(
 ) {
     var dragged by remember { mutableStateOf<VideoShaderCustomization?>(null) }
     val shown = dragged ?: settings
-    if (shown.layers.isEmpty() || shown.activePreset == VideoShaderPreset.CUSTOM) return
+    if (!shown.showsStrengths) return
     val haptics = rememberKodaHaptics()
     val finish = {
         dragged?.let(onChange)
@@ -305,18 +306,19 @@ internal fun ShaderLayerStrengths(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
         )
         shown.layers.forEach { layer ->
-            key(layer.preset) {
-                val name = stringResource(layer.preset.titleRes)
+            key(layer.key) {
+                val name = shown.layerName(layer)
+                val adjustable = shown.hasStrength(layer)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PictureSlider(
                         label = name,
-                        valueText = percent(layer.strength),
+                        valueText = if (adjustable) percent(layer.strength) else stringResource(R.string.vs_not_used),
                         value = layer.strength,
                         range = ShaderLayer.STRENGTH_RANGE,
                         neutral = ShaderLayer.FULL_STRENGTH,
-                        enabled = true,
+                        enabled = adjustable,
                         onValue = { value ->
-                            val next = shown.withStrength(layer.preset, value)
+                            val next = shown.withStrength(layer, value)
                             dragged = next
                             onPreview(next)
                         },
@@ -327,7 +329,7 @@ internal fun ShaderLayerStrengths(
                         IconButton(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onChange(settings.withToggled(layer.preset))
+                                onChange(settings.withToggled(layer))
                             }
                         ) {
                             Icon(
@@ -347,13 +349,16 @@ internal fun ShaderLayerStrengths(
  * The looks the listener saved, as a row of chips, and the chip that saves
  * the current one. A tap puts a saved look back, looks and sliders together;
  * touch and hold asks to delete it. Saving is offered only for something not
- * already saved, and never for a custom shader, which has its own page.
+ * already saved, and never for a custom shader on its own, which has a name and
+ * a place already.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SavedShaderLooks(
     settings: VideoShaderCustomization,
     onChange: (VideoShaderCustomization) -> Unit,
+    /** Apart from [onChange]: a look can hold custom shaders, which are compiled first. */
+    onApply: (SavedShaderLook) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberKodaHaptics()
@@ -361,7 +366,7 @@ internal fun SavedShaderLooks(
     var deleting by remember { mutableStateOf<SavedShaderLook?>(null) }
     val current = settings.matchingLook
     val canSave = settings.isEffectActive &&
-        settings.activePreset != VideoShaderPreset.CUSTOM &&
+        (settings.isCombined || settings.activePreset != VideoShaderPreset.CUSTOM) &&
         current == null
     if (settings.savedLooks.isEmpty() && !canSave) return
 
@@ -382,7 +387,7 @@ internal fun SavedShaderLooks(
                     onClick = {
                         if (look.id != current?.id) {
                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            onChange(settings.applying(look))
+                            onApply(look)
                         }
                     },
                     onLongClick = {

@@ -48,6 +48,7 @@ internal fun LazyListScope.musicBrowseItems(
     onPlayTracks: (List<Song>, Song?) -> Unit,
     onMoodClick: (MusicShelfItem.Mood) -> Unit,
     onSongLongPress: ((Song) -> Unit)?,
+    onHoldCollection: (HeldCollection) -> Unit,
 ) {
     if (moodTitle != null) {
         item(key = "mood-header") {
@@ -101,7 +102,11 @@ internal fun LazyListScope.musicBrowseItems(
             when {
                 moods.isNotEmpty() -> MoodRail(moods, onMoodClick)
                 artists.size >= shelf.items.size / 2 && artists.isNotEmpty() ->
-                    SpotlightArtistRail(artists = artists, onClick = onArtistClick)
+                    SpotlightArtistRail(
+                        artists = artists,
+                        onClick = onArtistClick,
+                        onHold = { onHoldCollection(HeldCollection.Artist(it.name, it.id, it.thumbnailUrl)) },
+                    )
                 else -> SpotlightShelf(
                     items = shelf.items.mapNotNull { item ->
                         when (item) {
@@ -120,6 +125,10 @@ internal fun LazyListScope.musicBrowseItems(
                     onClick = { key ->
                         collections.find { it.key == key }?.let { onPlaylistClick(it.playlist) }
                             ?: tracks.find { "t_${it.id}" == key }?.let { onPlayTracks(tracks, it) }
+                    },
+                    onHold = { key ->
+                        collections.find { it.key == key }?.let { onHoldCollection(HeldCollection.Playlist(it.playlist)) }
+                            ?: tracks.find { "t_${it.id}" == key }?.let { onSongLongPress?.invoke(it) }
                     },
                 )
             }

@@ -1,5 +1,6 @@
 package com.ivor.ivormusic.ui.settings
 
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -19,8 +20,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -39,16 +43,21 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,6 +73,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,8 +85,13 @@ import com.ivor.ivormusic.data.KodaProfileCard
 import com.ivor.ivormusic.data.KodaProfileStore
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.LocalSubscriptionsRepository
+import com.ivor.ivormusic.data.LocalVideoPlaylistsRepository
+import com.ivor.ivormusic.data.ModeAccounts
 import com.ivor.ivormusic.data.NotInterestedRepository
+import com.ivor.ivormusic.data.PlaylistRepository
 import com.ivor.ivormusic.data.Profile
+import com.ivor.ivormusic.data.ProfileManager
+import com.ivor.ivormusic.data.ProfileSettings
 import com.ivor.ivormusic.data.SavedPlaylistsRepository
 import com.ivor.ivormusic.data.SearchHistoryRepository
 import com.ivor.ivormusic.data.SessionManager
@@ -108,6 +123,8 @@ internal fun AccountSettingsPage(
     sessionManager: SessionManager,
     saveVideoHistory: Boolean,
     onSaveVideoHistoryToggle: (Boolean) -> Unit,
+    saveMusicHistory: Boolean,
+    onSaveMusicHistoryToggle: (Boolean) -> Unit,
     onShowAuthDialog: () -> Unit,
     onShowCookieSheet: () -> Unit,
     onSignOut: () -> Unit,
@@ -138,13 +155,11 @@ internal fun AccountSettingsPage(
 
     val holdings by produceState<ProfileHoldings?>(null, activeId, accountRefreshKey) {
         value = null
-        value = withContext(Dispatchers.IO) { ProfileHoldings.read(context) }
+        value = withContext(Dispatchers.IO) { ProfileHoldings.read(context, activeId) }
     }
     val downloads = remember(context) { DownloadRepository.getInstance(context) }
     val downloadedSongs by downloads.downloadedSongs.collectAsState()
     val downloadedVideos by downloads.downloadedVideos.collectAsState()
-    val savedPlaylists by remember(context) { SavedPlaylistsRepository(context) }
-        .savedPlaylists.collectAsState()
 
     var showProfilesSheet by remember { mutableStateOf(false) }
 
@@ -165,6 +180,7 @@ internal fun AccountSettingsPage(
             SettingsSection(title = stringResource(R.string.ac_section_profile_data)) {
                 AccountStatGrid(
                     listOf(
+                        AccountStat(Icons.AutoMirrored.Rounded.QueueMusic, holdings?.playlists, stringResource(R.string.ac_stat_playlists)),
                         AccountStat(Icons.Rounded.Favorite, holdings?.likedSongs, stringResource(R.string.kp_stat_liked)),
                         AccountStat(Icons.Rounded.MusicNote, holdings?.songsPlayed, stringResource(R.string.kp_stat_plays)),
                         AccountStat(Icons.Rounded.SmartDisplay, holdings?.videosWatched, stringResource(R.string.ac_stat_videos)),
@@ -180,14 +196,13 @@ internal fun AccountSettingsPage(
             SettingsSection(title = stringResource(R.string.ac_section_device_data)) {
                 AccountStatGrid(
                     listOf(
-                        AccountStat(Icons.AutoMirrored.Rounded.QueueMusic, savedPlaylists.size, stringResource(R.string.ac_stat_saved_playlists)),
                         AccountStat(Icons.Rounded.Download, downloadedSongs.size, stringResource(R.string.ac_stat_dl_songs)),
                         AccountStat(Icons.Rounded.VideoLibrary, downloadedVideos.size, stringResource(R.string.ac_stat_dl_videos)),
                     )
                 )
                 SettingsFootnote(
                     icon = Icons.Rounded.PhoneAndroid,
-                    text = stringResource(R.string.ac_data_note)
+                    text = stringResource(R.string.ac_profile_note)
                 )
             }
         }
@@ -223,6 +238,14 @@ internal fun AccountSettingsPage(
         }
 
         item {
+            KeepApartSection(
+                profiles = profiles,
+                cards = cards,
+                onAddProfile = { showProfilesSheet = true }
+            )
+        }
+
+        item {
             SettingsSection(title = stringResource(R.string.ac_section_privacy)) {
                 SettingsCard {
                     SettingsToggleRow(
@@ -231,6 +254,18 @@ internal fun AccountSettingsPage(
                         subtitle = stringResource(R.string.incognito_subtitle),
                         enabled = incognito,
                         onToggle = { IncognitoMode.setEnabled(context, it) }
+                    )
+                    // On this device only, and not the same switch as the
+                    // YouTube account's history under it.
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.History,
+                        title = stringResource(R.string.sp_save_listening_history),
+                        subtitle = stringResource(
+                            if (saveMusicHistory) R.string.st_history_on else R.string.st_history_off
+                        ),
+                        enabled = saveMusicHistory,
+                        onToggle = onSaveMusicHistoryToggle,
+                        explanation = stringResource(R.string.si_music_history)
                     )
                     if (signedIn) {
                         SettingsToggleRow(
@@ -362,6 +397,117 @@ internal fun AccountSettingsPage(
 }
 
 /**
+ * What else changes with the profile: its own settings (#415), and a profile
+ * for each mode (#421).
+ */
+@Composable
+private fun KeepApartSection(
+    profiles: List<Profile>,
+    cards: Map<String, KodaProfileCard>,
+    onAddProfile: () -> Unit
+) {
+    val context = LocalContext.current
+    val separate by remember(context) { ProfileSettings.separate(context) }.collectAsState()
+    val modes by remember(context) { ModeAccounts.state(context) }.collectAsState()
+    // Which mode's profile is being picked: true for videos.
+    var picking by remember { mutableStateOf<Boolean?>(null) }
+
+    SettingsSection(title = stringResource(R.string.ac_section_separate)) {
+        SettingsCard {
+            SettingsToggleRow(
+                icon = Icons.Rounded.Tune,
+                title = stringResource(R.string.ac_separate_settings),
+                subtitle = stringResource(
+                    if (separate) R.string.ac_separate_settings_on else R.string.ac_separate_settings_off
+                ),
+                enabled = separate,
+                onToggle = { ProfileSettings.setSeparate(context, it) },
+                explanation = stringResource(R.string.ac_separate_settings_info)
+            )
+            SettingsToggleRow(
+                icon = Icons.Rounded.SwitchAccount,
+                title = stringResource(R.string.ac_mode_profiles),
+                subtitle = stringResource(
+                    when {
+                        modes.enabled -> R.string.ac_mode_profiles_on
+                        profiles.size < 2 -> R.string.ac_mode_profiles_one
+                        else -> R.string.ac_mode_profiles_off
+                    }
+                ),
+                enabled = modes.enabled,
+                onToggle = { on ->
+                    if (on && profiles.size < 2) onAddProfile() else ModeAccounts.setEnabled(context, on)
+                },
+                explanation = stringResource(R.string.ac_mode_profiles_info)
+            )
+            if (modes.enabled) {
+                // A mode whose profile was removed uses the active one.
+                val activeId = remember(context) { ProfileManager(context).activeProfileId }.collectAsState().value
+                fun nameOf(id: String?) =
+                    (profiles.firstOrNull { it.id == id } ?: profiles.firstOrNull { it.id == activeId })?.name.orEmpty()
+                SettingsRow(
+                    icon = Icons.Rounded.MusicNote,
+                    title = stringResource(R.string.ac_mode_music),
+                    subtitle = nameOf(modes.music),
+                    onClick = { picking = false },
+                    showChevron = true
+                )
+                SettingsRow(
+                    icon = Icons.Rounded.SmartDisplay,
+                    title = stringResource(R.string.ac_mode_video),
+                    subtitle = nameOf(modes.video),
+                    onClick = { picking = true },
+                    showChevron = true
+                )
+            }
+        }
+    }
+
+    picking?.let { video ->
+        val chosen = if (video) modes.video else modes.music
+        AlertDialog(
+            onDismissRequest = { picking = null },
+            title = { Text(stringResource(if (video) R.string.ac_mode_video else R.string.ac_mode_music)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    profiles.forEach { profile ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .selectable(selected = profile.id == chosen, role = Role.RadioButton) {
+                                    picking = null
+                                    ModeAccounts.choose(context, video, profile.id)
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp)
+                        ) {
+                            RadioButton(selected = profile.id == chosen, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            ProfileAvatar(
+                                profile = profile,
+                                card = cards[profile.id] ?: KodaProfileCard(),
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = profile.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { picking = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+}
+
+/**
  * How much the active profile holds, read once per profile off the main thread.
  *
  * Counts only, and only from stores already on the device: nothing here asks
@@ -370,6 +516,7 @@ internal fun AccountSettingsPage(
  * they live with YouTube, and the one honest number available is the device's.
  */
 private data class ProfileHoldings(
+    val playlists: Int,
     val likedSongs: Int,
     val songsPlayed: Int,
     val videosWatched: Int,
@@ -378,9 +525,12 @@ private data class ProfileHoldings(
     val hiddenChannels: Int,
 ) {
     companion object {
-        suspend fun read(context: android.content.Context) = ProfileHoldings(
-            likedSongs = LikedSongsRepository(context).getAllLikedSongIds().size,
-            songsPlayed = StatsRepository(context).loadHistory().size,
+        suspend fun read(context: android.content.Context, profileId: String) = ProfileHoldings(
+            playlists = PlaylistRepository(context, profileId).userPlaylists.value.size +
+                SavedPlaylistsRepository(context, profileId).savedPlaylists.value.size +
+                LocalVideoPlaylistsRepository(context).playlists.value.size,
+            likedSongs = LikedSongsRepository(context, profileId).getAllLikedSongIds().size,
+            songsPlayed = StatsRepository(context, profileId).loadHistory().size,
             videosWatched = VideoHistoryRepository(context).getHistory().size,
             searches = SearchHistoryRepository(context).getHistory().size,
             deviceSubscriptions = LocalSubscriptionsRepository(context).subscriptions.value.size,

@@ -1,5 +1,7 @@
 package com.ivor.ivormusic.ui.channel
 
+import com.ivor.ivormusic.ui.video.VideoCardFrameGap
+import com.ivor.ivormusic.ui.video.VideoCardCorner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -94,7 +96,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.ui.components.VideoThumbnail
 import com.ivor.ivormusic.ui.components.VideoThumbnailBadge
@@ -324,12 +326,12 @@ private fun ChannelSortRow(
     Box(modifier = Modifier.padding(top = 4.dp)) {
         Surface(
             onClick = { expanded = true },
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -343,7 +345,8 @@ private fun ChannelSortRow(
         }
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            shape = MaterialTheme.shapes.large
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
@@ -363,7 +366,7 @@ private fun ChannelSortRow(
     }
 }
 
-/** The pinned video at the top of a channel's Home tab, given the space it asks for. */
+/** The pinned video at the top of a channel's Home tab, in the feed card's frame. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FeaturedVideoCard(
@@ -376,156 +379,70 @@ private fun FeaturedVideoCard(
     // as wide as the window and taller than it: the pinned video pushed the
     // whole channel off a landscape screen.
     val beside = rememberChannelGridUnits() > 1
-    val metadata = listOfNotNull(
-        video.viewCount.takeIf { it.isNotBlank() },
-        video.uploadedDate?.takeIf { it.isNotBlank() }
-    ).joinToString(" • ")
+    val shape = RoundedCornerShape(VideoCardCorner)
     val frame: @Composable (Modifier) -> Unit = { frameModifier ->
-        Box(modifier = frameModifier.aspectRatio(16f / 9f)) {
+        Box(
+            modifier = frameModifier
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(VideoCardCorner - VideoCardFrameGap))
+        ) {
             VideoThumbnail(video = video, modifier = Modifier.fillMaxSize())
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
-                        )
-                    )
-            )
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(12.dp),
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.primary
-            ) {
-                Text(
-                    text = "Featured",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(52.dp)
+            VideoThumbnailBadge(
+                video = video,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
             )
         }
     }
-    if (beside) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                frame(Modifier.width(320.dp).clip(RoundedCornerShape(20.dp)))
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                ) {
-                    Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (metadata.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = metadata,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+    val words: @Composable (Modifier) -> Unit = { wordsModifier ->
+        Column(modifier = wordsModifier) {
+            Text(
+                text = stringResource(R.string.ch_featured),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            val metadata = listOfNotNull(
+                video.viewCount.takeIf { it.isNotBlank() },
+                video.uploadedDate?.takeIf { it.isNotBlank() }
+            ).joinToString(" • ")
+            if (metadata.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = metadata,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-        return
     }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-            ) {
-                VideoThumbnail(
-                    video = video,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
-                            )
-                        )
-                )
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primary
-                ) {
-                    Text(
-                        text = "Featured",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(52.dp)
-                )
+        if (beside) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                frame(Modifier.padding(VideoCardFrameGap).width(320.dp))
+                words(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 12.dp))
             }
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+        } else {
+            Column {
+                frame(
+                    Modifier
+                        .padding(start = VideoCardFrameGap, top = VideoCardFrameGap, end = VideoCardFrameGap)
+                        .fillMaxWidth()
                 )
-                val metadata = listOfNotNull(
-                    video.viewCount.takeIf { it.isNotBlank() },
-                    video.uploadedDate?.takeIf { it.isNotBlank() }
-                ).joinToString(" • ")
-                if (metadata.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = metadata,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                words(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp))
             }
         }
     }
@@ -547,10 +464,10 @@ private fun ChannelShelfRow(
     Column(modifier = Modifier.bleedHorizontally().fillMaxWidth()) {
         Text(
             text = shelf.title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = CHANNEL_GUTTER, bottom = 10.dp)
+            modifier = Modifier.padding(start = CHANNEL_GUTTER, end = CHANNEL_GUTTER, top = 12.dp, bottom = 12.dp)
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = CHANNEL_GUTTER),
@@ -603,15 +520,15 @@ private fun ShelfVideoCard(
 ) {
     Column(
         modifier = Modifier
-            .width(220.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(248.dp)
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
         ) {
             VideoThumbnail(
@@ -638,7 +555,7 @@ private fun ShelfVideoCard(
             Text(
                 text = video.title,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -665,7 +582,7 @@ private fun ShelfChannelCard(channel: SubscribedChannel, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(120.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickableCompat(onClick)
             // Inside the clip, so the press stays rounded but the text clears
             // the corners: the subscriber line used to sit on the clip's bottom
@@ -708,14 +625,14 @@ private fun ShortCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickableCompat(onClick)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(9f / 16f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
         ) {
             AsyncImage(
@@ -769,14 +686,14 @@ private fun ChannelPlaylistCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickableCompat(onClick)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
         ) {
             if (playlist.thumbnailUrl != null) {
@@ -787,15 +704,6 @@ private fun ChannelPlaylistCard(
                     contentScale = ContentScale.Crop
                 )
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))
-                        )
-                    )
-            )
             playlist.videoCountText?.let { count ->
                 Surface(
                     modifier = Modifier
@@ -835,7 +743,7 @@ private fun ChannelPlaylistCard(
             Text(
                 text = playlist.title,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -1029,7 +937,7 @@ private fun LazyGridScope.aboutTab(about: ChannelAbout?, isLoading: Boolean) {
 private fun AboutCard(title: String, content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(VideoCardCorner),
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -1075,7 +983,7 @@ internal fun ChannelPostCard(
     val shown = actions.edits[post.postId] ?: post
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(VideoCardCorner),
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

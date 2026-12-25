@@ -2,9 +2,7 @@ package com.ivor.ivormusic.data
 
 import android.content.Context
 import com.ivor.ivormusic.util.KLog
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,11 +35,7 @@ data class HiddenPlaylist(
  * through a share link or search - hiding removes it from the lists Koda draws,
  * which is what the user asked for. Nothing here writes to InnerTube.
  *
- * **Device-wide rather than profile-scoped**, matching the split the rest of
- * the app already keeps: local subscriptions, the blocklist and watch history
- * are per profile because they shape recommendations; playlists, liked songs
- * and downloads are device-wide. A hidden id from another account simply never
- * matches anything, which costs nothing.
+ * Each profile has its own, with its playlists (#415, [ProfilePlaylists]).
  *
  * The flow is process-wide for the reason [LocalSubscriptionsRepository]'s is:
  * hiding a playlist from its own page has to remove it from the Library grid
@@ -50,47 +44,51 @@ data class HiddenPlaylist(
  */
 class HiddenPlaylistsRepository(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     init {
-        synchronized(LOCK) {
-            if (shared == null) shared = MutableStateFlow(load())
-        }
+        target()
     }
 
-    private val state: MutableStateFlow<List<HiddenPlaylist>>
-        get() = shared!!
+    /** The active profile, put on screen if another still is. */
+    private fun target(): String =
+        ProfileManager.requireActiveProfileId(appContext).also { store.show(it) { load(it) } }
 
-    val hiddenPlaylists: StateFlow<List<HiddenPlaylist>> get() = state.asStateFlow()
+    private fun hiddenOf(target: String): List<HiddenPlaylist> = store.of(target) { load(target) }
+
+    val hiddenPlaylists: StateFlow<List<HiddenPlaylist>> get() = store.shown
 
     fun isHidden(playlistId: String?): Boolean =
-        playlistId != null && state.value.any { it.playlistId == playlistId }
+        playlistId != null && hiddenPlaylists.value.any { it.playlistId == playlistId }
 
     /** Hide [playlist]. A second hide of the same id is a no-op, not a duplicate row. */
     fun hide(playlist: HiddenPlaylist) {
         if (playlist.playlistId.isBlank()) return
-        val current = state.value
+        val target = target()
+        val current = hiddenOf(target)
         if (current.any { it.playlistId == playlist.playlistId }) return
-        publish(current + playlist)
+        publish(target, current + playlist)
     }
 
     fun unhide(playlistId: String) {
-        val current = state.value
+        val target = target()
+        val current = hiddenOf(target)
         val next = current.filterNot { it.playlistId == playlistId }
-        if (next.size != current.size) publish(next)
+        if (next.size != current.size) publish(target, next)
     }
 
     fun clear() {
-        if (state.value.isNotEmpty()) publish(emptyList())
+        val target = target()
+        if (hiddenOf(target).isNotEmpty()) publish(target, emptyList())
     }
 
-    private fun publish(next: List<HiddenPlaylist>) {
-        state.value = next
-        persist(next)
+    private fun publish(target: String, next: List<HiddenPlaylist>) {
+        store.put(target, next)
+        persist(target, next)
     }
 
-    private fun persist(list: List<HiddenPlaylist>) {
+    private fun persist(target: String, list: List<HiddenPlaylist>) {
         val array = JSONArray()
         list.forEach { entry ->
             array.put(
@@ -103,11 +101,11 @@ class HiddenPlaylistsRepository(context: Context) {
                 }
             )
         }
-        prefs.edit().putString(KEY_HIDDEN, array.toString()).apply()
+        prefs.edit().putString(ProfilePlaylists.key(appContext, KEY_HIDDEN, target), array.toString()).apply()
     }
 
-    private fun load(): List<HiddenPlaylist> {
-        val raw = prefs.getString(KEY_HIDDEN, null) ?: return emptyList()
+    private fun load(target: String): List<HiddenPlaylist> {
+        val raw = prefs.getString(ProfilePlaylists.key(appContext, KEY_HIDDEN, target), null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { i ->
@@ -142,7 +140,11 @@ class HiddenPlaylistsRepository(context: Context) {
         private const val KEY_THUMB = "thumbnail"
         private const val KEY_AT = "hiddenAt"
 
-        private val LOCK = Any()
-        private var shared: MutableStateFlow<List<HiddenPlaylist>>? = null
+        private val store = ProfileStore<List<HiddenPlaylist>>(emptyList())
+
+        /** Put the newly active profile's on screen; see [AccountSwitcher]. */
+        fun reloadForActiveProfile(context: Context) {
+            HiddenPlaylistsRepository(context)
+        }
     }
 }

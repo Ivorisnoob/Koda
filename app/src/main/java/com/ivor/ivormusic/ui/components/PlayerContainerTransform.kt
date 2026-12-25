@@ -95,12 +95,16 @@ internal fun playerContainerFrame(
     collapsedBottomInset: Float,
     collapsedCornerRadius: Float,
     /**
-     * The collapsed rest as a card of this width in the window's bottom right
-     * corner, [collapsedSideInset] from the edge, rather than a bar across it.
-     * NaN, the default, is the bar. The video player's floating mini player on
-     * a wide window is the card.
+     * The collapsed rest as a card of this width rather than a bar across the
+     * window. NaN, the default, is the bar. The video player's floating mini
+     * player is the card.
      */
     collapsedWidth: Float = Float.NaN,
+    /**
+     * The card's left edge at rest. The default is the window's right side,
+     * [collapsedSideInset] from the edge.
+     */
+    collapsedLeft: Float = windowWidth - collapsedSideInset - collapsedWidth,
 ): PlayerContainerFrame {
     val p = progress.coerceIn(0f, 1f)
     val side = lerp(collapsedSideInset, 0f, p)
@@ -109,9 +113,10 @@ internal fun playerContainerFrame(
         val cardWidth = lerp(collapsedWidth.coerceAtMost(windowWidth), windowWidth, p).coerceAtLeast(0f)
         val cardHeight = lerp(collapsedHeight, windowHeight, p).coerceAtLeast(0f)
         return PlayerContainerFrame(
-            // Pinned to the right edge at rest, so the left edge does all of
-            // the travelling as the card grows into the window.
-            left = (windowWidth - side - cardWidth).coerceAtLeast(0f),
+            // Each edge travels from where the card rests to the window's own,
+            // so it opens out of wherever it was left. That may be outside the
+            // window: the video card tucks away behind a side.
+            left = lerp(collapsedLeft, 0f, p),
             top = windowHeight - bottom - cardHeight,
             width = cardWidth,
             height = cardHeight,

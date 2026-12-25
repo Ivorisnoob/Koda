@@ -2,13 +2,14 @@ package com.ivor.ivormusic.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
-import androidx.core.graphics.drawable.toBitmap
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.BitmapImage
+import coil3.toBitmap
+import coil3.imageLoader
+import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Collections
+import coil3.request.allowHardware
 
 /**
  * Fetches album/thumbnail artwork for notification large icons.
@@ -63,10 +64,10 @@ object NotificationArtworkLoader {
 
                 // The shared singleton loader, so this hits the same memory and
                 // disk cache the UI already filled rather than starting cold.
-                val drawable = context.imageLoader.execute(request).drawable
+                val image = context.imageLoader.execute(request).image
                     ?: return@withContext null
-                val bitmap = (drawable as? BitmapDrawable)?.bitmap
-                    ?: drawable.toBitmap(ICON_SIZE_PX, ICON_SIZE_PX)
+                val bitmap = (image as? BitmapImage)?.bitmap
+                    ?: image.toBitmap(ICON_SIZE_PX, ICON_SIZE_PX)
 
                 cache[url] = bitmap
                 bitmap

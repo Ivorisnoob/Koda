@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">حالت ویدیو به اینترنت نیاز دارد. برای تماشای ویدیوها، «فقط محلی» را در تنظیمات خاموش کنید.</string>
     <string name="local_only_video_search_subtitle">جستجوی ویدیو به اینترنت نیاز دارد. برای جستجو، «فقط محلی» را در تنظیمات خاموش کنید.</string>
     <string name="local_only_subscriptions_subtitle">اشتراک‌ها به اینترنت نیاز دارند. برای دیدن آن‌ها، «فقط محلی» را در تنظیمات خاموش کنید.</string>
-    <string name="local_only_video_library_subtitle">کتابخانه ویدیو به اینترنت نیاز دارد. برای دیدن آن، «فقط محلی» را در تنظیمات خاموش کنید.</string>
     <string name="local_only_update_subtitle">بررسی به‌روزرسانی به اینترنت نیاز دارد. برای بررسی، «فقط محلی» را در تنظیمات خاموش کنید.</string>
 
     <string name="crash_dialog_title">Koda بار گذشته کرش کرد</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">آلبوم‌های اخیر</string>
     <string name="home_section_jump_back_in">ادامه گوش دادن</string>
-    <string name="your_mix_line1">میکس</string>
-    <string name="your_mix_line2">شما</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s، %2$s</string>
     <string name="cd_profile">نمایه</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">انتخاب‌های سریع</string>
     <string name="spotlight_your_playlists">فهرست‌های پخش شما</string>
-    <string name="spotlight_from_your_library">از کتابخانه شما</string>
     <string name="spotlight_caption_liked">از آهنگ‌هایی که پسندیده‌اید</string>
     <string name="spotlight_caption_recent">از آنچه اخیراً گوش داده‌اید</string>
     <string name="shortcut_liked_songs">آهنگ‌های مورد علاقه</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">رفتن به حالت موسیقی</string>
     <string name="cd_switch_to_video">رفتن به حالت ویدیو</string>
-    <string name="cd_drag_to_reorder">برای تغییر ترتیب بکشید</string>
     <string name="cd_favorite">مورد علاقه</string>
     <string name="cd_clear_search">پاک کردن جستجو</string>
     <string name="queue_removed_snackbar">%1$s حذف شد</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">ذخیره نشد</string>
     <string name="cd_in_this_playlist">قبلاً در این فهرست است</string>
 
-    <string name="settings_section_you">شما</string>
-    <string name="settings_section_look_and_feel">ظاهر</string>
-    <string name="settings_section_playback_and_content">پخش و محتوا</string>
-    <string name="settings_section_system">سیستم</string>
     <string name="settings_section_about">درباره</string>
     <string name="settings_account">حساب</string>
     <string name="settings_appearance">ظاهر</string>
     <string name="settings_player">پخش‌کننده</string>
     <string name="settings_playback_and_quality">پخش و کیفیت</string>
-    <string name="settings_content_and_feeds">محتوا و خوراک‌ها</string>
     <string name="settings_subscriptions">اشتراک‌ها</string>
-    <string name="settings_storage_and_cache">فضای ذخیره‌سازی و حافظه پنهان</string>
     <string name="settings_notifications">اعلان‌ها</string>
-    <string name="settings_local_library">کتابخانه محلی</string>
     <string name="settings_backup_and_restore">پشتیبان‌گیری و بازیابی</string>
-    <string name="settings_advanced">پیشرفته</string>
-    <string name="settings_advanced_value_xiaomi">روی این دستگاه توصیه می‌شود</string>
-    <string name="settings_advanced_value_other">اصلاحات اسکن و باتری</string>
     <string name="settings_version_subtitle">نسخه %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">ترجیح ویدیوی HDR</string>
     <string name="sp_prefer_hdr_sub">استفاده از HDR فقط زمانی که نمایشگر و رمزگشا از آن پشتیبانی می‌کنند</string>
@@ -153,7 +138,6 @@
     <string name="vpc_quality_standard">استاندارد</string>
 
     <string name="profiles_title">نمایه‌ها</string>
-    <string name="profiles_description">اشتراک‌ها و پیشنهادهای پنهان برای هر نمایه جداگانه نگهداری می‌شوند. فهرست‌های پخش، آهنگ‌های مورد علاقه و دانلودها مشترک‌اند.</string>
     <string name="add_youtube_account">افزودن حساب YouTube</string>
     <string name="add_youtube_account_subtitle">با حساب Google دیگری وارد شوید</string>
     <string name="add_device_profile">افزودن نمایه روی این دستگاه</string>
@@ -200,7 +184,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">یوتیوب درخواست‌های این شبکه را محدود کرده است. لطفاً کمی بعد دوباره امتحان کنید.</string>
 
     <string name="vhc_title">خانه ویدیو</string>
-    <string name="vhc_summary">فید، مقصدها و ترتیب آن‌ها</string>
     <string name="vhc_feed_section">فید خانه</string>
     <string name="vhc_recommendations">توصیه‌ها و پیشنهادها</string>
     <string name="vhc_recommendations_sub">بارگذاری ویدیوهای پیشنهادی در خانه</string>
@@ -208,11 +191,8 @@
     <string name="vhc_navigation_hint">هر مقصدی را که استفاده نمی‌کنید پنهان کنید. حداقل یکی همیشه نمایان می‌ماند.</string>
     <string name="vhc_move_up">انتقال %1$s به بالا</string>
     <string name="vhc_move_down">انتقال %1$s به پایین</string>
-    <string name="vh_recommendations_off">توصیه‌ها خاموش است</string>
-    <string name="vh_recommendations_off_sub">Shorts در صورت فعال بودن، همچنان می‌تواند اینجا نمایش داده شود.</string>
     <string name="vp_resumed_from">ادامه از %1$s</string>
     <string name="vp_play_from_start">پخش از ابتدا</string>
-    <string name="section_releases">آثار منتشرشده</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">برای گوش دادن ضربه بزنید</string>
@@ -227,10 +207,6 @@
     <string name="widget_action_pause">مکث</string>
     <string name="widget_action_next">بعدی</string>
     <string name="widget_action_previous">قبلی</string>
-    <string name="widget_action_shuffle">درهم‌ریزی</string>
-    <string name="widget_action_repeat">تکرار</string>
-    <string name="widget_action_repeat_one">تکرار یکی</string>
-    <string name="widget_action_repeat_all">تکرار همه</string>
     <string name="widget_nothing_up_next">چیزی در ادامه نیست</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -245,7 +221,6 @@
     <string name="action_check_updates">بررسی به‌روزرسانی‌ها</string>
     <string name="action_got_it">فهمیدم</string>
     <string name="action_like">پسندیدم</string>
-    <string name="action_refresh">تازه‌سازی</string>
     <string name="spotlight_new_for_you">تازه برای شما</string>
     <string name="spotlight_new_for_you_caption">آهنگ‌هایی که پخش نکرده‌اید، از هنرمندانی که گوش می‌دهید</string>
     <string name="spotlight_discovery_empty">هنوز پیشنهاد تازه‌ای نیست</string>
@@ -263,7 +238,6 @@
     <string name="song_options_block_artist">%1$s توصیه نشود</string>
     <string name="song_options_speed">سرعت پخش</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">سرعت عادی</string>
     <string name="cd_speed_reset">بازنشانی به سرعت عادی</string>
     <string name="np_tile_radio">رادیو</string>
     <string name="np_tile_playlist">پلی‌لیست</string>
@@ -281,7 +255,6 @@
     <string name="ps_lyrics">متن آهنگ</string>
     <string name="ps_up_next">بعدی</string>
     <string name="ps_queue_empty">صف خالی است</string>
-    <string name="ps_queue">صف</string>
     <string name="queue_save_as_playlist">ذخیره صف به‌صورت فهرست پخش</string>
     <string name="queue_save_default_name">صف · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -312,7 +285,6 @@
     <string name="vh_available_offline">آفلاین در دسترس است</string>
     <string name="vh_recommended_for_you">پیشنهادشده برای شما</string>
     <string name="vh_trending_videos">ویدیوهای داغ</string>
-    <string name="vh_from_subscriptions">از اشتراک‌های شما</string>
     <string name="vh_no_subscriptions">هنوز اشتراکی نیست</string>
     <string name="vh_no_subscriptions_sub">در کانال‌ها عضو شوید تا تازه‌ترین ویدیوهایشان را در خانه ببینید</string>
     <string name="vh_youre_offline">شما آفلاین هستید</string>

@@ -91,6 +91,7 @@ import androidx.compose.ui.util.lerp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.PlayerStyle
 import com.ivor.ivormusic.data.ThemePreferences
+import com.ivor.ivormusic.data.playerlayout.LayoutPhotos
 import com.ivor.ivormusic.data.playerlayout.PlayerLayout
 import com.ivor.ivormusic.data.playerlayout.PlayerLayoutStore
 import com.ivor.ivormusic.ui.player.CustomPlayerCanvas
@@ -157,6 +158,7 @@ internal fun LayoutGallery(
     val store = remember(context) { PlayerLayoutStore(context) }
     val prefs = remember(context) { ThemePreferences(context) }
     val layouts by store.layouts.collectAsState()
+    LaunchedEffect(store) { LayoutPhotos.prune(context, store.layouts.value) }
     val activeId by store.activeId.collectAsState()
     val playerStyle by prefs.playerStyle.collectAsState()
     val ambientBackground by prefs.ambientBackground.collectAsState()

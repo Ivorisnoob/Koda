@@ -39,12 +39,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Audiotrack
 import com.ivor.ivormusic.service.FrameInterpolationStatus
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.ClosedCaptionOff
@@ -52,6 +56,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -84,18 +89,22 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.CaptionBackground
 import com.ivor.ivormusic.data.CaptionTextColor
 import com.ivor.ivormusic.data.CAPTION_TEXT_SCALE_MAX
 import com.ivor.ivormusic.data.CAPTION_TEXT_SCALE_MIN
+import com.ivor.ivormusic.data.CaptionLanguages
 import com.ivor.ivormusic.data.CaptionTrack
+import com.ivor.ivormusic.video.CaptionTranslationState
 import com.ivor.ivormusic.data.LikeStatus
 import com.ivor.ivormusic.data.LocalVideo
 import com.ivor.ivormusic.data.VideoChapter
 import com.ivor.ivormusic.data.VideoItem
 import com.ivor.ivormusic.data.PlayerTrackOption
 import com.ivor.ivormusic.data.VideoQuality
+import com.ivor.ivormusic.data.CustomVideoShader
+import com.ivor.ivormusic.data.ShaderLayer
 import com.ivor.ivormusic.data.VideoShaderCustomization
 import com.ivor.ivormusic.data.VideoShaderPreset
 import kotlinx.coroutines.delay
@@ -186,6 +195,7 @@ fun VideoPlayerContent(
     val embeddedTextTracks by viewModel.embeddedTextTracks.collectAsState()
     val embeddedCueText by viewModel.embeddedCueText.collectAsState()
     val captionCues by viewModel.captionCues.collectAsState()
+    val captionTranslationState by viewModel.captionTranslationState.collectAsState()
     val captionTextSize by viewModel.captionTextSize.collectAsState()
     val allSponsorSegments by viewModel.sponsorSegments.collectAsState()
     val sponsorShowOnSeekBar by viewModel.sponsorShowOnSeekBar.collectAsState()
@@ -255,6 +265,7 @@ fun VideoPlayerContent(
     val liveChatRestriction by liveSession.chatRestriction.collectAsState()
 
     val selectableQualities by viewModel.selectableQualities.collectAsState()
+    val autoPlayingLabel by viewModel.autoPlayingLabel.collectAsState()
 
     // "Listen as music" migrates into MusicService, which resolves YouTube
     // audio streams: live broadcasts, device files and one-off external
@@ -621,6 +632,10 @@ fun VideoPlayerContent(
     // Playback-settings sheet state
     val videoShaders by viewModel.videoShaders.collectAsState()
     val videoShadersInstalled by viewModel.videoShadersInstalled.collectAsState()
+    // Here rather than in the panel, which is another one when the phone turns:
+    // a shader being written has to outlive it.
+    val customShaders = rememberCustomShaderActions(videoShaders, viewModel::setVideoShaders)
+    CustomShaderDialogs(videoShaders, customShaders)
     var showPlaybackSettings by remember { mutableStateOf(false) }
     val playbackSettingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     fun openPlaybackSettings(deck: SettingsPicker) {
@@ -663,7 +678,7 @@ fun VideoPlayerContent(
             }
             com.ivor.ivormusic.ui.keyboard.Shortcut.Captions -> {
                 val showing = selectedCaption
-                val remembered = captionBeforeKeyOff?.takeIf { it in captionTracks }
+                val remembered = captionBeforeKeyOff?.takeIf { it.copy(translatedTo = null) in captionTracks }
                 when {
                     showing != null -> {
                         captionBeforeKeyOff = showing
@@ -1170,6 +1185,7 @@ fun VideoPlayerContent(
             // The info list, whole or one half of it. One definition, because
             // the tablet arrangement draws it twice and two copies of this
             // call would drift.
+            val pageComments by viewModel.commentThread.comments.collectAsState()
             val infoSection: @Composable (Modifier, VideoInfoPart) -> Unit = { sectionModifier, part ->
                 VideoInfoSection(
                     video = currentVideo,
@@ -1196,6 +1212,7 @@ fun VideoPlayerContent(
                         viewModel.ensureCommentsLoaded()
                         showCommentsSheet = true
                     },
+                    topComment = pageComments.firstOrNull(),
                     onSaveClick = {
                         // No sign-in wall: device playlists are always a
                         // valid target, so only the account's half waits on a
@@ -1636,12 +1653,15 @@ fun VideoPlayerContent(
             isLoading = isLoading,
             qualities = selectableQualities,
             currentQuality = currentQuality,
+            autoPlayingLabel = autoPlayingLabel,
             onQualitySelected = { viewModel.setQuality(it) },
             audioTracks = audioTracks,
             onAudioTrackSelected = { viewModel.setAudioTrack(it) },
             playbackSpeed = playbackSpeed,
             onSpeedPreview = { viewModel.setPlaybackSpeed(it, persist = false) },
             onSpeedSelected = { viewModel.setPlaybackSpeed(it) },
+            skipSilence = videoControls.skipSilence,
+            onSkipSilenceChanged = viewModel::setSkipSilence,
             showEndBehavior = !isLive,
             autoplayEnabled = isAutoplayEnabled,
             onAutoplayChanged = viewModel::setAutoplayEnabled,
@@ -1715,6 +1735,7 @@ fun VideoPlayerContent(
             videoShadersInstalled = videoShadersInstalled,
             onVideoShadersPreview = viewModel::previewVideoShaders,
             onVideoShadersChanged = viewModel::setVideoShaders,
+            customShaders = customShaders,
             // Picking a language leaves the panel open, as a quality does: in
             // fullscreen the captions appear beside it, and the style below is
             // judged on them.
@@ -1727,8 +1748,18 @@ fun VideoPlayerContent(
                 textSize = captionTextSize,
                 textColor = captionTextColor,
                 background = captionBackground,
+                // A broadcast's captions are written as it goes, so there is no
+                // track to translate ahead of.
+                translationSource = if (isLive) {
+                    null
+                } else {
+                    com.ivor.ivormusic.data.captionTranslationSource(captionTracks, selectedCaption)
+                },
+                translation = captionTranslationState,
+                lastTranslationLanguage = viewModel.lastCaptionTranslationLanguage,
             ),
             onCaptionSelected = viewModel::setCaptionTrack,
+            onTranslateCaptions = viewModel::translateCaptions,
             onEmbeddedCaptionSelected = viewModel::setEmbeddedTextTrack,
             onLoadSubtitleFile = if (isLocalPlayback) {
                 { subtitlePicker.launch(arrayOf("*/*")) }
@@ -1858,6 +1889,8 @@ private fun PlayerSettingsSections(
     isLoading: Boolean,
     qualities: List<VideoQuality>,
     currentQuality: VideoQuality?,
+    /** The quality Auto is showing right now, or null when a fixed one is chosen. */
+    autoPlayingLabel: String?,
     onQualitySelected: (VideoQuality) -> Unit,
     /**
      * Audio tracks to choose between: a device file's own tracks, or a YouTube
@@ -1870,6 +1903,9 @@ private fun PlayerSettingsSections(
     /** One frame of a slider drag: applied so it can be judged, not remembered. */
     onSpeedPreview: (Float) -> Unit,
     onSpeedSelected: (Float) -> Unit,
+    /** Offered wherever [showEndBehavior] is: neither means anything on a live video. */
+    skipSilence: Boolean,
+    onSkipSilenceChanged: (Boolean) -> Unit,
     showEndBehavior: Boolean,
     autoplayEnabled: Boolean,
     onAutoplayChanged: (Boolean) -> Unit,
@@ -1911,8 +1947,10 @@ private fun PlayerSettingsSections(
     /** A slider mid-drag: drawn, not stored. */
     onVideoShadersPreview: (VideoShaderCustomization) -> Unit,
     onVideoShadersChanged: (VideoShaderCustomization) -> Unit,
+    customShaders: CustomShaderActions,
     captions: CaptionsDeckState,
     onCaptionSelected: (CaptionTrack?) -> Unit,
+    onTranslateCaptions: (String) -> Unit,
     onEmbeddedCaptionSelected: (PlayerTrackOption?) -> Unit,
     /** Opens the file picker for a subtitle file; null where there is no file to pair one with. */
     onLoadSubtitleFile: (() -> Unit)?,
@@ -2152,7 +2190,9 @@ private fun PlayerSettingsSections(
                                         { modifier ->
                                             val selected = isQualitySelected(quality)
                                             DeckCell(
-                                                label = if (showDynamicRangePicker) {
+                                                label = if (selected && autoPlayingLabel != null) {
+                                                    stringResource(R.string.vpc_quality_auto_now, autoPlayingLabel)
+                                                } else if (showDynamicRangePicker) {
                                                     quality.resolution
                                                 } else {
                                                     quality.displayLabel
@@ -2205,7 +2245,8 @@ private fun PlayerSettingsSections(
                             settings = videoShaders,
                             installed = videoShadersInstalled,
                             onPreview = onVideoShadersPreview,
-                            onChange = onVideoShadersChanged
+                            onChange = onVideoShadersChanged,
+                            customShaders = customShaders
                         )
 
                         SettingsPicker.CAPTIONS -> CaptionsDeck(
@@ -2214,6 +2255,10 @@ private fun PlayerSettingsSections(
                             onSelect = { track ->
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 onCaptionSelected(track)
+                            },
+                            onTranslate = { language ->
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                onTranslateCaptions(language)
                             },
                             onEmbeddedSelect = { track ->
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -2281,6 +2326,20 @@ private fun PlayerSettingsSections(
                     selected = sleepTimerActive,
                     modifier = modifier,
                     onClick = onSleepTimerClick
+                )
+            }
+            if (showEndBehavior) add { modifier ->
+                com.ivor.ivormusic.ui.player.OptionTile(
+                    icon = Icons.Rounded.GraphicEq,
+                    label = stringResource(R.string.vpc_skip_silence),
+                    selected = skipSilence,
+                    modifier = modifier,
+                    onClick = {
+                        haptics.performHapticFeedback(
+                            if (skipSilence) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
+                        )
+                        onSkipSilenceChanged(!skipSilence)
+                    }
                 )
             }
             if (showZoomToFill) add { modifier ->
@@ -2867,6 +2926,10 @@ private class CaptionsDeckState(
     val textSize: Float,
     val textColor: CaptionTextColor,
     val background: CaptionBackground,
+    /** What Auto-translate would start from; null leaves the row out. */
+    val translationSource: CaptionTrack?,
+    val translation: CaptionTranslationState,
+    val lastTranslationLanguage: String?,
 ) {
     /** The language showing, for the tab; null when captions are off. */
     fun selectedLabel(): String? =
@@ -2874,8 +2937,11 @@ private class CaptionsDeckState(
             ?: selected?.let(::captionLabel)
 }
 
-private fun captionLabel(track: CaptionTrack): String =
-    if (track.isAutoGenerated) "${track.name} (auto)" else track.name
+private fun captionLabel(track: CaptionTrack): String = when {
+    track.translatedTo != null -> CaptionLanguages.nameOf(track.translatedTo)
+    track.isAutoGenerated -> "${track.name} (auto)"
+    else -> track.name
+}
 
 /**
  * The Captions deck of the playback settings: the languages as rows (Off
@@ -2893,12 +2959,31 @@ private fun CaptionsDeck(
     state: CaptionsDeckState,
     optionColors: ToggleButtonColors,
     onSelect: (CaptionTrack?) -> Unit,
+    onTranslate: (String) -> Unit,
     onEmbeddedSelect: (PlayerTrackOption?) -> Unit,
     onLoadSubtitleFile: (() -> Unit)?,
     onTextSizeChanged: (Float) -> Unit,
     onTextColorChanged: (CaptionTextColor) -> Unit,
     onBackgroundChanged: (CaptionBackground) -> Unit
 ) {
+    // The languages Auto-translate offers are over a hundred, so they open in
+    // place of this deck and never join the video's own list.
+    // Keyed, so a list left open does not come back by itself on the next video.
+    var choosingTranslation by remember(state.translationSource == null) { mutableStateOf(false) }
+    if (choosingTranslation && state.translationSource != null) {
+        CaptionTranslationLanguages(
+            source = state.translationSource,
+            showing = state.selected?.translatedTo,
+            lastUsed = state.lastTranslationLanguage,
+            onBack = { choosingTranslation = false },
+            onSelect = { language ->
+                onTranslate(language)
+                choosingTranslation = false
+            }
+        )
+        return
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
             // A file's own tracks, then any subtitle files picked for it.
@@ -2935,6 +3020,29 @@ private fun CaptionsDeck(
                     Triple(captionLabel(track), state.selected == track) { onSelect(track) }
                 }
             )
+        }
+
+        if (state.translationSource != null) {
+            val showing = state.selected?.translatedTo
+            Column(modifier = Modifier.clip(RoundedCornerShape(16.dp))) {
+                com.ivor.ivormusic.ui.player.OptionRow(
+                    icon = Icons.Rounded.Translate,
+                    title = stringResource(R.string.vpc_auto_translate),
+                    subtitle = when {
+                        state.translation == CaptionTranslationState.FAILED ->
+                            stringResource(R.string.vpc_auto_translate_failed)
+                        showing != null -> CaptionLanguages.nameOf(showing)
+                        else -> stringResource(R.string.vpc_auto_translate_sub)
+                    },
+                    trailing = when {
+                        state.translation == CaptionTranslationState.WORKING ->
+                            com.ivor.ivormusic.ui.player.OptionRowTrailing.LOADING
+                        showing != null -> com.ivor.ivormusic.ui.player.OptionRowTrailing.CHECK
+                        else -> com.ivor.ivormusic.ui.player.OptionRowTrailing.CHEVRON
+                    },
+                    onClick = { choosingTranslation = true },
+                )
+            }
         }
 
         if (onLoadSubtitleFile != null) {
@@ -3004,6 +3112,54 @@ private fun CaptionLanguageRows(
                 },
                 onClick = { if (!checked) onClick() }
             )
+        }
+    }
+}
+
+/**
+ * The languages Auto-translate offers, in place of the Captions deck: a row
+ * back to it, then the list, which scrolls on its own so the panel keeps its
+ * height.
+ */
+@Composable
+private fun CaptionTranslationLanguages(
+    source: CaptionTrack,
+    showing: String?,
+    lastUsed: String?,
+    onBack: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val locales = androidx.compose.ui.platform.LocalConfiguration.current.locales
+    val languages = remember(source.languageCode, lastUsed, locales) {
+        CaptionLanguages.menu(
+            sourceLanguage = source.languageCode,
+            lastUsed = lastUsed,
+            deviceLanguages = List(locales.size()) { locales[it].toLanguageTag() },
+            locale = locales[0],
+        )
+    }
+    Column(modifier = Modifier.clip(RoundedCornerShape(16.dp))) {
+        com.ivor.ivormusic.ui.player.OptionRow(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            title = stringResource(R.string.vpc_auto_translate),
+            subtitle = stringResource(R.string.vpc_auto_translate_from, captionLabel(source)),
+            onClick = onBack,
+        )
+        LazyColumn(modifier = Modifier.heightIn(max = 336.dp)) {
+            items(languages, key = { it.code }) { language ->
+                val checked = language.code == showing
+                com.ivor.ivormusic.ui.player.OptionRow(
+                    icon = Icons.Rounded.Translate,
+                    title = language.name,
+                    trailing = if (checked) {
+                        com.ivor.ivormusic.ui.player.OptionRowTrailing.CHECK
+                    } else {
+                        com.ivor.ivormusic.ui.player.OptionRowTrailing.NONE
+                    },
+                    onClick = { if (checked) onBack() else onSelect(language.code) },
+                )
+            }
         }
     }
 }
@@ -3141,6 +3297,9 @@ internal fun formatChapterTime(millis: Long): String {
  * A preset is stored on the tap. A slider is drawn as it moves and stored when
  * the finger lifts ([ShaderPictureSliders]). The reset sits beside the switch
  * and only while there is something to reset, as the speed deck's does.
+ *
+ * The user's own shaders are cells after the built-in ones, then a cell that
+ * starts another and one that opens the list with the rest of what can be done.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -3148,7 +3307,8 @@ private fun ShaderDeck(
     settings: VideoShaderCustomization,
     installed: Boolean,
     onPreview: (VideoShaderCustomization) -> Unit,
-    onChange: (VideoShaderCustomization) -> Unit
+    onChange: (VideoShaderCustomization) -> Unit,
+    customShaders: CustomShaderActions
 ) {
     // The switch in Settings was turned on under this video: the stage joins
     // the next player, and presets shown now would draw nothing.
@@ -3238,8 +3398,8 @@ private fun ShaderDeck(
             )
         } else {
             ShaderCombineHint(settings = settings, modifier = Modifier.padding(bottom = 2.dp))
-            SettingsGrid(
-                VideoShaderPreset.entries.map { preset ->
+            val looks = VideoShaderPreset.entries.filter { it != VideoShaderPreset.CUSTOM }
+                .map<VideoShaderPreset, @Composable (Modifier) -> Unit> { preset ->
                     { modifier ->
                         val position = settings.layers.indexOfFirst { it.preset == preset }
                         val selected = if (preset == VideoShaderPreset.NONE) {
@@ -3247,7 +3407,7 @@ private fun ShaderDeck(
                         } else {
                             position >= 0
                         }
-                        val stacks = preset != VideoShaderPreset.NONE && preset != VideoShaderPreset.CUSTOM
+                        val stacks = preset != VideoShaderPreset.NONE
                         PresetCell(
                             icon = preset.icon,
                             label = stringResource(preset.titleRes),
@@ -3259,7 +3419,7 @@ private fun ShaderDeck(
                                 // In a stack, a tap on one of its looks keeps that one alone.
                                 if (!selected || settings.isCombined) {
                                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    onChange(settings.withOnly(preset))
+                                    customShaders.apply { it.withOnly(preset) }
                                 }
                             },
                             onLongClickLabel = if (stacks) {
@@ -3269,9 +3429,9 @@ private fun ShaderDeck(
                             },
                             onLongClick = if (stacks) {
                                 {
-                                    if (settings.canAdd(preset)) {
+                                    if (settings.canAdd(ShaderLayer(preset))) {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onChange(settings.withToggled(preset))
+                                        customShaders.apply { it.withToggled(ShaderLayer(preset)) }
                                     } else {
                                         haptics.performHapticFeedback(HapticFeedbackType.Reject)
                                     }
@@ -3282,7 +3442,50 @@ private fun ShaderDeck(
                         )
                     }
                 }
+            val own = settings.customShaders.map<CustomVideoShader, @Composable (Modifier) -> Unit> { shader ->
+                { modifier ->
+                    val position = settings.layers.indexOfFirst { it.customId == shader.id }
+                    PresetCell(
+                        icon = shader.icon,
+                        label = shader.displayName(),
+                        selected = position >= 0,
+                        order = if (settings.isCombined && position >= 0) position + 1 else null,
+                        modifier = modifier,
+                        onClick = { customShaders.use(shader) },
+                        onLongClickLabel = stringResource(
+                            if (position >= 0) R.string.vs_layer_remove else R.string.vs_layer_add
+                        ),
+                        onLongClick = { customShaders.toggle(shader) }
+                    )
+                }
+            }
+            val more = listOf<@Composable (Modifier) -> Unit>(
+                { modifier ->
+                    PresetCell(
+                        icon = Icons.Rounded.Add,
+                        label = stringResource(R.string.vs_custom_cell_new),
+                        selected = false,
+                        modifier = modifier,
+                        onClick = {
+                            haptics.subtle()
+                            customShaders.create()
+                        }
+                    )
+                },
+                { modifier ->
+                    PresetCell(
+                        icon = Icons.Rounded.Tune,
+                        label = stringResource(R.string.vs_custom_cell_manage),
+                        selected = false,
+                        modifier = modifier,
+                        onClick = {
+                            haptics.subtle()
+                            customShaders.managing = true
+                        }
+                    )
+                }
             )
+            SettingsGrid(looks + own + more)
             // Below the grid, so a row appearing never moves a tile under a finger.
             ShaderLayerStrengths(
                 settings = settings,
@@ -3293,6 +3496,7 @@ private fun ShaderDeck(
             SavedShaderLooks(
                 settings = settings,
                 onChange = onChange,
+                onApply = { look -> customShaders.apply { it.applying(look) } },
                 modifier = Modifier.padding(top = 6.dp)
             )
         }

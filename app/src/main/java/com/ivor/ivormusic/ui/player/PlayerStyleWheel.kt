@@ -1,36 +1,36 @@
 package com.ivor.ivormusic.ui.player
-import com.ivor.ivormusic.R
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Animation
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Interests
-import androidx.compose.material.icons.rounded.Newspaper
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.SwipeRight
-import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,83 +45,75 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.RoundedPolygon
+import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.PlayerStyle
-import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-/**
- * The style wheel: long-press the artwork in any player style and every
- * style blooms out of the press point as its own die-cut MaterialShapes
- * button, arranged in a ring, while the live player blurs beneath it.
+/*
+ * The style picker: hold the artwork in any player style and a card of
+ * miniatures springs out of the finger, over the live player blurred beneath.
  *
- * Two ways to pick:
- * - Keep holding after the long-press, drag toward a style (it grows and
- *   ticks as you aim), and release on it - one continuous gesture.
- * - Or release in the center: the wheel stays open, tap a style.
+ * Two ways to pick, as one gesture or two:
+ * - Keep holding, slide onto a style and let go.
+ * - Let go without moving, and tap one.
  *
- * Expressive contract:
- * - Shape signals identity: each style is cut into the polygon that best
- *   matches its personality (Editorial is a flower, Dial is a sunny ring,
- *   Morph is a soft burst, ...).
- * - Motion is physics: items bloom outward on staggered underdamped
- *   springs with visible overshoot while the whole ring settles from a
- *   slight counter-rotation.
- * - Haptics mark the open (long-press), each aim change (tick), and the
- *   pick (confirm).
+ * What is under the finger is what is picked. This was once a ring round the
+ * middle of the window that read the direction of the drag, so a hold anywhere
+ * but the middle aimed at things the finger was nowhere near [scar December
+ * 2026]. The card opens with the current style under the finger where the
+ * window allows, so the first small movement never changes anything.
  */
-internal data class PlayerStyleWheelEntry(
-    val style: PlayerStyle,
-    val label: String,
-    val icon: ImageVector,
-    val polygon: RoundedPolygon
-)
 
 /**
- * Bridges the artwork's hold gesture into the wheel. The artwork opens the
- * wheel on long-press and keeps streaming drag deltas while the finger is
- * down; the wheel turns the accumulated offset into an aimed item and
- * commits it when the finger lifts.
+ * Bridges the artwork's hold gesture into the picker: where the finger is, in
+ * the window's own coordinates, for as long as it is down.
  */
 class PlayerStyleWheelController {
     var isOpen by mutableStateOf(false)
         private set
     var isHolding by mutableStateOf(false)
         private set
-    var dragOffset by mutableStateOf(Offset.Zero)
+
+    /** Where the hold began, which is where the card opens. */
+    var anchor by mutableStateOf(Offset.Zero)
+        private set
+    var finger by mutableStateOf(Offset.Zero)
         private set
 
-    /** Incremented on every hold release so the wheel can commit the aim. */
+    /** Counts hold releases, so the picker can commit what was aimed at. */
     var releaseTick by mutableIntStateOf(0)
         private set
 
-    fun openFromHold() {
+    fun openFromHold(at: Offset) {
+        anchor = at
+        finger = at
         isOpen = true
         isHolding = true
-        dragOffset = Offset.Zero
     }
 
-    fun dragBy(delta: Offset) {
-        if (isHolding) dragOffset += delta
+    fun moveTo(position: Offset) {
+        if (isHolding) finger = position
     }
 
     fun releaseHold() {
@@ -130,10 +122,12 @@ class PlayerStyleWheelController {
         releaseTick++
     }
 
+    /** A touch the song title on the cover has taken: see [songTitleHold]. */
+    internal var claimedPointer: androidx.compose.ui.input.pointer.PointerId? = null
+
     fun dismiss() {
         isOpen = false
         isHolding = false
-        dragOffset = Offset.Zero
     }
 }
 
@@ -144,39 +138,48 @@ fun rememberPlayerStyleWheelController(): PlayerStyleWheelController =
 /**
  * Provided by ExpandablePlayer around the active style content so any
  * artwork can host the hold gesture without per-style plumbing. Null when
- * no wheel is available (previews, standalone usage).
+ * no picker is available (previews, standalone usage).
  */
 val LocalPlayerStyleWheelController =
     staticCompositionLocalOf<PlayerStyleWheelController?> { null }
 
 /**
- * Hold gesture for artwork: long-press opens the style wheel and, while
- * the finger stays down, streams drag deltas to it; the release commits
- * the aimed style. Consumes the post-long-press stream (including the up)
- * so sibling tap/drag detectors on the same artwork stay quiet. A no-op
- * when no controller is provided.
+ * Hold gesture for artwork: a long press opens the picker and, while the
+ * finger stays down, reports where it is. Consumes everything after the long
+ * press (including the up) so sibling tap and drag detectors on the same
+ * artwork stay quiet. A no-op when no controller is provided.
  */
 fun Modifier.styleWheelHold(controller: PlayerStyleWheelController?): Modifier {
     if (controller == null) return this
-    return this.pointerInput(controller) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            val longPress = awaitLongPressOrCancellation(down.id)
-            if (longPress != null) {
-                controller.openFromHold()
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == longPress.id }
-                        ?: event.changes.first()
-                    if (change.changedToUpIgnoreConsumed()) {
-                        change.consume()
-                        controller.releaseHold()
-                        break
+    return composed {
+        // A plain holder: read when the finger moves, never drawn from.
+        val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+        fun inWindow(local: Offset): Offset? =
+            coordinates[0]?.takeIf { it.isAttached }?.localToWindow(local)
+
+        onGloballyPositioned { coordinates[0] = it }.pointerInput(controller) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (controller.claimedPointer == down.id) return@awaitEachGesture
+                val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                controller.openFromHold(inWindow(longPress.position) ?: return@awaitEachGesture)
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == longPress.id } ?: break
+                        if (change.changedToUpIgnoreConsumed()) {
+                            change.consume()
+                            break
+                        }
+                        if (change.positionChanged()) {
+                            inWindow(change.position)?.let(controller::moveTo)
+                            change.consume()
+                        }
                     }
-                    if (change.positionChanged()) {
-                        controller.dragBy(change.positionChange())
-                        change.consume()
-                    }
+                } finally {
+                    // Also when the gesture is taken away, or the picker would
+                    // wait for a finger that has gone.
+                    controller.releaseHold()
                 }
             }
         }
@@ -184,15 +187,56 @@ fun Modifier.styleWheelHold(controller: PlayerStyleWheelController?): Modifier {
 }
 
 /**
- * Derived from [playerStyleCatalog] rather than listed again here - the wheel,
- * the settings picker and onboarding all describe the same eight styles, and
- * keeping three copies in step by hand is how one of them goes stale.
+ * Where everything in the card sits, in pixels from the card's own corner.
+ * The tiles are placed from the same rectangles the finger is tested against,
+ * so what is drawn under it and what is picked cannot disagree.
  */
-@Composable
-internal fun rememberPlayerStyleWheelEntries(): List<PlayerStyleWheelEntry> = remember {
-    playerStyleCatalog.map { info ->
-        PlayerStyleWheelEntry(info.style, info.label, info.icon, info.polygon)
+internal class StylePickerLayout(val size: Size, val tiles: List<Rect>) {
+    /** The tile under [point], with the gaps shared out between neighbours. */
+    fun tileAt(point: Offset, slack: Float): Int? =
+        tiles.indexOfFirst { it.inflate(slack).contains(point) }.takeIf { it >= 0 }
+
+    /** The card's corner that puts tile [index] under [finger], kept inside [window]. */
+    fun originFor(index: Int, finger: Offset, window: Size): Offset {
+        val wanted = finger - (tiles.getOrNull(index)?.center ?: size.let { Offset(it.width / 2, it.height / 2) })
+        return Offset(
+            wanted.x.coerceIn(0f, (window.width - size.width).coerceAtLeast(0f)),
+            wanted.y.coerceIn(0f, (window.height - size.height).coerceAtLeast(0f))
+        )
     }
+}
+
+/**
+ * Two rows of five where there is width for it, three to a row on a phone. A
+ * tile left over there takes the whole last row, half as tall. Tiles shrink
+ * before the card outgrows the window.
+ */
+internal fun stylePickerLayout(count: Int, window: Size, unit: Float): StylePickerLayout {
+    val pad = 14f * unit
+    val gap = 8f * unit
+    val header = 60f * unit
+    val columns = if (window.width >= 560f * unit) 5 else 3
+    val rows = (count + columns - 1) / columns
+    val lone = rows > 1 && count % columns == 1
+    val tileWidth = ((window.width - 2 * pad - (columns - 1) * gap) / columns).coerceAtMost(124f * unit)
+    val rowUnits = if (lone) rows - 0.5f else rows.toFloat()
+    val tileHeight = ((window.height - header - pad - (rows - 1) * gap) / rowUnits)
+        .coerceAtMost(tileWidth * 1.12f)
+    val width = columns * tileWidth + (columns - 1) * gap
+    val tiles = List(count) { index ->
+        val row = index / columns
+        val top = header + row * (tileHeight + gap)
+        if (lone && row == rows - 1) {
+            Rect(pad, top, pad + width, top + tileHeight / 2)
+        } else {
+            // A short last row sits in the middle.
+            val inRow = minOf(columns, count - row * columns)
+            val start = pad + (width - (inRow * tileWidth + (inRow - 1) * gap)) / 2
+            val left = start + (index % columns) * (tileWidth + gap)
+            Rect(left, top, left + tileWidth, top + tileHeight)
+        }
+    }
+    return StylePickerLayout(Size(width + 2 * pad, (tiles.maxOfOrNull { it.bottom } ?: header) + pad), tiles)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -204,188 +248,248 @@ fun PlayerStyleWheel(
     onDismiss: () -> Unit
 ) {
     BackHandler(enabled = true) { onDismiss() }
-    val entries = rememberPlayerStyleWheelEntries()
+    val styles = playerStyleCatalog
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
     val density = LocalDensity.current
+    val scheme = MaterialTheme.colorScheme
 
-    // Mark the open with the long-press haptic the gesture earned.
-    LaunchedEffect(Unit) {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-    }
-
-    // Aim: while the finger is still down, the accumulated drag direction
-    // picks the nearest item once it clears a dead zone around the center.
-    val aimThresholdPx = with(density) { 56.dp.toPx() }
-    val aimedIndex: Int? = if (
-        controller.isHolding &&
-        controller.dragOffset.getDistance() > aimThresholdPx
-    ) {
-        val dragAngle = Math.toDegrees(
-            atan2(controller.dragOffset.y.toDouble(), controller.dragOffset.x.toDouble())
-        ).toFloat()
-        entries.indices.minByOrNull { index ->
-            val itemAngle = (index * 360f / entries.size) - 90f
-            var diff = abs(dragAngle - itemAngle) % 360f
-            if (diff > 180f) diff = 360f - diff
-            diff
-        }
-    } else null
-
-    // Tick as the aim moves between items.
-    LaunchedEffect(aimedIndex) {
-        if (aimedIndex != null) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    // Releasing the hold commits the aim; releasing in the dead zone keeps
-    // the wheel open for tap selection.
-    val currentAimedIndex by rememberUpdatedState(aimedIndex)
-    val currentOnStyleSelected by rememberUpdatedState(onStyleSelected)
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(controller.releaseTick) {
-        if (controller.releaseTick == 0) return@LaunchedEffect
-        val aimed = currentAimedIndex
-        if (aimed != null) {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            currentOnStyleSelected(entries[aimed].style)
-            currentOnDismiss()
-        }
-    }
-
-    // Staggered radial bloom: every item springs outward with overshoot.
-    val bloom = remember { entries.map { Animatable(0f) } }
-    val wheelSettle = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        launch {
-            wheelSettle.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.7f,
-                    stiffness = Spring.StiffnessLow
-                )
-            )
-        }
-        bloom.forEachIndexed { index, animatable ->
-            launch {
-                delay(index * 35L)
-                animatable.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(
-                        dampingRatio = 0.55f,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                )
-            }
-        }
-    }
+    LaunchedEffect(Unit) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Light tint over the blurred player beneath (ExpandablePlayer
-        // blurs the live content while the wheel is open). First child, so
-        // item touches never reach it.
+        // Over the blurred player, and first, so a touch on a tile never
+        // reaches it.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { onDismiss() })
-                }
+                .background(scheme.scrim.copy(alpha = 0.32f))
+                .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) }
         )
 
+        var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(12.dp)
+                .onGloballyPositioned { area = it }
         ) {
-            val radius = minOf(maxWidth, maxHeight) * 0.36f
-            val radiusPx = with(density) { radius.toPx() }
+            val window = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+            val layout = remember(window, density.density) {
+                stylePickerLayout(styles.size, window, density.density)
+            }
+            fun local(point: Offset): Offset? = area?.takeIf { it.isAttached }?.windowToLocal(point)
 
-            // Center readout: what you are on, or what you are aiming at.
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (aimedIndex != null) "Release for" else "Player style",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = aimedIndex?.let { playerStyleLabel(entries[it].style) }
-                        ?: playerStyleLabel(currentStyle),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (aimedIndex != null) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
-                )
+            // Where the finger was when it opened, not where it is: the card
+            // holds still while the finger crosses it.
+            val anchor = local(controller.anchor) ?: return@BoxWithConstraints
+            val startIndex = remember { styles.indexOfFirst { it.style == currentStyle } }
+            val origin = layout.originFor(startIndex, anchor, window)
+
+            // Until the finger has moved nothing is aimed at, so letting go
+            // straight after the hold leaves the card open to tap.
+            val slop = with(density) { 14.dp.toPx() }
+            var moved by remember { mutableStateOf(false) }
+            if (!moved && (controller.finger - controller.anchor).getDistance() > slop) moved = true
+            val aimed = if (moved && controller.isHolding) {
+                local(controller.finger)?.let { layout.tileAt(it - origin, slack = 4f * density.density) }
+            } else {
+                null
+            }
+            // The release clears isHolding, and with it the aim, before anything
+            // can act on it, so what it was is kept a moment longer.
+            val lastAimed = remember { mutableStateOf<Int?>(null) }
+            if (controller.isHolding) lastAimed.value = aimed
+
+            LaunchedEffect(aimed) {
+                if (aimed != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
 
-            entries.forEachIndexed { index, entry ->
-                val progress = bloom[index].value
-                val angleRad = Math.toRadians((index * 360.0 / entries.size) - 90.0)
-                val itemX = (cos(angleRad) * radiusPx * progress).roundToInt()
-                val itemY = (sin(angleRad) * radiusPx * progress).roundToInt()
-                val selected = entry.style == currentStyle
-                val aimed = aimedIndex == index
-                val itemShape = remember(entry.polygon) { EditorialPolygonShape(entry.polygon) }
+            val pick by rememberUpdatedState<(PlayerStyle) -> Unit> { style ->
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                if (style != currentStyle) onStyleSelected(style)
+                onDismiss()
+            }
+            val openedAt = remember { controller.releaseTick }
+            LaunchedEffect(controller.releaseTick) {
+                if (controller.releaseTick != openedAt) {
+                    lastAimed.value?.let { pick(styles[it].style) }
+                }
+            }
 
-                // Aimed items grow toward the finger; the emphasis is a
-                // spring, so sweeping the aim feels alive.
-                val emphasis by animateFloatAsState(
-                    targetValue = when {
-                        aimed -> 1.28f
-                        selected -> 1.12f
-                        else -> 1f
-                    },
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "WheelItemEmphasis"
-                )
+            val bloom = remember { Animatable(0f) }
+            val bloomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+            LaunchedEffect(Unit) { bloom.animateTo(1f, bloomSpec) }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .offset { IntOffset(itemX, itemY) }
-                        .graphicsLayer {
-                            alpha = progress.coerceIn(0f, 1f)
-                            val scale = progress * emphasis
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                ) {
-                    Surface(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            onStyleSelected(entry.style)
-                            onDismiss()
-                        },
-                        modifier = Modifier.size(64.dp),
-                        shape = itemShape,
-                        color = when {
-                            aimed -> MaterialTheme.colorScheme.primary
-                            selected -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        contentColor = if (aimed || selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = entry.icon,
-                                contentDescription = playerStyleLabel(entry.style),
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
+            Surface(
+                shape = RoundedCornerShape(32.dp),
+                color = scheme.surfaceContainer,
+                contentColor = scheme.onSurface,
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .offset { IntOffset(origin.x.roundToInt(), origin.y.roundToInt()) }
+                    .size(with(density) { layout.size.width.toDp() }, with(density) { layout.size.height.toDp() })
+                    .graphicsLayer {
+                        // Out of the finger, wherever on the card that is.
+                        transformOrigin = TransformOrigin(
+                            ((anchor.x - origin.x) / layout.size.width).coerceIn(0f, 1f),
+                            ((anchor.y - origin.y) / layout.size.height).coerceIn(0f, 1f)
+                        )
+                        val scale = 0.6f + 0.4f * bloom.value
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = (bloom.value * 2f).coerceIn(0f, 1f)
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = playerStyleLabel(entry.style),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (aimed || selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    // A touch between two tiles is not a touch outside the card.
+                    .pointerInput(Unit) { detectTapGestures { } }
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    PickerHeader(
+                        name = playerStyleLabel(aimed?.let { styles[it].style } ?: currentStyle),
+                        hint = stringResource(
+                            when {
+                                aimed != null -> R.string.style_picker_release
+                                controller.isHolding -> R.string.style_picker_slide
+                                else -> R.string.style_picker_tap
+                            }
+                        )
                     )
+                    styles.forEachIndexed { index, info ->
+                        val tile = layout.tiles[index]
+                        PickerTile(
+                            info = info,
+                            current = info.style == currentStyle,
+                            aimed = aimed == index,
+                            wide = tile.width > tile.height * 2.5f,
+                            onClick = { pick(info.style) },
+                            modifier = Modifier
+                                .offset { IntOffset(tile.left.roundToInt(), tile.top.roundToInt()) }
+                                .size(with(density) { tile.width.toDp() }, with(density) { tile.height.toDp() })
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PickerHeader(name: String, hint: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .padding(horizontal = 22.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AnimatedContent(
+            targetState = name,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            contentAlignment = Alignment.CenterStart,
+            label = "pickerName",
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = hint,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+/** One style as a miniature of itself. The current one is outlined by its fill, the aimed one lifts. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PickerTile(
+    info: PlayerStyleInfo,
+    current: Boolean,
+    aimed: Boolean,
+    wide: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val lift by animateFloatAsState(
+        if (aimed) 1.07f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "pickerLift"
+    )
+    val container by animateColorAsState(
+        when {
+            aimed -> scheme.primary
+            current -> scheme.primaryContainer
+            else -> scheme.surfaceContainerHighest
+        },
+        MaterialTheme.motionScheme.fastEffectsSpec(), label = "pickerFill"
+    )
+    val content = when {
+        aimed -> scheme.onPrimary
+        current -> scheme.onPrimaryContainer
+        else -> scheme.onSurface
+    }
+    val name = playerStyleLabel(info.style)
+    Surface(
+        selected = current,
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = container,
+        contentColor = content,
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = lift
+                scaleY = lift
+            }
+            .semantics { contentDescription = name }
+    ) {
+        val preview: @Composable (Modifier) -> Unit = {
+            Box(it.clip(RoundedCornerShape(14.dp)).background(scheme.surface)) {
+                PlayerStylePreview(info.style, Modifier.fillMaxSize().padding(7.dp))
+            }
+        }
+        if (wide) {
+            Row(
+                Modifier.fillMaxSize().padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                preview(Modifier.fillMaxHeight().width(84.dp))
+                Column {
+                    TileLabel(name)
+                    Text(
+                        playerStyleSubtitle(info.style),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                preview(Modifier.weight(1f).fillMaxWidth())
+                TileLabel(name)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TileLabel(name: String) {
+    Text(
+        text = name,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }

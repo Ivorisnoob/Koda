@@ -149,6 +149,8 @@ object KodaCloud {
         val plan: Plan? = null,
         /** The collections the server accepts (`GET /v1/status`); null until it has said. */
         val collections: Set<String>? = null,
+        /** The server runs friends (`features.friends` of `GET /v1/status`); see [CloudFriends]. */
+        val serverHasFriends: Boolean = false,
     )
 
     const val PLATFORM = "android"
@@ -203,6 +205,13 @@ object KodaCloud {
                     .collect { withContext(confined) { if (profileNameChange() != null) syncSoon(3_000) } }
             }
             launch { HistorySync.removals.collect { historyRemoved(it) } }
+            // A switch opens the other profile's account soon after, once it
+            // has settled: changing mode can be a switch too (ModeAccounts).
+            launch {
+                ProfileManager(app).activeProfileId.drop(1).debounce(2_000).collect {
+                    withContext(confined) { settleOnActiveProfile() }
+                }
+            }
             launch {
                 while (true) {
                     delay(300_000)
@@ -235,6 +244,9 @@ object KodaCloud {
     private val historyFile: File? get() = folder?.let { File(it, "history.json") }
     private val planFile: File? get() = folder?.let { File(it, "plan.json") }
 
+    /** What [CloudFriends] keeps: sealed by the client, and unreadable without this device's keys. */
+    private val friendsFile: File? get() = folder?.let { File(it, "friends.sealed") }
+
     /** Set while a recovered account still owes its epoch rotation (recovery.md). */
     private val rotationKey: String? get() = profile?.let { "rotate_$it" }
 
@@ -242,6 +254,10 @@ object KodaCloud {
     internal fun openActiveProfile() {
         val active = ProfileManager.activeProfileId(app)
         if (active.isEmpty() || active == profile) return
+        // A sync under way finishes with the account it began with, or half of
+        // one account's changes would be put into the other's library. The
+        // next one, asked for here, opens the new profile.
+        if (isBusy) { again = true; return }
         save()
         close()
         profile = active
@@ -253,7 +269,12 @@ object KodaCloud {
             mirror = CloudMirror.from(mirrorFile?.takeIf { it.exists() }?.readText())
             history = CloudHistory.from(historyFile?.takeIf { it.exists() }?.readText())
             val plan = runCatching { planFile?.takeIf { it.exists() }?.readText()?.let { Plan.from(JSONObject(it)) } }.getOrNull()
-            _state.update { it.copy(hasAccount = handle != null, account = handle, plan = plan, collections = savedCollections(origin)) }
+            _state.update {
+                it.copy(
+                    hasAccount = handle != null, account = handle, plan = plan,
+                    collections = savedCollections(origin), serverHasFriends = savedFriends(origin),
+                )
+            }
             refreshInfo()
             syncSoon(1_000)
         } catch (e: Exception) {
@@ -262,10 +283,21 @@ object KodaCloud {
         }
     }
 
+    private val isBusy: Boolean get() = _state.value.isSyncing || isChangingChain
+
+    /** [openActiveProfile], first waiting for a sync of another profile's account to end. */
+    internal suspend fun settleOnActiveProfile() {
+        while (isBusy && ProfileManager.activeProfileId(app) != profile) delay(100)
+        openActiveProfile()
+    }
+
     private fun close() {
         scheduled?.cancel()
         scheduledFor = 0
-        handle?.let { runCatching { CloudCore.call("account.close", "account" to it) } }
+        handle?.let {
+            CloudFriends.accountClosing(it, forget = false)
+            runCatching { CloudCore.call("account.close", "account" to it) }
+        }
         handle = null
         closeLists()
         token = null
@@ -277,6 +309,8 @@ object KodaCloud {
     /** Adopts an account this device just made, joined or recovered, and syncs it. */
     private fun adopt(account: Long) {
         handle = account
+        friendsFile?.delete()
+        friendsFedKey?.let { prefs().edit().remove(it).apply() }
         resetLists()
         mirror = CloudMirror()
         history = CloudHistory()
@@ -291,10 +325,14 @@ object KodaCloud {
     suspend fun leave() = withContext(confined) {
         scheduled?.cancel()
         scheduledFor = 0
-        handle?.let { runCatching { CloudCore.call("account.close", "account" to it) } }
+        handle?.let {
+            CloudFriends.accountClosing(it, forget = true)
+            runCatching { CloudCore.call("account.close", "account" to it) }
+        }
         keyStore?.delete()
-        listOfNotNull(stateFile, mirrorFile, historyFile, planFile).forEach { it.delete() }
+        listOfNotNull(stateFile, mirrorFile, historyFile, planFile, friendsFile).forEach { it.delete() }
         rotationKey?.let { prefs().edit().remove(it).apply() }
+        friendsFedKey?.let { prefs().edit().remove(it).apply() }
         resetLists()
         handle = null
         token = null
@@ -352,7 +390,7 @@ object KodaCloud {
 
     /** Creates an account with this device as its first. Returns the 24 recovery words, shown once. */
     suspend fun createAccount(server: String): String = withContext(confined) {
-        openActiveProfile()
+        settleOnActiveProfile()
         val origin = origin(server)
         val created = CloudCore.call(
             "account.create", "origin" to origin, "now_ms" to CloudCore.nowMs,
@@ -432,6 +470,23 @@ object KodaCloud {
 
     /** Reads the chain links after this device's head, then the key updates they bring (keys.md). */
     internal suspend fun fetchChain(account: Long, origin: String, token: String) {
+        val before = chainHead(account)
+        try {
+            readChain(account, origin, token)
+        } finally {
+            // Friends' groups follow the account's devices: new links and new
+            // keys are theirs to act on, whether or not all of it arrived.
+            if (account == handle && chainHead(account) != before) CloudFriends.wake("chain")
+        }
+    }
+
+    /** How far this device has read the chain and the key updates, to tell whether a fetch moved them. */
+    private fun chainHead(account: Long): String = runCatching {
+        CloudCore.call("account.chain_after", "account" to account).opt("after").toString() + "/" +
+            CloudCore.call("account.key_updates_after", "account" to account).opt("after").toString()
+    }.getOrDefault("")
+
+    private suspend fun readChain(account: Long, origin: String, token: String) {
         val http = CloudHttp(origin)
         while (true) {
             val after = CloudCore.call("account.chain_after", "account" to account)
@@ -503,11 +558,17 @@ object KodaCloud {
             val http = CloudHttp(origin)
             fetchChain(account, origin, token)
             readStatus(origin)
+            // Open before the pull: friends' ops are the client's to take as they arrive.
+            val friendsOpen = CloudFriends.awaitOpen(account)
             if (rotationKey?.let { prefs().getBoolean(it, false) } == true) rotateEpoch(account, http, token)
             if (CloudCore.call("account.cursor", "account" to account).optString("cursor").isEmpty()) {
                 // A device's first sync: restore what snapshots hold before reading ops.
                 restoreSnapshots(account, http, token)
+            } else if (friendsOpen && friendsFedKey?.let { prefs().getBoolean(it, false) } == false) {
+                // Friends came to this server or this app after the device's first sync.
+                restoreSnapshot(account, http, token, FRIENDS)
             }
+            if (friendsOpen) friendsFedKey?.let { prefs().edit().putBoolean(it, true).apply() }
             ownPlaylists()?.let { lists -> startOwnPlaylists(account, http, token, lists) }
             writeChanges(account)
             push(account, http, token, origin)
@@ -606,9 +667,9 @@ object KodaCloud {
     private fun libraryState(): Map<String, Map<String, String>> {
         val likes = mirror.values("likes")
         return CloudLibrary.state(
-            LikedSongsRepository(app).likedSongs.value,
-            PlaylistRepository(app).userPlaylists.value,
-            SavedPlaylistsRepository(app).savedPlaylists.value,
+            LikedSongsRepository(app, profile).likedSongs.value,
+            PlaylistRepository(app, profile).userPlaylists.value,
+            SavedPlaylistsRepository(app, profile).savedPlaylists.value,
             OfflineKeeper.marks.value,
         ) { likes[it] }
     }
@@ -624,7 +685,7 @@ object KodaCloud {
     private fun feedSaved() {
         val key = savedFedKey ?: return
         if (prefs().getBoolean(key, false)) return
-        val saved = SavedPlaylistsRepository(app)
+        val saved = SavedPlaylistsRepository(app, profile)
         for ((k, value) in mirror.values("likes")) {
             if (!CloudLibrary.isSavedKey(k)) continue
             val item = CloudLibrary.savedFrom(k, value) ?: continue
@@ -647,9 +708,8 @@ object KodaCloud {
             mirror.set(change.collection, change.key, version, change.value)
         }
         ownPlaylists()?.let { lists -> editLists(account, lists) }
-        if (ProfileManager.activeProfileId(app) != profile) return
-        writeProfileName(account)
-        val plays = StatsRepository(app).loadHistory()
+        if (ProfileManager.activeProfileId(app) == profile) writeProfileName(account)
+        val plays = StatsRepository(app, profile).loadHistory()
         for ((key, value) in history.unsent(plays)) {
             val version = write(account, "history", key, value) ?: continue
             history.apply(key, value, version)
@@ -670,7 +730,9 @@ object KodaCloud {
     }
 
     /** Plays the listener removed here become clears, so they go on every device. */
-    private fun historyRemoved(removal: HistorySync.Removal) {
+    private suspend fun historyRemoved(removal: HistorySync.Removal) {
+        if (removal.profileId != profile) settleOnActiveProfile()
+        if (removal.profileId != profile) return
         val account = handle ?: return
         if (_state.value.isRemoved) return
         val key = CloudHistory.clearKey(removal.from, removal.to, removal.songId)
@@ -750,10 +812,16 @@ object KodaCloud {
                 }
             }
         }
+        val friends = JSONArray()
+        for (i in 0 until changes.length()) {
+            changes.optJSONObject(i)?.takeIf { it.optString("collection") == FRIENDS }?.let(friends::put)
+        }
+        if (friends.length() > 0) handle?.let { CloudFriends.apply(it, friends) }
         val items = LinkedHashMap<String, MutableList<CloudLibrary.Item>>()
         for (i in 0 until changes.length()) {
             val change = changes.optJSONObject(i) ?: continue
-            val collection = change.optString("collection").takeIf { it.isNotEmpty() } ?: continue
+            // Friends are the client's to merge, above.
+            val collection = change.optString("collection").takeIf { it.isNotEmpty() && it != FRIENDS } ?: continue
             val bytes = change.optString("change").takeIf { it.isNotEmpty() }?.let { CloudCore.unb64(it) } ?: continue
             val (key, value) = CloudLibrary.read(bytes) ?: continue
             items.getOrPut(collection) { ArrayList() } += CloudLibrary.Item(key, value, CloudLibrary.Version.ofOp(change))
@@ -808,7 +876,7 @@ object KodaCloud {
                 if (CloudLibrary.isSavedKey(key)) return applySaved(key, value)
                 if (!key.startsWith("song:")) return false
                 val id = key.removePrefix("song:")
-                val liked = LikedSongsRepository(app)
+                val liked = LikedSongsRepository(app, profile)
                 if (value == null) {
                     if (liked.isLiked(id)) liked.unlikeSong(id)
                 } else {
@@ -818,7 +886,7 @@ object KodaCloud {
                 }
             }
             "playlists" -> {
-                val playlists = PlaylistRepository(app)
+                val playlists = PlaylistRepository(app, profile)
                 val existing = playlists.userPlaylists.value.find { CloudLibrary.canonicalUuid(it.id) == key }
                 if (value == null) {
                     existing?.let { playlists.deletePlaylist(it.id) }
@@ -846,7 +914,7 @@ object KodaCloud {
 
     /** A saved album or YouTube playlist from another device, or its removal. */
     private fun applySaved(key: String, value: String?): Boolean {
-        val saved = SavedPlaylistsRepository(app)
+        val saved = SavedPlaylistsRepository(app, profile)
         val existing = saved.savedPlaylists.value.firstOrNull { OfflineKeeper.savedKey(it) == key }
         if (value == null) {
             existing?.let { saved.remove(it.id) }
@@ -865,7 +933,7 @@ object KodaCloud {
      * after this pull, writes its removal, as every device does.
      */
     private fun applyKeepOffline(items: List<CloudLibrary.Item>) {
-        val saved = SavedPlaylistsRepository(app).savedPlaylists.value.mapNotNullTo(HashSet()) { OfflineKeeper.savedKey(it) }
+        val saved = SavedPlaylistsRepository(app, profile).savedPlaylists.value.mapNotNullTo(HashSet()) { OfflineKeeper.savedKey(it) }
         for (item in items) {
             val known = mirror.version(KEEP_OFFLINE, item.key)
             if (known != null && known >= item.version) continue
@@ -898,8 +966,7 @@ object KodaCloud {
         }
         if (plays.isEmpty() && clears.isEmpty()) return
         historyChanged = true
-        if (ProfileManager.activeProfileId(app) != profile) return
-        val stats = StatsRepository(app)
+        val stats = StatsRepository(app, profile)
         for (clear in clears) stats.applySyncedClear(clear.from, clear.to, clear.song)
         stats.mergeSynced(plays.filter { history.isShown(it.songId, it.at) }.mapNotNull { it.toEntry() })
     }
@@ -917,11 +984,15 @@ object KodaCloud {
     private suspend fun readStatus(origin: String) {
         if (_state.value.collections != null && System.currentTimeMillis() - statusReadMs < 15 * 60_000L) return
         try {
-            val body = CloudHttp(origin).send("GET", "/v1/status")
-            val listed = CloudCore.strings(JSONObject(String(body)).optJSONArray("collections")).filter { it.isNotEmpty() }.toSet()
+            val status = JSONObject(String(CloudHttp(origin).send("GET", "/v1/status")))
+            val listed = CloudCore.strings(status.optJSONArray("collections")).filter { it.isNotEmpty() }.toSet()
+            val friends = status.optJSONObject("features")?.optBoolean("friends") == true
             statusReadMs = System.currentTimeMillis()
-            prefs().edit().putString("collections_$origin", org.json.JSONArray(listed.toList()).toString()).apply()
-            _state.update { it.copy(collections = listed) }
+            prefs().edit()
+                .putString("collections_$origin", org.json.JSONArray(listed.toList()).toString())
+                .putBoolean("friends_$origin", friends)
+                .apply()
+            _state.update { it.copy(collections = listed, serverHasFriends = friends) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -935,6 +1006,14 @@ object KodaCloud {
         return runCatching { CloudCore.strings(org.json.JSONArray(text)).toSet() }.getOrNull()
     }
 
+    /** What the server last said about running friends, so they are there at once after a restart. */
+    private fun savedFriends(origin: String?): Boolean = origin?.let { prefs().getBoolean("friends_$it", false) } == true
+
+    private const val FRIENDS = "friends"
+
+    /** Set once this device asked for the `friends` snapshot, which an earlier version never did. */
+    private val friendsFedKey: String? get() = profile?.let { "friends_fed_$it" }
+
     /** Whether the server lists [collection] in `GET /v1/status`. */
     internal fun serverKeeps(collection: String): Boolean = _state.value.collections?.contains(collection) == true
 
@@ -944,6 +1023,7 @@ object KodaCloud {
             listOfNotNull(
                 OWN_PLAYLISTS.takeIf { serverKeeps(it) }, "inbox".takeIf { serverKeeps(it) },
                 KEEP_OFFLINE.takeIf { serverKeeps(it) },
+                FRIENDS.takeIf { serverKeeps(it) && CloudFriends.state.value.isOpen },
             )
 
     // MARK: Send to device
@@ -961,7 +1041,7 @@ object KodaCloud {
      * mode, or a server that doesn't list `inbox`.
      */
     internal suspend fun sendToInbox(to: String, action: String, item: JSONObject): Boolean = withContext(confined) {
-        openActiveProfile()
+        settleOnActiveProfile()
         val account = handle ?: return@withContext false
         val origin = origin ?: return@withContext false
         if (_state.value.isRemoved || ThemePreferences.isLocalOnly(app)) return@withContext false
@@ -1045,7 +1125,8 @@ object KodaCloud {
                     if (collection == OWN_PLAYLISTS) applyLists(lists, CloudCore.strings(changed.optJSONArray("changed")))
                 }
             }
-            if (collection != OWN_PLAYLISTS) body?.let { CloudLibrary.readSnapshot(it) }?.let { apply(it, collection) }
+            if (collection == FRIENDS) body?.let { CloudFriends.applySnapshot(account, it) }
+            else if (collection != OWN_PLAYLISTS) body?.let { CloudLibrary.readSnapshot(it) }?.let { apply(it, collection) }
             save()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1070,6 +1151,8 @@ object KodaCloud {
                 ownPlaylists()?.let { lists ->
                     runCatching { CloudCore.bytes(CloudCore.call("playlists.snapshot", "playlists" to lists, "collection" to collection), "body") }.getOrNull()
                 }?.takeIf { CloudLibrary.readSnapshot(it)?.isNotEmpty() == true }
+            } else if (collection == FRIENDS) {
+                CloudFriends.snapshot(account).takeIf { serverKeeps(FRIENDS) }
             } else {
                 items.takeIf { it.isNotEmpty() }?.let { CloudLibrary.snapshot(it) }
             }
@@ -1210,7 +1293,7 @@ object KodaCloud {
      * with the old keys reads nothing from now on.
      */
     suspend fun recover(server: String, words: String) = withContext(confined) {
-        openActiveProfile()
+        settleOnActiveProfile()
         val origin = origin(server)
         val http = CloudHttp(origin)
         val started = CloudCore.call("recovery.start", "origin" to origin, "words" to words)
@@ -1368,7 +1451,7 @@ object KodaCloud {
         }
         if (editLists(account, lists)) wrote = true
         // What this device has now: a playlist missing from here later was deleted here.
-        val here = PlaylistRepository(app).userPlaylists.value.mapNotNull { CloudLibrary.canonicalUuid(it.id) }.toSet()
+        val here = PlaylistRepository(app, profile).userPlaylists.value.mapNotNull { CloudLibrary.canonicalUuid(it.id) }.toSet()
         listsKnownKey?.let { prefs().edit().putStringSet(it, here).apply() }
         save()
         return wrote
@@ -1377,7 +1460,7 @@ object KodaCloud {
     /** Shows the merged playlists [ids] here as the client reads them: changed, added or deleted. */
     private suspend fun applyLists(lists: Long, ids: List<String>, takeOffline: Boolean = true) {
         if (ids.isEmpty()) return
-        val repo = PlaylistRepository(app)
+        val repo = PlaylistRepository(app, profile)
         for (id in ids) {
             val existing = repo.userPlaylists.value.find { CloudLibrary.canonicalUuid(it.id) == id }
             val shown = runCatching { CloudCore.call("playlists.get", "playlists" to lists, "id" to id).optJSONObject("playlist") }
@@ -1415,7 +1498,7 @@ object KodaCloud {
         for (i in 0 until all.length()) all.optJSONObject(i)?.let { shown[it.optString("id")] = it }
         val out = ArrayList<Pair<String, JSONObject?>>()
         val here = HashSet<String>()
-        for (p in PlaylistRepository(app).userPlaylists.value) {
+        for (p in PlaylistRepository(app, profile).userPlaylists.value) {
             val id = CloudLibrary.canonicalUuid(p.id) ?: continue
             here += id
             val current = shown[id]
@@ -1462,7 +1545,7 @@ object KodaCloud {
         val key = ownOfflineFedKey ?: return
         if (prefs().getBoolean(key, false)) return
         val all = runCatching { CloudCore.call("playlists.list", "playlists" to lists).optJSONArray("playlists") }.getOrNull() ?: return
-        val here = PlaylistRepository(app).userPlaylists.value
+        val here = PlaylistRepository(app, profile).userPlaylists.value
         for (i in 0 until all.length()) {
             val p = all.optJSONObject(i) ?: continue
             if (!p.optBoolean("offline")) continue
@@ -1644,6 +1727,30 @@ object KodaCloud {
 
     /** A session token for the live connection's hello, signing in when the last is near its end. */
     internal suspend fun liveSession(origin: String): String = withContext(confined) { session(origin) }
+
+    /** A new session in place of [stale], which the server refused; the one already made since, if there is one. */
+    internal suspend fun freshSession(origin: String, stale: String): String = withContext(confined) {
+        if (token?.first == stale) token = null
+        session(origin)
+    }
+
+    /**
+     * The profile whose [account] is open and the file its friends live in;
+     * null when it closed meanwhile.
+     */
+    internal suspend fun friendsStore(account: Long): Pair<String, File>? = withContext(confined) {
+        val owner = profile?.takeIf { handle == account } ?: return@withContext null
+        friendsFile?.let { owner to it }
+    }
+
+    /** The friends loop may have written ops of its own: sync them soon. */
+    internal fun pushSoonIfPending() {
+        scope.launch {
+            val account = handle ?: return@launch
+            val pending = runCatching { CloudCore.call("account.info", "account" to account).optInt("pending") }.getOrDefault(0)
+            if (pending > 0 && !_state.value.isSyncing) syncSoon(1_000)
+        }
+    }
 
     /** The server ended the session early (the live connection's `bye`): sign in afresh next time. */
     internal fun dropSession() {

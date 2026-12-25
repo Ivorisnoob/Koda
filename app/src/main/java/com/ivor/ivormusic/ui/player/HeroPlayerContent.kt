@@ -210,7 +210,7 @@ fun HeroPlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(field)
+            .stageGround(field)
     ) {
         Crossfade(targetState = showQueue, label = "HeroQueueTransition") { queueVisible ->
             if (queueVisible) {
@@ -242,6 +242,7 @@ fun HeroPlayerSheetContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .stageFade()
                                 .captureAs("hero.art", 0) {
                                     captureBlock(LayoutBlockKind.COVER, LayoutSkin.HERO) {
                                         copy(shape = BlockShape.SQUARE, action = LayoutAction.PLAY_PAUSE)
@@ -640,7 +641,8 @@ internal fun HeroArtwork(
                 contentDescription = "Album Art",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                motionEligible = motionEligible
+                motionEligible = motionEligible,
+                tall = true
             )
         } else {
             Icon(
@@ -713,7 +715,8 @@ internal fun HeroTitle(
                     minFontSize = 22.sp,
                     maxFontSize = 40.sp,
                     stepSize = 2.sp
-                )
+                ),
+                modifier = Modifier.songTitleHold()
             )
         }
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) }

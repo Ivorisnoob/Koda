@@ -13,6 +13,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.ivor.ivormusic.cloud.CloudLive
+import com.ivor.ivormusic.cloud.CloudRoom
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.data.MusicQueueItem
@@ -25,6 +27,8 @@ import com.ivor.ivormusic.data.LyricsResult
 import com.ivor.ivormusic.ui.lyricsshare.LyricsShareRequest
 import com.ivor.ivormusic.service.MusicService
 import com.ivor.ivormusic.service.EXTRA_QUEUE_ITEM_ID
+import com.ivor.ivormusic.service.queueItemId
+import com.ivor.ivormusic.service.toMusicQueueItem
 import com.ivor.ivormusic.service.toPlaybackMediaItem
 import com.ivor.ivormusic.service.toQueueSong
 import kotlinx.coroutines.delay
@@ -649,6 +653,8 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    // A room put a song on: that is the player being used again.
+                    if (CloudRoom.isFollowing(video = false)) isPlayerCleared = false
                     // If we just cleared the player, don't restore from this callback
                     if (isPlayerCleared) {
                         KLog.d("PlayerViewModel", "Ignoring media transition - player was cleared")
@@ -751,7 +757,8 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
                         val currentIndex = controller?.currentMediaItemIndex ?: 0
                         val songsLeft = totalItems - currentIndex - 1
 
-                        if (songsLeft < 5 && !_isLoadingMore.value &&
+                        // A room's queue is everyone's; nothing is added to it unasked.
+                        if (songsLeft < 5 && !_isLoadingMore.value && !CloudRoom.isFollowing(video = false) &&
                             themePreferences.isAutoLoadQueueEnabled()
                         ) {
                              KLog.d("PlayerViewModel", "Auto-Queue: $songsLeft songs left, loading more...")
@@ -915,6 +922,11 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         playQueueAtPosition(songs, startSong, 0L)
     }
 
+    /** [playQueue] from a row rather than a song, for a list that may hold the same song twice. */
+    fun playQueueFrom(songs: List<Song>, startIndex: Int) {
+        playQueueItems(songs.map { MusicQueueItem(song = it) }, startIndex)
+    }
+
     /**
      * Play [songs] starting [startSong] at [startPositionMs] - the entry point
      * for handing playback over from another pipeline (video mode's "Listen
@@ -960,6 +972,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
 
         val playbackQueue = queue
         val safeStartIndex = startIndex.coerceIn(playbackQueue.indices)
+        if (roomTakesPlay(playbackQueue, safeStartIndex, startPositionMs)) return
 
         // Reset cleared flag - user is actively playing
         isPlayerCleared = false
@@ -1007,6 +1020,31 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         }
     }
     
+    /**
+     * In a friend's room, playing something is a request to the host, or a
+     * reason to leave the room first (see [CloudRoom.takes]).
+     */
+    private fun roomTakesPlay(queue: List<MusicQueueItem>, startIndex: Int, startPositionMs: Long): Boolean {
+        val start = queue[startIndex].song
+        val items = if (CloudLive.SendItem.of(start) == null) emptyList()
+        else queue.drop(startIndex).take(20).mapNotNull { CloudLive.SendItem.of(it.song)?.copy(kind = "song") }
+        return CloudRoom.takes(
+            CloudRoom.Ask.PlayThis(items, start.title) { playQueueItems(queue, startIndex, startPositionMs) },
+            video = false,
+        )
+    }
+
+    /** A queue edit in a friend's room, which is the host's to make; true when the room took it. */
+    private fun roomTakes(ask: CloudRoom.Ask): Boolean = CloudRoom.takes(ask, video = false)
+
+    private fun roomTakesSongs(songs: List<Song>, playNext: Boolean): Boolean {
+        if (!CloudRoom.isFollowing(video = false)) return false
+        val items = songs.mapNotNull { CloudLive.SendItem.of(it)?.copy(kind = "song") }
+        // Files only this phone has: nothing to ask the host for.
+        if (items.isEmpty()) return true
+        return roomTakes(CloudRoom.Ask.Add(items, playNext))
+    }
+
     /** Related lists already fetched this session, by song id; see [relatedSongsFor]. */
     private val relatedSongsCache = object : LinkedHashMap<String, List<Song>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Song>>?) = size > 24
@@ -1052,6 +1090,8 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         }
 
         playQueue(listOf(song))
+        // The room has it: no radio grows here.
+        if (CloudRoom.isFollowing(video = false)) return
 
         radioJob?.cancel()
         // Claim the auto-queue slot synchronously: the media-item transition
@@ -1097,23 +1137,6 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         }
     }
 
-    /**
-     * Jump to a song that is already in the queue without rebuilding the
-     * player's timeline, so buffered and prefetched data is kept.
-     * Falls back to [playQueue] if the song isn't in the queue.
-     */
-    fun skipToSong(song: Song) {
-        val queue = _currentQueue.value
-        val index = queue.indexOfFirst { it.song === song }
-            .takeIf { it >= 0 }
-            ?: queue.indexOfFirst { it.song.id == song.id }
-        if (index < 0) {
-            playQueue(listOf(song), song)
-            return
-        }
-        skipToQueueItem(index)
-    }
-
     /** Jump to one exact queue occurrence, even when its song appears twice. */
     fun skipToQueueItem(queueItemId: String) {
         val index = _currentQueue.value.indexOfFirst { it.id == queueItemId }
@@ -1126,6 +1149,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     fun skipToQueueItem(index: Int) {
         val queue = _currentQueue.value
         val queueItem = queue.getOrNull(index) ?: return
+        if (queueItem.id != _currentQueueItemId.value && roomTakes(CloudRoom.Ask.SkipTo(queueItem.id))) return
         val song = queueItem.song
         val player = controller
         if (player == null) {
@@ -1228,6 +1252,8 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
      */
     private fun appendToQueue(songs: List<Song>, queuedByUser: Boolean) {
         if (songs.isEmpty()) return
+        if (!queuedByUser && CloudRoom.isFollowing(video = false)) return
+        if (queuedByUser && roomTakesSongs(songs, playNext = false)) return
         // The app's own top-ups never refill a player the listener dismissed.
         if (!queuedByUser && isPlayerCleared) return
 
@@ -1265,7 +1291,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
      * quietly building a queue nobody asked to hear.
      */
     fun playNext(songs: List<Song>) {
-        if (songs.isEmpty()) return
+        if (songs.isEmpty() || roomTakesSongs(songs, playNext = true)) return
         val currentList = _currentQueue.value
         if (currentList.isEmpty() || _currentSong.value == null) {
             playQueue(songs)
@@ -1302,6 +1328,10 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     private fun followTimelineOrder() {
         val player = controller ?: return
         val queue = _currentQueue.value
+        if (CloudRoom.isInRoom) {
+            takeTimeline(player)
+            return
+        }
         if (player.mediaItemCount != queue.size || queue.size < 2) return
         val byId = queue.associateBy { it.id }
         if (byId.size != queue.size) return
@@ -1311,6 +1341,22 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
             ordered += byId[id] ?: return
         }
         if (ordered != queue) _currentQueue.value = ordered
+    }
+
+    /**
+     * In a room the service edits the queue as well: the host's, for what
+     * friends add, and a follower's, which is the room's. The timeline is then
+     * the one that says what is lined up. An edit made here is in it by the
+     * time it reports a change, since a controller shows its own at once.
+     */
+    private fun takeTimeline(player: Player) {
+        if (isPlayerCleared && !CloudRoom.isFollowing(video = false)) return
+        val known = _currentQueue.value.associateBy { it.id }
+        val rows = (0 until player.mediaItemCount).mapNotNull { index ->
+            val row = player.getMediaItemAt(index)
+            row.queueItemId?.let(known::get) ?: row.toMusicQueueItem()
+        }
+        if (rows.isNotEmpty() && rows.map { it.id } != _currentQueue.value.map { it.id }) _currentQueue.value = rows
     }
 
     /** Where the playing song sits in [_currentQueue], or 0 if it is not in it. */
@@ -1351,6 +1397,8 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val currentList = _currentQueue.value
         if (fromIndex !in currentList.indices || toIndex !in currentList.indices || fromIndex == toIndex) return
+        val upcoming = (toIndex - currentIndexInQueue() - 1).coerceAtLeast(0)
+        if (roomTakes(CloudRoom.Ask.Move(currentList[fromIndex].id, upcoming))) return
 
         val agrees = timelineAgreesAt(fromIndex)
 
@@ -1379,6 +1427,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         val currentList = _currentQueue.value
         if (index !in currentList.indices) return
         if (currentList.size <= 1) return
+        if (roomTakes(CloudRoom.Ask.Remove(currentList[index].id))) return
 
         val agrees = timelineAgreesAt(index)
         lastQueueRemoval = QueueRemoval(currentList[index], index)
@@ -1426,6 +1475,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         queueItem.toPlaybackMediaItem()
 
     fun togglePlayPause() {
+        if (roomTakes(CloudRoom.Ask.Toggle)) return
         controller?.let {
             if (it.isPlaying) {
                 it.pause()
@@ -1441,6 +1491,11 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
      * resolving after a video started does not begin playing over it.
      */
     fun pause() {
+        // Standing down for a video or a call is this phone's pause, not the room's.
+        if (CloudRoom.isFollowing(video = false)) {
+            CloudRoom.pauseHere()
+            return
+        }
         controller?.pause()
     }
 
@@ -1449,6 +1504,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     }
 
     fun setShuffleEnabled(enabled: Boolean) {
+        if (CloudRoom.isFollowing(video = false)) return
         val ctrl = controller
         if (ctrl == null) {
             // Nothing to write to yet. Remembered rather than dropped, because
@@ -1489,6 +1545,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     }
 
     fun toggleRepeat() {
+        if (CloudRoom.isFollowing(video = false)) return
         controller?.let {
             val nextMode = when (it.repeatMode) {
                 Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -1501,6 +1558,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     }
 
     fun seekTo(position: Long) {
+        if (roomTakes(CloudRoom.Ask.Seek(position))) return
         controller?.seekTo(position)
         _progress.value = position
     }
@@ -1593,6 +1651,8 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
      *   written to preferences once when the gesture ends.
      */
     fun setPlaybackSpeed(speed: Float, persist: Boolean = true) {
+        // One speed for everyone while in a room.
+        if (CloudRoom.isInRoom) return
         val bounded = speed.coerceIn(
             ThemePreferences.MIN_PLAYBACK_SPEED,
             ThemePreferences.MAX_PLAYBACK_SPEED,
@@ -1663,6 +1723,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     }
 
     fun skipToNext() {
+        if (roomTakes(CloudRoom.Ask.Next)) return
         controller?.let { player ->
             if (!player.hasNextMediaItem()) {
                 // FALLBACK: The player might not have the full queue loaded yet.
@@ -1681,7 +1742,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     }
 
     fun skipToPrevious() {
-        if (controller == null) return
+        if (controller == null || roomTakes(CloudRoom.Ask.Previous)) return
         sendSkipCommand(MusicService.CMD_SKIP_PREVIOUS)
     }
 
@@ -1734,13 +1795,6 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         // Liked Songs list needs it to display YouTube songs without a login.
         val isNowLiked = likedSongsRepository.toggleLike(song)
         _isCurrentSongLiked.value = isNowLiked
-    }
-
-    /**
-     * Check if a specific song is liked.
-     */
-    fun isSongLiked(songId: String): Boolean {
-        return likedSongsRepository.isLiked(songId)
     }
 
     /**
@@ -2085,18 +2139,6 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         }
     }
 
-    fun addToPlaylist(playlistId: String, song: Song? = _currentSong.value) {
-        if (song == null) return
-        viewModelScope.launch {
-            val isLocal = playlistRepository.userPlaylists.value.any { it.id == playlistId }
-            if (isLocal) {
-                playlistRepository.addSongToPlaylist(playlistId, song)
-            } else if (song.source == com.ivor.ivormusic.data.SongSource.YOUTUBE) {
-                // YouTube playlist target: the song id is the videoId
-                youTubeRepository.addToYouTubePlaylist(playlistId, song.id, music = true)
-            }
-        }
-    }
     
     /**
      * Clear the current player state, stop playback, and dismiss the mini player.
@@ -2105,6 +2147,9 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     fun clearPlayer() {
         // Set flag BEFORE clearing to prevent listener from restoring
         isPlayerCleared = true
+        // Put away, not left: the room waits until they join in again.
+        val inRoom = CloudRoom.isFollowing(video = false)
+        if (inRoom) CloudRoom.putAway()
         pendingPlayRequest = null
 
         // A radio or auto-queue fetch still in flight would otherwise land
@@ -2115,7 +2160,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         loadMoreJob?.cancel()
         _isLoadingMore.value = false
 
-        controller?.let { player ->
+        controller?.takeIf { !inRoom }?.let { player ->
             player.stop()
             player.clearMediaItems()
         }
@@ -2159,9 +2204,6 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         themePreferences.setMaxCacheSizeMb(sizeMb)
     }
     
-    fun toggleCrossfade() {
-        themePreferences.toggleCrossfadeEnabled()
-    }
     
     fun setCrossfadeDuration(durationMs: Int) {
         themePreferences.setCrossfadeDuration(durationMs)

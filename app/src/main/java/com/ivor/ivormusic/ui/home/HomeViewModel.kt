@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import com.ivor.ivormusic.data.withLibraryCovers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.launch
+import coil3.request.allowHardware
 
 internal const val BROWSE_HOME = "FEmusic_home"
 internal const val BROWSE_EXPLORE = "FEmusic_explore"
@@ -713,9 +714,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val hiddenPlaylists: StateFlow<List<com.ivor.ivormusic.data.HiddenPlaylist>> =
         hiddenPlaylistsRepository.hiddenPlaylists
 
-    fun isPlaylistHidden(playlistId: String?): Boolean =
-        hiddenPlaylistsRepository.isHidden(playlistId)
-
     /**
      * Stop showing [playlist] in Koda. Local only - nothing is unsubscribed,
      * unfollowed or deleted, and the playlist is still reachable by link or
@@ -813,8 +811,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         saved.map { it.id }.toSet()
     }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptySet())
 
-    fun isPlaylistSaved(playlistId: String?): Boolean = savedPlaylistsRepository.isSaved(playlistId)
-
     /**
      * Keep or drop [playlist]. Returns the state after the toggle.
      *
@@ -866,6 +862,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val downloadedVideos = downloadRepository.downloadedVideos
     val downloadingIds = downloadRepository.downloadingIds
     val downloadProgress = downloadRepository.downloadProgress
+
+    /**
+     * Every song a device play in the history can be: the scanned library, and
+     * Koda's own downloads, which play as device songs under their YouTube id.
+     */
+    val historySongs: StateFlow<List<Song>> = combine(songs, downloadedSongs) { device, downloads -> device + downloads }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), songs.value + downloadedSongs.value)
 
     // Recently played (from the local play history)
     private val _recentlyPlayed = MutableStateFlow<List<Song>>(emptyList())
@@ -1028,11 +1031,45 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The play history, newest first, with covers for songs the folder scan found. */
+    private suspend fun historyWithCovers(): List<com.ivor.ivormusic.data.PlayHistoryEntry> =
+        statsRepository.loadHistory()
+            .withLibraryCovers(com.ivor.ivormusic.data.libraryCovers(_songs.value))
+
+    /** Null for a device file that is no longer in the library: it has nothing to play. */
+    private fun mostPlayedSongs(
+        entries: List<com.ivor.ivormusic.data.PlayHistoryEntry>,
+    ): List<Song> {
+        val localSongs = (_songs.value + downloadedSongs.value).associateBy { it.id }
+        return entries.mapNotNull { entry ->
+            if (entry.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
+                localSongs[entry.songId]
+            } else {
+                Song.fromYouTube(
+                    videoId = entry.songId,
+                    title = entry.title,
+                    artist = entry.artist,
+                    album = entry.album,
+                    duration = entry.duration,
+                    thumbnailUrl = entry.thumbnailUrl
+                ).copy(albumId = entry.albumId)
+            }
+        }
+    }
+
+    // The Home shelves cut from the history, at the length their own pages show.
+    suspend fun allMostPlayed(): List<Song> =
+        mostPlayedSongs(speedDialFrom(historyWithCovers(), System.currentTimeMillis(), limit = SHELF_PAGE_ITEMS))
+
+    suspend fun allRecentAlbums(): List<RecentAlbum> =
+        recentAlbumsFrom(historyWithCovers(), limit = SHELF_PAGE_ITEMS)
+
+    suspend fun allTopArtists(): List<TopArtist> =
+        topArtistsFrom(historyWithCovers(), System.currentTimeMillis(), limit = SHELF_PAGE_ITEMS)
+
     fun refreshRecentlyPlayed(limit: Int = 15): kotlinx.coroutines.Job =
         viewModelScope.launch {
-            // Songs found by the folder scan keep no cover in history, so it comes from the library.
-            val history = statsRepository.loadHistory() // newest first
-                .withLibraryCovers(com.ivor.ivormusic.data.libraryCovers(_songs.value))
+            val history = historyWithCovers()
             _playCounts.value = history.groupingBy { it.songId }.eachCount()
             _recentAlbums.value = recentAlbumsFrom(history)
             _weekListening.value = weekListeningFrom(history, System.currentTimeMillis())
@@ -1041,21 +1078,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _topArtists.value = artists
                 loadArtistPhotos(artists)
             }
-            val localSongs = _songs.value
-            _speedDial.value = speedDialFrom(history, System.currentTimeMillis()).mapNotNull { entry ->
-                if (entry.source == com.ivor.ivormusic.data.SongSource.LOCAL) {
-                    localSongs.find { it.id == entry.songId }
-                } else {
-                    Song.fromYouTube(
-                        videoId = entry.songId,
-                        title = entry.title,
-                        artist = entry.artist,
-                        album = entry.album,
-                        duration = entry.duration,
-                        thumbnailUrl = entry.thumbnailUrl
-                    ).copy(albumId = entry.albumId)
-                }
-            }
+            val localSongs = _songs.value + downloadedSongs.value
+            _speedDial.value = mostPlayedSongs(speedDialFrom(history, System.currentTimeMillis()))
             val seen = mutableSetOf<String>()
             val recents = mutableListOf<Song>()
             for (entry in history) {
@@ -3478,11 +3502,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSongs(excludedFolders: Set<String> = emptySet(), manualScan: Boolean = false) {
-        lastDeviceScan = excludedFolders to manualScan
-        viewModelScope.launch {
+        val scan = excludedFolders to manualScan
+        // Home asks from two effects at launch; one scan answers both.
+        if (deviceScanJob?.isActive == true && lastDeviceScan == scan) return
+        lastDeviceScan = scan
+        deviceScanJob?.cancel()
+        deviceScanJob = viewModelScope.launch {
+            // A folder scan can take minutes the first time, so what the last
+            // one found is on screen while this one looks for changes.
+            if (manualScan && _songs.value.isEmpty()) {
+                val known = localRepository.lastManualScan(excludedFolders)
+                if (known.isNotEmpty()) _songs.value = known
+            }
             _songs.value = localRepository.getSongs(excludedFolders, manualScan)
         }
     }
+
+    private var deviceScanJob: Job? = null
 
     /**
      * The folders and scan mode of the last device scan, so the Library's
@@ -4181,6 +4217,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val cached = exploreCache[topic]?.takeIf { !force && now - it.first < EXPLORE_TTL_MS }
         if (cached != null) {
             _explore.value = ExploreFeed(topic, cached.second)
+            exploreJob = viewModelScope.launch { fillExploreAvatars(topic, cached.second) }
             return
         }
         _explore.value = ExploreFeed(
@@ -4193,7 +4230,37 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (_explore.value?.topic != topic) return@launch
             if (videos.isNotEmpty()) exploreCache[topic] = android.os.SystemClock.elapsedRealtime() to videos
             _explore.value = ExploreFeed(topic, videos, isLoading = false, failed = videos.isEmpty())
+            fillExploreAvatars(topic, videos)
         }
+    }
+
+    /** Channel pictures looked up for Explore; a null is a lookup that found none. */
+    private val exploreAvatars = HashMap<String, String?>()
+
+    /**
+     * The Gaming page names its channels but sends no pictures, so they are
+     * looked up once its videos are showing. A browse per channel, so it is
+     * capped, remembered, and stands down while YouTube is rate limiting.
+     */
+    private suspend fun fillExploreAvatars(topic: com.ivor.ivormusic.data.ExploreTopic, videos: List<VideoItem>) {
+        val missing = videos.filter { it.channelIconUrl.isNullOrBlank() && !it.channelId.isNullOrBlank() }
+        if (missing.isEmpty()) return
+        localSubscriptions.value.forEach { channel ->
+            channel.avatarUrl?.takeIf { it.isNotBlank() }?.let { exploreAvatars[channel.channelId] = it }
+        }
+        val pending = missing.distinctBy { it.channelId }
+            .filter { it.channelId !in exploreAvatars }
+            .map { com.ivor.ivormusic.data.LocalSubscription(it.channelId.orEmpty(), it.channelName) }
+            .take(com.ivor.ivormusic.data.youtube.LocalSubscriptionFeed.PROFILE_BACKFILL_LIMIT)
+        if (pending.isNotEmpty() && !com.ivor.ivormusic.data.YouTubeRateLimit.isHeld()) {
+            val found = youtubeRepository.fetchMissingChannelProfiles(pending).associate { it.channelId to it.avatarUrl }
+            pending.forEach { exploreAvatars[it.channelId] = found[it.channelId] }
+        }
+        val filled = videos.map { video ->
+            if (video.channelIconUrl.isNullOrBlank()) video.copy(channelIconUrl = exploreAvatars[video.channelId]) else video
+        }
+        exploreCache[topic]?.let { exploreCache[topic] = it.first to filled }
+        _explore.value?.takeIf { it.topic == topic }?.let { _explore.value = it.copy(videos = filled) }
     }
 
     fun loadTrendingVideos() {
@@ -4243,10 +4310,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---------------- "Don't recommend this" ----------------
-
-    /** The most recent hide/block, for the app-wide undo snackbar. */
-    val lastNotInterested: StateFlow<com.ivor.ivormusic.data.NotInterestedRepository.UndoableAction?> =
-        notInterestedRepository.lastAction
 
     val hiddenVideos: StateFlow<List<com.ivor.ivormusic.data.NotInterestedRepository.HiddenVideo>> =
         notInterestedRepository.hiddenVideos
@@ -4466,10 +4529,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _historyVideos.value = emptyList()
         _lastHistoryRemoval.value = null
     }
-
-    /** True when this entry has already been taken out of history. */
-    fun isRemovedFromHistory(videoId: String): Boolean =
-        videoHistoryRepository.isRemoved(videoId)
 
     /** Library and refresh request one page only, irrespective of account age. */
     fun loadYouTubeHistory() {
@@ -4793,12 +4852,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Accent colors for a generated cover - see [playlistCoverSeeds]. */
     private fun coverSeedColors(): Pair<Int, Int>? = playlistCoverSeeds(getApplication())
 
-    fun createLocalPlaylist(name: String, description: String?) {
-        viewModelScope.launch {
-            playlistRepository.createPlaylist(name, description, coverSeedColors())
-        }
-    }
-
     /** Replace a local playlist's artwork with an image the user picked. */
     fun setLocalPlaylistCover(playlistId: String, source: android.net.Uri) {
         viewModelScope.launch {
@@ -4833,12 +4886,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         for (model in models) {
             if (tiles.size == 4) break
             val bitmap = try {
-                val request = coil.request.ImageRequest.Builder(app)
+                val request = coil3.request.ImageRequest.Builder(app)
                     .data(if (model is String) com.ivor.ivormusic.data.googleImageAtSize(model, 500) else model)
                     .allowHardware(false)
                     .size(500)
                     .build()
-                (coil.Coil.imageLoader(app).execute(request).drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                (coil3.SingletonImageLoader.get(app).execute(request).image as? coil3.BitmapImage)?.bitmap
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -4915,12 +4968,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val id = playlistRepository.createPlaylist(name, description, coverSeedColors())
         playlistRepository.replacePlaylistSongs(id, tracks)
         return id
-    }
-
-    fun addSongToLocalPlaylist(playlistId: String, song: Song) {
-        viewModelScope.launch {
-            playlistRepository.addSongToPlaylist(playlistId, song)
-        }
     }
 
     /**
@@ -5115,12 +5162,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun moveSongInLocalPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
-        viewModelScope.launch {
-            playlistRepository.moveSongInPlaylist(playlistId, fromIndex, toIndex)
-        }
-    }
-
     /**
      * Looks up lengths for YouTube songs saved without one (added from lists
      * that carried none) and stores them. Capped per open; the rest fill in on
@@ -5216,12 +5257,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _dailyPlays = MutableStateFlow<Map<String, Int>>(emptyMap())
     val dailyPlays: StateFlow<Map<String, Int>> = _dailyPlays.asStateFlow()
 
-    // Recently played albums and artist pictures redraw once the library's covers arrive
-    // or change, since history holds none for songs found by the folder scan.
+    // Recently played, its albums and artist pictures redraw once the library arrives or
+    // changes: a device play is only shown when its song is found there, and history
+    // holds no cover for songs found by the folder scan.
     // Here, after statsRepository, so the first change never meets it uninitialised.
     init {
         viewModelScope.launch {
-            _songs.map { com.ivor.ivormusic.data.libraryCovers(it) }
+            combine(_songs, downloadedSongs, ::Pair)
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { refreshRecentlyPlayed() }
@@ -5255,7 +5297,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var playHistoryProfileId: String? = null
 
     private fun activeProfileIdNow(): String =
-        com.ivor.ivormusic.data.ProfileManager.requireActiveProfileId(getApplication())
+        com.ivor.ivormusic.data.ModeAccounts.musicProfileId(getApplication())
 
     fun loadPlayHistory() {
         viewModelScope.launch {

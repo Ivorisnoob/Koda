@@ -32,13 +32,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.request.ImageRequest
 import com.ivor.ivormusic.data.LocalVideo
 import com.ivor.ivormusic.data.LocalVideoThumbnail
 import com.ivor.ivormusic.data.VideoItem
 import kotlinx.coroutines.delay
+import coil3.request.crossfade
 
 /** Attempts after the first before the frame gives up and shows its failed state. */
 private const val THUMBNAIL_RETRIES = 2

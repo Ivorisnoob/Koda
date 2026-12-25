@@ -172,7 +172,7 @@ internal fun PlayerVisualizerBlock(modifier: Modifier = Modifier) {
  * are read once because neither needs to land mid-frame.
  */
 @Composable
-private fun rememberStillPreferred(): Boolean {
+internal fun rememberStillPreferred(): Boolean {
     val context = LocalContext.current
     return remember(context) {
         val noAnimation = runCatching {

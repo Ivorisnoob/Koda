@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Chế độ video cần internet. Tắt chế độ chỉ phát nội bộ trong Cài đặt để xem video.</string>
     <string name="local_only_video_search_subtitle">Tìm kiếm video cần internet. Tắt chế độ chỉ phát nội bộ trong Cài đặt để tìm video.</string>
     <string name="local_only_subscriptions_subtitle">Đăng ký kênh cần internet. Tắt chế độ chỉ phát nội bộ trong Cài đặt để xem.</string>
-    <string name="local_only_video_library_subtitle">Thư viện video cần internet. Tắt chế độ chỉ phát nội bộ trong Cài đặt để xem.</string>
     <string name="local_only_update_subtitle">Kiểm tra cập nhật cần internet. Tắt chế độ chỉ phát nội bộ trong Cài đặt để kiểm tra.</string>
 
     <string name="crash_dialog_title">Koda đã gặp lỗi ở lần trước</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Album gần đây</string>
     <string name="home_section_jump_back_in">Nghe tiếp</string>
-    <string name="your_mix_line1">Mix</string>
-    <string name="your_mix_line2">của bạn</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Hồ sơ</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Gợi ý nhanh</string>
     <string name="spotlight_your_playlists">Danh sách phát của bạn</string>
-    <string name="spotlight_from_your_library">Từ thư viện của bạn</string>
     <string name="spotlight_caption_liked">Từ các bài bạn đã thích</string>
     <string name="spotlight_caption_recent">Từ những gì bạn vừa nghe</string>
     <string name="shortcut_liked_songs">Bài hát đã thích</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Chuyển sang chế độ nhạc</string>
     <string name="cd_switch_to_video">Chuyển sang chế độ video</string>
-    <string name="cd_drag_to_reorder">Kéo để sắp xếp lại</string>
     <string name="cd_favorite">Yêu thích</string>
     <string name="cd_clear_search">Xóa từ tìm kiếm</string>
     <string name="queue_removed_snackbar">Đã xóa %1$s</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Không thể lưu</string>
     <string name="cd_in_this_playlist">Đã có trong danh sách này</string>
 
-    <string name="settings_section_you">Bạn</string>
-    <string name="settings_section_look_and_feel">Hiển thị</string>
-    <string name="settings_section_playback_and_content">Phát &amp; nội dung</string>
-    <string name="settings_section_system">Hệ thống</string>
     <string name="settings_section_about">Giới thiệu</string>
     <string name="settings_account">Tài khoản</string>
     <string name="settings_appearance">Hiển thị</string>
     <string name="settings_player">Trình phát</string>
     <string name="settings_playback_and_quality">Phát &amp; chất lượng</string>
-    <string name="settings_content_and_feeds">Nội dung &amp; luồng</string>
     <string name="settings_subscriptions">Đăng ký</string>
-    <string name="settings_storage_and_cache">Bộ nhớ &amp; bộ nhớ đệm</string>
     <string name="settings_notifications">Thông báo</string>
-    <string name="settings_local_library">Thư viện trên máy</string>
     <string name="settings_backup_and_restore">Sao lưu &amp; khôi phục</string>
-    <string name="settings_advanced">Nâng cao</string>
-    <string name="settings_advanced_value_xiaomi">Khuyên dùng trên máy này</string>
-    <string name="settings_advanced_value_other">Bản vá quét thư viện &amp; pin</string>
     <string name="settings_version_subtitle">Phiên bản %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Ưu tiên video HDR</string>
     <string name="sp_prefer_hdr_sub">Chỉ sử dụng HDR khi màn hình và bộ giải mã hỗ trợ</string>
@@ -153,7 +138,6 @@
     <string name="vpc_quality_standard">Tiêu chuẩn</string>
 
     <string name="profiles_title">Hồ sơ</string>
-    <string name="profiles_description">Đăng ký kênh và đề xuất đã ẩn được giữ riêng cho từng hồ sơ. Danh sách phát, bài đã thích và mục tải xuống dùng chung.</string>
     <string name="add_youtube_account">Thêm tài khoản YouTube</string>
     <string name="add_youtube_account_subtitle">Đăng nhập bằng tài khoản Google khác</string>
     <string name="add_device_profile">Thêm hồ sơ trên máy này</string>
@@ -195,7 +179,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube đang giới hạn yêu cầu từ mạng này. Thử lại sau một chút.</string>
 
     <string name="vhc_title">Trang chủ video</string>
-    <string name="vhc_summary">Nguồn cấp dữ liệu, các đích đến và thứ tự của chúng</string>
     <string name="vhc_feed_section">Nguồn cấp dữ liệu trang chủ</string>
     <string name="vhc_recommendations">Đề xuất và gợi ý</string>
     <string name="vhc_recommendations_sub">Tải video được đề xuất trên Trang chủ</string>
@@ -203,11 +186,8 @@
     <string name="vhc_navigation_hint">Ẩn mọi đích đến bạn không dùng. Ít nhất một mục vẫn hiển thị.</string>
     <string name="vhc_move_up">Di chuyển %1$s lên</string>
     <string name="vhc_move_down">Di chuyển %1$s xuống</string>
-    <string name="vh_recommendations_off">Đã tắt đề xuất</string>
-    <string name="vh_recommendations_off_sub">Shorts vẫn có thể xuất hiện ở đây khi được bật.</string>
     <string name="vp_resumed_from">Đã tiếp tục từ %1$s</string>
     <string name="vp_play_from_start">Phát từ đầu</string>
-    <string name="section_releases">Bản phát hành</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Chạm để nghe</string>
@@ -222,10 +202,6 @@
     <string name="widget_action_pause">Tạm dừng</string>
     <string name="widget_action_next">Tiếp theo</string>
     <string name="widget_action_previous">Trước đó</string>
-    <string name="widget_action_shuffle">Trộn</string>
-    <string name="widget_action_repeat">Lặp</string>
-    <string name="widget_action_repeat_one">Lặp một bài</string>
-    <string name="widget_action_repeat_all">Lặp tất cả</string>
     <string name="widget_nothing_up_next">Không có gì tiếp theo</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -240,7 +216,6 @@
     <string name="action_check_updates">Kiểm tra cập nhật</string>
     <string name="action_got_it">Đã hiểu</string>
     <string name="action_like">Thích</string>
-    <string name="action_refresh">Làm mới</string>
     <string name="spotlight_new_for_you">Mới dành cho bạn</string>
     <string name="spotlight_new_for_you_caption">Bài bạn chưa phát, từ nghệ sĩ bạn hay nghe</string>
     <string name="spotlight_discovery_empty">Chưa có gợi ý mới</string>
@@ -258,7 +233,6 @@
     <string name="song_options_block_artist">Không đề xuất %1$s</string>
     <string name="song_options_speed">Tốc độ phát</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Tốc độ thường</string>
     <string name="cd_speed_reset">Đặt lại tốc độ thường</string>
     <string name="np_tile_radio">Radio</string>
     <string name="np_tile_playlist">Playlist</string>
@@ -276,7 +250,6 @@
     <string name="ps_lyrics">Lời bài hát</string>
     <string name="ps_up_next">Tiếp theo</string>
     <string name="ps_queue_empty">Hàng đợi trống</string>
-    <string name="ps_queue">HÀNG ĐỢI</string>
     <string name="queue_save_as_playlist">Lưu hàng đợi thành danh sách phát</string>
     <string name="queue_save_default_name">Hàng đợi · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -307,7 +280,6 @@
     <string name="vh_available_offline">Có sẵn ngoại tuyến</string>
     <string name="vh_recommended_for_you">Đề xuất cho bạn</string>
     <string name="vh_trending_videos">Video thịnh hành</string>
-    <string name="vh_from_subscriptions">Từ kênh bạn đăng ký</string>
     <string name="vh_no_subscriptions">Chưa đăng ký kênh nào</string>
     <string name="vh_no_subscriptions_sub">Đăng ký kênh để xem video mới nhất của họ trên Trang chủ</string>
     <string name="vh_youre_offline">Bạn đang ngoại tuyến</string>

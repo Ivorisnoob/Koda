@@ -7,9 +7,7 @@ body:
       value: |
         Ideas are welcome. Two things worth knowing before you write, because they save everyone time.
 
-        **Check [ROADMAP.md](https://github.com/Ivorisnoob/Koda/blob/main/ROADMAP.md) first.** A fair amount is already planned and
-        written up in detail, including widgets, tablet layouts, Android Auto, crossfade,
-        channel screens, playlist covers, backup and restore, and voice search. If your idea is
+        **Search the [existing issues](https://github.com/Ivorisnoob/Koda/issues?q=is%3Aissue) first, closed ones included.** If your idea is
         already there, adding what you specifically want out of it is more useful than a new issue.
 
         **Koda is built ground-up on Material 3 Expressive**, and an alternate or "classic" design
@@ -22,9 +20,7 @@ body:
     attributes:
       label: Before suggesting
       options:
-        - label: I searched the existing issues
-          required: true
-        - label: I checked ROADMAP.md and this is not already planned there
+        - label: I searched the existing issues, open and closed
           required: true
 
   - type: textarea

@@ -82,7 +82,8 @@ private fun twoRow(r: JSONObject): MusicShelfItem? {
                 PlaylistDisplayItem(title, "https://music.youtube.com/browse/$browseId", subtitle, thumbnailUrl = thumb),
                 isAlbum = true
             )
-        pageType == "MUSIC_PAGE_TYPE_PLAYLIST" || browseId.startsWith("VL") -> {
+        // A podcast show opens as the playlist it is, its id kept whole.
+        pageType == "MUSIC_PAGE_TYPE_PLAYLIST" || browseId.startsWith("VL") || browseId.startsWith("MPSP") -> {
             val id = browseId.removePrefix("VL")
             MusicShelfItem.Collection(
                 PlaylistDisplayItem(title, "https://music.youtube.com/playlist?list=$id", subtitle, thumbnailUrl = thumb),

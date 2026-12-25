@@ -100,12 +100,11 @@ class VideoLoader(
         // value restored onto an SDR-only phone.
         val includeHdr = host.allowsHdr()
         val result = repository.getVideoStreamResult(videoId, includeHdr)
-        val qualities = if (includeHdr) {
-            result.qualities
-        } else {
-            result.qualities.filterNot(VideoQuality::isHdr)
-        }
-        return result.copy(qualities = qualities)
+        if (includeHdr) return result
+        return result.copy(
+            qualities = result.qualities.filterNot(VideoQuality::isHdr),
+            autoQualities = result.autoQualities.filterNot(VideoQuality::isHdr),
+        )
     }
 
     /** Fetch everything [video] needs. Call [begin] first. */

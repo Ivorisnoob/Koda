@@ -26,6 +26,8 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -38,6 +40,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.hasWatchableVideo
+import com.ivor.ivormusic.data.PlayerMenuItem
+import com.ivor.ivormusic.data.PlayerMenuSection
 import com.ivor.ivormusic.data.PlaylistDisplayItem
 import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.data.ThemePreferences
@@ -154,6 +160,13 @@ fun NowPlayingOptionsSheet(
 ) {
     var showPlaylists by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
+    var showEqualizer by remember { mutableStateOf(false) }
+    // The equalizer is an upright page: a tall curve over its presets. On its
+    // side the menu does not offer it, and turning the phone while it is open
+    // comes back to the menu.
+    val isLandscape = com.ivor.ivormusic.ui.theme.currentWindowLayout().isLandscape
+    LaunchedEffect(isLandscape) { if (isLandscape) showEqualizer = false }
+    var showMenuEditor by remember { mutableStateOf(false) }
 
     // The account's playlists are a network read, and seven of the eight styles
     // never asked for them - their picker listed local playlists only. Asking
@@ -174,8 +187,23 @@ fun NowPlayingOptionsSheet(
         return
     }
 
+    if (showEqualizer && !isLandscape) {
+        com.ivor.ivormusic.ui.equalizer.EqualizerSheet(onDismiss = onDismiss)
+        return
+    }
+
+    // Closing it comes back here, to the menu as it now is.
+    if (showMenuEditor) {
+        PlayerMenuEditorSheet(onDismiss = { showMenuEditor = false })
+        return
+    }
+
     val context = LocalContext.current
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
+    val friendsHost = com.ivor.ivormusic.ui.friends.LocalFriendsHost.current
+    val room = com.ivor.ivormusic.ui.friends.rememberRoomOf(video = false)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val menu by remember(context) { ThemePreferences(context) }.playerMenu.collectAsState()
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
     // Follows the hardware keys and the system panel while the sheet is open;
     // hides itself on a device whose output volume cannot be moved.
@@ -266,52 +294,46 @@ fun NowPlayingOptionsSheet(
         ) {
             SongOptionsHeader(song)
 
-            // The four things this menu is opened to press, as tiles across one
-            // row. Like and Download carry their state in the tile rather than
-            // in a trailing tick, so what is already done is legible without
-            // reading a label.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OptionTile(
-                    icon = Icons.Rounded.Radio,
-                    label = stringResource(R.string.np_tile_radio),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        viewModel.playSongRadio(song)
-                        onDismiss()
-                    }
-                )
-                OptionTile(
-                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                    label = stringResource(R.string.np_tile_playlist),
-                    modifier = Modifier.weight(1f),
-                    onClick = { showPlaylists = true }
-                )
-                OptionTile(
-                    icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    label = if (isLiked) {
-                        stringResource(R.string.np_tile_liked)
-                    } else {
-                        stringResource(R.string.np_tile_like)
-                    },
-                    selected = isLiked,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        haptics.performHapticFeedback(
-                            if (isLiked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
-                        )
-                        viewModel.toggleLike(song)
-                    }
-                )
-
-                // A file already on this device has nothing to download, and
-                // undoing a download belongs on the downloads screen rather
-                // than one tap from the player.
-                if (!isLocalOriginal) {
-                    OptionTile(
+            // One grid in the listener's order: the first row as filled tiles,
+            // everything after it unfilled on the same columns, so every icon
+            // sits under the one above it and the fill alone says which row is
+            // the loud one. Only what applies to this song takes a place, so a
+            // device file with no download closes up rather than leaving a gap.
+            val watchAsVideo = onWatchAsVideo?.takeIf { song.hasWatchableVideo(context) }
+            val actions = menu.shown(PlayerMenuSection.ACTIONS).mapNotNull { item ->
+                when (item) {
+                    PlayerMenuItem.RADIO -> MenuAction(
+                        icon = Icons.Rounded.Radio,
+                        label = stringResource(R.string.np_tile_radio),
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            viewModel.playSongRadio(song)
+                            onDismiss()
+                        }
+                    )
+                    PlayerMenuItem.PLAYLIST -> MenuAction(
+                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        label = stringResource(R.string.np_tile_playlist),
+                        onClick = { showPlaylists = true }
+                    )
+                    // Like and Download carry their state in the tile rather
+                    // than in a trailing tick, so what is already done is
+                    // legible without reading a label.
+                    PlayerMenuItem.LIKE -> MenuAction(
+                        icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        label = stringResource(if (isLiked) R.string.np_tile_liked else R.string.np_tile_like),
+                        selected = isLiked,
+                        onClick = {
+                            haptics.performHapticFeedback(
+                                if (isLiked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
+                            )
+                            viewModel.toggleLike(song)
+                        }
+                    )
+                    // A file already on this device has nothing to download,
+                    // and undoing a download belongs on the downloads screen
+                    // rather than one tap from the player.
+                    PlayerMenuItem.DOWNLOAD -> if (isLocalOriginal) null else MenuAction(
                         icon = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                         label = when {
                             isDownloaded -> stringResource(R.string.np_tile_downloaded)
@@ -319,80 +341,51 @@ fun NowPlayingOptionsSheet(
                             else -> stringResource(R.string.np_tile_download)
                         },
                         selected = isDownloaded,
-                        // Already done or already working: the tile still reads
-                        // as the state it is in rather than going grey, which a
-                        // selected container says on its own.
                         enabled = !isDownloaded && !isDownloading,
                         loading = isDownloading,
-                        modifier = Modifier.weight(1f),
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                             viewModel.toggleDownload(song)
                             onDismiss()
                         }
                     )
-                }
-            }
-
-            // The occasional actions, as a second row on the tiles' columns:
-            // the same four slots, unfilled, so every icon sits under the one
-            // above it and the fill alone says which row is the loud one.
-            // Fewer than four keep their columns and leave the rest empty
-            // rather than stretching, which would break the grid.
-            val watchAsVideo = onWatchAsVideo?.takeIf { song.hasWatchableVideo(context) }
-            val canRefreshStream = song.source == SongSource.YOUTUBE
-            val utilities = buildList<@Composable (Modifier) -> Unit> {
-                // First, because it is the only one here that changes what the
-                // app is doing rather than what it knows.
-                if (watchAsVideo != null) add { modifier ->
-                    OptionUtility(
-                        icon = Icons.Rounded.Movie,
-                        label = stringResource(R.string.np_pill_watch_video),
-                        modifier = modifier,
-                        onClick = {
-                            onDismiss()
-                            watchAsVideo()
-                        }
-                    )
-                }
-                if (canShare) add { modifier ->
-                    OptionUtility(
+                    PlayerMenuItem.WATCH_VIDEO -> watchAsVideo?.let { watch ->
+                        MenuAction(
+                            icon = Icons.Rounded.Movie,
+                            label = stringResource(R.string.np_pill_watch_video),
+                            onClick = {
+                                onDismiss()
+                                watch()
+                            }
+                        )
+                    }
+                    PlayerMenuItem.SHARE -> if (!canShare) null else MenuAction(
                         icon = Icons.Rounded.Share,
                         label = stringResource(R.string.action_share),
-                        modifier = modifier,
                         onClick = { showShare = true }
                     )
-                }
-                // For a song that stalls, sounds wrong or keeps failing: a new
-                // stream for this song only, at the same position. A file on
-                // this device has no stream to refresh.
-                if (canRefreshStream) add { modifier ->
-                    OptionUtility(
+                    // For a song that stalls, sounds wrong or keeps failing: a
+                    // new stream for this song only, at the same position. A
+                    // file on this device has no stream to refresh.
+                    PlayerMenuItem.REFRESH -> if (song.source != SongSource.YOUTUBE) null else MenuAction(
                         icon = Icons.Rounded.Refresh,
                         label = stringResource(R.string.np_util_refresh),
                         contentDescription = stringResource(R.string.np_refresh_stream),
-                        modifier = modifier,
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                             viewModel.refreshCurrentStream()
                             onDismiss()
                         }
                     )
-                }
-                // Stop recommending this artist. Last and muted, because it is
-                // the one action here that takes something away rather than
-                // adding it - and only for a song a feed could have served,
-                // since nothing recommended the files on this device.
-                artist?.takeIf { canBlockArtist }?.let { blockedArtist ->
-                    add { modifier ->
-                        OptionUtility(
+                    // Muted, because it is the one action here that takes
+                    // something away - and only for a song a feed could have
+                    // served, since nothing recommended the files on this device.
+                    PlayerMenuItem.BLOCK_ARTIST -> artist?.takeIf { canBlockArtist }?.let { blockedArtist ->
+                        MenuAction(
                             icon = Icons.Rounded.RemoveCircleOutline,
                             label = stringResource(R.string.np_pill_block),
-                            contentDescription = stringResource(
-                                R.string.song_options_block_artist, blockedArtist
-                            ),
+                            contentDescription = stringResource(R.string.song_options_block_artist, blockedArtist),
                             quiet = true,
-                            modifier = modifier,
                             onClick = {
                                 // The undo snackbar sits at the root of the app,
                                 // under this sheet; the sheet has to leave for
@@ -402,35 +395,96 @@ fun NowPlayingOptionsSheet(
                             }
                         )
                     }
+                    else -> null
                 }
             }
-            if (utilities.isNotEmpty()) {
+            actions.chunked(ACTION_COLUMNS).forEachIndexed { row, slice ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    // The tiles' gap, so the columns are the tiles' columns.
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    utilities.forEach { utility -> utility(Modifier.weight(1f)) }
-                    repeat(ACTION_COLUMNS - utilities.size) {
+                    slice.forEach { action ->
+                        if (row == 0) OptionTile(
+                            icon = action.icon,
+                            label = action.label,
+                            selected = action.selected,
+                            enabled = action.enabled,
+                            loading = action.loading,
+                            modifier = Modifier.weight(1f),
+                            onClick = action.onClick
+                        ) else OptionUtility(
+                            icon = action.icon,
+                            label = action.label,
+                            contentDescription = action.contentDescription,
+                            quiet = action.quiet,
+                            accented = action.selected,
+                            enabled = action.enabled,
+                            modifier = Modifier.weight(1f),
+                            onClick = action.onClick
+                        )
+                    }
+                    // Unfilled rows keep the tiles' columns; a first row that
+                    // is the only one may spread.
+                    if (row > 0) repeat(ACTION_COLUMNS - slice.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
 
-            // Where this song came from, then Standby. Rows, because the name
-            // is the label and names are as long as they are; the same
-            // container, icon edge and inset as the deck below, so the lower
-            // half of the sheet is one aligned list. Each leaves the player,
-            // so each closes the sheet ahead of the screen that replaces it.
-            run {
-                OptionGroup {
-                    var needsDivider = false
-                    if (goToArtist != null && artist != null) {
-                        // One row per artist of a collaboration, each opening
-                        // its own page.
-                        com.ivor.ivormusic.ui.artist.artistMenuNames(artist, song.artistCredits)
-                            .forEach { name ->
-                                if (needsDivider) OptionRowDivider()
+            // Where this song came from and the places this menu leads to. Rows,
+            // because the name is the label and names are as long as they are;
+            // the same container, icon edge and inset as the deck below, so the
+            // lower half of the sheet is one aligned list. Each leaves the
+            // player, so each closes the sheet ahead of the screen that
+            // replaces it.
+            val rows = menu.shown(PlayerMenuSection.ROWS).flatMap { item ->
+                when (item) {
+                    PlayerMenuItem.EQUALIZER -> if (isLandscape) emptyList() else listOf<@Composable () -> Unit> {
+                        OptionRow(
+                            icon = Icons.Rounded.Equalizer,
+                            title = stringResource(R.string.eq_title),
+                            subtitle = com.ivor.ivormusic.ui.equalizer.equalizerSummary(),
+                            trailing = OptionRowTrailing.CHEVRON,
+                            onClick = { showEqualizer = true }
+                        )
+                    }
+                    // The same song at the same moment, with friends. A device
+                    // file cannot travel, so a room starts from something that can.
+                    PlayerMenuItem.LISTEN_TOGETHER ->
+                        if (sendToFriend == null || friendsHost == null || (room == null && song.source != SongSource.YOUTUBE)) emptyList()
+                        else listOf<@Composable () -> Unit> {
+                            OptionRow(
+                                icon = Icons.Rounded.Groups,
+                                title = stringResource(if (room != null) R.string.friends_room_in else R.string.friends_room_row),
+                                subtitle = room?.let { com.ivor.ivormusic.ui.friends.roomCompany(it) }
+                                    ?: stringResource(R.string.friends_room_row_sub),
+                                trailing = OptionRowTrailing.CHEVRON,
+                                onClick = {
+                                    onDismiss()
+                                    if (room != null) friendsHost.openRoom() else friendsHost.startRoom(null)
+                                }
+                            )
+                        }
+                    PlayerMenuItem.SEND_FRIEND -> {
+                        val item = com.ivor.ivormusic.cloud.CloudLive.SendItem.of(song)
+                        if (sendToFriend == null || item == null) emptyList() else listOf<@Composable () -> Unit> {
+                            OptionRow(
+                                icon = Icons.Rounded.Group,
+                                title = stringResource(R.string.friends_send_row),
+                                subtitle = stringResource(R.string.friends_send_row_sub),
+                                trailing = OptionRowTrailing.CHEVRON,
+                                onClick = {
+                                    onDismiss()
+                                    sendToFriend(item)
+                                }
+                            )
+                        }
+                    }
+                    // One row per artist of a collaboration, each opening its own page.
+                    PlayerMenuItem.ARTIST -> if (goToArtist == null || artist == null) emptyList()
+                    else com.ivor.ivormusic.ui.artist.artistMenuNames(artist, song.artistCredits)
+                        .map<String, @Composable () -> Unit> { name ->
+                            {
                                 OptionRow(
                                     icon = Icons.Rounded.AccountCircle,
                                     title = name,
@@ -441,50 +495,47 @@ fun NowPlayingOptionsSheet(
                                         goToArtist(name)
                                     }
                                 )
-                                needsDivider = true
                             }
-                    }
-                    if (goToAlbum != null && album != null) {
-                        if (needsDivider) OptionRowDivider()
-                        OptionRow(
-                            icon = Icons.Rounded.Album,
-                            title = album,
-                            subtitle = stringResource(R.string.np_dest_album),
-                            trailing = OptionRowTrailing.CHEVRON,
-                            onClick = {
-                                onDismiss()
-                                goToAlbum(album)
-                            }
-                        )
-                        needsDivider = true
-                    }
-                    if (goToStreamingAlbum != null) {
-                        val (streamingAlbumId, streamingTitle) = goToStreamingAlbum
-                        if (needsDivider) OptionRowDivider()
-                        OptionRow(
-                            icon = Icons.Rounded.Album,
-                            title = streamingTitle,
-                            subtitle = stringResource(R.string.np_dest_album),
-                            trailing = OptionRowTrailing.CHEVRON,
-                            onClick = {
-                                onDismiss()
-                                onOpenAlbum(
-                                    PlaylistDisplayItem(
-                                        name = streamingTitle,
-                                        url = "https://music.youtube.com/browse/$streamingAlbumId",
-                                        uploaderName = artist ?: song.artist,
-                                        thumbnailUrl = song.highResThumbnailUrl ?: song.thumbnailUrl,
-                                    )
+                        }
+                    PlayerMenuItem.ALBUM -> listOfNotNull<@Composable () -> Unit>(
+                        if (goToAlbum == null || album == null) null else ({
+                            OptionRow(
+                                icon = Icons.Rounded.Album,
+                                title = album,
+                                subtitle = stringResource(R.string.np_dest_album),
+                                trailing = OptionRowTrailing.CHEVRON,
+                                onClick = {
+                                    onDismiss()
+                                    goToAlbum(album)
+                                }
+                            )
+                        }),
+                        goToStreamingAlbum?.let { (streamingAlbumId, streamingTitle) ->
+                            {
+                                OptionRow(
+                                    icon = Icons.Rounded.Album,
+                                    title = streamingTitle,
+                                    subtitle = stringResource(R.string.np_dest_album),
+                                    trailing = OptionRowTrailing.CHEVRON,
+                                    onClick = {
+                                        onDismiss()
+                                        onOpenAlbum(
+                                            PlaylistDisplayItem(
+                                                name = streamingTitle,
+                                                url = "https://music.youtube.com/browse/$streamingAlbumId",
+                                                uploaderName = artist ?: song.artist,
+                                                thumbnailUrl = song.highResThumbnailUrl ?: song.thumbnailUrl,
+                                            )
+                                        )
+                                    }
                                 )
                             }
-                        )
-                        needsDivider = true
-                    }
+                        }
+                    )
                     // The lines of this song as a card to share. Only with
                     // lyrics to share: a row that opens onto nothing is worse
                     // than no row.
-                    if (hasShareableLyrics) {
-                        if (needsDivider) OptionRowDivider()
+                    PlayerMenuItem.SHARE_LYRICS -> if (!hasShareableLyrics) emptyList() else listOf<@Composable () -> Unit> {
                         OptionRow(
                             icon = Icons.Rounded.FormatQuote,
                             title = stringResource(R.string.lyrics_share_title),
@@ -495,68 +546,105 @@ fun NowPlayingOptionsSheet(
                                 viewModel.openLyricsShare()
                             }
                         )
-                        needsDivider = true
                     }
                     // A place too: the song full screen, for a phone set down.
                     // Here rather than on each style's own controls, so every
                     // player style reaches it through the one menu they share.
-                    if (needsDivider) OptionRowDivider()
-                    OptionRow(
-                        icon = Icons.Rounded.Bedtime,
-                        title = stringResource(R.string.standby_title),
-                        subtitle = stringResource(R.string.standby_row_subtitle),
-                        trailing = OptionRowTrailing.CHEVRON,
-                        onClick = {
-                            onDismiss()
-                            viewModel.openStandby()
-                        }
-                    )
-                    // The player itself, laid out by hand. From a built-in
-                    // style it starts a new layout from the closest preset.
-                    OptionRowDivider()
-                    val isCustom = playerStyle == com.ivor.ivormusic.data.PlayerStyle.CUSTOM
-                    OptionRow(
-                        icon = Icons.Rounded.DashboardCustomize,
-                        title = stringResource(if (isCustom) R.string.cpl_edit_layout else R.string.cpl_make_own),
-                        subtitle = if (isCustom) null else stringResource(R.string.cpl_make_own_sub),
-                        trailing = OptionRowTrailing.CHEVRON,
-                        onClick = {
-                            onDismiss()
-                            val store = com.ivor.ivormusic.data.playerlayout.PlayerLayoutStore(context)
-                            val active = com.ivor.ivormusic.data.playerlayout.PlayerLayoutStore.active(
-                                store.layouts.value, store.activeId.value
-                            )
-                            com.ivor.ivormusic.ui.playerlayout.PlayerLayoutEditorBus.open(
-                                if (isCustom && active != null) {
-                                    com.ivor.ivormusic.ui.playerlayout.LayoutEditorRequest.Gallery(active.id)
-                                } else {
-                                    com.ivor.ivormusic.ui.playerlayout.LayoutEditorRequest.New(
-                                        preset = com.ivor.ivormusic.data.playerlayout.PlayerLayoutPresets
-                                            .forStyle(playerStyle),
-                                        // Straight onto this player, its parts ready to swap.
-                                        choose = false,
-                                    )
-                                }
-                            )
-                        }
-                    )
+                    PlayerMenuItem.STANDBY -> listOf<@Composable () -> Unit> {
+                        OptionRow(
+                            icon = Icons.Rounded.Bedtime,
+                            title = stringResource(R.string.standby_title),
+                            subtitle = stringResource(R.string.standby_row_subtitle),
+                            trailing = OptionRowTrailing.CHEVRON,
+                            onClick = {
+                                onDismiss()
+                                viewModel.openStandby()
+                            }
+                        )
+                    }
+                    PlayerMenuItem.LAYOUT -> listOf<@Composable () -> Unit> {
+                        PlayerLayoutRow(playerStyle, onDismiss)
+                    }
+                    else -> emptyList()
+                }
+            }
+            if (rows.isNotEmpty()) OptionGroup {
+                rows.forEachIndexed { index, row ->
+                    if (index > 0) OptionRowDivider()
+                    row()
                 }
             }
 
             // The two controls, last and together - see the deck's own note.
-            OptionGroup {
-                PlaybackSpeedRow(viewModel)
-                if (pitchControl) {
-                    OptionRowDivider()
-                    PlaybackPitchRow(viewModel)
+            val controls = menu.shown(PlayerMenuSection.CONTROLS).filter {
+                (it != PlayerMenuItem.PITCH || pitchControl) && (it != PlayerMenuItem.VOLUME || volume.isAvailable)
+            }
+            if (controls.isNotEmpty()) OptionGroup {
+                controls.forEachIndexed { index, item ->
+                    if (index > 0) OptionRowDivider()
+                    when (item) {
+                        PlayerMenuItem.PITCH -> PlaybackPitchRow(viewModel)
+                        PlayerMenuItem.VOLUME -> VolumeRow(volume)
+                        else -> PlaybackSpeedRow(viewModel)
+                    }
                 }
-                if (volume.isAvailable) {
-                    OptionRowDivider()
-                    VolumeRow(volume)
-                }
+            }
+
+            // Always here, or a menu with everything hidden could not be undone.
+            androidx.compose.material3.TextButton(
+                onClick = { showMenuEditor = true },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.pm_edit))
             }
         }
     }
+}
+
+/** One action of the grid, before the row it lands in decides how it is drawn. */
+private class MenuAction(
+    val icon: ImageVector,
+    val label: String,
+    val onClick: () -> Unit,
+    val contentDescription: String? = null,
+    val selected: Boolean = false,
+    val enabled: Boolean = true,
+    val loading: Boolean = false,
+    val quiet: Boolean = false,
+)
+
+/** The player itself, laid out by hand. From a built-in style it starts a new layout from the closest preset. */
+@Composable
+private fun PlayerLayoutRow(playerStyle: com.ivor.ivormusic.data.PlayerStyle, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val isCustom = playerStyle == com.ivor.ivormusic.data.PlayerStyle.CUSTOM
+    OptionRow(
+        icon = Icons.Rounded.DashboardCustomize,
+        title = stringResource(if (isCustom) R.string.cpl_edit_layout else R.string.cpl_make_own),
+        subtitle = if (isCustom) null else stringResource(R.string.cpl_make_own_sub),
+        trailing = OptionRowTrailing.CHEVRON,
+        onClick = {
+            onDismiss()
+            val store = com.ivor.ivormusic.data.playerlayout.PlayerLayoutStore(context)
+            val active = com.ivor.ivormusic.data.playerlayout.PlayerLayoutStore.active(
+                store.layouts.value, store.activeId.value
+            )
+            com.ivor.ivormusic.ui.playerlayout.PlayerLayoutEditorBus.open(
+                if (isCustom && active != null) {
+                    com.ivor.ivormusic.ui.playerlayout.LayoutEditorRequest.Gallery(active.id)
+                } else {
+                    com.ivor.ivormusic.ui.playerlayout.LayoutEditorRequest.New(
+                        preset = com.ivor.ivormusic.data.playerlayout.PlayerLayoutPresets
+                            .forStyle(playerStyle),
+                        // Straight onto this player, its parts ready to swap.
+                        choose = false,
+                    )
+                }
+            )
+        }
+    )
 }
 
 /**

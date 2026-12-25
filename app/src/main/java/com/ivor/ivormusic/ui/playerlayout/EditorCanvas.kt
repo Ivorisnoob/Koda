@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.playerlayout.AreaInsets
+import com.ivor.ivormusic.data.playerlayout.BlockEffects
 import com.ivor.ivormusic.data.playerlayout.LayoutBackground
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutGeometry
@@ -88,6 +90,7 @@ import com.ivor.ivormusic.data.playerlayout.LayoutSnapping
 import com.ivor.ivormusic.data.playerlayout.PlayerLayout
 import com.ivor.ivormusic.data.playerlayout.SnapEdges
 import com.ivor.ivormusic.data.playerlayout.SnapRect
+import com.ivor.ivormusic.data.playerlayout.SnapResult
 import com.ivor.ivormusic.data.playerlayout.withBlock
 import com.ivor.ivormusic.ui.player.CustomPlayerCanvas
 import com.ivor.ivormusic.ui.player.LayoutHost
@@ -97,7 +100,9 @@ import com.ivor.ivormusic.ui.player.areaInsetsPx
 import com.ivor.ivormusic.util.rememberKodaHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -114,6 +119,9 @@ private val MIN_TOUCH = 40.dp
 private val HANDLE_REACH = 22.dp
 
 private val HANDLE_RADIUS = 7.dp
+
+/** How far the turning knob stands off the chosen block, on screen. */
+private val KNOB_STAND_OFF = 34.dp
 
 /** The remove badge on every block's top corner, on screen. */
 private val BADGE_RADIUS = 11.dp
@@ -136,8 +144,8 @@ private const val LIFT_SCALE = 1.04f
  *
  * Each gesture means one thing: a tap on a block opens its settings, a drag
  * moves it, a hold lifts it and offers its menu (and a drag from there carries
- * it), the badge on its corner removes it, and the dots on the chosen block
- * resize it. A tap on the empty background asks for a new background.
+ * it), the badge on its corner removes it, the dots on the chosen block
+ * resize it, and the knob standing off it turns it. A tap on the empty background asks for a new background.
  */
 @Composable
 internal fun EditorCanvas(
@@ -305,6 +313,7 @@ internal fun EditorCanvas(
         val reachPx = with(density) { HANDLE_REACH.toPx() } * perScreenPx
         val badgePx = with(density) { BADGE_RADIUS.toPx() } * perScreenPx
         val badgeReachPx = with(density) { BADGE_REACH.toPx() } * perScreenPx
+        val knobPx = with(density) { KNOB_STAND_OFF.toPx() } * perScreenPx
         val insets = areaInsetsPx(safeArea, direction, density)
         val canvasWidthPx = with(density) { canvasSize.width.toPx() }
         val canvasHeightPx = with(density) { canvasSize.height.toPx() }
@@ -378,6 +387,7 @@ internal fun EditorCanvas(
                         safeArea = safeArea,
                         ambientBackground = ambientBackground,
                         blockModifier = blockModifier,
+                        moving = true,
                     )
                 }
             }
@@ -396,7 +406,7 @@ internal fun EditorCanvas(
                             // The remove badges sit over everything, top of the stack first.
                             val badged = live.lastOrNull { block ->
                                 val center = badgeCenter(
-                                    LayoutGeometry.areaRect(block, areaWidth, areaHeight),
+                                    LayoutGeometry.areaRect(block, areaWidth, areaHeight), block.effects.rotation,
                                     insets, canvasWidthPx, canvasHeightPx, badgePx
                                 )
                                 hypot(down.position.x - center.x, down.position.y - center.y) <= badgeReachPx
@@ -418,16 +428,26 @@ internal fun EditorCanvas(
 
                             val point = Offset(down.position.x - insets.left, down.position.y - insets.top)
                             val selected = live.firstOrNull { it.id == currentSelected }
-                            val handle = selected?.let {
-                                handleAt(LayoutGeometry.areaRect(it, areaWidth, areaHeight), point, reachPx)
+                            fun touches(block: LayoutBlock): Boolean {
+                                val rect = LayoutGeometry.areaRect(block, areaWidth, areaHeight)
+                                return rect.grown(minTouchPx).contains(point.inBlock(rect, block.effects.rotation))
+                            }
+                            val knob = selected?.let {
+                                knobCenter(
+                                    LayoutGeometry.areaRect(it, areaWidth, areaHeight), it.effects.rotation,
+                                    insets, canvasWidthPx, canvasHeightPx, knobPx
+                                )
+                            }
+                            val turning = knob != null &&
+                                hypot(down.position.x - knob.x, down.position.y - knob.y) <= reachPx * 0.8f
+                            val handle = selected?.takeIf { !turning }?.let {
+                                val rect = LayoutGeometry.areaRect(it, areaWidth, areaHeight)
+                                handleAt(rect, point.inBlock(rect, it.effects.rotation), reachPx)
                             }
                             val target: LayoutBlock? = when {
-                                handle != null -> selected
-                                selected != null && LayoutGeometry.areaRect(selected, areaWidth, areaHeight)
-                                    .grown(minTouchPx).contains(point) -> selected
-                                else -> live.lastOrNull {
-                                    LayoutGeometry.areaRect(it, areaWidth, areaHeight).grown(minTouchPx).contains(point)
-                                }
+                                turning || handle != null -> selected
+                                selected != null && touches(selected) -> selected
+                                else -> live.lastOrNull { touches(it) }
                             }
                             val startRect = target?.let { LayoutGeometry.areaRect(it, areaWidth, areaHeight) }
                             val others = start.blocks
@@ -448,7 +468,7 @@ internal fun EditorCanvas(
                                 while (true) {
                                     // Until it moves or lets go, a finger on a block is
                                     // waiting to become a hold.
-                                    val waiting = target != null && handle == null && !dragging && !held
+                                    val waiting = target != null && handle == null && !turning && !dragging && !held
                                     val event = if (waiting) {
                                         val left = holdMillis - (lastUptime - down.uptimeMillis)
                                         if (left <= 0L) null else withTimeoutOrNull(left) {
@@ -500,7 +520,10 @@ internal fun EditorCanvas(
                                         val follow = (total.x * scale * 0.35f).coerceIn(-followMax, followMax)
                                         scope.launch { swipe.snapTo(follow) }
                                         val next = if (abs(total.x) > pagePx) {
-                                            start.background.step(if (total.x < 0f) 1 else -1)
+                                            start.background.step(
+                                                by = if (total.x < 0f) 1 else -1,
+                                                hasPhoto = start.paint.photo != null,
+                                            )
                                         } else {
                                             null
                                         }
@@ -517,23 +540,47 @@ internal fun EditorCanvas(
                                         if (held) menuFor = null
                                         gestureStart(start)
                                         if (target.id != currentSelected) select(target.id)
-                                        if (handle == null && !held) {
+                                        if (handle == null && !turning && !held) {
                                             haptics.subtle()
                                             liftUp(target.id)
                                         }
                                     }
                                     if (dragging && target != null && startRect != null) {
                                         change.consume()
+                                        val tilt = target.effects.rotation
+                                        if (turning) {
+                                            val from = point - Offset(startRect.centerX, startRect.centerY)
+                                            val to = from + total
+                                            val swept = (atan2(to.y, to.x) - atan2(from.y, from.x)) * 180f / PI.toFloat()
+                                            val turned = BlockEffects.wrapDegrees(
+                                                easeToEighths(BlockEffects.wrapDegrees(tilt + swept), within = 4f)
+                                            )
+                                            val caught = turned % 45f == 0f
+                                            if (caught && !snapped) haptics.tick()
+                                            snapped = caught
+                                            layoutChange(
+                                                start.withBlock(target.copy(effects = target.effects.turnedTo(turned)))
+                                            )
+                                            continue
+                                        }
                                         val result = if (handle == null) {
                                             LayoutSnapping.move(
                                                 startRect.offset(total.x, total.y),
                                                 others, areaWidth, areaHeight, snapPx
                                             )
                                         } else {
+                                            // Along the block's own sides. The lines it could
+                                            // catch are upright, so a tilted one catches none.
                                             LayoutSnapping.resize(
-                                                startRect.movedEdges(handle, total),
-                                                handle, others, areaWidth, areaHeight, snapPx, minBlockPx
-                                            )
+                                                startRect.movedEdges(handle, total.turnedBy(-tilt)),
+                                                handle, others, areaWidth, areaHeight,
+                                                if (tilt == 0f) snapPx else 0f, minBlockPx
+                                            ).let { resized ->
+                                                if (tilt == 0f) resized else SnapResult(
+                                                    LayoutGeometry.anchored(startRect, resized.rect, tilt),
+                                                    emptyList(), emptyList()
+                                                )
+                                            }
                                         }
                                         val nowSnapped = result.guidesX.isNotEmpty() || result.guidesY.isNotEmpty()
                                         if (nowSnapped) {
@@ -705,6 +752,40 @@ private fun SnapRect.grown(minSide: Float): SnapRect {
 private fun SnapRect.contains(point: Offset) =
     point.x in left..right && point.y in top..bottom
 
+/** This point, in the area's pixels, as [rect] sees it before it is tilted by [degrees]. */
+private fun Offset.inBlock(rect: SnapRect, degrees: Float): Offset {
+    val (localX, localY) = LayoutGeometry.turned(x, y, rect.centerX, rect.centerY, -degrees)
+    return Offset(localX, localY)
+}
+
+private fun Offset.turnedBy(degrees: Float): Offset {
+    val (turnedX, turnedY) = LayoutGeometry.turned(x, y, 0f, 0f, degrees)
+    return Offset(turnedX, turnedY)
+}
+
+/**
+ * Where the knob that turns the chosen block stands, in the canvas's pixels:
+ * off its foot, off its head when there is no room below, and inside its foot
+ * for a block that fills the screen.
+ */
+private fun knobCenter(
+    rect: SnapRect,
+    degrees: Float,
+    insets: AreaInsets,
+    canvasWidth: Float,
+    canvasHeight: Float,
+    standOff: Float,
+): Offset {
+    val margin = standOff * 0.4f
+    val spots = listOf(rect.bottom + standOff, rect.top - standOff, rect.bottom - standOff).map { y ->
+        val (turnedX, turnedY) = LayoutGeometry.turned(rect.centerX, y, rect.centerX, rect.centerY, degrees)
+        Offset(insets.left + turnedX, insets.top + turnedY)
+    }
+    return spots.firstOrNull {
+        it.x in margin..(canvasWidth - margin) && it.y in margin..(canvasHeight - margin)
+    } ?: spots.last()
+}
+
 private fun SnapRect.movedEdges(edges: SnapEdges, delta: Offset) = SnapRect(
     left = if (edges.left) left + delta.x else left,
     top = if (edges.top) top + delta.y else top,
@@ -718,15 +799,17 @@ private fun SnapRect.movedEdges(edges: SnapEdges, delta: Offset) = SnapRect(
  */
 private fun badgeCenter(
     rect: SnapRect,
+    degrees: Float,
     insets: AreaInsets,
     canvasWidth: Float,
     canvasHeight: Float,
     radius: Float,
 ): Offset {
     val margin = radius * 1.2f
+    val (cornerX, cornerY) = LayoutGeometry.turned(rect.left, rect.top, rect.centerX, rect.centerY, degrees)
     return Offset(
-        (insets.left + rect.left).coerceIn(margin, (canvasWidth - margin).coerceAtLeast(margin)),
-        (insets.top + rect.top).coerceIn(margin, (canvasHeight - margin).coerceAtLeast(margin)),
+        (insets.left + cornerX).coerceIn(margin, (canvasWidth - margin).coerceAtLeast(margin)),
+        (insets.top + cornerY).coerceIn(margin, (canvasHeight - margin).coerceAtLeast(margin)),
     )
 }
 
@@ -801,13 +884,15 @@ private fun DrawScope.drawEditorChrome(
     layout.blocks.forEach { block ->
         if (block.id == selectedId || block.id in hiddenIds) return@forEach
         val rect = LayoutGeometry.areaRect(block, areaWidth, areaHeight)
-        drawRoundRect(
-            color = outline.copy(alpha = 0.5f * shown),
-            topLeft = Offset(insets.left + rect.left, insets.top + rect.top),
-            size = Size(rect.width, rect.height),
-            cornerRadius = corner,
-            style = Stroke(width = 1f * px, pathEffect = dashes)
-        )
+        rotate(block.effects.rotation, pivot = Offset(insets.left + rect.centerX, insets.top + rect.centerY)) {
+            drawRoundRect(
+                color = outline.copy(alpha = 0.5f * shown),
+                topLeft = Offset(insets.left + rect.left, insets.top + rect.top),
+                size = Size(rect.width, rect.height),
+                cornerRadius = corner,
+                style = Stroke(width = 1f * px, pathEffect = dashes)
+            )
+        }
     }
     val guideTint = guide.copy(alpha = guide.alpha * guideAlpha.coerceIn(0f, 1f))
     if (guideAlpha > 0f) {
@@ -823,19 +908,40 @@ private fun DrawScope.drawEditorChrome(
     if (selected != null) {
         val grow = selection.coerceAtLeast(0f)
         val rect = LayoutGeometry.areaRect(selected, areaWidth, areaHeight)
-        drawRoundRect(
-            color = accent.copy(alpha = grow.coerceAtMost(1f)),
-            topLeft = Offset(insets.left + rect.left, insets.top + rect.top),
-            size = Size(rect.width, rect.height),
-            cornerRadius = corner,
-            style = Stroke(width = 2f * px)
-        )
+        val tilt = selected.effects.rotation
+        val middle = Offset(insets.left + rect.centerX, insets.top + rect.centerY)
         val radius = HANDLE_RADIUS.toPx() * perScreenPx * grow
-        handlesOf(rect, HANDLE_REACH.toPx() * perScreenPx).forEach { (center, _) ->
-            val at = Offset(insets.left + center.x, insets.top + center.y)
-            drawCircle(onAccent, radius = radius + 2f * px, center = at)
-            drawCircle(accent, radius = radius, center = at)
+        val knob = knobCenter(rect, tilt, insets, size.width, size.height, KNOB_STAND_OFF.toPx() * perScreenPx)
+        rotate(tilt, pivot = middle) {
+            drawRoundRect(
+                color = accent.copy(alpha = grow.coerceAtMost(1f)),
+                topLeft = Offset(insets.left + rect.left, insets.top + rect.top),
+                size = Size(rect.width, rect.height),
+                cornerRadius = corner,
+                style = Stroke(width = 2f * px)
+            )
+            handlesOf(rect, HANDLE_REACH.toPx() * perScreenPx).forEach { (center, _) ->
+                val at = Offset(insets.left + center.x, insets.top + center.y)
+                drawCircle(onAccent, radius = radius + 2f * px, center = at)
+                drawCircle(accent, radius = radius, center = at)
+            }
         }
+        // The turning knob: a ring open at one side with an arrow head on it.
+        drawCircle(onAccent, radius = radius * 1.75f + 2f * px, center = knob)
+        drawCircle(accent, radius = radius * 1.75f, center = knob)
+        val ring = radius * 0.85f
+        drawArc(
+            color = onAccent,
+            startAngle = -50f,
+            sweepAngle = 280f,
+            useCenter = false,
+            topLeft = Offset(knob.x - ring, knob.y - ring),
+            size = Size(ring * 2f, ring * 2f),
+            style = Stroke(width = 1.8f * px * grow, cap = StrokeCap.Round)
+        )
+        val tip = Offset(knob.x + ring * 0.64f, knob.y - ring * 0.77f)
+        drawLine(onAccent, tip, tip + Offset(0f, -ring * 0.75f), strokeWidth = 1.8f * px * grow, cap = StrokeCap.Round)
+        drawLine(onAccent, tip, tip + Offset(ring * 0.75f, 0f), strokeWidth = 1.8f * px * grow, cap = StrokeCap.Round)
     }
 
     // Remove badges last, in stack order, so the top block's is on top.
@@ -844,7 +950,7 @@ private fun DrawScope.drawEditorChrome(
     layout.blocks.forEach { block ->
         if (block.id in hiddenIds) return@forEach
         val center = badgeCenter(
-            LayoutGeometry.areaRect(block, areaWidth, areaHeight),
+            LayoutGeometry.areaRect(block, areaWidth, areaHeight), block.effects.rotation,
             insets, size.width, size.height, BADGE_RADIUS.toPx() * perScreenPx
         )
         drawCircle(badgeRing, radius = badge + 1.5f * px, center = center)
@@ -860,10 +966,10 @@ private fun DrawScope.drawEditorChrome(
     }
 }
 
-/** The background after this one, or before it, round the list. */
-private fun LayoutBackground.step(by: Int): LayoutBackground {
-    val all = LayoutBackground.entries
-    return all[(ordinal + by).mod(all.size)]
+/** The background after this one, or before it, round the list; a photo only once there is one. */
+private fun LayoutBackground.step(by: Int, hasPhoto: Boolean): LayoutBackground {
+    val all = LayoutBackground.entries.filter { it != LayoutBackground.PHOTO || hasPhoto || it == this }
+    return all[(all.indexOf(this) + by).mod(all.size)]
 }
 
 /** A background's name, and where it sits among them. */

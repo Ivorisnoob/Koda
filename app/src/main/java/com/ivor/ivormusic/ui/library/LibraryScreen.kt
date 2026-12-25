@@ -1,4 +1,5 @@
 package com.ivor.ivormusic.ui.library
+import com.ivor.ivormusic.ui.friends.sharedPlaylistTiles
 import com.ivor.ivormusic.ui.components.AdaptiveModalSheet
 import com.ivor.ivormusic.ui.components.DismissibleSnackbarHost
 import androidx.compose.ui.res.pluralStringResource
@@ -89,7 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import com.ivor.ivormusic.ui.components.PredictiveBackStack
 import com.ivor.ivormusic.data.PlaylistDisplayItem
@@ -128,6 +129,8 @@ import kotlinx.coroutines.async
 import androidx.lifecycle.viewModelScope
 import androidx.compose.material.icons.rounded.CloudUpload
 import kotlin.math.roundToInt
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
 
 /**
  * Feeds the app synthesizes rather than fetches, and the account's own
@@ -135,7 +138,7 @@ import kotlin.math.roundToInt
  * and "LL" are assembled locally, "RTM" is the generated Supermix, and Watch
  * Later is the account's own list, already in the library by definition.
  */
-private val NON_SAVABLE_PLAYLIST_IDS =
+internal val NON_SAVABLE_PLAYLIST_IDS =
     setOf("LM", "VLLM", "LL", "VLLL", "RTM", "WL", "VLWL", READY_OFFLINE_ID)
 
 /**
@@ -211,6 +214,9 @@ fun LibraryContent(
      */
     initialPlaylist: PlaylistDisplayItem? = null,
     onInitialPlaylistConsumed: () -> Unit = {},
+    /** Open straight onto the listening history: Home's Jump back in shelf. */
+    initialHistory: Boolean,
+    onInitialHistoryConsumed: () -> Unit,
     /**
      * Open straight onto a device album, named rather than passed whole: the
      * album route is built from a name plus that album's songs, and the player
@@ -416,6 +422,16 @@ fun LibraryContent(
             returnsToCaller = initialReturnToCaller
             currentRoute = LibraryRoute.Playlist
             onInitialPlaylistConsumed()
+        }
+    }
+
+    // Handle initial deep link to the listening history
+    LaunchedEffect(initialHistory) {
+        if (initialHistory) {
+            startFresh()
+            returnsToCaller = initialReturnToCaller
+            currentRoute = LibraryRoute.History
+            onInitialHistoryConsumed()
         }
     }
 
@@ -1468,6 +1484,7 @@ fun LibraryMainScreen(
                             isLoggedIn = isYouTubeConnected,
                             importAction = { PlaylistImportButton(viewModel) },
                             onCreatePlaylist = onCreatePlaylist,
+                            friends = com.ivor.ivormusic.ui.friends.rememberLibraryFriends(),
                             fromVideoMode = viewModel.videoPlaylistsForMusic.collectAsState().value,
                             sort = LibraryPlaylistSort.from(themePreferences.libraryPlaylistSort.collectAsState().value),
                             onSortChange = { themePreferences.setLibraryPlaylistSort(it.name) },
@@ -1749,7 +1766,6 @@ fun AllSongsList(
         if (songs.isEmpty()) {
             item(key = "empty_state") {
                 EmptyLibraryState(
-                    icon = Icons.Rounded.MusicNote,
                     title = stringResource(R.string.library_empty_title),
                     subtitle = stringResource(R.string.library_empty_subtitle)
                 )
@@ -2087,6 +2103,8 @@ fun PlaylistsGrid(
     importAction: @Composable () -> Unit,
     /** The empty state's own way out: it tells the user to make a playlist. */
     onCreatePlaylist: () -> Unit,
+    /** Playlists shared with friends, listed under the listener's own; null where friends are closed. */
+    friends: com.ivor.ivormusic.ui.friends.LibraryFriends?,
     /** Video mode's device playlists; see HomeViewModel.videoPlaylistsForMusic. */
     fromVideoMode: List<PlaylistDisplayItem> = emptyList(),
     /** The tab's sort, persisted by the caller. No default: one call site, wired. */
@@ -2222,10 +2240,12 @@ fun PlaylistsGrid(
                 PlaylistFinderField(value = filter, onValueChange = { filter = it })
             }
         }
-        if (filtering && shownPlaylists.isEmpty() && shownFromVideoMode.isEmpty()) {
+        if (filtering && shownPlaylists.isEmpty() && shownFromVideoMode.isEmpty() &&
+            friends?.state?.playlists?.none { com.ivor.ivormusic.data.LocalSearchMatcher.matches(filterTerms, it.name) } != false
+        ) {
             item(key = "playlists_no_match", span = { GridItemSpan(maxLineSpan) }) {
                 EmptyLibraryState(
-                    icon = Icons.Rounded.Search,
+                    cat = CatMood.Puzzled,
                     title = stringResource(R.string.lib_find_none, filter.trim()),
                     subtitle = stringResource(R.string.lib_find_none_hint),
                     action = {
@@ -2239,7 +2259,6 @@ fun PlaylistsGrid(
         if (playlists.isEmpty()) {
             item(key = "playlists_empty", span = { GridItemSpan(maxLineSpan) }) {
                 EmptyLibraryState(
-                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                     title = stringResource(R.string.spotlight_empty_no_playlists),
                     subtitle = stringResource(R.string.library_start_playlist_hint),
                     action = {
@@ -2291,6 +2310,15 @@ fun PlaylistsGrid(
                 selected = LocalLibraryOpenItem.current?.playlistId == playlist.id,
                 modifier = Modifier.animateItem(),
                 onClick = { onPlaylistClick(playlist) }
+            )
+        }
+
+        // The ones made with friends, wearing the people who are in them.
+        friends?.let { shared ->
+            sharedPlaylistTiles(
+                shared.state, isFiltering = filtering,
+                matches = { !filtering || com.ivor.ivormusic.data.LocalSearchMatcher.matches(filterTerms, it) },
+                onOpen = shared.open, onCreate = shared.create,
             )
         }
 
@@ -2653,7 +2681,6 @@ fun ArtistsGrid(
 
     if (artists.isEmpty() && followed.isEmpty()) {
         EmptyLibraryState(
-            icon = Icons.Rounded.Person,
             title = stringResource(R.string.no_artists_yet),
             subtitle = stringResource(R.string.no_artists_yet_subtitle)
         )
@@ -2816,7 +2843,6 @@ fun AlbumsGrid(
 
     if (albums.isEmpty()) {
         EmptyLibraryState(
-            icon = Icons.Rounded.Album,
             title = stringResource(R.string.no_albums_yet),
             subtitle = stringResource(R.string.no_albums_yet_subtitle)
         )
@@ -2892,7 +2918,6 @@ fun GenresGrid(
 
     if (genres.isEmpty()) {
         EmptyLibraryState(
-            icon = Icons.Rounded.Category,
             title = stringResource(R.string.no_genres_yet),
             subtitle = stringResource(R.string.no_genres_yet_subtitle)
         )
@@ -3812,23 +3837,19 @@ private fun ManageModeToolbar(
 fun EmptyLibraryState(
     title: String,
     subtitle: String,
-    icon: ImageVector = Icons.AutoMirrored.Rounded.List,
+    /** Asleep where there is nothing yet, puzzled where something was looked for and not found. */
+    cat: CatMood = CatMood.Sleeping,
     /** Optional recovery action, e.g. a Retry button on a failed fetch. */
     action: (@Composable () -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 100.dp)
+            .padding(top = 48.dp)
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(80.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-        )
+        KodaCat(cat)
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
@@ -4468,19 +4489,26 @@ fun PlaylistDetailScreen(
     // Koda Cloud's Send to device, for an album or a YouTube playlist.
     var sendToDevice by remember { mutableStateOf(false) }
     val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
-    if (sendToDevice) {
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
+    fun asSendItem(): com.ivor.ivormusic.cloud.CloudLive.SendItem {
         val album = isAlbum && resolvedPlaylist.id.startsWith("MPRE")
-        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
-            com.ivor.ivormusic.cloud.CloudLive.SendItem(
-                kind = if (album) "album" else "playlist",
-                youtubeId = if (album) resolvedPlaylist.id else resolvedPlaylist.id.removePrefix("VL"),
-                title = resolvedPlaylist.name,
-                artist = resolvedPlaylist.uploaderName,
-                artworkUrl = resolvedPlaylist.thumbnailUrl,
-            ),
-            onDismiss = { sendToDevice = false },
+        return com.ivor.ivormusic.cloud.CloudLive.SendItem(
+            kind = if (album) "album" else "playlist",
+            youtubeId = if (album) resolvedPlaylist.id else resolvedPlaylist.id.removePrefix("VL"),
+            title = resolvedPlaylist.name,
+            artist = resolvedPlaylist.uploaderName,
+            artworkUrl = resolvedPlaylist.thumbnailUrl,
         )
     }
+    if (sendToDevice) {
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(asSendItem(), onDismiss = { sendToDevice = false })
+    }
+    // A shared playlist that starts with this one's songs.
+    var sharingAsNew by remember { mutableStateOf(false) }
+    if (sharingAsNew) com.ivor.ivormusic.ui.friends.CreateSharedPlaylistSheet(
+        songs, onDismiss = { sharingAsNew = false },
+        name = resolvedPlaylist.name.orEmpty(), summary = resolvedPlaylist.description.orEmpty()
+    )
     // Keep offline: this device keeps the songs downloaded, songs added later
     // too, and with Koda Cloud so does every other device. A Koda playlist, or
     // an album or YouTube playlist that can be saved (keeping one saves it).
@@ -5225,6 +5253,16 @@ fun PlaylistDetailScreen(
                                                 }
                                             )
                                         }
+                                        if (sendToFriend != null && !isAlbum && songs.any(com.ivor.ivormusic.cloud.CloudLibrary::travels)) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.friends_playlist_from)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Groups, null) },
+                                                onClick = {
+                                                    showOverflow = false
+                                                    sharingAsNew = true
+                                                }
+                                            )
+                                        }
                                         if (canCopyToLocal) {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.lib_copy_editable)) },
@@ -5263,7 +5301,8 @@ fun PlaylistDetailScreen(
                                                     val shareUrl = if (isAlbum && resolvedPlaylist.id.startsWith("MPRE")) {
                                                         "https://music.youtube.com/browse/${resolvedPlaylist.id}"
                                                     } else {
-                                                        "https://music.youtube.com/playlist?list=${resolvedPlaylist.id}"
+                                                        // A podcast's own id only works inside YouTube Music's pages.
+                                                        "https://music.youtube.com/playlist?list=${resolvedPlaylist.id.removePrefix("MPSP")}"
                                                     }
                                                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                                         type = "text/plain"
@@ -5272,6 +5311,16 @@ fun PlaylistDetailScreen(
                                                     shareContext.startActivity(
                                                         android.content.Intent.createChooser(send, shareContext.getString(R.string.share_playlist_chooser))
                                                     )
+                                                }
+                                            )
+                                        }
+                                        if (hasShare && sendToFriend != null) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.friends_send_row)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Group, null) },
+                                                onClick = {
+                                                    showOverflow = false
+                                                    sendToFriend(asSendItem())
                                                 }
                                             )
                                         }
@@ -5433,7 +5482,8 @@ fun PlaylistDetailScreen(
                     if (!showTracks) PlaylistSideCover(
                         heroArt = heroArt,
                         isAlbum = isAlbum,
-                        onPickCover = if (isLocalPlaylist) pickCover else null
+                        onPickCover = if (isLocalPlaylist) pickCover else null,
+                        motionSong = songs.firstOrNull()
                     ) else BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -5518,6 +5568,9 @@ fun PlaylistDetailScreen(
                                         )
                                     }
                                 }
+                                if (isAlbum) com.ivor.ivormusic.ui.player.AlbumMotionCover(
+                                    songs.firstOrNull(), Modifier.matchParentSize()
+                                )
                             }
 
                             // Badge on the cover's corner, so the artwork
@@ -5761,7 +5814,7 @@ fun PlaylistDetailScreen(
 
                 filteredSongs.isEmpty() && searchQuery.isNotBlank() -> item {
                     EmptyLibraryState(
-                        icon = Icons.Rounded.SearchOff,
+                        cat = CatMood.Puzzled,
                         title = stringResource(R.string.search_no_results),
                         subtitle = "Nothing in this ${if (isAlbum) "album" else "playlist"} matches \"$searchQuery\""
                     )
@@ -5772,7 +5825,7 @@ fun PlaylistDetailScreen(
                     // failed fetch than a genuinely empty playlist, so this
                     // state offers the recovery instead of dead-ending.
                     EmptyLibraryState(
-                        icon = Icons.Rounded.CloudOff,
+                        cat = CatMood.Puzzled,
                         title = stringResource(R.string.lib_load_failed_title),
                         subtitle = stringResource(R.string.lib_load_failed_body),
                         action = {
@@ -5799,7 +5852,6 @@ fun PlaylistDetailScreen(
                     // A fresh local playlist's empty state offers the way to
                     // fill it rather than only reporting that it is empty.
                     EmptyLibraryState(
-                        icon = Icons.Rounded.MusicNote,
                         title = stringResource(if (isAlbum) R.string.lib_album_empty else R.string.lib_playlist_empty),
                         subtitle = "Songs you add to this ${if (isAlbum) "album" else "playlist"} will show up here",
                         action = if (isLocalPlaylist && onAddSongsRequest != null) {

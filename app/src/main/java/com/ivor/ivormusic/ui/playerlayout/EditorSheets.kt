@@ -1,5 +1,27 @@
 package com.ivor.ivormusic.ui.playerlayout
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.ivor.ivormusic.data.playerlayout.LayoutPhotos
+import com.ivor.ivormusic.data.playerlayout.PlayerLayout
+import com.ivor.ivormusic.ui.player.gradientBrush
+import com.ivor.ivormusic.ui.player.gradientColors
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.stateDescription
+import com.ivor.ivormusic.data.playerlayout.BlockEffects
+import com.ivor.ivormusic.data.playerlayout.BlockMove
+import com.ivor.ivormusic.ui.player.glowBlurs
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,9 +48,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -68,7 +94,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.playerlayout.BlockShape
-import com.ivor.ivormusic.data.playerlayout.ButtonLook
 import com.ivor.ivormusic.data.playerlayout.LayoutAction
 import com.ivor.ivormusic.data.playerlayout.LayoutBackground
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
@@ -105,6 +130,11 @@ internal fun LayoutBlockKind.label(): String = stringResource(
         LayoutBlockKind.VISUALIZER -> R.string.cpl_block_visualizer
         LayoutBlockKind.UP_NEXT -> R.string.cpl_block_up_next
         LayoutBlockKind.PANEL -> R.string.cpl_block_panel
+        LayoutBlockKind.TEXT -> R.string.cpl_block_text
+        LayoutBlockKind.PHOTO -> R.string.cpl_bg_photo
+        LayoutBlockKind.SHAPE -> R.string.cpl_cfg_shape
+        LayoutBlockKind.STICKER -> R.string.cpl_block_sticker
+        LayoutBlockKind.SVG -> R.string.cpl_block_svg
     }
 )
 
@@ -121,12 +151,20 @@ internal fun LayoutBlockKind.icon(): ImageVector = when (this) {
     LayoutBlockKind.VISUALIZER -> Icons.Rounded.GraphicEq
     LayoutBlockKind.UP_NEXT -> Icons.AutoMirrored.Rounded.QueueMusic
     LayoutBlockKind.PANEL -> Icons.Rounded.CropSquare
+    LayoutBlockKind.TEXT -> Icons.Rounded.TextFields
+    LayoutBlockKind.PHOTO -> Icons.Rounded.Image
+    LayoutBlockKind.SHAPE -> Icons.Rounded.Category
+    LayoutBlockKind.STICKER -> Icons.Rounded.EmojiEmotions
+    LayoutBlockKind.SVG -> Icons.Rounded.Draw
 }
 
 /** A block's name in the editor: a button is called by what it does. */
 @Composable
-internal fun LayoutBlock.editorLabel(): String =
-    if (kind == LayoutBlockKind.BUTTON) action.label() else kind.label()
+internal fun LayoutBlock.editorLabel(): String = when (kind) {
+    LayoutBlockKind.BUTTON -> action.label()
+    LayoutBlockKind.STICKER -> sticker.label()
+    else -> kind.label()
+}
 
 @Composable
 private fun BlockShape.label(): String = stringResource(
@@ -141,6 +179,15 @@ private fun BlockShape.label(): String = stringResource(
         BlockShape.SOFT_BURST -> R.string.cpl_shape_burst
         BlockShape.GEM -> R.string.cpl_shape_gem
         BlockShape.SUNNY -> R.string.cpl_shape_sunny
+        BlockShape.HEART -> R.string.cpl_shape_heart
+        BlockShape.STAR -> R.string.cpl_shape_star
+        BlockShape.DIAMOND -> R.string.cpl_shape_diamond
+        BlockShape.TRIANGLE -> R.string.cpl_shape_triangle
+        BlockShape.PUFFY -> R.string.cpl_shape_puffy
+        BlockShape.BUN -> R.string.cpl_shape_bun
+        BlockShape.GHOST -> R.string.cpl_shape_ghost
+        BlockShape.PIXEL -> R.string.cpl_shape_pixel
+        BlockShape.BOOM -> R.string.cpl_shape_boom
     }
 )
 
@@ -155,6 +202,8 @@ internal fun LayoutBackground.label(): String = stringResource(
         LayoutBackground.SOLID -> R.string.cpl_bg_solid
         LayoutBackground.TONAL -> R.string.cpl_bg_tonal
         LayoutBackground.COVER -> R.string.cpl_bg_cover
+        LayoutBackground.GRADIENT -> R.string.cpl_bg_gradient
+        LayoutBackground.PHOTO -> R.string.cpl_bg_photo
     }
 )
 
@@ -262,60 +311,65 @@ internal fun <T> ChoiceChips(
     }
 }
 
+/**
+ * The scheme's own colours, neutral being the ink on the ground, then one of
+ * the user's. Words and bars take the theme's ink or a picked colour only, so
+ * they show the one swatch ([themed] false).
+ */
 @Composable
-internal fun LookSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) {
-    ConfigSection(stringResource(R.string.cpl_cfg_look)) {
-        ChoiceChips(
-            options = ButtonLook.entries,
-            selected = block.look,
-            label = {
-                stringResource(
-                    when (it) {
-                        ButtonLook.FILLED -> R.string.cpl_look_filled
-                        ButtonLook.TONAL -> R.string.cpl_look_tonal
-                        ButtonLook.OUTLINED -> R.string.cpl_look_outlined
-                        ButtonLook.PLAIN -> R.string.cpl_look_plain
-                    }
-                )
-            },
-            onSelect = { onChange(block.copy(look = it)) }
-        )
-    }
-}
+internal fun ColorSection(block: LayoutBlock, themed: Boolean, onChange: (LayoutBlock) -> Unit) = ColorRow(
+    title = stringResource(R.string.cpl_cfg_color),
+    colors = if (themed) LayoutColor.entries else listOf(LayoutColor.NEUTRAL),
+    selected = if (themed) block.color else LayoutColor.NEUTRAL,
+    own = block.ownColor,
+    onPick = { onChange(block.copy(color = if (themed) it else block.color, ownColor = null)) },
+    onOwn = { onChange(block.copy(ownColor = it)) }
+)
 
-/** Four swatches in the scheme's own colours; neutral is the ink on the ground. */
 @Composable
-internal fun ColorSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit) {
+private fun ColorRow(
+    title: String,
+    colors: List<LayoutColor>,
+    selected: LayoutColor,
+    own: Int?,
+    onPick: (LayoutColor) -> Unit,
+    onOwn: (Int) -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
-    ConfigSection(stringResource(R.string.cpl_cfg_color)) {
+    var picking by remember { mutableStateOf(false) }
+    ConfigSection(title) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LayoutColor.entries.forEach { color ->
+            colors.forEach { color ->
                 val (fill, name) = when (color) {
                     LayoutColor.PRIMARY -> scheme.primary to stringResource(R.string.cpl_color_primary)
                     LayoutColor.SECONDARY -> scheme.secondary to stringResource(R.string.cpl_color_secondary)
                     LayoutColor.TERTIARY -> scheme.tertiary to stringResource(R.string.cpl_color_tertiary)
                     LayoutColor.NEUTRAL -> scheme.inverseSurface to stringResource(R.string.cpl_color_neutral)
                 }
-                val isSelected = color == block.color
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (isSelected) {
-                                Modifier.border(3.dp, scheme.onSurface, CircleShape)
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(if (isSelected) 6.dp else 0.dp)
-                        .clip(CircleShape)
-                        .background(fill)
-                        .clickable(role = Role.RadioButton) { onChange(block.copy(color = color)) }
-                        .semantics { contentDescription = name }
+                ColorSwatch(
+                    fill = SolidColor(fill),
+                    name = name,
+                    selected = own == null && color == selected,
+                    onClick = { onPick(color) }
                 )
             }
+            ColorSwatch(
+                fill = own?.let { SolidColor(Color(it)) } ?: rainbow,
+                name = stringResource(R.string.cpl_color_own),
+                selected = own != null,
+                onClick = { picking = true }
+            )
         }
+    }
+    if (picking) {
+        ColorPickerDialog(
+            initial = own ?: scheme.primary.toArgb(),
+            onPick = {
+                picking = false
+                onOwn(it)
+            },
+            onDismiss = { picking = false }
+        )
     }
 }
 
@@ -344,6 +398,161 @@ internal fun ShapeSection(block: LayoutBlock, onChange: (LayoutBlock) -> Unit, s
                 )
             }
         }
+    }
+}
+
+/**
+ * Tilt and effects, which every block takes in any style. The sliders draw as
+ * they move through [onPreview] and are one undo step a drag.
+ */
+@Composable
+internal fun EffectsSection(
+    block: LayoutBlock,
+    onChange: (LayoutBlock) -> Unit,
+    onPreview: (LayoutBlock) -> Unit,
+    onPreviewDone: () -> Unit,
+) {
+    val effects = block.effects
+    fun preview(next: BlockEffects) = onPreview(block.copy(effects = next))
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.cpl_fx_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            if (effects != BlockEffects()) {
+                TextButton(onClick = { onChange(block.copy(effects = BlockEffects())) }) {
+                    Text(stringResource(R.string.cpl_fx_reset))
+                }
+            }
+        }
+        ConfigSlider(
+            title = stringResource(R.string.cpl_fx_tilt),
+            value = effects.rotation,
+            range = -180f..180f,
+            text = stringResource(R.string.cpl_fx_degrees, effects.rotation.roundToInt()),
+            onChange = { preview(effects.copy(rotation = easeToEighths(it))) },
+            onDone = onPreviewDone,
+        )
+        ConfigSlider(
+            title = stringResource(R.string.cpl_fx_opacity),
+            value = effects.opacity,
+            range = BlockEffects.MIN_OPACITY..1f,
+            text = percent(effects.opacity),
+            onChange = { preview(effects.copy(opacity = if (it > 0.985f) 1f else it)) },
+            onDone = onPreviewDone,
+        )
+        ConfigSlider(
+            title = stringResource(R.string.cpl_fx_outline),
+            value = effects.outline,
+            range = 0f..BlockEffects.MAX_OUTLINE,
+            text = percent(effects.outline / BlockEffects.MAX_OUTLINE),
+            onChange = { preview(effects.copy(outline = if (it < 0.2f) 0f else it)) },
+            onDone = onPreviewDone,
+        )
+        ConfigSlider(
+            title = stringResource(R.string.cpl_fx_shadow),
+            value = effects.shadow,
+            range = 0f..1f,
+            text = percent(effects.shadow),
+            onChange = { preview(effects.copy(shadow = if (it < 0.02f) 0f else it)) },
+            onDone = onPreviewDone,
+        )
+        if (glowBlurs) {
+            ConfigSlider(
+                title = stringResource(R.string.cpl_fx_glow),
+                value = effects.glow,
+                range = 0f..1f,
+                text = percent(effects.glow),
+                onChange = { preview(effects.copy(glow = if (it < 0.02f) 0f else it)) },
+                onDone = onPreviewDone,
+            )
+        }
+        // Only once there is an edge or a glow to colour.
+        if (effects.outline > 0f || effects.glow > 0f) {
+            ColorRow(
+                title = stringResource(R.string.cpl_fx_color),
+                colors = LayoutColor.entries,
+                selected = effects.color,
+                own = effects.ownColor,
+                onPick = { onChange(block.copy(effects = effects.copy(color = it, ownColor = null))) },
+                onOwn = { onChange(block.copy(effects = effects.copy(ownColor = it))) }
+            )
+        }
+        ConfigSection(stringResource(R.string.cpl_move_title)) {
+            ChoiceChips(
+                options = BlockMove.entries,
+                selected = effects.move,
+                label = {
+                    stringResource(
+                        when (it) {
+                            BlockMove.NONE -> R.string.cpl_move_none
+                            BlockMove.PULSE -> R.string.cpl_move_pulse
+                            BlockMove.FLOAT -> R.string.cpl_move_float
+                            BlockMove.SWAY -> R.string.cpl_move_sway
+                            BlockMove.SPIN -> R.string.cpl_move_spin
+                        }
+                    )
+                },
+                onSelect = { onChange(block.copy(effects = effects.copy(move = it))) }
+            )
+        }
+        if (effects.move != BlockMove.NONE) {
+            ConfigSlider(
+                title = stringResource(
+                    if (effects.move == BlockMove.SPIN) R.string.cpl_move_speed else R.string.cpl_move_amount
+                ),
+                value = effects.moveAmount,
+                range = 0f..1f,
+                text = percent(effects.moveAmount),
+                onChange = { preview(effects.copy(moveAmount = it)) },
+                onDone = onPreviewDone,
+            )
+            ConfigNote(stringResource(R.string.cpl_move_note))
+        }
+    }
+}
+
+internal fun percent(fraction: Float) = "${(fraction * 100).roundToInt()}%"
+
+/** Upright and the eighths of a turn pull a little, so straight is easy to find again. */
+internal fun easeToEighths(degrees: Float, within: Float = 3f): Float {
+    val nearest = (degrees / 45f).roundToInt() * 45f
+    return if (abs(degrees - nearest) <= within) nearest else degrees
+}
+
+@Composable
+internal fun ConfigSlider(
+    title: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    text: String,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            onValueChangeFinished = onDone,
+            valueRange = range,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = title
+                    stateDescription = text
+                }
+        )
     }
 }
 
@@ -394,11 +603,28 @@ internal fun ConfigToggle(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BackgroundSheet(
-    selected: LayoutBackground,
-    onSelect: (LayoutBackground) -> Unit,
+    layout: PlayerLayout,
+    onChange: (PlayerLayout) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val selected = layout.background
+    val latest by rememberUpdatedState(layout)
+    val change by rememberUpdatedState(onChange)
+    // What a slider is doing before it is let go, which is when it is one undo step.
+    var paint by remember(layout.paint) { mutableStateOf(layout.paint) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            LayoutPhotos.add(context, uri)?.let { name ->
+                change(latest.copy(background = LayoutBackground.PHOTO, paint = latest.paint.copy(photo = name)))
+            }
+        }
+    }
+    fun choosePhoto() = photoPicker.launch(
+        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+    )
     AdaptiveModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -413,6 +639,21 @@ internal fun BackgroundSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
+            if (selected == LayoutBackground.GRADIENT) {
+                GradientOptions(
+                    paint = paint,
+                    onPreview = { paint = it },
+                    onDone = { onChange(layout.copy(paint = it)) }
+                )
+            }
+            if (selected == LayoutBackground.PHOTO) {
+                PhotoOptions(
+                    paint = paint,
+                    onChoose = ::choosePhoto,
+                    onPreview = { paint = it },
+                    onDone = { onChange(layout.copy(paint = it)) }
+                )
+            }
             FlowRow(
                 maxItemsInEachRow = 2,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -428,7 +669,13 @@ internal fun BackgroundSheet(
                             .background(
                                 if (isSelected) scheme.secondaryContainer else scheme.surfaceContainerHigh
                             )
-                            .clickable(role = Role.RadioButton) { onSelect(background) }
+                            .clickable(role = Role.RadioButton) {
+                                if (background == LayoutBackground.PHOTO && layout.paint.photo == null) {
+                                    choosePhoto()
+                                } else {
+                                    onChange(layout.copy(background = background))
+                                }
+                            }
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -456,6 +703,10 @@ internal fun BackgroundSheet(
                                                 0.45f to scheme.surfaceContainerLowest, 1f to scheme.surfaceContainerLowest
                                             )
                                         )
+                                        LayoutBackground.GRADIENT -> Modifier.background(
+                                            gradientBrush(paint.gradientColors(scheme), paint.angle)
+                                        )
+                                        LayoutBackground.PHOTO -> Modifier.background(scheme.surfaceContainerHighest)
                                         LayoutBackground.COVER -> Modifier.background(
                                             Brush.verticalGradient(
                                                 listOf(scheme.primary, scheme.surface)
@@ -465,6 +716,25 @@ internal fun BackgroundSheet(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
+                            if (background == LayoutBackground.PHOTO) {
+                                val photo = paint.photo
+                                if (photo != null) {
+                                    coil3.compose.AsyncImage(
+                                        model = LayoutPhotos.file(context, photo),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(Modifier.fillMaxSize().background(scheme.scrim.copy(alpha = paint.dim)))
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
                             if (background == LayoutBackground.COVER) {
                                 Icon(
                                     Icons.Rounded.MusicNote,

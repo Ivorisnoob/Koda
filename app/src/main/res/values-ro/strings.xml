@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">Modul video are nevoie de internet. Dezactivează modul Doar local din Setări pentru a viziona videoclipuri.</string>
     <string name="local_only_video_search_subtitle">Căutarea de videoclipuri are nevoie de internet. Dezactivează modul Doar local din Setări pentru a căuta videoclipuri.</string>
     <string name="local_only_subscriptions_subtitle">Abonamentele au nevoie de internet. Dezactivează modul Doar local din Setări pentru a le vedea.</string>
-    <string name="local_only_video_library_subtitle">Videoteca are nevoie de internet. Dezactivează modul Doar local din Setări pentru a o vedea.</string>
     <string name="local_only_update_subtitle">Verificarea actualizărilor are nevoie de internet. Dezactivează modul Doar local din Setări pentru a verifica actualizările.</string>
 
     <string name="crash_dialog_title">Koda s-a oprit neașteptat data trecută</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">Albume recente</string>
     <string name="home_section_jump_back_in">Continuă ascultarea</string>
-    <string name="your_mix_line1">Mixul</string>
-    <string name="your_mix_line2">tău</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">Profil</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">Selecții rapide</string>
     <string name="spotlight_your_playlists">Playlisturile tale</string>
-    <string name="spotlight_from_your_library">Din biblioteca ta</string>
     <string name="spotlight_caption_liked">Din melodiile care îți plac</string>
     <string name="spotlight_caption_recent">Din ce ai ascultat recent</string>
     <string name="shortcut_liked_songs">Melodiile preferate</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">Comută la modul muzică</string>
     <string name="cd_switch_to_video">Comută la modul video</string>
-    <string name="cd_drag_to_reorder">Trage pentru a reordona</string>
     <string name="cd_favorite">Favorit</string>
     <string name="cd_clear_search">Golește căutarea</string>
     <string name="queue_removed_snackbar">%1$s a fost eliminat</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">Nu s-a putut salva</string>
     <string name="cd_in_this_playlist">E deja în playlistul acesta</string>
 
-    <string name="settings_section_you">Tu</string>
-    <string name="settings_section_look_and_feel">Aspect</string>
-    <string name="settings_section_playback_and_content">Redare și conținut</string>
-    <string name="settings_section_system">Sistem</string>
     <string name="settings_section_about">Despre</string>
     <string name="settings_account">Cont</string>
     <string name="settings_appearance">Aspect</string>
     <string name="settings_player">Player</string>
     <string name="settings_playback_and_quality">Redare și calitate</string>
-    <string name="settings_content_and_feeds">Conținut și fluxuri</string>
     <string name="settings_subscriptions">Abonamente</string>
-    <string name="settings_storage_and_cache">Stocare și cache</string>
     <string name="settings_notifications">Notificări</string>
-    <string name="settings_local_library">Bibliotecă locală</string>
     <string name="settings_backup_and_restore">Copiere de rezervă și restaurare</string>
-    <string name="settings_advanced">Avansate</string>
-    <string name="settings_advanced_value_xiaomi">Recomandate pe acest dispozitiv</string>
-    <string name="settings_advanced_value_other">Corecții de scanare și baterie</string>
     <string name="settings_version_subtitle">Versiunea %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">Preferă videoclipurile HDR</string>
     <string name="sp_prefer_hdr_sub">Folosește HDR numai dacă ecranul și decodorul îl acceptă</string>
@@ -153,7 +138,6 @@
     <string name="vpc_quality_standard">Standard</string>
 
     <string name="profiles_title">Profile</string>
-    <string name="profiles_description">Abonamentele și recomandările ascunse sunt păstrate per profil. Playlisturile, melodiile favorite și descărcările sunt comune.</string>
     <string name="add_youtube_account">Adaugă cont YouTube</string>
     <string name="add_youtube_account_subtitle">Autentifică-te cu alt cont Google</string>
     <string name="add_device_profile">Adaugă profil pe acest dispozitiv</string>
@@ -201,7 +185,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube limitează cererile de pe această rețea. Încearcă din nou peste puțin timp.</string>
 
     <string name="vhc_title">Acasă video</string>
-    <string name="vhc_summary">Fluxul, destinațiile și ordinea lor</string>
     <string name="vhc_feed_section">Flux de pe Acasă</string>
     <string name="vhc_recommendations">Recomandări și sugestii</string>
     <string name="vhc_recommendations_sub">Încarcă videoclipuri sugerate pe Acasă</string>
@@ -209,11 +192,8 @@
     <string name="vhc_navigation_hint">Ascunde orice destinație pe care nu o folosești. Cel puțin una rămâne vizibilă.</string>
     <string name="vhc_move_up">Mută %1$s în sus</string>
     <string name="vhc_move_down">Mută %1$s în jos</string>
-    <string name="vh_recommendations_off">Recomandările sunt dezactivate</string>
-    <string name="vh_recommendations_off_sub">Shorts poate încă apărea aici atunci când este activat.</string>
     <string name="vp_resumed_from">Reluat de la %1$s</string>
     <string name="vp_play_from_start">Redă de la început</string>
-    <string name="section_releases">Lansări</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">Atinge pentru a asculta</string>
@@ -228,10 +208,6 @@
     <string name="widget_action_pause">Pauză</string>
     <string name="widget_action_next">Următoarea</string>
     <string name="widget_action_previous">Anterioară</string>
-    <string name="widget_action_shuffle">Amestecă</string>
-    <string name="widget_action_repeat">Repetă</string>
-    <string name="widget_action_repeat_one">Repetă una</string>
-    <string name="widget_action_repeat_all">Repetă tot</string>
     <string name="widget_nothing_up_next">Nimic în continuare</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -246,7 +222,6 @@
     <string name="action_check_updates">Verifică actualizări</string>
     <string name="action_got_it">Am înțeles</string>
     <string name="action_like">Îmi place</string>
-    <string name="action_refresh">Reîmprospătează</string>
     <string name="spotlight_new_for_you">Nou pentru tine</string>
     <string name="spotlight_new_for_you_caption">Melodii pe care nu le-ai redat, de la artiști pe care îi asculți</string>
     <string name="spotlight_discovery_empty">Nimic nou de sugerat încă</string>
@@ -264,7 +239,6 @@
     <string name="song_options_block_artist">Nu recomanda %1$s</string>
     <string name="song_options_speed">Viteză de redare</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">Viteză normală</string>
     <string name="cd_speed_reset">Resetează la viteza normală</string>
     <string name="np_tile_radio">Radio</string>
     <string name="np_tile_playlist">Playlist</string>
@@ -282,7 +256,6 @@
     <string name="ps_lyrics">Versuri</string>
     <string name="ps_up_next">Urmează</string>
     <string name="ps_queue_empty">Coada e goală</string>
-    <string name="ps_queue">COADĂ</string>
     <string name="queue_save_as_playlist">Salvează coada ca playlist</string>
     <string name="queue_save_default_name">Coadă · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -313,7 +286,6 @@
     <string name="vh_available_offline">Disponibil offline</string>
     <string name="vh_recommended_for_you">Recomandat pentru tine</string>
     <string name="vh_trending_videos">Videoclipuri în tendințe</string>
-    <string name="vh_from_subscriptions">Din abonamentele tale</string>
     <string name="vh_no_subscriptions">Niciun abonament încă</string>
     <string name="vh_no_subscriptions_sub">Abonează-te la canale pentru a vedea cele mai noi videoclipuri pe Acasă</string>
     <string name="vh_youre_offline">Ești offline</string>

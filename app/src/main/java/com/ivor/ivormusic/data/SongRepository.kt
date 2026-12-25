@@ -6,6 +6,8 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -21,7 +23,7 @@ class SongRepository(private val context: Context) {
         manualScan: Boolean = false
     ): List<Song> = withContext(Dispatchers.IO) {
         if (manualScan) {
-            return@withContext getSongsViaManualScan(excludedFolders)
+            return@withContext manualScanMutex.withLock { getSongsViaManualScan(excludedFolders) }
         }
         val songs = mutableListOf<Song>()
         val collection = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -240,10 +242,30 @@ class SongRepository(private val context: Context) {
     }
 
     /**
+     * The library as the last folder scan left it, less any file that has gone
+     * since: what to show while [getSongs] looks for changes. Empty before the
+     * first scan. The MediaStore path has no need of it, being one query.
+     */
+    suspend fun lastManualScan(excludedFolders: Set<String>): List<Song> = withContext(Dispatchers.IO) {
+        LocalScanIndex(scanIndexFile).all.mapNotNull { entry ->
+            val file = File(entry.path)
+            if (isExcludedFolder(file.parent.orEmpty(), excludedFolders) || !file.exists()) null
+            else manualSong(file, entry, entry.modified)
+        }.finishManualScan()
+    }
+
+    private val scanIndexFile get() = File(context.noBackupFilesDir, "local_scan_index.json")
+
+    /** Tags read since the index was last saved. Only touched under [manualScanMutex]. */
+    private var unsavedReads = 0
+
+    /**
      * Manual filesystem scan to bypass MediaStore restrictions on HyperOS/OEMs.
      */
     private fun getSongsViaManualScan(excludedFolders: Set<String>): List<Song> {
         val songs = mutableListOf<Song>()
+        val index = LocalScanIndex(scanIndexFile)
+        unsavedReads = 0
         // See resolveScanRoots: these three candidates are aliases of one tree
         // on most devices, and walking them all listed every song twice.
         val rootPaths = resolveScanRoots(
@@ -259,17 +281,26 @@ class SongRepository(private val context: Context) {
         rootPaths.forEach { root ->
             val rootFile = File(root)
             if (rootFile.exists() && rootFile.isDirectory) {
-                scanDir(rootFile, songs, excludedFolders, audioExtensions, visited)
+                scanDir(rootFile, songs, excludedFolders, audioExtensions, visited, index)
             }
         }
+        // An excluded folder's files stay in the index while they exist, so
+        // bringing the folder back does not read them all again.
+        val found = songs.mapNotNullTo(HashSet()) { it.filePath }
+        index.all.forEach { if (it.path !in found && File(it.path).exists()) found.add(it.path) }
+        val forgot = index.retain(found)
+        if (forgot || unsavedReads > 0) index.save()
+        return songs.finishManualScan()
+    }
+
+    private fun List<Song>.finishManualScan(): List<Song> =
         // Keyed by canonical path rather than by id: id is a 32-bit hash of the
         // path, so a hash collision here would silently drop somebody's song.
-        return songs
+        this
             .distinctBy { song -> song.filePath?.let(::canonicalOrSelf) ?: song.id }
             // No MediaStore album here to give a cover, so each file's own picture is it.
             .map { song -> song.filePath?.let { song.copy(albumArtUri = LocalArtwork.uriForFile(it)) } ?: song }
             .sortedBy { it.title.lowercase() }
-    }
 
     private fun canonicalOrSelf(path: String): String =
         runCatching { File(path).canonicalPath }.getOrDefault(path)
@@ -279,7 +310,8 @@ class SongRepository(private val context: Context) {
         results: MutableList<Song>,
         excludedFolders: Set<String>,
         extensions: Set<String>,
-        visited: MutableSet<String>
+        visited: MutableSet<String>,
+        index: LocalScanIndex
     ) {
         // Skip hidden folders, and anything inside an excluded one - the
         // MediaStore path has always excluded subfolders too.
@@ -295,50 +327,65 @@ class SongRepository(private val context: Context) {
         val files = dir.listFiles() ?: return
         for (file in files) {
             if (file.isDirectory) {
-                scanDir(file, results, excludedFolders, extensions, visited)
+                scanDir(file, results, excludedFolders, extensions, visited, index)
             } else if (file.isFile) {
                 val ext = file.extension.lowercase()
                 if (ext in extensions) {
-                    val metadata = readManualMetadata(file)
-                    val song = Song(
-                        id = file.absolutePath.hashCode().toString(),
-                        title = normalizeLocalTitle(
-                            metadata?.title,
-                            file.nameWithoutExtension.takeIf { it.isNotBlank() } ?: "Untitled"
-                        ),
-                        artist = normalizeLocalArtist(metadata?.artist),
-                        album = metadata?.album?.trim().takeUnless { isUnknownAlbum(it) }
-                            ?: dir.name.trim().takeIf { it.isNotEmpty() } ?: UNKNOWN_ALBUM,
-                        duration = metadata?.durationMs ?: 0L,
-                        uri = Uri.fromFile(file),
-                        source = SongSource.LOCAL,
-                        filePath = file.absolutePath,
-                        // No MediaStore here, so mtime is the best proxy available
-                        dateAdded = file.lastModified().takeIf { it > 0 },
-                        trackNumber = metadata?.position?.track,
-                        discNumber = metadata?.position?.disc,
-                        genre = metadata?.genre
-                    )
-                    results.add(song)
+                    val size = file.length()
+                    val modified = file.lastModified()
+                    val known = index.find(file.absolutePath, size, modified)
+                    val tags = known ?: readManualMetadata(file, size, modified)?.also {
+                        index.put(it)
+                        // Kept as it goes: closing Koda during a long first
+                        // scan must not throw away what it has read.
+                        if (++unsavedReads >= SAVE_EVERY_READS) {
+                            index.save()
+                            unsavedReads = 0
+                        }
+                    }
+                    results.add(manualSong(file, tags, modified))
                 }
             }
         }
     }
 
-    private data class ManualAudioMetadata(
-        val title: String?,
-        val artist: String?,
-        val album: String?,
-        val durationMs: Long?,
-        val position: AlbumPosition,
-        val genre: String?
+    private fun manualSong(file: File, tags: ScannedFile?, modified: Long) = Song(
+        id = file.absolutePath.hashCode().toString(),
+        title = normalizeLocalTitle(
+            tags?.title,
+            file.nameWithoutExtension.takeIf { it.isNotBlank() } ?: "Untitled"
+        ),
+        artist = normalizeLocalArtist(tags?.artist),
+        album = tags?.album?.trim().takeUnless { isUnknownAlbum(it) }
+            ?: file.parentFile?.name?.trim()?.takeIf { it.isNotEmpty() } ?: UNKNOWN_ALBUM,
+        duration = tags?.durationMs ?: 0L,
+        uri = Uri.fromFile(file),
+        source = SongSource.LOCAL,
+        filePath = file.absolutePath,
+        // No MediaStore here, so mtime is the best proxy available
+        dateAdded = modified.takeIf { it > 0 },
+        trackNumber = tags?.track,
+        discNumber = tags?.disc,
+        genre = tags?.genre
     )
 
-    private fun readManualMetadata(file: File): ManualAudioMetadata? {
+    private fun readManualMetadata(file: File, size: Long, modified: Long): ScannedFile? {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)
-            ManualAudioMetadata(
+            val position = albumPosition(
+                encodedTrack = null,
+                cdTrackNumber = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER
+                ),
+                discNumber = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER
+                )
+            )
+            ScannedFile(
+                path = file.absolutePath,
+                size = size,
+                modified = modified,
                 title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                     ?.takeIf { it.isNotBlank() },
                 artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
@@ -348,15 +395,8 @@ class SongRepository(private val context: Context) {
                 durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                     ?.toLongOrNull()
                     ?.takeIf { it > 0 },
-                position = albumPosition(
-                    encodedTrack = null,
-                    cdTrackNumber = retriever.extractMetadata(
-                        MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER
-                    ),
-                    discNumber = retriever.extractMetadata(
-                        MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER
-                    )
-                ),
+                track = position.track,
+                disc = position.disc,
                 genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
@@ -366,6 +406,13 @@ class SongRepository(private val context: Context) {
         } finally {
             retriever.release()
         }
+    }
+
+    private companion object {
+        const val SAVE_EVERY_READS = 200
+
+        /** One folder scan at a time, across instances: they share the index file. */
+        val manualScanMutex = Mutex()
     }
 }
 

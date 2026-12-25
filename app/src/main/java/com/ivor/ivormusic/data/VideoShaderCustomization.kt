@@ -45,7 +45,10 @@ enum class VideoShaderPreset(
         "night_vision", R.string.vsp_preset_night, R.string.vsp_preset_night_sub, sharpens = false
     ),
 
-    /** The user's own fragment shader, which is the whole picture: no slider reaches it. */
+    /**
+     * One of the user's own fragment shaders; which one is [ShaderLayer.customId].
+     * It is the whole picture, so no slider reaches it.
+     */
     CUSTOM("custom", R.string.vsp_preset_custom, R.string.vsp_preset_custom_sub, sharpens = false);
 
     companion object {
@@ -113,9 +116,20 @@ class VideoShaderTemplate(@StringRes val titleRes: Int, val source: String)
  */
 data class ShaderLayer(
     val preset: VideoShaderPreset,
-    val strength: Float = FULL_STRENGTH
+    val strength: Float = FULL_STRENGTH,
+    /**
+     * The [CustomVideoShader] a [VideoShaderPreset.CUSTOM] layer draws. Null
+     * for every other look, and for a custom layer stored before there were
+     * several, until [resolveCustomShaders] has named it.
+     */
+    val customId: String? = null
 ) {
+    /** What tells one look in a stack from another. */
+    val key: String get() = if (customId == null) preset.id else "${preset.id}#$customId"
+
     companion object {
+        fun custom(id: String): ShaderLayer = ShaderLayer(VideoShaderPreset.CUSTOM, customId = id)
+
         const val FULL_STRENGTH = 1f
 
         /** Below a tenth a look is invisible, and the slider would look broken. */
@@ -124,9 +138,16 @@ data class ShaderLayer(
         /**
          * Stored as `vintage@1.0;vhs@0.7`. Unknown ids are dropped, so a look
          * removed in a later version leaves the rest of a stack standing.
+         *
+         * A custom shader is `custom@1.0#its-id`. The id goes last because a
+         * version from before there were several reads the look up to the `@`
+         * and takes a strength it cannot parse as full, so a backup restored
+         * there still draws its one custom shader.
          */
         fun encode(layers: List<ShaderLayer>): String =
-            layers.joinToString(";") { "${it.preset.id}@${it.strength}" }
+            layers.joinToString(";") { layer ->
+                "${layer.preset.id}@${layer.strength}" + layer.customId?.let { "#$it" }.orEmpty()
+            }
 
         fun decode(stored: String?): List<ShaderLayer> {
             if (stored.isNullOrBlank()) return emptyList()
@@ -135,9 +156,12 @@ data class ShaderLayer(
                 val preset = VideoShaderPreset.entries.firstOrNull { it.id == id }
                     ?.takeIf { it != VideoShaderPreset.NONE }
                     ?: return@mapNotNull null
-                val strength = part.substringAfter('@', "").toFloatOrNull() ?: FULL_STRENGTH
-                ShaderLayer(preset, strength.coerceIn(STRENGTH_RANGE))
-            }.distinctBy { it.preset }.take(VideoShaderCustomization.MAX_LAYERS)
+                val strength = part.substringAfter('@', "").substringBefore('#').toFloatOrNull()
+                    ?: FULL_STRENGTH
+                val customId = part.substringAfter('#', "")
+                    .takeIf { preset == VideoShaderPreset.CUSTOM && it.isNotBlank() }
+                ShaderLayer(preset, strength.coerceIn(STRENGTH_RANGE), customId)
+            }.distinctBy { it.key }.take(VideoShaderCustomization.MAX_LAYERS)
         }
     }
 }
@@ -174,8 +198,8 @@ data class VideoShaderCustomization(
     val masterEnabled: Boolean = false,
     /**
      * The looks, drawn in order, each over the last; empty is the original
-     * picture. [VideoShaderPreset.CUSTOM] is always alone: it is the user's
-     * whole shader, with no strength or sliders reaching it.
+     * picture. A custom shader stacks like any other, but the picture sliders
+     * tune the built-in looks around it and never reach it.
      */
     val layers: List<ShaderLayer> = emptyList(),
     /** Contrast-adaptive sharpening, 0 (off) to 1. */
@@ -192,8 +216,8 @@ data class VideoShaderCustomization(
     val highlights: Float = NEUTRAL_HIGHLIGHTS,
     /** 0 is black and white, 1 the video's own colour, [SATURATION_RANGE]. */
     val saturation: Float = NEUTRAL_SATURATION,
-    /** The fragment shader [VideoShaderPreset.CUSTOM] runs. */
-    val customShaderSource: String = DEFAULT_CUSTOM_SHADER,
+    /** The shaders the user wrote or imported, oldest first. */
+    val customShaders: List<CustomVideoShader> = emptyList(),
     /** Looks the listener saved, newest last. */
     val savedLooks: List<SavedShaderLook> = emptyList()
 ) {
@@ -211,31 +235,82 @@ data class VideoShaderCustomization(
     val sharpenUsed: Boolean
         get() = layers.isEmpty() || layers.any { it.preset.sharpens }
 
-    /** [preset] alone, at full strength; [VideoShaderPreset.NONE] clears the stack. */
-    fun withOnly(preset: VideoShaderPreset): VideoShaderCustomization =
-        copy(layers = if (preset == VideoShaderPreset.NONE) emptyList() else listOf(ShaderLayer(preset)))
+    /**
+     * Whether brightness, contrast and the rest reach the picture: they tune
+     * the built-in looks, so under custom shaders alone there is nothing to tune.
+     */
+    val pictureUsed: Boolean
+        get() = layers.isEmpty() || layers.any { it.preset != VideoShaderPreset.CUSTOM }
+
+    /** Whether [layer] has a strength: always for a built-in look, for a custom one if it reads it. */
+    fun hasStrength(layer: ShaderLayer): Boolean =
+        layer.preset != VideoShaderPreset.CUSTOM || customShader(layer.customId)?.readsStrength == true
+
+    /** Whether there is a strength to set, or a stack to take a look out of. */
+    val showsStrengths: Boolean get() = isCombined || layers.any(::hasStrength)
+
+    /** [layer] alone, at full strength; [VideoShaderPreset.NONE] clears the stack. */
+    fun withOnly(layer: ShaderLayer): VideoShaderCustomization =
+        copy(layers = if (layer.preset == VideoShaderPreset.NONE) emptyList() else listOf(layer))
+
+    fun withOnly(preset: VideoShaderPreset): VideoShaderCustomization = withOnly(ShaderLayer(preset))
 
     /**
-     * [preset] added on top of the stack, or taken out of it when it is already
-     * there. Original and Custom do not stack, so they replace it. Unchanged
-     * when the stack is full: the caller says so.
+     * [layer] added on top of the stack, or taken out of it when it is already
+     * there. Original does not stack, so it replaces it. Unchanged when the
+     * stack is full: the caller says so.
      */
-    fun withToggled(preset: VideoShaderPreset): VideoShaderCustomization {
-        if (preset == VideoShaderPreset.NONE || preset == VideoShaderPreset.CUSTOM) return withOnly(preset)
-        val stack = layers.filter { it.preset != VideoShaderPreset.CUSTOM }
-        return when {
-            stack.any { it.preset == preset } -> copy(layers = stack.filterNot { it.preset == preset })
-            stack.size >= MAX_LAYERS -> this
-            else -> copy(layers = stack + ShaderLayer(preset))
-        }
+    fun withToggled(layer: ShaderLayer): VideoShaderCustomization = when {
+        layer.preset == VideoShaderPreset.NONE -> withOnly(layer)
+        layers.any { it.key == layer.key } -> copy(layers = layers.filterNot { it.key == layer.key })
+        layers.size >= MAX_LAYERS -> this
+        else -> copy(layers = layers + layer)
     }
 
-    fun canAdd(preset: VideoShaderPreset): Boolean =
-        layers.any { it.preset == preset } ||
-            layers.count { it.preset != VideoShaderPreset.CUSTOM } < MAX_LAYERS
+    fun canAdd(layer: ShaderLayer): Boolean =
+        layers.size < MAX_LAYERS || layers.any { it.key == layer.key }
 
-    fun withStrength(preset: VideoShaderPreset, strength: Float): VideoShaderCustomization =
-        copy(layers = layers.map { if (it.preset == preset) it.copy(strength = strength) else it })
+    fun withStrength(layer: ShaderLayer, strength: Float): VideoShaderCustomization =
+        copy(layers = layers.map { if (it.key == layer.key) it.copy(strength = strength) else it })
+
+    fun customShader(id: String?): CustomVideoShader? = customShaders.firstOrNull { it.id == id }
+
+    /** [shader] in the place of the one with its id, or added after the rest. */
+    fun withShader(shader: CustomVideoShader): VideoShaderCustomization = copy(
+        customShaders = if (customShader(shader.id) != null) {
+            customShaders.map { if (it.id == shader.id) shader else it }
+        } else {
+            customShaders + shader
+        }
+    )
+
+    /** How many saved looks draw the shader [id]. */
+    fun looksUsing(id: String): Int = savedLooks.count { look -> look.layers.any { it.customId == id } }
+
+    /**
+     * Without the shader [id], taken out of the stack and out of every saved
+     * look that has it. A look with nothing else in it goes too: what would be
+     * left is not the picture it was saved for.
+     */
+    fun withoutShader(id: String): VideoShaderCustomization = copy(
+        customShaders = customShaders.filterNot { it.id == id },
+        layers = layers.filterNot { it.customId == id },
+        savedLooks = savedLooks.mapNotNull { look ->
+            if (look.layers.none { it.customId == id }) return@mapNotNull look
+            look.copy(layers = look.layers.filterNot { it.customId == id }).takeIf { it.layers.isNotEmpty() }
+        }
+    )
+
+    /**
+     * What the single-shader key of older versions is given, so a backup
+     * restored on one keeps a custom shader: the one on the picture, or the
+     * first there is.
+     */
+    val legacyCustomSource: String
+        get() = (layers.firstNotNullOfOrNull { customShader(it.customId) }
+            ?: customShaders.firstOrNull { it.isUsable })
+            ?.source
+            ?: DEFAULT_CUSTOM_SHADER
 
     /** The saved look whose stack and sliders this is, if any. */
     val matchingLook: SavedShaderLook?
@@ -249,7 +324,9 @@ data class VideoShaderCustomization(
         }
 
     fun applying(look: SavedShaderLook): VideoShaderCustomization = copy(
-        layers = look.layers,
+        layers = look.layers.filter {
+            it.preset != VideoShaderPreset.CUSTOM || customShader(it.customId)?.isUsable == true
+        },
         sharpness = look.sharpness,
         contrast = look.contrast,
         brightness = look.brightness,
@@ -318,6 +395,12 @@ data class VideoShaderCustomization(
         val HIGHLIGHTS_RANGE = -1f..1f
         val SATURATION_RANGE = 0f..2f
 
+        /**
+         * What a new shader starts from. Every install from before there were
+         * several has this text stored whether or not anyone opened the editor,
+         * and [resolveCustomShaders] tells the two apart by comparing with it,
+         * so an edit here would give those installs a shader they never wrote.
+         */
         val DEFAULT_CUSTOM_SHADER: String = """
 // uTex         the video frame
 // vTexCoord    where this pixel is in it, 0.0 to 1.0

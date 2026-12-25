@@ -1,5 +1,9 @@
 package com.ivor.ivormusic.data.playerlayout
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
 /** The bars around the safe area, in pixels: status bar on top, navigation below. */
 data class AreaInsets(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
@@ -86,6 +90,68 @@ object LayoutGeometry {
             }
             .minOfOrNull { it.y }
             ?: 1f
+
+    /** [x], [y] turned [degrees] clockwise about [aboutX], [aboutY]. */
+    fun turned(x: Float, y: Float, aboutX: Float, aboutY: Float, degrees: Float): Pair<Float, Float> {
+        if (degrees == 0f) return x to y
+        val angle = degrees * PI.toFloat() / 180f
+        val dx = x - aboutX
+        val dy = y - aboutY
+        return (aboutX + dx * cos(angle) - dy * sin(angle)) to (aboutY + dx * sin(angle) + dy * cos(angle))
+    }
+
+    /**
+     * Where [resized] has to sit so that the edges nobody dragged stay put on
+     * screen. A tilted block turns about its own middle, and resizing moves
+     * that middle, which would swing the whole block round under the finger.
+     */
+    fun anchored(original: SnapRect, resized: SnapRect, degrees: Float): SnapRect {
+        if (degrees == 0f) return resized
+        val dx = resized.centerX - original.centerX
+        val dy = resized.centerY - original.centerY
+        val (turnedX, turnedY) = turned(dx, dy, 0f, 0f, degrees)
+        return resized.offset(turnedX - dx, turnedY - dy)
+    }
+
+    /**
+     * The tallest band across [block] that nothing drawn over it touches, in
+     * the same pixels as [bounds]. A cover showing the lyrics keeps them in
+     * here, clear of a title or a button someone set on the art. When what is
+     * left is under [minHeight] it is the whole block: lyrics behind a control
+     * are still better than one line of them.
+     */
+    fun clearBand(
+        block: LayoutBlock,
+        blocks: List<LayoutBlock>,
+        width: Float,
+        height: Float,
+        insets: AreaInsets,
+        minHeight: Float,
+    ): SnapRect {
+        val own = bounds(block, width, height, insets)
+        // Under the status bar there is no room to read, only art.
+        val from = own.top.coerceAtLeast(insets.top)
+        val to = own.bottom.coerceAtMost(height - insets.bottom)
+        val over = blocks.drop(blocks.indexOfFirst { it.id == block.id } + 1)
+            .map { bounds(it, width, height, insets) }
+            .filter { it.left < own.right && it.right > own.left && it.top < to && it.bottom > from }
+            .sortedBy { it.top }
+        var bestTop = from
+        var bestBottom = from
+        var free = from
+        for (rect in over) {
+            if (rect.top - free > bestBottom - bestTop) {
+                bestTop = free
+                bestBottom = rect.top
+            }
+            free = maxOf(free, rect.bottom)
+        }
+        if (to - free > bestBottom - bestTop) {
+            bestTop = free
+            bestBottom = to
+        }
+        return if (bestBottom - bestTop < minHeight) own else SnapRect(own.left, bestTop, own.right, bestBottom)
+    }
 
     private val CONTROL_ACTIONS = setOf(
         LayoutAction.PLAY_PAUSE, LayoutAction.PREVIOUS, LayoutAction.NEXT,

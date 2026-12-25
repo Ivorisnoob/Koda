@@ -189,7 +189,7 @@ fun MorphPlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(surfaceColor)
+            .stageGround(surfaceColor)
             // Watches every press on its way down to the controls, consuming
             // nothing, so buttons and the scrubber behave exactly as before.
             .pointerInput(Unit) {
@@ -218,7 +218,7 @@ fun MorphPlayerSheetContent(
         ChromaticMistBackground(
             albumArtUrl = albumArtUrl,
             enabled = ambientBackground && !showQueue,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.stageBleed().fillMaxSize()
         )
 
         Crossfade(targetState = showQueue, label = "MorphQueueTransition") { queueVisible ->
@@ -723,6 +723,7 @@ internal fun MorphTitle(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .songTitleHold()
                 .padding(horizontal = 24.dp)
         )
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) } ?: "Unknown Artist"

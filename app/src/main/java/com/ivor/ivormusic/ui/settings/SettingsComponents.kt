@@ -1,5 +1,10 @@
 package com.ivor.ivormusic.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -30,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,10 +49,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.ivor.ivormusic.ui.components.LocalInSegmentedColumn
@@ -58,7 +68,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.ivor.ivormusic.R
@@ -173,14 +185,13 @@ internal fun SettingsSection(
     // on every scroll and makes the cards look like they're "loading".
     Column {
         Text(
-            text = title.uppercase(),
+            text = title,
             // The accent, not a grey: the headings are where a settings page
             // shows the palette it is wearing.
             color = MaterialTheme.colorScheme.primary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.2.sp,
-            modifier = Modifier.padding(start = 8.dp, bottom = 10.dp)
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, bottom = 10.dp)
         )
         content()
     }
@@ -262,20 +273,7 @@ internal fun SettingsRow(
 
         Spacer(modifier = Modifier.width(16.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = titleColor,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
-            )
-        }
+        SettingsRowText(title, subtitle, Modifier.weight(1f), titleColor)
 
         if (showChevron) {
             Icon(
@@ -344,34 +342,30 @@ internal fun SettingsToggleRow(
     ) {
         // Material's disabled content: 38% of the colour it would have had.
         val contentAlpha = if (available) 1f else 0.38f
-        SettingsRowIcon(icon = icon, tint = tint.copy(alpha = tint.alpha * contentAlpha))
+        SettingsRowIcon(
+            icon = icon,
+            tint = tint.copy(alpha = tint.alpha * contentAlpha),
+            on = enabled
+        )
 
         Spacer(modifier = Modifier.width(16.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = contentAlpha),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            if (subtitle.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
-                    fontSize = 13.sp
-                )
-            }
-        }
+        SettingsRowText(title, subtitle, Modifier.weight(1f).padding(end = 12.dp), alpha = contentAlpha)
 
         Switch(
             checked = enabled,
-            onCheckedChange = onToggle,
+            onCheckedChange = {
+                haptics.toggle(it)
+                onToggle(it)
+            },
             enabled = available,
+            thumbContent = if (enabled) {
+                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+            } else null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = tint,
+                checkedIconColor = tint,
                 uncheckedThumbColor = MaterialTheme.colorScheme.outline,
                 uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 uncheckedBorderColor = Color.Transparent,
@@ -401,10 +395,100 @@ internal fun settingsChoiceButtonColors(
     checkedContentColor = MaterialTheme.colorScheme.onPrimary
 )
 
+/** The name of a setting over the line that explains it, the same on every row. */
+@Composable
+private fun SettingsRowText(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    titleColor: Color = MaterialTheme.colorScheme.onBackground,
+    alpha: Float = 1f,
+) {
+    Column(modifier) {
+        Text(
+            text = title,
+            color = titleColor.copy(alpha = titleColor.alpha * alpha),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        if (subtitle.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+        }
+    }
+}
+
+/**
+ * True on a page wide enough for a setting's name and its choices to share a
+ * line. Set by [SettingsDetailScaffold] from the page's own width, so it is the
+ * pane that counts and not the window.
+ */
+internal val LocalSettingsWide = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * Icon, title and subtitle for a setting whose control is not a switch, with
+ * [control] under it, or beside it on a wide page when [besideWhenWide]. The
+ * heading is what a search jumps to and what a hold explains.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SettingsControlRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    explanation: String? = null,
+    besideWhenWide: Boolean = false,
+    control: @Composable (Modifier) -> Unit,
+) {
+    val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
+    val infoSink = LocalSettingsInfoSink.current
+    val hold = if (explanation != null && infoSink != null) Modifier.combinedClickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = {},
+        onLongClick = {
+            haptics.longPress()
+            infoSink(SettingsInfoData(icon, title, explanation))
+        }
+    ) else Modifier
+    val outer = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(18.dp))
+        .settingsJumpTarget(title)
+        .then(hold)
+        .padding(horizontal = 16.dp, vertical = 14.dp)
+    val heading: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            SettingsRowIcon(icon = icon, tint = tint)
+            Spacer(modifier = Modifier.width(16.dp))
+            SettingsRowText(title, subtitle, Modifier.weight(1f))
+        }
+    }
+    if (besideWhenWide && LocalSettingsWide.current) {
+        Row(outer, verticalAlignment = Alignment.CenterVertically) {
+            heading(Modifier.weight(1f))
+            Spacer(modifier = Modifier.width(24.dp))
+            control(Modifier)
+        }
+    } else {
+        Column(outer) {
+            heading(Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(12.dp))
+            control(Modifier.fillMaxWidth())
+        }
+    }
+}
+
 /**
  * A setting with a handful of answers, all on show: icon, title and subtitle
- * over one row of connected buttons. For two to four short labels; a longer
- * list wants a dialog.
+ * over one row of connected buttons, or beside it on a wide page. For two to
+ * four short labels; five or more go in [SettingsChipsRow].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -416,35 +500,13 @@ internal fun SettingsChoiceRow(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     tint: Color = MaterialTheme.colorScheme.primary,
+    explanation: String? = null,
 ) {
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .settingsJumpTarget(title)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SettingsRowIcon(icon = icon, tint = tint)
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
+    val wide = LocalSettingsWide.current
+    SettingsControlRow(icon, title, subtitle, tint, explanation, besideWhenWide = true) { modifier ->
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = if (wide) Modifier.width((labels.size * 112).coerceAtMost(400).dp) else modifier,
             horizontalArrangement = Arrangement.spacedBy(
                 androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween
             )
@@ -477,6 +539,65 @@ internal fun SettingsChoiceRow(
 }
 
 /**
+ * Several short answers that wrap onto as many lines as they need: a set of
+ * things to show or hide, or one choice out of five or more. A run of switches
+ * that differ only by name reads better as one of these.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SettingsChipsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    labels: List<String>,
+    isSelected: (Int) -> Boolean,
+    onClick: (Int) -> Unit,
+    explanation: String? = null,
+    isAvailable: (Int) -> Boolean = { true },
+) {
+    val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
+    SettingsControlRow(icon, title, subtitle, explanation = explanation) { modifier ->
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            labels.forEachIndexed { index, label ->
+                val selected = isSelected(index)
+                androidx.compose.material3.ToggleButton(
+                    checked = selected,
+                    onCheckedChange = {
+                        haptics.confirm()
+                        onClick(index)
+                    },
+                    enabled = isAvailable(index),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    colors = settingsChoiceButtonColors(),
+                ) {
+                    if (selected) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(text = label, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** A row that belongs to the switch above it and only exists while that is on. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SettingsReveal(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+            expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+            shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec())
+    ) { content() }
+}
+
+/**
  * The 48dp tinted icon box every settings row leads with. [shape] lets the hub
  * give each category a die-cut identity (the player-style-wheel language);
  * detail rows keep the default squircle so pages read calmer than the hub.
@@ -485,7 +606,9 @@ internal fun SettingsChoiceRow(
 private fun SettingsRowIcon(
     icon: ImageVector,
     tint: Color,
-    shape: Shape = RoundedCornerShape(14.dp)
+    shape: Shape = RoundedCornerShape(14.dp),
+    /** For a switch: the tile fills with the accent while on and goes quiet while off. */
+    on: Boolean? = null
 ) {
     // A solid tonal tile rather than the tint at 12%: a filled container
     // carries the palette where a wash barely shows it. The tint names the
@@ -493,11 +616,15 @@ private fun SettingsRowIcon(
     // (a brand colour, a muted row) keeps the wash it had.
     val scheme = MaterialTheme.colorScheme
     val solid = tint.copy(alpha = 1f)
-    val (container, glyph) = when (solid) {
-        scheme.primary, scheme.secondary -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        scheme.tertiary -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-        scheme.error -> scheme.errorContainer to scheme.onErrorContainer
-        else -> solid.copy(alpha = 0.12f) to solid
+    val (container, glyph) = when {
+        on == false -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+        on == true && solid == scheme.primary -> scheme.primaryContainer to scheme.onPrimaryContainer
+        else -> when (solid) {
+            scheme.primary, scheme.secondary -> scheme.secondaryContainer to scheme.onSecondaryContainer
+            scheme.tertiary -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+            scheme.error -> scheme.errorContainer to scheme.onErrorContainer
+            else -> solid.copy(alpha = 0.12f) to solid
+        }
     }
     // A disabled row arrives with its tint faded; the tile fades with it.
     val fade = tint.alpha
@@ -660,42 +787,58 @@ internal fun SettingsDetailScaffold(
     itemSpacing: androidx.compose.ui.unit.Dp = 20.dp,
     content: LazyListScope.() -> Unit
 ) {
+    // Large at the top of the page and an ordinary bar once it scrolls. A page
+    // with a pinned header keeps the ordinary bar: the header needs the room.
+    val collapsing = header == null && LocalSettingsDetailShowsBack.current
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        canScroll = { listState.canScrollForward || listState.canScrollBackward }
+    )
+    var pageWidth by remember { mutableIntStateOf(0) }
+    val wide = with(androidx.compose.ui.platform.LocalDensity.current) { pageWidth.toDp() } >= 640.dp
+    CompositionLocalProvider(LocalSettingsWide provides wide) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .onSizeChanged { pageWidth = it.width }
+            .then(if (collapsing) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier)
     ) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        val barTitle: @Composable () -> Unit = {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        val barBack: @Composable () -> Unit = {
+            if (LocalSettingsDetailShowsBack.current) IconButton(
+                onClick = onBack,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onBackground
+                ),
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back)
                 )
-            },
-            navigationIcon = {
-                if (LocalSettingsDetailShowsBack.current) IconButton(
-                    onClick = onBack,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onBackground
-                    ),
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .size(44.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back"
-                    )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-            modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
+            }
+        }
+        val barColors = TopAppBarDefaults.topAppBarColors(
+            containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent
+        )
+        val barModifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
+        if (collapsing) MediumFlexibleTopAppBar(
+            title = barTitle, navigationIcon = barBack, colors = barColors,
+            scrollBehavior = scrollBehavior, modifier = barModifier
+        ) else TopAppBar(
+            title = barTitle, navigationIcon = barBack, colors = barColors, modifier = barModifier
         )
 
         if (header != null) {
@@ -723,5 +866,6 @@ internal fun SettingsDetailScaffold(
         ) {
             content()
         }
+    }
     }
 }

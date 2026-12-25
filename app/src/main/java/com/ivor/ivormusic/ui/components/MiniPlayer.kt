@@ -2,7 +2,13 @@ package com.ivor.ivormusic.ui.components
 import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -56,26 +62,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.toPath
 import com.ivor.ivormusic.data.MiniCoverMotion
 import com.ivor.ivormusic.data.MiniCoverTap
 import com.ivor.ivormusic.data.MiniPlayerButton
@@ -86,6 +85,7 @@ import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.ui.player.EditorialPolygonShape
 import com.ivor.ivormusic.ui.player.rememberPlayerHaptics
 import kotlinx.coroutines.isActive
+import coil3.request.crossfade
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -113,6 +113,13 @@ fun MiniPlayerContent(
      * Read in a layer, since it follows the page's scroll.
      */
     detailAlpha: () -> Float = { 1f },
+    /** The buttons' own opacity, where they stay while the title goes. */
+    buttonsAlpha: () -> Float = detailAlpha,
+    /**
+     * The progress fill's own opacity. The fill needs the pill to be the whole
+     * bar: inside a longer one, its start is a stray sliver in the middle.
+     */
+    fillAlpha: () -> Float = detailAlpha,
     /** The track's length, so the progress can be carried between the once-a-second samples. */
     durationMs: Long = 0L,
     /** The user's choices for the pill: which buttons, what the cover does, its colours. */
@@ -126,6 +133,8 @@ fun MiniPlayerContent(
     shuffleOn: Boolean,
     /** A `Player.REPEAT_MODE_*` constant. */
     repeatMode: Int,
+    /** Room for one button only: play, or the first one chosen without it. */
+    oneButton: Boolean = false,
 ) {
     val playerHaptics = rememberPlayerHaptics()
     // What sits on the pill. It follows the pill's own colour: the container
@@ -211,7 +220,7 @@ fun MiniPlayerContent(
         // Behind everything, clipped by the pill: a Surface stacks its
         // children, so this simply sits under the row.
         if (progressStyle.showsFill) {
-            MiniProgressFill(progress = progressNow, isPlaying = isPlaying, detailAlpha = detailAlpha)
+            MiniProgressFill(progress = progressNow, isPlaying = isPlaying, detailAlpha = fillAlpha)
         }
         Row(
             modifier = Modifier
@@ -289,7 +298,7 @@ fun MiniPlayerContent(
                             outlineAlpha = if (progressStyle.showsOutline) {
                                 { 1f }
                             } else {
-                                { 1f - detailAlpha() }
+                                { 1f - fillAlpha() }
                             },
                             coverModifier = Modifier.scale(artworkScale)
                         )
@@ -299,27 +308,40 @@ fun MiniPlayerContent(
 
             val buttons = customization.orderedButtons
             val loading = isBuffering && playWhenReady
-            if (buttons.isNotEmpty() || loading) {
+            if (buttons.isNotEmpty() || (loading && !oneButton)) {
                 Spacer(modifier = Modifier.width(8.dp))
             }
 
             // The buttons fade together as the pill closes. They are already
             // outside the bubble's bounds by then, so only the fade needs
             // handling; nothing invisible can be pressed.
+            //
+            // Three buttons sit closer, so the title keeps some room. The gap
+            // belongs to each button, so it closes with one that leaves.
+            val buttonGap = if (buttons.size >= MiniPlayerCustomization.MAX_BUTTONS) 4.dp else 8.dp
+            val keptButton = if (MiniPlayerButton.PLAY_PAUSE in buttons) MiniPlayerButton.PLAY_PAUSE else buttons.firstOrNull()
             Row(
-                modifier = Modifier.graphicsLayer { alpha = detailAlpha() },
-                // Three buttons sit closer, so the title keeps some room.
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-                    if (buttons.size >= MiniPlayerCustomization.MAX_BUTTONS) 4.dp else 8.dp
-                ),
+                modifier = Modifier.graphicsLayer { alpha = buttonsAlpha() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // With no play button chosen, a song still resolving has
                 // nowhere to say so; the indicator stands alone for that window.
-                if (loading && MiniPlayerButton.PLAY_PAUSE !in buttons) {
+                if (loading && !oneButton && MiniPlayerButton.PLAY_PAUSE !in buttons) {
                     MiniLoadingIndicator(contentColor)
+                    if (buttons.isNotEmpty()) Spacer(modifier = Modifier.width(buttonGap))
                 }
-                buttons.forEach { button ->
+                buttons.forEachIndexed { index, button ->
+                    AnimatedVisibility(
+                        visible = !oneButton || button == keptButton,
+                        enter = fadeIn() + expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                        exit = fadeOut() + shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                    ) {
+                    // Left on its own, a button has nothing to stand apart from.
+                    val gap by animateDpAsState(
+                        targetValue = if (index > 0 && !oneButton) buttonGap else 0.dp,
+                        label = "miniButtonGap"
+                    )
+                    Box(modifier = Modifier.padding(start = gap)) {
                     when (button) {
                         MiniPlayerButton.PLAY_PAUSE -> if (loading) {
                             MiniLoadingIndicator(contentColor)
@@ -393,6 +415,8 @@ fun MiniPlayerContent(
                             tint = contentColor,
                             onClick = { onButtonClick(button) }
                         )
+                    }
+                    }
                     }
                 }
             }
@@ -616,7 +640,8 @@ private const val MINI_SHAPE_MORPH_SECONDS = 0.9f
  * **One fixed geometry.** [scar] Each morph was also fitted to its own bounds,
  * which differ slightly between pairs of shapes, so the cover and the line
  * popped in size at every step. The Material shapes are normalised to a unit
- * square; both are mapped from that square and nothing is re-measured.
+ * square; both are mapped from that square and nothing is re-measured. How one
+ * turns into the next is [MiniCoverShapes].
  *
  * **Everything moving lives in the draw phase.** The angle and the shape clock
  * are states written from a frame loop, and [progress] is read through an
@@ -639,15 +664,16 @@ private fun MiniPlayingArtwork(
     coverModifier: Modifier = Modifier
 ) {
     // Each shape and the move to the one after it, the last back to the first.
-    val morphs = remember {
-        val shapes = listOf(
+    val shapes = remember {
+        MiniCoverShapes(
+        listOf(
             MaterialShapes.Cookie9Sided,
             MaterialShapes.Clover4Leaf,
             MaterialShapes.Cookie6Sided,
             MaterialShapes.Flower,
             MaterialShapes.Cookie4Sided
         ).map(::fittedToCircle)
-        shapes.indices.map { index -> Morph(shapes[index], shapes[(index + 1) % shapes.size]) }
+        )
     }
     val angle = remember { mutableFloatStateOf(0f) }
     val shapeSeconds = remember { mutableFloatStateOf(0f) }
@@ -670,14 +696,14 @@ private fun MiniPlayingArtwork(
                     angle.floatValue = (angle.floatValue + seconds * MINI_SPIN_DEGREES_PER_SECOND) % 360f
                 }
                 if (motion.morphs) {
-                    shapeSeconds.floatValue = (shapeSeconds.floatValue + seconds) % (step * morphs.size)
+                    shapeSeconds.floatValue = (shapeSeconds.floatValue + seconds) % (step * shapes.count)
                 }
             }
         }
     }
 
     // Which morph, and how far through it. Read in draw and layer scopes only.
-    fun morphIndex(): Int = (shapeSeconds.floatValue / step).toInt().coerceIn(0, morphs.lastIndex)
+    fun morphIndex(): Int = (shapeSeconds.floatValue / step).toInt().coerceIn(0, shapes.count - 1)
     fun morphProgress(): Float {
         val clock = shapeSeconds.floatValue
         val moving = ((clock - morphIndex() * step - MINI_SHAPE_HOLD_SECONDS) / MINI_SHAPE_MORPH_SECONDS)
@@ -698,11 +724,9 @@ private fun MiniPlayingArtwork(
                 val strokeWidth = MINI_OUTLINE_WIDTH.toPx()
                 // The unit-square shape, fitted inside the slot by half a
                 // stroke so the line is not cut by the slot's edge.
-                val outline = morphs[morphIndex()].toPath(morphProgress()).asComposePath()
-                val matrix = Matrix()
-                matrix.translate(strokeWidth / 2f, strokeWidth / 2f)
-                matrix.scale(size.width - strokeWidth, size.height - strokeWidth)
-                outline.transform(matrix)
+                val outline = shapes.path(
+                    morphIndex(), morphProgress(), side = size.minDimension - strokeWidth, inset = strokeWidth / 2f
+                )
                 val stroke = Stroke(width = strokeWidth, join = StrokeJoin.Round)
                 val turn = angle.floatValue
 
@@ -736,7 +760,7 @@ private fun MiniPlayingArtwork(
                 .size(MINI_COVER_SIZE)
                 .graphicsLayer {
                     rotationZ = angle.floatValue
-                    shape = UnitMorphShape(morphs[morphIndex()], morphProgress())
+                    shape = shapes.shape(morphIndex(), morphProgress())
                     clip = true
                 }
         ) {
@@ -774,20 +798,6 @@ private fun fittedToCircle(polygon: androidx.graphics.shapes.RoundedPolygon): an
 
 /** Radius the shapes are fitted to, of the unit square's 0.5: a little inside it. */
 private const val MINI_SHAPE_FIT = 0.48f
-
-/**
- * A [Morph] between two unit-square shapes, stretched to the composable's
- * size. No bounds are measured: see the fixed-geometry note above.
- */
-private class UnitMorphShape(private val morph: Morph, private val progress: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val path = morph.toPath(progress).asComposePath()
-        val matrix = Matrix()
-        matrix.scale(size.width, size.height)
-        path.transform(matrix)
-        return Outline.Generic(path)
-    }
-}
 
 /**
  * The cover at rest, in the same slot and the same scalloped outline the
@@ -835,8 +845,8 @@ private fun MiniCoverImage(song: Song, modifier: Modifier = Modifier) {
         )
         val model = song.albumArtUri ?: song.highResThumbnailUrl ?: song.thumbnailUrl
         if (model != null) {
-            coil.compose.AsyncImage(
-                model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+            coil3.compose.AsyncImage(
+                model = coil3.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
                     .data(model)
                     .crossfade(true)
                     .build(),

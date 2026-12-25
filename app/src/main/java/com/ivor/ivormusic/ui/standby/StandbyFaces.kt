@@ -1,20 +1,14 @@
 package com.ivor.ivormusic.ui.standby
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,12 +48,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.LyricsResult
 import com.ivor.ivormusic.data.ThemePreferences
@@ -69,11 +58,7 @@ import com.ivor.ivormusic.ui.components.SongArtwork
 import com.ivor.ivormusic.ui.player.PlayerViewModel
 import com.ivor.ivormusic.ui.player.SyncedLyricsView
 import com.ivor.ivormusic.util.rememberKodaHaptics
-import java.time.LocalDate
-import java.time.format.TextStyle as JavaTextStyle
-import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.min
 import kotlinx.coroutines.delay
 
 /**
@@ -84,7 +69,11 @@ internal enum class StandbyFace(val id: String, @StringRes val titleRes: Int) {
     NOW_PLAYING("now_playing", R.string.standby_face_now_playing),
     WIDGETS("widgets", R.string.standby_face_widgets),
     LYRICS("lyrics", R.string.standby_face_lyrics),
-    CLOCK("clock", R.string.standby_face_clock);
+    CLOCK("clock", R.string.standby_face_clock),
+    DIGITAL("digital", R.string.standby_face_digital),
+    DIAL("dial", R.string.standby_face_dial),
+    MONTH("month", R.string.standby_face_month),
+    COVER("cover", R.string.standby_face_cover);
 
     companion object {
         fun fromId(id: String?): StandbyFace = entries.firstOrNull { it.id == id } ?: NOW_PLAYING
@@ -101,7 +90,13 @@ internal enum class StandbyWidget(val id: String, @StringRes val titleRes: Int) 
     ANALOG("analog", R.string.standby_widget_analog),
     LYRICS("lyrics", R.string.standby_widget_lyrics),
     UP_NEXT("up_next", R.string.standby_widget_up_next),
-    CALENDAR("calendar", R.string.standby_widget_calendar);
+    CALENDAR("calendar", R.string.standby_widget_calendar),
+    DATE("date", R.string.standby_widget_date),
+    BLOCK_CLOCK("block_clock", R.string.standby_widget_block_clock),
+    WORLD("world", R.string.standby_widget_world),
+    MOON("moon", R.string.standby_widget_moon),
+    BATTERY("battery", R.string.standby_widget_battery),
+    COVER("cover", R.string.standby_widget_cover);
 
     companion object {
         fun fromId(id: String?, fallback: StandbyWidget): StandbyWidget =
@@ -123,6 +118,7 @@ internal fun WidgetsFace(
     viewModel: PlayerViewModel,
     state: StandbyState,
     landscape: Boolean,
+    look: StandbyLook,
     onInteraction: () -> Unit,
 ) {
     val gap = 14.dp
@@ -132,16 +128,16 @@ internal fun WidgetsFace(
             Modifier.fillMaxSize().padding(pad),
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
-            WidgetStack(0, StandbyWidget.NOW_PLAYING, viewModel, state, onInteraction, Modifier.weight(1f).fillMaxHeight())
-            WidgetStack(1, StandbyWidget.CLOCK, viewModel, state, onInteraction, Modifier.weight(1f).fillMaxHeight())
+            WidgetStack(0, StandbyWidget.NOW_PLAYING, viewModel, state, look, onInteraction, Modifier.weight(1f).fillMaxHeight())
+            WidgetStack(1, StandbyWidget.CLOCK, viewModel, state, look, onInteraction, Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         Column(
             Modifier.fillMaxSize().padding(horizontal = pad, vertical = 40.dp),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            WidgetStack(0, StandbyWidget.NOW_PLAYING, viewModel, state, onInteraction, Modifier.weight(1f).fillMaxWidth())
-            WidgetStack(1, StandbyWidget.CLOCK, viewModel, state, onInteraction, Modifier.weight(1f).fillMaxWidth())
+            WidgetStack(0, StandbyWidget.NOW_PLAYING, viewModel, state, look, onInteraction, Modifier.weight(1f).fillMaxWidth())
+            WidgetStack(1, StandbyWidget.CLOCK, viewModel, state, look, onInteraction, Modifier.weight(1f).fillMaxWidth())
         }
     }
 }
@@ -152,6 +148,7 @@ private fun WidgetStack(
     default: StandbyWidget,
     viewModel: PlayerViewModel,
     state: StandbyState,
+    look: StandbyLook,
     onInteraction: () -> Unit,
     modifier: Modifier,
 ) {
@@ -165,11 +162,20 @@ private fun WidgetStack(
         var first = true
         snapshotFlow { pager.settledPage }.collect { page ->
             prefs.setStandbyStackWidget(stack, widgets[page].id)
+            look.tileShown(stack, widgets[page])
             if (!first) haptics.tick()
             first = false
             onInteraction()
         }
     }
+    // A preset names what the stacks show: go there, wherever they were.
+    LaunchedEffect(look.presetTiles) {
+        val tiles = look.presetTiles ?: return@LaunchedEffect
+        pager.scrollToPage(widgets.indexOf(if (stack == 0) tiles.first else tiles.second))
+        if (stack == 1) look.presetTilesShown()
+    }
+    // On a painted page the two halves are one sheet, as on a printed one.
+    val painted = look.of(StandbyFace.WIDGETS).colour != null
     val scheme = MaterialTheme.colorScheme
     // The dots say "there is more here" while the stack moves, then step aside.
     val dotsAlpha by animateFloatAsState(
@@ -180,7 +186,7 @@ private fun WidgetStack(
     Box(
         modifier
             .clip(RoundedCornerShape(34.dp))
-            .background(scheme.surfaceContainerHigh.copy(alpha = 0.55f))
+            .background(scheme.surfaceContainerHigh.copy(alpha = if (painted) 0f else 0.55f))
     ) {
         VerticalPager(
             state = pager,
@@ -199,7 +205,7 @@ private fun WidgetStack(
                         scaleY = s
                         alpha = 1f - 0.6f * offset.coerceIn(0f, 1f)
                     }
-                    .padding(20.dp)
+                    .padding(tilePadding(widgets[page]))
             ) {
                 StandbyWidgetContent(widgets[page], viewModel, state)
             }
@@ -224,337 +230,28 @@ private fun WidgetStack(
     }
 }
 
+/** A cover fills its card; everything else keeps clear of the edges. */
+internal fun tilePadding(widget: StandbyWidget): Dp = if (widget == StandbyWidget.COVER) 0.dp else 20.dp
+
 @Composable
-private fun StandbyWidgetContent(widget: StandbyWidget, viewModel: PlayerViewModel, state: StandbyState) {
+internal fun StandbyWidgetContent(widget: StandbyWidget, viewModel: PlayerViewModel, state: StandbyState) {
     when (widget) {
-        StandbyWidget.NOW_PLAYING -> NowPlayingWidget(viewModel, state)
-        StandbyWidget.CLOCK -> DigitalClockWidget()
-        StandbyWidget.ANALOG -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AnalogClock(Modifier.fillMaxHeight().aspectRatio(1f))
-        }
-        StandbyWidget.LYRICS -> LyricsWidget(viewModel, state)
-        StandbyWidget.UP_NEXT -> UpNextWidget(viewModel)
-        StandbyWidget.CALENDAR -> CalendarWidget()
-    }
-}
-
-@Composable
-private fun WidgetLabel(text: String) {
-    Text(
-        text = text.uppercase(Locale.getDefault()),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.08.em,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-@Composable
-private fun NowPlayingWidget(viewModel: PlayerViewModel, state: StandbyState) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val tall = maxHeight > maxWidth * 0.9f
-        val cover = min(maxHeight.value * (if (tall) 0.48f else 0.62f), maxWidth.value * 0.5f).dp
-        if (tall) {
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                StandbyCover(state.song, state.direction, Modifier.size(cover))
-                Spacer(Modifier.weight(1f))
-                WidgetTitle(state, TextAlign.Center)
-                Spacer(Modifier.height(6.dp))
-                MiniTransport(viewModel, state.isPaused, Modifier.fillMaxWidth())
-            }
-        } else {
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                StandbyCover(state.song, state.direction, Modifier.size(cover))
-                Spacer(Modifier.width(18.dp))
-                Column(Modifier.weight(1f)) {
-                    WidgetTitle(state, TextAlign.Start)
-                    Spacer(Modifier.height(10.dp))
-                    MiniTransport(viewModel, state.isPaused, Modifier.fillMaxWidth())
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WidgetTitle(state: StandbyState, align: TextAlign) {
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = state.song.title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = align,
-            modifier = Modifier.fillMaxWidth(),
+        StandbyWidget.NOW_PLAYING -> NowPlayingTile(viewModel, state)
+        StandbyWidget.CLOCK -> ClockTile()
+        StandbyWidget.ANALOG -> AnalogTile()
+        StandbyWidget.LYRICS -> LyricsTile(viewModel, state)
+        StandbyWidget.UP_NEXT -> UpNextTile(viewModel)
+        StandbyWidget.CALENDAR -> CalendarTile()
+        StandbyWidget.DATE -> DateTile()
+        StandbyWidget.BLOCK_CLOCK -> BlockClockTile()
+        StandbyWidget.WORLD -> WorldClockTile()
+        StandbyWidget.MOON -> MoonTile()
+        StandbyWidget.BATTERY -> BatteryTile()
+        StandbyWidget.COVER -> SongArtwork(
+            song = state.song,
+            contentDescription = stringResource(R.string.standby_cover_description, state.song.title),
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(34.dp)),
         )
-        if (state.song.artist.isNotBlank()) {
-            Text(
-                text = state.song.artist,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = align,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-/** Previous, play or pause, next: the transport at widget size. */
-@Composable
-internal fun MiniTransport(viewModel: PlayerViewModel, paused: Boolean, modifier: Modifier = Modifier) {
-    val haptics = rememberKodaHaptics()
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GlyphButton(stringResource(R.string.cd_previous), 48.dp, { haptics.confirm(); viewModel.skipToPrevious() }) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = null, modifier = Modifier.size(30.dp))
-        }
-        GlyphButton(
-            stringResource(if (paused) R.string.cd_play else R.string.cd_pause),
-            58.dp,
-            { haptics.toggle(paused); viewModel.togglePlayPause() },
-        ) {
-            AnimatedContent(
-                targetState = paused,
-                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(100)) },
-                label = "miniPlayPause",
-            ) { showPlay ->
-                Icon(
-                    if (showPlay) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        }
-        GlyphButton(stringResource(R.string.cd_next), 48.dp, { haptics.confirm(); viewModel.skipToNext() }) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(30.dp))
-        }
-    }
-}
-
-@Composable
-private fun DigitalClockWidget() {
-    val context = LocalContext.current
-    val now by rememberMinuteClock()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Measured, not guessed: "00:00" in this very style is set at 100sp
-        // and scaled to the card, as Standby's own clock is sized. [scar] A
-        // guessed width/3.1 ran off the right edge of a half-width card, and
-        // more so at a large font scale.
-        val base = MaterialTheme.typography.displayLarge.copy(
-            fontSize = 100.sp,
-            lineHeight = 1.em,
-            fontWeight = FontWeight.Light,
-            letterSpacing = (-0.03).em,
-            fontFeatureSettings = "tnum, lnum",
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val roomW = constraints.maxWidth
-        val roomH = constraints.maxHeight
-        val style = remember(base, roomW, roomH, density) {
-            val atHundred = measurer.measure("00:00", base).size
-            // 0.8, not the full width: the measure can be taken against the
-            // fallback font before the downloadable one arrives wider.
-            val byWidth = 100f * roomW * 0.8f / atHundred.width.coerceAtLeast(1)
-            val byHeight = 100f * roomH * 0.55f / atHundred.height.coerceAtLeast(1)
-            base.copy(fontSize = min(byWidth, byHeight).coerceAtLeast(12f).sp)
-        }
-        Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            StandbyClock(
-                timeText = remember(now) { clockText(context, now) },
-                style = style,
-            )
-            Text(
-                text = remember(now) { dateText(now) },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LyricsWidget(viewModel: PlayerViewModel, state: StandbyState) {
-    val lyrics by viewModel.lyricsResult.collectAsState()
-    val position by viewModel.progress.collectAsState()
-    val isPlaying by viewModel.isPlaying.collectAsState()
-    val scheme = MaterialTheme.colorScheme
-    val hasLyrics = (lyrics as? LyricsResult.Success)?.lines?.isNotEmpty() == true
-    Column(Modifier.fillMaxSize()) {
-        WidgetLabel(stringResource(R.string.standby_widget_lyrics))
-        Spacer(Modifier.height(4.dp))
-        if (hasLyrics) {
-            SyncedLyricsView(
-                lyricsResult = lyrics,
-                currentPositionMs = position,
-                isPlaying = isPlaying,
-                onSeekTo = viewModel::seekTo,
-                modifier = Modifier.fillMaxSize(),
-                primaryColor = scheme.primary,
-                onSurfaceColor = scheme.onSurface,
-                onSurfaceVariantColor = scheme.onSurfaceVariant,
-                horizontalGutter = 0.dp,
-                anchorFraction = 0.4f,
-                cascadeScroll = false,
-                // Standby shows the words; a swipe over them still moves the stack.
-                interactive = false,
-            )
-        } else {
-            // A bedside screen says nothing rather than "No lyrics".
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                WidgetTitle(state, TextAlign.Start)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpNextWidget(viewModel: PlayerViewModel) {
-    val queue by viewModel.currentQueue.collectAsState()
-    val currentId by viewModel.currentQueueItemId.collectAsState()
-    val haptics = rememberKodaHaptics()
-    val upcoming = remember(queue, currentId) {
-        val at = queue.indexOfFirst { it.id == currentId }
-        if (at < 0) emptyList() else queue.drop(at + 1).take(4)
-    }
-    Column(Modifier.fillMaxSize()) {
-        WidgetLabel(stringResource(R.string.standby_widget_up_next))
-        Spacer(Modifier.height(10.dp))
-        if (upcoming.isEmpty()) {
-            Text(
-                text = stringResource(R.string.standby_up_next_empty),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        upcoming.forEach { item ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable {
-                        haptics.confirm()
-                        viewModel.skipToQueueItem(item.id)
-                    }
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SongArtwork(
-                    song = item.song,
-                    contentDescription = null,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        item.song.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (item.song.artist.isNotBlank()) {
-                        Text(
-                            item.song.artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** This month at a glance, today ringed in the album's accent. */
-@Composable
-private fun CalendarWidget() {
-    val now by rememberMinuteClock()
-    val today = remember(now / 3_600_000L) { LocalDate.now() }
-    val scheme = MaterialTheme.colorScheme
-    val locale = Locale.getDefault()
-    val firstDay = remember(locale) { java.time.temporal.WeekFields.of(locale).firstDayOfWeek }
-    val month = today.withDayOfMonth(1)
-    val lead = ((month.dayOfWeek.value - firstDay.value) + 7) % 7
-    val days = month.lengthOfMonth()
-    val cells = lead + days
-    val rows = (cells + 6) / 7
-    Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = today.month.getDisplayName(JavaTextStyle.FULL, locale).uppercase(locale),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.08.em,
-                color = scheme.primary,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = today.dayOfWeek.getDisplayName(JavaTextStyle.FULL, locale),
-                style = MaterialTheme.typography.labelLarge,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val cell: Dp = min(maxWidth.value / 7f, maxHeight.value / (rows + 1f)).dp
-            val font = (cell.value * 0.42f).sp
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
-                Row(Modifier.fillMaxWidth()) {
-                    (0 until 7).forEach { i ->
-                        val day = firstDay.plus(i.toLong())
-                        Text(
-                            text = day.getDisplayName(JavaTextStyle.NARROW, locale),
-                            fontSize = font,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                (0 until rows).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        (0 until 7).forEach { col ->
-                            val n = row * 7 + col - lead + 1
-                            Box(Modifier.weight(1f).height(cell), contentAlignment = Alignment.Center) {
-                                if (n in 1..days) {
-                                    val isToday = n == today.dayOfMonth
-                                    if (isToday) {
-                                        Box(
-                                            Modifier
-                                                .size(cell * 0.86f)
-                                                .clip(CircleShape)
-                                                .background(scheme.primary)
-                                        )
-                                    }
-                                    Text(
-                                        text = n.toString(),
-                                        fontSize = font,
-                                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isToday) scheme.onPrimary else scheme.onSurface,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -564,7 +261,7 @@ private fun CalendarWidget() {
 
 /** Seconds into the current twelve hours, ticking once a second on the second. */
 @Composable
-private fun rememberTwelveHourSeconds(): State<Int> = produceState(secondsIntoTwelveHours()) {
+internal fun rememberTwelveHourSeconds(): State<Int> = produceState(secondsIntoTwelveHours()) {
     while (true) {
         val now = System.currentTimeMillis()
         delay(1000L - now % 1000L + 5L)

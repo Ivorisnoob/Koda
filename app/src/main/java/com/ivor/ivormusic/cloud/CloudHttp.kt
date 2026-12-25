@@ -43,7 +43,23 @@ internal class CloudHttp(val origin: String) {
             }
     }
 
-    suspend fun send(method: String, path: String, body: ByteArray? = null, token: String? = null): ByteArray =
+    suspend fun send(method: String, path: String, body: ByteArray? = null, token: String? = null): ByteArray {
+        val (status, bytes) = exchange(method, path, body, token)
+        if (status !in 200..299) {
+            val error = try { JSONObject(String(bytes)) } catch (e: Exception) { null }
+            val code = error?.optString("code").orEmpty()
+            val limit = error?.optString("limit")?.takeIf { it.isNotEmpty() }
+            throw Failure(status, code.ifEmpty { "http_$status" }, "The server answered $status.", limit)
+        }
+        return bytes
+    }
+
+    /**
+     * One request answered as it came, refusals included: the friends loop
+     * hands the client whatever status and body the server gave. Throws only
+     * when nothing came back.
+     */
+    suspend fun exchange(method: String, path: String, body: ByteArray? = null, token: String? = null): Pair<Int, ByteArray> =
         withContext(Dispatchers.IO) {
             val builder = Request.Builder()
                 .url(origin.trimEnd('/') + path)
@@ -55,20 +71,10 @@ internal class CloudHttp(val origin: String) {
                 "DELETE" -> if (payload != null) builder.delete(payload) else builder.delete()
                 else -> builder.method(method, payload ?: ByteArray(0).toRequestBody(PROTOBUF.toMediaType()))
             }
-            val response = try {
-                client.newCall(builder.build()).execute()
+            try {
+                client.newCall(builder.build()).execute().use { r -> r.code to (r.body?.bytes() ?: ByteArray(0)) }
             } catch (e: IOException) {
                 throw Failure(0, "", "Couldn't reach the Koda Cloud server. Check your connection and the server address.")
-            }
-            response.use { r ->
-                val bytes = r.body?.bytes() ?: ByteArray(0)
-                if (!r.isSuccessful) {
-                    val error = try { JSONObject(String(bytes)) } catch (e: Exception) { null }
-                    val code = error?.optString("code").orEmpty()
-                    val limit = error?.optString("limit")?.takeIf { it.isNotEmpty() }
-                    throw Failure(r.code, code.ifEmpty { "http_${r.code}" }, "The server answered ${r.code}.", limit)
-                }
-                bytes
             }
         }
 

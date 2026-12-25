@@ -138,28 +138,6 @@ class ScheduledBackupRepository(context: Context) {
         }
     }
 
-    fun clearFolder() {
-        val oldUri = sharedFolderUri?.value
-        if (oldUri != null) {
-            try {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                appContext.contentResolver.releasePersistableUriPermission(oldUri, flags)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                KLog.w(TAG, "Could not release persistable permission", e)
-            }
-        }
-        prefs.edit()
-            .remove(KEY_FOLDER_URI)
-            .remove(KEY_FOLDER_NAME)
-            .apply()
-
-        sharedFolderUri!!.value = null
-        sharedFolderDisplayName!!.value = null
-        setEnabled(false)
-    }
-
     fun setFrequencyHours(hours: Long) {
         prefs.edit().putLong(KEY_FREQUENCY_HOURS, hours).apply()
         sharedFrequencyHours!!.value = hours

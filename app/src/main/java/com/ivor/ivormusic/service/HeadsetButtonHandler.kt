@@ -19,9 +19,11 @@ import kotlinx.coroutines.launch
  *
  * @param skip a skip in the given direction, through the service's own
  *   transition; `restartCurrent` false makes Previous always change song.
+ * @param taken true when a room took the play or pause ([plays]: play was meant).
  */
 internal class HeadsetButtonHandler(
     private val scope: CoroutineScope,
+    private val taken: (plays: Boolean) -> Boolean = { false },
     private val skip: (forward: Boolean, restartCurrent: Boolean) -> Unit,
 ) {
     private val timeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -58,7 +60,9 @@ internal class HeadsetButtonHandler(
     private fun perform(player: Player, action: HeadsetButtonAction) {
         when (action) {
             HeadsetButtonAction.TOGGLE_PLAY_PAUSE -> {
-                if (player.playWhenReady) {
+                if (taken(!player.playWhenReady)) {
+                    return
+                } else if (player.playWhenReady) {
                     player.pause()
                 } else {
                     when (player.playbackState) {

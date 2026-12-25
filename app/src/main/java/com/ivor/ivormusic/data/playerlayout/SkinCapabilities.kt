@@ -1,13 +1,17 @@
 package com.ivor.ivormusic.data.playerlayout
 
 /** A choice the block settings panel can offer. */
-enum class BlockSetting { ACTION, LOOK, COLOR, SHAPE, TEXT_SIZE, ALIGN, DETAIL, MOTION, FADE, SWIPE }
+enum class BlockSetting { ACTION, LOOK, COLOR, /** The words' or the bars' colour: the theme's, or the user's own. */ INK, SHAPE, TEXT_SIZE, ALIGN, DETAIL, MOTION, FADE, SWIPE }
 
 /** The actions whose buttons are toggles: on and off rather than a press. */
 private val TOGGLE_ACTIONS = setOf(
     LayoutAction.LIKE, LayoutAction.SHUFFLE, LayoutAction.REPEAT,
     LayoutAction.LYRICS, LayoutAction.SLEEP_TIMER,
 )
+
+/** Whether this job is something that goes on and off, so a drawing of it can have two pictures. */
+val LayoutAction.hasTwoStates: Boolean
+    get() = this == LayoutAction.PLAY_PAUSE || this == LayoutAction.DOWNLOAD || this in TOGGLE_ACTIONS
 
 /**
  * The settings that change this block as it is drawn now.
@@ -34,13 +38,21 @@ private fun LayoutBlock.kodaSettings(): Set<BlockSetting> = when (kind) {
         // Only a round or shaped cover turns; a square one would not show it.
         if (shape == BlockShape.ROUND || shape.isPolygon) add(BlockSetting.MOTION)
     }
-    LayoutBlockKind.TITLE -> setOf(BlockSetting.TEXT_SIZE, BlockSetting.ALIGN, BlockSetting.DETAIL, BlockSetting.SWIPE)
+    LayoutBlockKind.TITLE -> setOf(BlockSetting.INK, BlockSetting.TEXT_SIZE, BlockSetting.ALIGN, BlockSetting.DETAIL, BlockSetting.SWIPE)
     LayoutBlockKind.SCRUBBER -> setOf(BlockSetting.COLOR, BlockSetting.DETAIL, BlockSetting.MOTION)
     LayoutBlockKind.TRANSPORT -> setOf(BlockSetting.LOOK, BlockSetting.COLOR, BlockSetting.SHAPE)
     LayoutBlockKind.BUTTON -> setOf(BlockSetting.ACTION, BlockSetting.LOOK, BlockSetting.COLOR, BlockSetting.SHAPE)
     LayoutBlockKind.UP_NEXT, LayoutBlockKind.PANEL -> setOf(BlockSetting.COLOR, BlockSetting.SHAPE)
     LayoutBlockKind.LYRICS, LayoutBlockKind.VISUALIZER, LayoutBlockKind.HEADER,
-    LayoutBlockKind.TOOLBAR, LayoutBlockKind.TIME -> emptySet()
+    LayoutBlockKind.TIME -> setOf(BlockSetting.INK)
+    LayoutBlockKind.TOOLBAR -> emptySet()
+    LayoutBlockKind.TEXT -> setOf(BlockSetting.ACTION, BlockSetting.COLOR, BlockSetting.ALIGN)
+    LayoutBlockKind.PHOTO -> setOf(BlockSetting.ACTION, BlockSetting.SHAPE)
+    LayoutBlockKind.SHAPE -> setOf(BlockSetting.ACTION, BlockSetting.LOOK, BlockSetting.COLOR, BlockSetting.SHAPE)
+    LayoutBlockKind.STICKER ->
+        if (sticker.isCat) setOf(BlockSetting.ACTION) else setOf(BlockSetting.ACTION, BlockSetting.COLOR)
+    LayoutBlockKind.SVG ->
+        if (tinted) setOf(BlockSetting.ACTION, BlockSetting.COLOR) else setOf(BlockSetting.ACTION)
 }
 
 /** What the skin's own piece for this kind reads, or null when the skin draws Koda's block. */
@@ -137,6 +149,8 @@ fun LayoutBlock.lookGroups(): List<List<ButtonLook>> {
     val o = ButtonLook.OUTLINED
     val p = ButtonLook.PLAIN
     val all = listOf(listOf(f), listOf(t), listOf(o), listOf(p))
+    // A shape with nothing drawn would be nothing at all.
+    if (kind == LayoutBlockKind.SHAPE) return listOf(listOf(f, p), listOf(t), listOf(o))
     if (kind != LayoutBlockKind.BUTTON) return all
     return when (skin) {
         LayoutSkin.KODA, LayoutSkin.GESTURE, LayoutSkin.CANVAS -> all

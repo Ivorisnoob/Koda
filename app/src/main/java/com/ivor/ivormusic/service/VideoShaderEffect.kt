@@ -13,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
+import com.ivor.ivormusic.data.CustomVideoShader
 import com.ivor.ivormusic.data.ShaderLayer
 import com.ivor.ivormusic.data.VideoShaderCustomization
 import com.ivor.ivormusic.data.VideoShaderPreset
@@ -54,7 +55,9 @@ class VideoShaderEffect(
  * through two scratch textures taken in turn, and the last draws straight into
  * the stage's output. A look's strength is mixed in by the look itself
  * (`uStrength`), Sharpen reaches the first look that sharpens, and the picture
- * sliders only the last, so a stack is tuned once rather than once per look.
+ * sliders only the last built-in one, so a stack is tuned once rather than once
+ * per look. A custom shader is a pass like any other; the sliders stay with the
+ * built-in looks around it.
  *
  * A look that fails to build or draw on this GPU is left out for the rest of
  * the player's life and its frames are copied; it never fails playback.
@@ -76,9 +79,8 @@ internal class VideoShaderProgram(
     /** Where a look that is not the last draws, two taken in turn. Made when a stack first needs them. */
     private val scratch = arrayOfNulls<GlTextureInfo>(2)
 
-    /** The source [customPass] was built from, or failed to build from: one attempt per edit. */
-    private var customSource: String? = null
-    private var customPass: ShaderPass? = null
+    /** The custom shaders in the stack by id, each with the text it was built from. */
+    private val customPasses = HashMap<String, CustomPass>()
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth != width || inputHeight != height) releaseScratch()
@@ -93,23 +95,8 @@ internal class VideoShaderProgram(
         val settings = control.settings
         // An HDR frame is linear light above 1.0 here, and every look is
         // written for an SDR picture: it is copied at full precision instead.
-        if (!useHdr && settings.isEffectActive) {
-            if (settings.activePreset == VideoShaderPreset.CUSTOM) {
-                val pass = customPassFor(settings.customShaderSource)
-                if (pass != null) {
-                    try {
-                        pass.draw(inputTexId, resolution, presentationTimeUs, Uniforms.of(settings))
-                        return
-                    } catch (e: Exception) {
-                        // GlProgram answers a uniform the driver dropped with a
-                        // NullPointerException rather than a GL error, hence Exception.
-                        KLog.w(TAG, "Custom shader failed to draw, copying frames: ${e.message}")
-                        retire(VideoShaderPreset.CUSTOM)
-                    }
-                }
-            } else if (drawStack(inputTexId, presentationTimeUs, settings)) {
-                return
-            }
+        if (!useHdr && settings.isEffectActive && drawStack(inputTexId, presentationTimeUs, settings)) {
+            return
         }
         try {
             copy().draw(inputTexId, resolution, presentationTimeUs, Uniforms.NEUTRAL)
@@ -130,11 +117,19 @@ internal class VideoShaderProgram(
     ): Boolean {
         // Only the picture sliders moved: the frame, tuned.
         val layers = settings.layers.ifEmpty { listOf(ShaderLayer(VideoShaderPreset.NONE)) }
-        val steps = layers.mapNotNull { layer -> passFor(layer.preset)?.let { layer to it } }
+        val steps = layers.mapNotNull { layer -> passFor(layer, settings)?.let { layer to it } }
         if (steps.isEmpty()) return false
 
-        val sharpened = steps.indexOfFirst { (layer, _) ->
-            layer.preset == VideoShaderPreset.NONE || layer.preset.sharpens
+        // The last built-in look is the one the sliders tune. Custom shaders on
+        // their own are handed the values, for one that reads them itself.
+        val builtIn = steps.indexOfLast { (layer, _) -> layer.preset != VideoShaderPreset.CUSTOM }
+        val tuned = if (builtIn >= 0) builtIn else steps.lastIndex
+        val sharpened = if (builtIn < 0) {
+            steps.lastIndex
+        } else {
+            steps.indexOfFirst { (layer, _) ->
+                layer.preset == VideoShaderPreset.NONE || layer.preset.sharpens
+            }
         }
         val output = IntArray(1)
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, output, 0)
@@ -142,10 +137,14 @@ internal class VideoShaderProgram(
         var source = inputTexId
         steps.forEachIndexed { index, (layer, pass) ->
             val last = index == steps.lastIndex
+            val tune = index == tuned
             try {
                 val target = if (last) null else scratchTexture(index % 2)
                 if (target != null) {
                     GlUtil.focusFramebufferUsingCurrentContext(target.fboId, width, height)
+                    // A shader of the user's may discard pixels, which would
+                    // otherwise show whatever an earlier frame left here.
+                    if (layer.preset == VideoShaderPreset.CUSTOM) GlUtil.clearFocusedBuffers()
                 } else if (index > 0) {
                     GlUtil.focusFramebufferUsingCurrentContext(output[0], width, height)
                 }
@@ -155,17 +154,19 @@ internal class VideoShaderProgram(
                     presentationTimeUs,
                     Uniforms(
                         sharpness = if (index == sharpened) settings.sharpness else 0f,
-                        contrast = if (last) settings.contrast else VideoShaderCustomization.NEUTRAL_CONTRAST,
-                        brightness = if (last) settings.brightness else VideoShaderCustomization.NEUTRAL_BRIGHTNESS,
-                        highlights = if (last) settings.highlights else VideoShaderCustomization.NEUTRAL_HIGHLIGHTS,
-                        saturation = if (last) settings.saturation else VideoShaderCustomization.NEUTRAL_SATURATION,
+                        contrast = if (tune) settings.contrast else VideoShaderCustomization.NEUTRAL_CONTRAST,
+                        brightness = if (tune) settings.brightness else VideoShaderCustomization.NEUTRAL_BRIGHTNESS,
+                        highlights = if (tune) settings.highlights else VideoShaderCustomization.NEUTRAL_HIGHLIGHTS,
+                        saturation = if (tune) settings.saturation else VideoShaderCustomization.NEUTRAL_SATURATION,
                         strength = layer.strength
                     )
                 )
                 if (target != null) source = target.texId
             } catch (e: Exception) {
+                // GlProgram answers a uniform the driver dropped with a
+                // NullPointerException rather than a GL error, hence Exception.
                 KLog.w(TAG, "${layer.preset} failed to draw, copying frames: ${e.message}")
-                retire(layer.preset)
+                retire(layer)
                 runCatching { GlUtil.focusFramebufferUsingCurrentContext(output[0], width, height) }
                 return false
             }
@@ -183,8 +184,12 @@ internal class VideoShaderProgram(
         }
     }
 
-    private fun passFor(preset: VideoShaderPreset): ShaderPass? {
-        if (preset == VideoShaderPreset.CUSTOM || preset in brokenPresets) return null
+    private fun passFor(layer: ShaderLayer, settings: VideoShaderCustomization): ShaderPass? {
+        val preset = layer.preset
+        if (preset == VideoShaderPreset.CUSTOM) {
+            return settings.customShader(layer.customId)?.let { customPassFor(it, settings) }
+        }
+        if (preset in brokenPresets) return null
         presetPasses[preset]?.let { return it }
         return try {
             ShaderPass(FRAGMENT_HEADER + lookSource(preset) + FRAGMENT_MAIN).also { presetPasses[preset] = it }
@@ -195,30 +200,37 @@ internal class VideoShaderProgram(
         }
     }
 
-    private fun customPassFor(source: String): ShaderPass? {
-        if (source == customSource) return customPass
-        customSource = source
-        customPass?.let { runCatching { it.delete() } }
-        customPass = if (source.isBlank()) {
+    private fun customPassFor(shader: CustomVideoShader, settings: VideoShaderCustomization): ShaderPass? {
+        customPasses[shader.id]?.let { if (it.source == shader.source) return it.pass }
+        // Only what is on the picture is kept built: there can be dozens.
+        val wanted = settings.layers.mapNotNullTo(HashSet()) { it.customId } - shader.id
+        customPasses.keys.filter { it !in wanted }.forEach { id ->
+            customPasses.remove(id)?.pass?.let { runCatching { it.delete() } }
+        }
+        val pass = if (shader.source.isBlank()) {
             null
         } else {
             try {
-                ShaderPass(source)
+                ShaderPass(shader.source)
             } catch (e: Exception) {
                 KLog.w(TAG, "Custom shader did not compile: ${e.message}")
                 null
             }
         }
-        return customPass
+        customPasses[shader.id] = CustomPass(shader.source, pass)
+        return pass
     }
 
-    private fun retire(preset: VideoShaderPreset) {
-        if (preset == VideoShaderPreset.CUSTOM) {
-            customPass?.let { runCatching { it.delete() } }
-            customPass = null
+    private fun retire(layer: ShaderLayer) {
+        if (layer.preset == VideoShaderPreset.CUSTOM) {
+            val id = layer.customId ?: return
+            customPasses[id]?.let { built ->
+                built.pass?.let { runCatching { it.delete() } }
+                customPasses[id] = CustomPass(built.source, null)
+            }
         } else {
-            presetPasses.remove(preset)?.let { runCatching { it.delete() } }
-            brokenPresets += preset
+            presetPasses.remove(layer.preset)?.let { runCatching { it.delete() } }
+            brokenPresets += layer.preset
         }
     }
 
@@ -230,14 +242,17 @@ internal class VideoShaderProgram(
         try {
             presetPasses.values.forEach { it.delete() }
             presetPasses.clear()
-            customPass?.delete()
-            customPass = null
+            customPasses.values.forEach { it.pass?.delete() }
+            customPasses.clear()
             copyPass?.delete()
             copyPass = null
         } catch (e: GlUtil.GlException) {
             KLog.w(TAG, "Releasing shaders: ${e.message}")
         }
     }
+
+    /** What [source] was built into; null when it failed, so one text gets one attempt. */
+    private class CustomPass(val source: String, val pass: ShaderPass?)
 
     /** What one pass is drawn with. */
     private data class Uniforms(
@@ -255,16 +270,6 @@ internal class VideoShaderProgram(
                 brightness = VideoShaderCustomization.NEUTRAL_BRIGHTNESS,
                 highlights = VideoShaderCustomization.NEUTRAL_HIGHLIGHTS,
                 saturation = VideoShaderCustomization.NEUTRAL_SATURATION,
-                strength = ShaderLayer.FULL_STRENGTH
-            )
-
-            /** A single pass carrying every setting, for the custom shader. */
-            fun of(settings: VideoShaderCustomization) = Uniforms(
-                sharpness = settings.sharpness,
-                contrast = settings.contrast,
-                brightness = settings.brightness,
-                highlights = settings.highlights,
-                saturation = settings.saturation,
                 strength = ShaderLayer.FULL_STRENGTH
             )
         }

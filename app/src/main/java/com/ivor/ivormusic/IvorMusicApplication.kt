@@ -1,8 +1,12 @@
 package com.ivor.ivormusic
 
 import android.app.Application
-import coil.ImageLoader
-import coil.ImageLoaderFactory
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.cachecontrol.CacheControlCacheStrategy
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.addLastModifiedToFileCacheKey
 import com.ivor.ivormusic.data.CrashReporter
 import com.ivor.ivormusic.data.LocalVideoThumbnail
 import com.ivor.ivormusic.data.LocalVideoThumbnailFetcher
@@ -10,7 +14,7 @@ import com.ivor.ivormusic.data.proxy.KodaProxy
 import com.ivor.ivormusic.data.proxy.buildThroughProxy
 import okhttp3.OkHttpClient
 
-class IvorMusicApplication : Application(), ImageLoaderFactory {
+class IvorMusicApplication : Application(), SingletonImageLoader.Factory {
 
     /**
      * The proxy goes in before anything else runs, content providers
@@ -42,12 +46,19 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
         // downloaded, songs added later included, marked here or (with Koda
         // Cloud) on another device. Before Koda Cloud, which hands it marks.
         com.ivor.ivormusic.data.OfflineKeeper.start(this)
+        // Finishes a profile switch Koda was closed in the middle of; says
+        // nothing otherwise. Off the main thread: it opens the account store.
+        Thread { com.ivor.ivormusic.data.ProfileSettings.follow(this) }.start()
         // Koda Cloud: nothing happens until the active profile has an account,
         // and a build without the native client says so in Settings instead.
         com.ivor.ivormusic.cloud.KodaCloud.start(this)
         // Its live connection (other devices on now, remote control, Play
         // here) runs while Koda is on screen or playing.
         com.ivor.ivormusic.cloud.CloudLive.start(this)
+        // Friends, on a server and with a client that have them; nothing otherwise.
+        com.ivor.ivormusic.cloud.CloudFriends.start(this)
+        // Videos kept for a quick replay when Koda was last closed.
+        com.ivor.ivormusic.data.CacheManager.tidyAtStart(this)
         // A new proxy is a new address to YouTube: stream addresses resolved
         // under the old one may be refused, and an open live connection keeps
         // going the old way until it is replaced.
@@ -63,6 +74,7 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
                 com.ivor.ivormusic.cloud.KodaCloud.becameActive()
                 if (visible++ == 0) {
                     com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(true)
+                    com.ivor.ivormusic.cloud.CloudFriends.foregroundChanged(true)
                     com.ivor.ivormusic.ui.festive.FestiveIcon.onForeground(activity)
                 }
             }
@@ -73,6 +85,7 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
                 visible = (visible - 1).coerceAtLeast(0)
                 if (visible == 0) {
                     com.ivor.ivormusic.cloud.CloudLive.foregroundChanged(false)
+                    com.ivor.ivormusic.cloud.CloudFriends.foregroundChanged(false)
                     // The launcher icon is only swapped once Koda is off
                     // screen; a rotation stops the activity too, and is not that.
                     if (!activity.isChangingConfigurations) {
@@ -92,15 +105,23 @@ class IvorMusicApplication : Application(), ImageLoaderFactory {
      * memory cache, one disk cache and one connection pool instead of each
      * call site building its own loader.
      *
-     * The only component added is the device-video frame fetcher, which is
-     * keyed on its own [LocalVideoThumbnail] model and so cannot affect any
-     * other image: every existing request still resolves exactly as it did.
-     * Its client is Coil's own default, built through the proxy routing.
+     * The network fetcher is Coil's own, built through the proxy routing. It
+     * honours Cache-Control, and a file's cache key carries its last-modified
+     * time: Coil 3 dropped both defaults, and without them a replaced picture
+     * at the same address keeps showing the old one.
      */
-    override fun newImageLoader(): ImageLoader =
+    @OptIn(coil3.annotation.ExperimentalCoilApi::class)
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(this)
-            .okHttpClient { OkHttpClient.Builder().buildThroughProxy() }
+            .diskCache { com.ivor.ivormusic.data.CacheManager.pictureDiskCache(this) }
+            .addLastModifiedToFileCacheKey(true)
             .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = { OkHttpClient.Builder().buildThroughProxy() },
+                        cacheStrategy = { CacheControlCacheStrategy() },
+                    )
+                )
                 add(LocalVideoThumbnailFetcher.Factory(this@IvorMusicApplication))
                 add(LocalVideoThumbnailFetcher.ThumbnailKeyer())
                 // Device songs' cover URIs only, opened as Coil would open them,

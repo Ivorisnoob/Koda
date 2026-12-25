@@ -5,7 +5,6 @@ import com.ivor.ivormusic.util.KLog
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -114,8 +113,8 @@ data class SavedPlaylist(
  * there is no shared instance to rely on, and a per-instance flow would leave
  * whichever ViewModel did not take the write showing a stale list.
  *
- * Device-wide rather than per-profile, matching playlists, liked songs and
- * downloads: what you kept is yours, not the Google account's.
+ * Each profile has its own (#415, [ProfilePlaylists]). An instance follows the
+ * active profile, or keeps to the profile it is given, for Koda Cloud.
  *
  * **One store for both modes.** Music mode and video mode save into the same
  * list and read the same list back, so a playlist kept on the video side turns
@@ -123,25 +122,28 @@ data class SavedPlaylist(
  * the same id whichever page found it, and splitting the store per mode would
  * make "saved" mean two different things and let one id be saved twice.
  */
-class SavedPlaylistsRepository(context: Context) {
+class SavedPlaylistsRepository(context: Context, private val profileId: String? = null) {
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     init {
-        synchronized(LOCK) {
-            if (shared == null) shared = MutableStateFlow(load())
-        }
+        if (profileId == null) target()
     }
 
-    private val state: MutableStateFlow<List<SavedPlaylist>> get() = shared!!
+    /** The profile a write is for, put on screen if it is the active one. */
+    private fun target(): String = profileId
+        ?: ProfileManager.requireActiveProfileId(appContext).also { store.show(it) { load(it) } }
+
+    private fun savedOf(target: String): List<SavedPlaylist> = store.of(target) { load(target) }
 
     /** Everything saved, most recently saved first. */
-    val savedPlaylists: StateFlow<List<SavedPlaylist>> get() = state.asStateFlow()
+    val savedPlaylists: StateFlow<List<SavedPlaylist>>
+        get() = if (profileId == null) store.shown else MutableStateFlow(savedOf(profileId))
 
     fun isSaved(playlistId: String?): Boolean {
         if (playlistId.isNullOrBlank()) return false
-        return state.value.any { it.id == playlistId }
+        return savedPlaylists.value.any { it.id == playlistId }
     }
 
     /**
@@ -151,7 +153,8 @@ class SavedPlaylistsRepository(context: Context) {
      */
     fun save(item: SavedPlaylist) {
         if (item.id.isBlank()) return
-        val current = state.value
+        val target = target()
+        val current = savedOf(target)
         val existing = current.firstOrNull { it.id == item.id }
         val next = if (existing == null) {
             listOf(item) + current
@@ -170,13 +173,15 @@ class SavedPlaylistsRepository(context: Context) {
                 )
             }
         }
-        persist(next)
+        persist(target, next)
     }
 
     fun remove(playlistId: String) {
-        val next = state.value.filterNot { it.id == playlistId }
-        if (next.size == state.value.size) return
-        persist(next)
+        val target = target()
+        val current = savedOf(target)
+        val next = current.filterNot { it.id == playlistId }
+        if (next.size == current.size) return
+        persist(target, next)
     }
 
     /** Returns the state after the toggle: true = now saved. */
@@ -191,8 +196,8 @@ class SavedPlaylistsRepository(context: Context) {
 
     // ---------------- Persistence ----------------
 
-    private fun persist(items: List<SavedPlaylist>) {
-        state.value = items
+    private fun persist(target: String, items: List<SavedPlaylist>) {
+        store.put(target, items)
         val array = JSONArray()
         items.forEach { item ->
             array.put(
@@ -210,11 +215,11 @@ class SavedPlaylistsRepository(context: Context) {
                 }
             )
         }
-        prefs.edit().putString(KEY_SAVED, array.toString()).apply()
+        prefs.edit().putString(ProfilePlaylists.key(appContext, KEY_SAVED, target), array.toString()).apply()
     }
 
-    private fun load(): List<SavedPlaylist> {
-        val raw = prefs.getString(KEY_SAVED, null) ?: return emptyList()
+    private fun load(target: String): List<SavedPlaylist> {
+        val raw = prefs.getString(ProfilePlaylists.key(appContext, KEY_SAVED, target), null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
@@ -246,9 +251,11 @@ class SavedPlaylistsRepository(context: Context) {
         private const val PREFS_NAME = "saved_playlists"
         private const val KEY_SAVED = "playlists"
 
-        private val LOCK = Any()
+        private val store = ProfileStore<List<SavedPlaylist>>(emptyList())
 
-        @Volatile
-        private var shared: MutableStateFlow<List<SavedPlaylist>>? = null
+        /** Put the newly active profile's on screen; see [AccountSwitcher]. */
+        fun reloadForActiveProfile(context: Context) {
+            SavedPlaylistsRepository(context)
+        }
     }
 }

@@ -1,4 +1,26 @@
 package com.ivor.ivormusic.ui.player
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
@@ -7,7 +29,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +37,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,7 +67,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -130,11 +148,11 @@ internal fun playerStyleInfo(style: PlayerStyle): PlayerStyleInfo =
 
 /**
  * Picks a player style from a grid of tiles that each draw a miniature of the
- * layout they select.
+ * layout they select: a name does not tell anyone what "Bento" looks like.
  *
- * A name and an icon do not tell anyone what "Bento" or "Editorial" will look
- * like, and this is a choice about appearance - so each tile sketches the real
- * thing: Classic has its button row, Bento its grid of tiles, Dial its ring.
+ * As many columns as fit, three on a phone and five on a tablet, so the
+ * miniatures stay miniatures. Small tiles carry the name alone and the chosen
+ * style's line sits under the grid.
  *
  * Deliberately not lazy. It renders inside a scrolling settings page and inside
  * onboarding's `verticalScroll` column, and a lazy grid nested in a scrollable
@@ -146,35 +164,45 @@ internal fun PlayerStylePicker(
     onStyleSelected: (PlayerStyle) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        playerStyleCatalog.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { info ->
-                    PlayerStyleTile(
-                        info = info,
-                        selected = info.style == currentStyle,
-                        onClick = { onStyleSelected(info.style) },
-                        modifier = Modifier.weight(1f)
-                    )
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = ((maxWidth + 8.dp) / 98.dp).toInt().coerceIn(2, 5)
+        val roomy = maxWidth / columns >= 132.dp
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            playerStyleCatalog.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { info ->
+                        PlayerStyleTile(
+                            info = info,
+                            selected = info.style == currentStyle,
+                            onClick = { onStyleSelected(info.style) },
+                            modifier = Modifier.weight(1f),
+                            showSubtitle = roomy
+                        )
+                    }
+                    // Keeps the tiles of a short last row the size of the rest.
+                    repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
-                // Keeps a trailing odd tile at half width instead of stretching
-                // it across the row.
-                if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
+            if (!roomy) Text(
+                text = playerStyleSubtitle(currentStyle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun PlayerStyleTile(
+internal fun PlayerStyleTile(
     info: PlayerStyleInfo,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showSubtitle: Boolean = true
 ) {
+    val scheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -182,94 +210,62 @@ private fun PlayerStyleTile(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "tileScale"
     )
-
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val labelColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val shape = RoundedCornerShape(20.dp)
 
     Column(
         modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(20.dp))
-            .background(containerColor)
+            .clip(shape)
             .then(
-                if (selected) {
-                    Modifier.border(
-                        width = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(20.dp)
-                    )
-                } else {
-                    Modifier
-                }
+                if (selected) Modifier.background(scheme.primaryContainer).border(2.dp, scheme.primary, shape)
+                else Modifier
             )
-            .clickable(
+            .selectable(
+                selected = selected,
                 interactionSource = interactionSource,
                 indication = null,
+                role = Role.RadioButton,
                 onClick = onClick
             )
-            .padding(10.dp)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1.25f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
-            PlayerStylePreview(
-                style = info.style,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(8.dp)
-            )
-
+        Box {
+            PlayerStylePreview(style = info.style, modifier = Modifier.fillMaxWidth().aspectRatio(0.7f))
             if (selected) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(18.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(scheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(12.dp)
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
         }
-
         Spacer(modifier = Modifier.height(8.dp))
-
         Text(
             text = playerStyleLabel(info.style),
-            color = labelColor,
-            fontSize = 14.sp,
+            color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Text(
+        if (showSubtitle) Text(
             text = playerStyleSubtitle(info.style),
-            color = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            color = if (selected) scheme.onPrimaryContainer.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
             fontSize = 11.sp,
             lineHeight = 14.sp,
+            textAlign = TextAlign.Center,
+            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -277,359 +273,209 @@ private fun PlayerStyleTile(
 }
 
 /**
- * A wireframe of each player style, abstract enough to stay honest when the
- * real screens change but specific enough to be recognisable.
+ * Each player style as a phone in miniature: its cover, title, progress and
+ * buttons where the real one has them.
+ *
+ * Drawn on a sheet of 100 by 164 units and scaled as a whole, so it keeps its
+ * proportions in a tile of any size. It used to be boxes laid out in dp, which
+ * a wide tile stretched into slabs beside three specks of buttons.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayerStylePreview(style: PlayerStyle, modifier: Modifier = Modifier) {
-    val art = MaterialTheme.colorScheme.primary
-    val soft = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-    val line = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-
-    Box(modifier = modifier) {
-        when (style) {
-            // Square art, a title, and the row of transport buttons.
-            PlayerStyle.CLASSIC -> Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(art)
-                )
-                PreviewLine(color = line, widthFraction = 0.6f)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    repeat(3) { index ->
-                        Box(
-                            modifier = Modifier
-                                .size(if (index == 1) 10.dp else 7.dp)
-                                .clip(CircleShape)
-                                .background(if (index == 1) art else soft)
-                        )
-                    }
-                }
-            }
-
-            // Art card with the neighbouring tracks peeking in from both sides.
-            PlayerStyle.GESTURE -> Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(8.dp)
-                        .fillMaxHeight(0.55f)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(soft)
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(0.8f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(art)
-                )
-                Box(
-                    modifier = Modifier
-                        .width(8.dp)
-                        .fillMaxHeight(0.55f)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(soft)
-                )
-            }
-
-            // Two-tone split with a stack of headline rules.
-            PlayerStyle.EDITORIAL -> Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                        .background(art)
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    PreviewLine(color = line, widthFraction = 0.9f)
-                    PreviewLine(color = line, widthFraction = 0.65f)
-                    PreviewLine(color = line, widthFraction = 0.4f)
-                }
-            }
-
-            // Edge-to-edge art with the text scrim across the bottom.
-            PlayerStyle.POSTER -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(art)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    PreviewLine(
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
-                        widthFraction = 0.7f
-                    )
-                    PreviewLine(
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.55f),
-                        widthFraction = 0.45f
-                    )
-                }
-            }
-
-            // Grid of unequal tiles.
-            PlayerStyle.BENTO -> Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1.4f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1.6f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(art)
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(soft)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(soft)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    repeat(3) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(soft)
-                        )
-                    }
-                }
-            }
-
-            // Die-cut artwork, tilted like a sticker that has been peeled on.
-            PlayerStyle.STICKER -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                PreviewPolygon(
-                    polygon = MaterialShapes.Clover4Leaf,
-                    color = art,
-                    modifier = Modifier
-                        .fillMaxSize(0.82f)
-                        .rotate(-12f)
-                )
-            }
-
-            // One soft blob, mid-breath.
-            PlayerStyle.MORPH -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                PreviewPolygon(
-                    polygon = MaterialShapes.SoftBurst,
-                    color = art,
-                    modifier = Modifier.fillMaxSize(0.9f)
-                )
-            }
-
-            // Scrub ring with its handle.
-            PlayerStyle.DIAL -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight(0.92f)
-                        .aspectRatio(1f)
-                        .clip(CircleShape)
-                        .border(width = 4.dp, color = soft, shape = CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize(0.42f)
-                            .clip(CircleShape)
-                            .background(art)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(art)
-                    )
-                }
-            }
-
-            // Art over the top, then the big disc beside two tall pills.
-            PlayerStyle.HERO -> Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1.2f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(art)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .padding(5.dp)
-                    ) {
-                        PreviewLine(
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
-                            widthFraction = 0.55f
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(1f)
-                            .clip(CircleShape)
-                            .background(art)
-                    )
-                    repeat(2) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(0.85f)
-                                .clip(RoundedCornerShape(percent = 50))
-                                .background(soft)
-                        )
-                    }
-                }
-            }
-
-            // Pieces placed off the usual grid, one of them lifted as if
-            // being dragged into place.
-            PlayerStyle.CUSTOM -> Box(modifier = Modifier.fillMaxSize()) {
-                PreviewPolygon(
-                    polygon = MaterialShapes.Puffy,
-                    color = art,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxHeight(0.62f)
-                        .aspectRatio(1f)
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .fillMaxWidth(0.34f)
-                        .fillMaxHeight(0.28f)
-                        .rotate(8f)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(soft)
-                        .border(1.5.dp, art, RoundedCornerShape(5.dp))
-                )
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    PreviewLine(color = line, widthFraction = 0.55f)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(art)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(22.dp)
-                                .height(10.dp)
-                                .clip(RoundedCornerShape(percent = 50))
-                                .background(soft)
-                        )
-                    }
-                }
+internal fun PlayerStylePreview(style: PlayerStyle, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val unit = minOf(size.width / 100f, size.height / 164f)
+        translate((size.width - 100f * unit) / 2f, (size.height - 164f * unit) / 2f) {
+            scale(unit, unit, pivot = Offset.Zero) {
+                val screen = Path().apply { addRoundRect(RoundRect(0f, 0f, 100f, 164f, CornerRadius(13f))) }
+                drawPath(screen, scheme.surfaceContainerLowest)
+                clipPath(screen) { StyleMiniature(this, scheme).draw(style) }
+                drawPath(screen, scheme.outlineVariant, style = Stroke(1.5f))
             }
         }
     }
 }
 
-@Composable
-private fun PreviewLine(color: Color, widthFraction: Float) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth(widthFraction)
-            .height(3.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(color)
-    )
-}
+/** The pen for [PlayerStylePreview]. Every number is in its 100 by 164 sheet. */
+private class StyleMiniature(private val scope: DrawScope, private val scheme: ColorScheme) {
+    private val accent = scheme.primary
+    private val quiet = scheme.secondaryContainer
+    private val ink = scheme.onSurface.copy(alpha = 0.75f)
+    private val faint = scheme.onSurface.copy(alpha = 0.28f)
 
-@Composable
-private fun PreviewPolygon(
-    polygon: RoundedPolygon,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    val shape = remember(polygon) { EditorialPolygonShape(polygon) }
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(color)
-    )
-}
+    /** The cover's flat colours, and the ink for marks drawn over it. */
+    private val sky = lerp(scheme.tertiaryContainer, scheme.tertiary, 0.12f)
+    private val farHill = lerp(scheme.tertiaryContainer, scheme.tertiary, 0.28f)
+    private val nearHill = lerp(scheme.tertiaryContainer, scheme.tertiary, 0.42f)
+    private val onCover = scheme.onTertiaryContainer
 
+    fun draw(style: PlayerStyle) = when (style) {
+        PlayerStyle.CLASSIC -> {
+            cover(box(12f, 16f, 76f, 76f, 9f), 12f, 16f, 76f)
+            bar(12f, 102f, 50f, 5.5f, ink)
+            bar(12f, 111f, 32f, 4f, faint)
+            progress(12f, 124f, 76f)
+            transport(144f)
+        }
+        // The neighbouring covers peek in from both sides.
+        PlayerStyle.GESTURE -> {
+            bar(-12f, 38f, 20f, 62f, quiet, 7f)
+            bar(92f, 38f, 20f, 62f, quiet, 7f)
+            cover(box(14f, 26f, 72f, 86f, 13f), 14f, 26f, 86f)
+            bar(28f, 122f, 44f, 5.5f, ink)
+            bar(36f, 131f, 28f, 4f, faint)
+            progress(24f, 146f, 52f)
+        }
+        PlayerStyle.EDITORIAL -> {
+            cover(box(0f, 0f, 100f, 80f, 0f), 0f, 0f, 100f)
+            bar(10f, 89f, 72f, 9f, accent, 2f)
+            bar(10f, 102f, 46f, 9f, accent, 2f)
+            bar(10f, 117f, 28f, 3f, faint)
+            progress(10f, 128f, 80f)
+            play(81f, 147f, 9f)
+            skip(17f, 147f, forward = false)
+            skip(60f, 147f, forward = true)
+        }
+        PlayerStyle.POSTER -> {
+            cover(box(0f, 0f, 100f, 164f, 0f), 0f, 0f, 164f)
+            bar(10f, 108f, 58f, 6f, onCover)
+            bar(10f, 118f, 34f, 4f, onCover.copy(alpha = 0.65f))
+            bar(10f, 129f, 80f, 2.5f, onCover.copy(alpha = 0.4f))
+            bar(10f, 129f, 34f, 2.5f, onCover)
+            play(50f, 147f, 9f, onCover, scheme.tertiaryContainer)
+            skip(24f, 147f, forward = false, onCover)
+            skip(76f, 147f, forward = true, onCover)
+        }
+        PlayerStyle.BENTO -> {
+            cover(box(8f, 12f, 84f, 62f, 11f), 8f, 12f, 84f)
+            bar(8f, 79f, 84f, 24f, quiet, 9f)
+            bar(16f, 86f, 44f, 5f, ink)
+            bar(16f, 94f, 26f, 3.5f, faint)
+            bar(8f, 108f, 42f, 44f, accent, 13f)
+            triangle(29f, 130f, 8f, scheme.onPrimary)
+            bar(55f, 108f, 37f, 19.5f, scheme.tertiaryContainer, 9f)
+            skip(73.5f, 117.7f, forward = true, scheme.onTertiaryContainer)
+            bar(55f, 132.5f, 37f, 19.5f, quiet, 9f)
+            skip(73.5f, 142.2f, forward = false, scheme.onSecondaryContainer)
+        }
+        // Tilted, with the white edge a die-cut sticker has.
+        PlayerStyle.STICKER -> {
+            scope.rotate(-12f, Offset(50f, 58f)) {
+                drawPath(polygon(MaterialShapes.Clover4Leaf, 5f, 13f, 90f), scheme.surfaceContainerHighest)
+            }
+            scope.rotate(-12f, Offset(50f, 58f)) {
+                cover(polygon(MaterialShapes.Clover4Leaf, 11f, 19f, 78f), 11f, 19f, 78f)
+            }
+            bar(26f, 112f, 48f, 5.5f, ink)
+            bar(35f, 121f, 30f, 4f, faint)
+            transport(143f)
+        }
+        PlayerStyle.MORPH -> {
+            bar(0f, 0f, 100f, 164f, scheme.primaryContainer, 0f)
+            cover(polygon(MaterialShapes.SoftBurst, 9f, 17f, 82f), 9f, 17f, 82f)
+            bar(26f, 112f, 48f, 5.5f, ink)
+            bar(35f, 121f, 30f, 4f, faint)
+            bar(29f, 133f, 42f, 19f, accent, 9.5f)
+            triangle(50f, 142.5f, 5.5f, scheme.onPrimary)
+        }
+        // The scrub ring around a round cover, a third of the way through.
+        PlayerStyle.DIAL -> {
+            scope.drawCircle(quiet, 39f, Offset(50f, 58f), style = Stroke(6f))
+            scope.drawArc(
+                accent, -90f, 125f, useCenter = false, topLeft = Offset(11f, 19f), size = Size(78f, 78f),
+                style = Stroke(6f, cap = StrokeCap.Round)
+            )
+            scope.drawCircle(accent, 6f, Offset(82f, 80.4f))
+            val round = Path().apply { addOval(Rect(22f, 30f, 78f, 86f)) }
+            cover(round, 22f, 30f, 56f)
+            bar(26f, 112f, 48f, 5.5f, ink)
+            bar(35f, 121f, 30f, 4f, faint)
+            transport(143f)
+        }
+        PlayerStyle.HERO -> {
+            cover(box(0f, 0f, 100f, 100f, 0f), 0f, 0f, 100f)
+            bar(10f, 78f, 56f, 6f, onCover)
+            bar(10f, 88f, 32f, 4f, onCover.copy(alpha = 0.65f))
+            play(30f, 131f, 21f)
+            bar(57f, 110f, 15f, 42f, quiet, 7.5f)
+            skip(64.5f, 131f, forward = false, scheme.onSecondaryContainer)
+            bar(77f, 110f, 15f, 42f, quiet, 7.5f)
+            skip(84.5f, 131f, forward = true, scheme.onSecondaryContainer)
+        }
+        // Pieces off the grid, one lifted out of the outline it came from.
+        PlayerStyle.CUSTOM -> {
+            cover(polygon(MaterialShapes.Puffy, 8f, 12f, 58f), 8f, 12f, 58f)
+            val dashes = Stroke(1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f)))
+            scope.drawPath(box(66f, 66f, 26f, 26f, 6f), accent, style = dashes)
+            scope.rotate(10f, Offset(80f, 38f)) { drawPath(box(68f, 26f, 24f, 24f, 6f), scheme.tertiaryContainer) }
+            bar(12f, 80f, 44f, 5.5f, ink)
+            bar(12f, 89f, 28f, 4f, faint)
+            scope.drawPath(box(8f, 104f, 84f, 48f, 9f), faint, style = dashes)
+            progress(16f, 114f, 68f)
+            play(28f, 136f, 9f)
+            bar(45f, 129f, 39f, 14f, quiet, 7f)
+        }
+    }
+
+    private fun box(x: Float, y: Float, width: Float, height: Float, corner: Float) = Path().apply {
+        addRoundRect(RoundRect(x, y, x + width, y + height, CornerRadius(corner)))
+    }
+
+    private fun polygon(shape: RoundedPolygon, x: Float, y: Float, side: Float): Path {
+        val outline = EditorialPolygonShape(shape).createOutline(Size(side, side), LayoutDirection.Ltr, scope)
+        return Path().apply { addPath((outline as Outline.Generic).path, Offset(x, y)) }
+    }
+
+    /** A cover with something on it: a sun over two hills, in flat colours from the palette. */
+    private fun cover(shape: Path, x: Float, y: Float, side: Float) = scope.clipPath(shape) {
+        drawRect(sky, topLeft = Offset(x, y), size = Size(maxOf(side, 100f), side))
+        val wide = maxOf(side * 0.62f, 50f)
+        drawCircle(scheme.tertiary, side * 0.11f, Offset(x + wide, y + side * 0.32f))
+        drawCircle(farHill, side * 0.42f, Offset(x + wide * 1.25f, y + side * 1.12f))
+        drawCircle(nearHill, side * 0.5f, Offset(x + side * 0.22f, y + side * 1.08f))
+    }
+
+    private fun bar(
+        x: Float, y: Float, width: Float, height: Float, color: Color, corner: Float = height / 2f
+    ) = scope.drawRoundRect(color, Offset(x, y), Size(width, height), CornerRadius(corner))
+
+    private fun progress(x: Float, y: Float, width: Float) {
+        bar(x, y, width, 3f, quiet)
+        bar(x, y, width * 0.4f, 3f, accent)
+        scope.drawCircle(accent, 3.4f, Offset(x + width * 0.4f, y + 1.5f))
+    }
+
+    private fun transport(y: Float) {
+        skip(22f, y, forward = false)
+        play(50f, y, 11f)
+        skip(78f, y, forward = true)
+    }
+
+    private fun play(
+        x: Float, y: Float, radius: Float, disc: Color = accent, mark: Color = scheme.onPrimary
+    ) {
+        scope.drawCircle(disc, radius, Offset(x, y))
+        triangle(x + radius * 0.08f, y, radius * 0.48f, mark)
+    }
+
+    private fun triangle(x: Float, y: Float, reach: Float, color: Color, forward: Boolean = true) {
+        val way = if (forward) 1f else -1f
+        scope.drawPath(
+            Path().apply {
+                moveTo(x - way * reach * 0.7f, y - reach)
+                lineTo(x + way * reach, y)
+                lineTo(x - way * reach * 0.7f, y + reach)
+                close()
+            },
+            color
+        )
+    }
+
+    private fun skip(x: Float, y: Float, forward: Boolean, color: Color = ink) {
+        triangle(x, y, 4.2f, color, forward)
+        bar(if (forward) x + 4f else x - 5.6f, y - 4.2f, 1.6f, 8.4f, color)
+    }
+}
 
 @Composable
 internal fun playerStyleLabel(style: PlayerStyle): String = when (style) {

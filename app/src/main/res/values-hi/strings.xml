@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">वीडियो मोड के लिए इंटरनेट चाहिए। वीडियो देखने के लिए सेटिंग्स में केवल लोकल मोड बंद करें।</string>
     <string name="local_only_video_search_subtitle">वीडियो खोज के लिए इंटरनेट चाहिए। वीडियो खोजने के लिए सेटिंग्स में केवल लोकल मोड बंद करें।</string>
     <string name="local_only_subscriptions_subtitle">सब्सक्रिप्शन के लिए इंटरनेट चाहिए। उन्हें देखने के लिए सेटिंग्स में केवल लोकल मोड बंद करें।</string>
-    <string name="local_only_video_library_subtitle">वीडियो लाइब्रेरी के लिए इंटरनेट चाहिए। उसे देखने के लिए सेटिंग्स में केवल लोकल मोड बंद करें।</string>
     <string name="local_only_update_subtitle">अपडेट जाँच के लिए इंटरनेट चाहिए। अपडेट देखने के लिए सेटिंग्स में केवल लोकल मोड बंद करें।</string>
 
     <string name="crash_dialog_title">Koda पिछली बार क्रैश हो गया था</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">हाल के एल्बम</string>
     <string name="home_section_jump_back_in">वापस शुरू करें</string>
-    <string name="your_mix_line1">आपका</string>
-    <string name="your_mix_line2">मिक्स</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s, %2$s</string>
     <string name="cd_profile">प्रोफ़ाइल</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">तेज़ पसंद</string>
     <string name="spotlight_your_playlists">आपकी प्लेलिस्ट</string>
-    <string name="spotlight_from_your_library">आपकी लाइब्रेरी से</string>
     <string name="spotlight_caption_liked">आपके पसंदीदा गानों में से</string>
     <string name="spotlight_caption_recent">हाल में सुने गानों में से</string>
     <string name="shortcut_liked_songs">पसंदीदा गाने</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">म्यूज़िक मोड पर जाएं</string>
     <string name="cd_switch_to_video">वीडियो मोड पर जाएं</string>
-    <string name="cd_drag_to_reorder">क्रम बदलने के लिए खींचें</string>
     <string name="cd_favorite">पसंदीदा</string>
     <string name="cd_clear_search">खोज साफ़ करें</string>
     <string name="queue_removed_snackbar">%1$s हटाया गया</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">सहेजा नहीं जा सका</string>
     <string name="cd_in_this_playlist">इस प्लेलिस्ट में है</string>
 
-    <string name="settings_section_you">आप</string>
-    <string name="settings_section_look_and_feel">रूप-रंग</string>
-    <string name="settings_section_playback_and_content">प्लेबैक और सामग्री</string>
-    <string name="settings_section_system">सिस्टम</string>
     <string name="settings_section_about">ऐप के बारे में</string>
     <string name="settings_account">खाता</string>
     <string name="settings_appearance">रूप-रंग</string>
     <string name="settings_player">प्लेयर</string>
     <string name="settings_playback_and_quality">प्लेबैक और गुणवत्ता</string>
-    <string name="settings_content_and_feeds">सामग्री और फ़ीड</string>
     <string name="settings_subscriptions">सब्सक्रिप्शन</string>
-    <string name="settings_storage_and_cache">स्टोरेज और कैश</string>
     <string name="settings_notifications">सूचनाएं</string>
-    <string name="settings_local_library">लोकल लाइब्रेरी</string>
     <string name="settings_backup_and_restore">बैकअप और रिस्टोर</string>
-    <string name="settings_advanced">उन्नत</string>
-    <string name="settings_advanced_value_xiaomi">इस डिवाइस पर अनुशंसित</string>
-    <string name="settings_advanced_value_other">स्कैन और बैटरी सुधार</string>
     <string name="settings_version_subtitle">वर्शन %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">HDR वीडियो को प्राथमिकता दें</string>
     <string name="sp_prefer_hdr_sub">HDR का उपयोग केवल तभी करें जब डिस्प्ले और डिकोडर इसका समर्थन करते हों</string>
@@ -153,7 +138,6 @@
     <string name="vpc_quality_standard">मानक</string>
 
     <string name="profiles_title">प्रोफ़ाइल</string>
-    <string name="profiles_description">सब्सक्रिप्शन और छिपाई गई सिफ़ारिशें हर प्रोफ़ाइल के लिए अलग हैं। प्लेलिस्ट, पसंदीदा गाने और डाउनलोड साझा हैं।</string>
     <string name="add_youtube_account">YouTube खाता जोड़ें</string>
     <string name="add_youtube_account_subtitle">दूसरे Google खाते से साइन इन करें</string>
     <string name="add_device_profile">इस डिवाइस पर प्रोफ़ाइल जोड़ें</string>
@@ -198,7 +182,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">YouTube इस नेटवर्क से आने वाले अनुरोधों को सीमित कर रहा है। थोड़ी देर में फिर से कोशिश करें।</string>
 
     <string name="vhc_title">वीडियो होम</string>
-    <string name="vhc_summary">फ़ीड, गंतव्य और उनका क्रम</string>
     <string name="vhc_feed_section">होम फ़ीड</string>
     <string name="vhc_recommendations">सुझाव और अनुशंसाएं</string>
     <string name="vhc_recommendations_sub">होम में सुझाए गए वीडियो लोड करें</string>
@@ -206,11 +189,8 @@
     <string name="vhc_navigation_hint">जिस गंतव्य का उपयोग न करें उसे छिपाएं। कम से कम एक हमेशा दिखाई देगा।</string>
     <string name="vhc_move_up">%1$s को ऊपर ले जाएं</string>
     <string name="vhc_move_down">%1$s को नीचे ले जाएं</string>
-    <string name="vh_recommendations_off">सुझाव बंद हैं</string>
-    <string name="vh_recommendations_off_sub">चालू होने पर Shorts अब भी यहां दिख सकते हैं।</string>
     <string name="vp_resumed_from">%1$s से फिर से शुरू किया गया</string>
     <string name="vp_play_from_start">शुरुआत से चलाएं</string>
-    <string name="section_releases">रिलीज़</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">सुनने के लिए टैप करें</string>
@@ -225,10 +205,6 @@
     <string name="widget_action_pause">रोकें</string>
     <string name="widget_action_next">अगला</string>
     <string name="widget_action_previous">पिछला</string>
-    <string name="widget_action_shuffle">शफ़ल</string>
-    <string name="widget_action_repeat">रिपीट</string>
-    <string name="widget_action_repeat_one">एक दोहराएं</string>
-    <string name="widget_action_repeat_all">सभी दोहराएं</string>
     <string name="widget_nothing_up_next">आगे कुछ नहीं है</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -243,7 +219,6 @@
     <string name="action_check_updates">अपडेट जाँचें</string>
     <string name="action_got_it">समझ गया</string>
     <string name="action_like">पसंद</string>
-    <string name="action_refresh">रिफ़्रेश करें</string>
     <string name="spotlight_new_for_you">आपके लिए नया</string>
     <string name="spotlight_new_for_you_caption">ऐसे कलाकारों के गाने जिन्हें आप सुनते हैं, पर जो आपने नहीं चलाए</string>
     <string name="spotlight_discovery_empty">अभी सुझाने को कुछ नया नहीं</string>
@@ -261,7 +236,6 @@
     <string name="song_options_block_artist">%1$s को सुझाएं नहीं</string>
     <string name="song_options_speed">प्लेबैक गति</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">सामान्य गति</string>
     <string name="cd_speed_reset">सामान्य गति पर रीसेट करें</string>
     <string name="np_tile_radio">रेडियो</string>
     <string name="np_tile_playlist">प्लेलिस्ट</string>
@@ -279,7 +253,6 @@
     <string name="ps_lyrics">बोल</string>
     <string name="ps_up_next">आगे है</string>
     <string name="ps_queue_empty">कतार खाली है</string>
-    <string name="ps_queue">कतार</string>
     <string name="queue_save_as_playlist">कतार को प्लेलिस्ट के रूप में सहेजें</string>
     <string name="queue_save_default_name">कतार · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -310,7 +283,6 @@
     <string name="vh_available_offline">ऑफ़लाइन उपलब्ध</string>
     <string name="vh_recommended_for_you">आपके लिए सुझाए गए</string>
     <string name="vh_trending_videos">ट्रेंडिंग वीडियो</string>
-    <string name="vh_from_subscriptions">आपके सब्सक्रिप्शन से</string>
     <string name="vh_no_subscriptions">अभी कोई सब्सक्रिप्शन नहीं</string>
     <string name="vh_no_subscriptions_sub">होम पर उनके ताज़ा वीडियो देखने के लिए चैनल सब्सक्राइब करें</string>
     <string name="vh_youre_offline">आप ऑफ़लाइन हैं</string>
@@ -383,7 +355,6 @@
     <string name="home_section_mixes">आपके लिए मिक्स</string>
     <string name="home_offline_subtitle">आप ऑफ़लाइन हैं। ये बिना कनेक्शन के चलते हैं।</string>
     <string name="home_mix_up_next">आपके मिक्स में आगे</string>
-    <string name="sleep_timer_off">बंद</string>
     <string name="sleep_timer_end_of_video">इस वीडियो के अंत में</string>
     <string name="sleep_timer_status_video">यह वीडियो</string>
     <string name="sleep_timer_detail_video">अभी चल रहा वीडियो खत्म होने पर प्लेबैक रुक जाएगा</string>
@@ -432,8 +403,6 @@
     <string name="about_license_subtitle">GNU General Public License v3.0</string>
     <string name="about_report_issue_subtitle">GitHub पर नया इश्यू खोलें</string>
     <string name="about_open_source_note">Koda GPL-3.0 के तहत ओपन सोर्स है। ऊपर दिया ऐप मार्क और बिल्ड विवरण ऐप के साथ आते हैं, इसलिए कुछ भी लोड होने से पहले यह पेज पूरा होता है।</string>
-    <string name="cd_profile_picture">प्रोफ़ाइल फ़ोटो</string>
-    <string name="cd_developer_avatar">डेवलपर अवतार</string>
     <string name="sp_connected">कनेक्टेड</string>
     <string name="ac_status_expired">सेशन समाप्त</string>
     <string name="ac_status_signed_out">साइन आउट</string>
@@ -445,10 +414,8 @@
     <string name="ac_stat_searches">हाल की खोजें</string>
     <string name="ac_stat_subs">डिवाइस सब्सक्रिप्शन</string>
     <string name="ac_stat_hidden">छिपे हुए चैनल</string>
-    <string name="ac_stat_saved_playlists">सहेजी गई प्लेलिस्ट</string>
     <string name="ac_stat_dl_songs">डाउनलोड किए गाने</string>
     <string name="ac_stat_dl_videos">डाउनलोड किए वीडियो</string>
-    <string name="ac_data_note">हिस्ट्री, पसंद और सब्सक्रिप्शन हर प्रोफ़ाइल के अपने होते हैं। प्लेलिस्ट, डाउनलोड और सेटिंग्स इस डिवाइस की सभी प्रोफ़ाइल में साझा होते हैं।</string>
     <string name="ac_manage_profiles">प्रोफ़ाइल जोड़ें या हटाएं</string>
     <string name="ac_manage_profiles_sub">दूसरा खाता या डिवाइस प्रोफ़ाइल जोड़ें, या कोई हटाएं</string>
     <string name="ac_section_privacy">निजता</string>
@@ -456,17 +423,11 @@
     <string name="ac_backup_sub">अपनी प्रोफ़ाइल, हिस्ट्री और सेटिंग्स सहेजें या रिस्टोर करें</string>
     <string name="ac_lastfm_sub">स्क्रॉबलिंग और सुनने के इतिहास का सिंक</string>
     <string name="ac_subscriptions_sub">सब्सक्रिप्शन कहाँ सहेजे जाते हैं, और इंपोर्ट या एक्सपोर्ट</string>
-    <string name="sp_mode_music">संगीत</string>
-    <string name="sp_mode_video">वीडियो</string>
     <string name="sp_content_mode">कंटेंट मोड</string>
-    <string name="sp_content_mode_music">संगीत कंटेंट दिख रहा है</string>
-    <string name="sp_content_mode_video">YouTube वीडियो दिख रहे हैं</string>
     <string name="sp_color_palette">कलर पैलेट</string>
     <string name="sp_amoled_black">AMOLED ब्लैक</string>
-    <string name="sp_backgrounds">बैकग्राउंड</string>
     <string name="sp_ambient_background">एम्बिएंट बैकग्राउंड</string>
     <string name="sp_navigation">नेविगेशन</string>
-    <string name="sp_non_expressive_nav">नॉन-एक्सप्रेसिव नेविगेशन बार</string>
     <string name="sp_spotlight_home">स्पॉटलाइट होम</string>
     <string name="sp_display_size">डिस्प्ले साइज़</string>
     <string name="sp_rotate_with_device">डिवाइस के साथ घुमाएं</string>
@@ -477,7 +438,6 @@
     <string name="sp_draw_beside_cutout_off">पेज कैमरा कटआउट से दूर रहते हैं</string>
     <string name="si_draw_beside_cutout">जब फ़ोन तिरछा होता है, तो कैमरा कटआउट स्क्रीन के एक किनारे पर होता है। Koda आम तौर पर अपने पेज और नेविगेशन को इससे दूर रखता है। पूरी चौड़ाई इस्तेमाल करने के लिए इसे चालू करें; तब कटआउट उस किनारे की थोड़ी चीज़ें ढक सकता है।</string>
     <string name="sb_title">SponsorBlock</string>
-    <string name="sb_hub_sub">वीडियो के स्पॉन्सर और विषय से हटकर हिस्से छोड़ें</string>
     <string name="sb_enable">SponsorBlock चालू करें</string>
     <string name="sb_enable_sub">आपके देखे वीडियो के लिए लोगों के जोड़े सेगमेंट खोजें</string>
     <string name="sb_privacy_note">Koda कभी वीडियो ID नहीं भेजता। यह उसके हैश के पहले चार अक्षर भेजता है और नतीजों में से आपका वीडियो डिवाइस पर ही चुनता है, इसलिए sponsor.ajay.app नहीं जान सकता कि आप क्या देख रहे हैं।</string>
@@ -498,8 +458,6 @@
     <string name="sb_action_ignore">बंद</string>
     <string name="sb_skipped">%1$s छोड़ा गया</string>
     <string name="sb_skip">%1$s छोड़ें</string>
-    <string name="sb_segments_found">इस वीडियो में %1$d</string>
-    <string name="sb_no_segments">इस वीडियो के लिए कुछ सबमिट नहीं हुआ</string>
     <string name="sb_cat_sponsor">स्पॉन्सर</string>
     <string name="sb_cat_sponsor_sub">पेड प्रमोशन, पेड रेफ़रल और सीधे विज्ञापन</string>
     <string name="sb_cat_selfpromo">सेल्फ़-प्रोमो</string>
@@ -520,10 +478,7 @@
         <item quantity="one">%1$d श्रेणी</item>
         <item quantity="other">%1$d श्रेणियां</item>
     </plurals>
-    <string name="sp_display_size_sub">Koda में सब कुछ छोटा या बड़ा करें</string>
-    <string name="sp_display_size_preview">प्रीव्यू</string>
     <string name="sp_display_size_scale">स्केल</string>
-    <string name="sp_display_size_about">इस सेटिंग के बारे में</string>
     <string name="sp_display_size_compact">कॉम्पैक्ट</string>
     <string name="sp_display_size_default">डिफ़ॉल्ट</string>
     <string name="sp_display_size_large">बड़ा</string>
@@ -531,11 +486,9 @@
     <string name="sp_display_size_note_system">यह Android की डिस्प्ले साइज़ और फ़ॉन्ट साइज़ सेटिंग्स के ऊपर लागू होता है, इसलिए उन्हें कम करके आप और छोटा कर सकते हैं।</string>
     <string name="sp_display_size_note_excluded">होम स्क्रीन विजेट, प्लेबैक सूचना और Android Auto वही साइज़ रखते हैं जो उनका होस्ट मांगता है, इसलिए वे नहीं बदलेंगे।</string>
     <string name="sp_style">स्टाइल</string>
-    <string name="sp_style_note">हर स्टाइल वही संगीत बजाता है - फ़र्क बस लेआउट और कंट्रोल करने के तरीके में है।</string>
     <string name="sp_style_switch_hint">किसी भी प्लेयर में आर्टवर्क को देर तक दबाकर रखें और यहाँ लौटे बिना व्हील से स्टाइल बदलें।</string>
     <string name="sp_colors">रंग</string>
     <string name="sp_album_art_colors">एल्बम आर्ट के रंग</string>
-    <string name="sp_album_art_colors_sub">बड़े प्लेयर और प्लेलिस्ट पेज को मौजूदा कवर के रंगों से रंगें</string>
     <string name="sp_album_art_colors_scope_sub">ऐप के रंग चल रहे गाने के कवर से लें</string>
     <string name="sp_album_colors_off">बंद</string>
     <string name="sp_album_colors_player">प्लेयर</string>
@@ -546,7 +499,6 @@
     <string name="sp_mini_progress_both">दोनों</string>
     <string name="sp_mini_progress_fill">भराव</string>
     <string name="sp_mini_progress_outline">कवर</string>
-    <string name="sp_mini_player_sub">बटन, जेस्चर, कवर और रंग</string>
     <string name="sp_mini_buttons">बटन</string>
     <string name="sp_mini_buttons_note">तीन तक चुनें। ये उसी क्रम में दिखते हैं जिसमें आप इन्हें चालू करते हैं, और कोई न चुनने पर भी कवर पर टैप करने से प्ले और पॉज़ होता है।</string>
     <string name="sp_mini_button_previous">पिछला</string>
@@ -563,7 +515,6 @@
     <string name="sp_mini_button_repeat_sub">कतार या गाना दोहराएं</string>
     <string name="sp_mini_button_close">बंद करें</string>
     <string name="sp_mini_button_close_sub">प्लेबैक रोकें और मिनी प्लेयर हटाएं</string>
-    <string name="sp_mini_cover">कवर</string>
     <string name="sp_mini_song_and_cover">गाना और कवर</string>
     <string name="sp_mini_second_line">टाइटल के नीचे</string>
     <string name="sp_mini_second_line_sub">मिनी प्लेयर गाने के नाम के नीचे क्या दिखाए</string>
@@ -603,14 +554,8 @@
     <string name="sp_mini_shrink_always">हमेशा</string>
     <string name="sp_mini_preview_title">गाने का टाइटल</string>
     <string name="sp_mini_preview_artist">कलाकार</string>
-    <string name="settings_customization">कस्टमाइज़ेशन</string>
     <string name="settings_theme_and_colors">थीम और रंग</string>
     <string name="settings_gestures">जेस्चर और फ़ीडबैक</string>
-    <string name="si_hub_customization">Koda कैसा दिखता और काम करता है, सब कुछ यहाँ, ऐप के उस हिस्से के हिसाब से जिसे यह बदलता है: थीम और रंग, ऐप आइकन, डिस्प्ले साइज़, प्लेयर और मिनी प्लेयर, होम और नेविगेशन, जेस्चर और टच फ़ीडबैक।</string>
-    <string name="cz_section_look">लुक</string>
-    <string name="cz_section_players">प्लेयर</string>
-    <string name="cz_section_layout">लेआउट और टच</string>
-    <string name="cz_section_home_layout">लेआउट</string>
     <string name="home_greeting_morning">सुप्रभात</string>
     <string name="home_greeting_afternoon">नमस्कार</string>
     <string name="home_greeting_evening">शुभ संध्या</string>
@@ -645,16 +590,6 @@
     <string name="cz_video_time_display_sub">बीता समय कुल लंबाई के साथ, या बचे समय के साथ</string>
     <string name="cz_video_time_total">कुल</string>
     <string name="cz_video_time_left">बचा</string>
-    <string name="cz_video_show_captions">कैप्शन बटन</string>
-    <string name="cz_video_show_captions_sub">CC बटन। कैप्शन प्लेबैक सेटिंग्स में बने रहते हैं</string>
-    <string name="cz_video_show_fullscreen">फ़ुलस्क्रीन बटन</string>
-    <string name="cz_video_show_fullscreen_sub">वीडियो पर स्वाइप करके अब भी फ़ुलस्क्रीन में जा और निकल सकते हैं</string>
-    <string name="cz_video_show_lock">स्क्रीन लॉक बटन</string>
-    <string name="cz_video_show_lock_sub">फ़ुलस्क्रीन प्लेयर पर लॉक</string>
-    <string name="cz_video_show_pip">पिक्चर-इन-पिक्चर बटन</string>
-    <string name="cz_video_show_pip_sub">प्लेयर पर एक बटन। ऐप छोड़ने पर विंडो अब भी खुल सकती है</string>
-    <string name="cz_video_show_speed">स्पीड बटन</string>
-    <string name="cz_video_show_speed_sub">प्लेबैक गति की सेटिंग खोलता है</string>
     <string name="cz_video_controls_hide">कंट्रोल इतनी देर बाद छिपाएं</string>
     <string name="cz_video_controls_hide_sub">चल रहे वीडियो पर बटन कितनी देर दिखें</string>
     <string name="cz_video_controls_hide_value">%1$d s</string>
@@ -709,28 +644,20 @@
     <string name="cz_gestures_value">हैप्टिक्स %1$s</string>
     <string name="cz_info_theme">लाइट या डार्क, कलर पैलेट और उसकी स्टाइल, और पूरी तरह काले बैकग्राउंड।</string>
     <string name="cz_info_mini_player">मिनी प्लेयर के बटन, उसके कवर पर टैप से क्या हो, उसके स्वाइप, उसका रंग और वह कब बबल में छोटा हो, चुनें।</string>
-    <string name="cz_info_home">होम लेआउट, नेविगेशन बार की स्टाइल और Koda आपके फ़ोन के साथ घूमे या नहीं, चुनें।</string>
     <string name="cz_info_gestures">आपकी उंगली के नीचे Koda कितना वाइब्रेट करे, और प्लेलिस्ट में गाने पर स्वाइप करने से क्या हो।</string>
     <string name="sp_mini_summary_no_buttons">कोई बटन नहीं</string>
     <plurals name="sp_mini_summary_buttons">
         <item quantity="one">%1$d बटन</item>
         <item quantity="other">%1$d बटन</item>
     </plurals>
-    <string name="sp_playback">प्लेबैक</string>
     <string name="sp_song_transitions">गानों के बीच ट्रांज़िशन</string>
     <string name="sp_normalise_volume">वॉल्यूम सामान्य करें</string>
     <string name="sp_normalise_volume_sub">तेज़ और धीमे ट्रैक का वॉल्यूम बराबर करें</string>
-    <string name="sp_integrations">इंटीग्रेशन</string>
     <string name="sp_discord_presence">Discord Rich Presence</string>
-    <string name="sp_discord_presence_sub_on">चालू: आपका ट्रैक और कवर आपकी Discord प्रोफ़ाइल पर दिखते हैं</string>
-    <string name="sp_discord_presence_sub_off">बंद: Koda आपकी Discord प्रोफ़ाइल पर नहीं दिखता</string>
     <string name="sp_auto_load_queue">कतार अपने-आप भरें</string>
     <string name="sp_auto_load_queue_sub">कतार खत्म होने लगे तो सुझाए गए गाने जोड़ें</string>
     <string name="sp_save_listening_history">सुनने का इतिहास सहेजें</string>
     <string name="sp_streaming_quality">स्ट्रीमिंग गुणवत्ता</string>
-    <string name="sp_quality_per_network">हर नेटवर्क के लिए गुणवत्ता</string>
-    <string name="sp_quality_network_hint">Koda इस्तेमाल हो रहे कनेक्शन के हिसाब से इन्हें चुनता है</string>
-    <string name="sp_music_quality">संगीत गुणवत्ता</string>
     <string name="sp_video_quality">वीडियो गुणवत्ता</string>
     <string name="vpc_smooth_motion">स्मूद मोशन</string>
     <string name="vpc_smooth_motion_off">बंद। 24 और 30 fps वीडियो को स्मूद करने के लिए चालू करें</string>
@@ -764,12 +691,9 @@
     <string name="fi_warning_auto">फ़ोन गर्म होने, बैटरी सेवर पर, या फ़ोन के साथ न दे पाने पर यह अपने-आप रुक जाता है।</string>
     <string name="fi_warning_note">अगर अभी कोई वीडियो खुला है, तो प्लेयर बंद करके फिर से वीडियो खोलने पर स्मूद मोशन शुरू होगा।</string>
     <string name="fi_warning_confirm">चालू करें</string>
-    <string name="sp_mode">मोड</string>
     <string name="sp_local_only">केवल लोकल</string>
     <string name="sp_home_mode_toggle">होम स्क्रीन मोड टॉगल</string>
     <string name="sp_timed_comments">टाइम्ड कमेंट</string>
-    <string name="sp_compact_video_home">कॉम्पैक्ट वीडियो होम</string>
-    <string name="sp_compact_video_home_sub">छोटे थंबनेल, उनके पास टाइटल और चैनल के साथ दिखाएं</string>
     <string name="sp_shorts">Shorts</string>
     <string name="sp_no_description">कोई विवरण नहीं</string>
     <string name="sp_shorts_enabled_sub">होम पर दिखते हैं और स्वाइप प्लेयर में खुलते हैं</string>
@@ -867,19 +791,11 @@
     <string name="sp_cache_shorts_sub">वापस स्वाइप करने और दोबारा चलाने के लिए अस्थायी Shorts डेटा रखें</string>
     <string name="sp_playback_preload">आगे का मीडिया पहले से लोड करें</string>
     <string name="sp_playback_preload_sub">आने वाले संगीत और Shorts को चलाने से पहले तैयार रखें</string>
-    <string name="sp_clear_video_cache">वीडियो कैश साफ़ करें</string>
-    <string name="sp_clear_video_cache_sub">अस्थायी वीडियो डेटा हटाएं; डाउनलोड रखें</string>
-    <string name="sp_clear_shorts_cache">Shorts कैश साफ़ करें</string>
-    <string name="sp_clear_shorts_cache_sub">अस्थायी Shorts डेटा हटाएं; डाउनलोड रखें</string>
-    <string name="sp_playback_cache_note">संगीत ऊपर दी गई स्टोरेज सीमा इस्तेमाल करता है। दोनों प्लेयर बंद होने के पांच मिनट बाद वीडियो और Shorts डेटा साफ़ हो जाता है। कैशिंग बंद करने पर अगले लोड से नया डेटा नहीं लिखा जाता। डाउनलोड अलग रखे जाते हैं। क्रॉसफ़ेड चालू हो तो वह अब भी अगला गाना तैयार कर सकता है।</string>
     <string name="sp_cache_music">संगीत कैश करें</string>
     <string name="sp_cache_music_sub">तेज़ी से दोबारा चलाने और ऑफ़लाइन सुनने के लिए स्ट्रीम किए गाने रखें</string>
-    <string name="sp_local_cache">म्यूज़िक कैश</string>
     <string name="sp_max_cache_size">म्यूज़िक कैश सीमा</string>
     <string name="sp_cache_size_large_warning">Koda कैश को सिर्फ़ सुनते समय भरता है, लेकिन पुराने गाने हटाने से पहले यह डिवाइस स्टोरेज में %1$s तक बढ़ सकता है।</string>
     <string name="sp_cache_size_low_space">इस डिवाइस पर सिर्फ़ %1$s खाली है। जगह खत्म होने पर कैश बढ़ना बंद हो जाएगा, और दूसरे ऐप्स को भी यही जगह इस्तेमाल करनी है।</string>
-    <string name="sp_clear_cache">म्यूज़िक कैश साफ़ करें</string>
-    <string name="sp_clear_cache_sub">अस्थायी रूप से रखे गाने हटाएं; डाउनलोड रखें</string>
     <string name="sp_live_updates">लाइव अपडेट</string>
     <string name="sp_live_download_updates">लाइव डाउनलोड अपडेट</string>
     <string name="sp_live_download_updates_sub">डाउनलोड प्रोग्रेस स्टेटस बार में लाइव चिप के रूप में दिखाएं</string>
@@ -897,18 +813,13 @@
     <string name="sp_choose_notifiers">चुनें कि कौन आपको सूचना भेज सकता है</string>
     <string name="sp_muted">म्यूट</string>
     <string name="sp_notifying">सूचना चालू</string>
-    <string name="sp_device_music">डिवाइस का संगीत</string>
     <string name="sp_load_local_songs">लोकल गाने लोड करें</string>
     <string name="sp_excluded_folders">बाहर रखे फ़ोल्डर</string>
-    <string name="sp_xiaomi_notice">Xiaomi डिवाइस मिला। इन दोनों को चालू करने की ज़ोरदार सलाह है।</string>
-    <string name="sp_wellbeing">वेलबीइंग</string>
     <string name="sp_daily_time_limit">रोज़ की समय सीमा</string>
     <string name="sp_daily_time_limit_sub">रोज़ तय समय तक सुनने के बाद Koda लॉक करें</string>
-    <string name="sp_feedback">फ़ीडबैक</string>
     <string name="sp_report_bug">बग की रिपोर्ट करें</string>
     <string name="sp_android_auto">Android Auto</string>
     <string name="sp_report_bug_sub">रिपोर्ट के साथ हाल के लॉग और डिवाइस जानकारी जोड़ें</string>
-    <string name="sp_compatibility">संगतता</string>
     <string name="sp_high_compat_scanning">हाई कम्पैटिबिलिटी स्कैनिंग</string>
     <string name="sp_high_compat_scanning_sub">MediaStore को बायपास करता है (HyperOS पर गायब संगीत ठीक करता है)</string>
     <string name="sp_ignore_battery">बैटरी ऑप्टिमाइज़ेशन अनदेखा करें</string>
@@ -933,7 +844,6 @@
     <string name="ob_audio_access_needed">इस डिवाइस पर गाने ढूंढने के लिए ज़रूरी।</string>
     <string name="ob_allow">अनुमति दें</string>
     <string name="ob_hint_only_audio">सिर्फ़ आपकी ऑडियो फ़ाइलें पढ़ी जाती हैं। कुछ भी डिवाइस से बाहर नहीं जाता।</string>
-    <string name="ob_page_ytmusic">YouTube Music</string>
     <string name="ob_page_ytmusic_body">पर्सनलाइज़्ड सुझाव, पसंदीदा गाने और प्लेलिस्ट के लिए अपना खाता कनेक्ट करें। खोज और स्ट्रीमिंग इसके बिना भी चलते हैं।</string>
     <string name="ob_account_connected">खाता कनेक्ट हो गया</string>
     <string name="ob_not_connected">कनेक्ट नहीं है</string>
@@ -953,7 +863,6 @@
     <string name="theme_system">सिस्टम</string>
     <string name="theme_dark">डार्क</string>
     <string name="theme_light">लाइट</string>
-    <string name="ob_theme_card">थीम</string>
     <string name="ob_ambient_artwork">एम्बिएंट आर्टवर्क</string>
     <string name="ob_ambient_artwork_sub">एल्बम आर्ट से प्लेयर का बैकग्राउंड रंगें</string>
     <string name="ob_home_screen_card">होम स्क्रीन</string>
@@ -1022,12 +931,12 @@
     <string name="standby_suggest_dismiss">खारिज करें</string>
     <string name="cz_info_standby">चल रहा गाना फ़ुल स्क्रीन में, घड़ी और बोल के साथ, जब फ़ोन डेस्क पर या बिस्तर के पास रखा हो।</string>
     <string name="cz_standby_section">स्टैंडबाय</string>
-    <string name="cz_standby_suggest">चार्जिंग के दौरान सुझाएं</string>
-    <string name="cz_standby_suggest_sub">संगीत चलते समय फ़ोन को चार्ज के लिए तिरछा रखने पर स्क्रीन के ऊपर एक छोटा संकेत दिखता है</string>
+    <string name="cz_standby_suggest">तिरछा करने पर सुझाएं</string>
+    <string name="cz_standby_suggest_sub">संगीत चलते समय फ़ोन को तिरछा करने पर स्क्रीन के ऊपर एक छोटा संकेत दिखता है, चाहे वह चार्ज हो रहा हो या नहीं</string>
     <string name="cz_standby_dim">अकेला छोड़ने पर धीमा करें</string>
     <string name="cz_standby_dim_sub">5 मिनट तक न छूने पर स्क्रीन धुंधली हो जाती है। पहला टच सिर्फ़ उसे जगाता है।</string>
-    <string name="cz_standby_how">प्लेयर के मेन्यू से स्टैंडबाय खोलें। बाहर निकलने के लिए नीचे स्वाइप करें या वापस जाएं।</string>
-    <string name="cz_standby_summary_suggest">चार्जिंग के दौरान सुझाया जाता है</string>
+    <string name="cz_standby_how">प्लेयर के मेन्यू से स्टैंडबाय खोलें। अगले गाने के लिए ऊपर और पिछले के लिए नीचे स्वाइप करें। बाहर निकलने के लिए ऊपरी किनारे से नीचे स्वाइप करें या वापस जाएं।</string>
+    <string name="cz_standby_summary_suggest">तिरछा करने पर सुझाया जाता है</string>
     <string name="cz_standby_summary_menu">प्लेयर मेन्यू से</string>
     <string name="lyrics_alignment">अलाइनमेंट</string>
     <string name="lyrics_alignment_sub">प्लेयर और स्टैंडबाय में बोल की लाइनें कैसे सजें</string>
@@ -1050,7 +959,6 @@
     <string name="cd_now_playing">अभी चल रहा है</string>
     <string name="cd_song_now_playing">अभी चल रहा है</string>
     <string name="cd_song_paused">रुका हुआ</string>
-    <string name="cd_playing">चल रहा है</string>
     <string name="cd_remove_from_queue">कतार से हटाएं</string>
     <string name="player_collapse">प्लेयर छोटा करें</string>
     <string name="player_more_songs">और गाने</string>
@@ -1113,7 +1021,6 @@
     <string name="lh_paused_banner">हिस्ट्री रुकी हुई है</string>
     <string name="lh_paused_body">नए प्ले रिकॉर्ड नहीं हो रहे। जो पहले से है वह बना रहेगा।</string>
     <string name="lh_resume">फिर शुरू करें</string>
-    <string name="lh_no_matches_body">इस अवधि में कुछ भी उस खोज से मेल नहीं खाता।</string>
     <string name="lh_range_empty_body">आपने पहले सुना है, बस इस अवधि में नहीं।</string>
     <string name="lh_off_title">हिस्ट्री बंद है</string>
     <string name="lh_off_body">हिस्ट्री रुकी होने से कुछ रिकॉर्ड नहीं हुआ। इसे फिर शुरू करें और आपके चलाए गाने यहाँ दिखेंगे।</string>
@@ -1174,7 +1081,6 @@
     <string name="bk_folder_title">बैकअप फ़ोल्डर</string>
     <string name="bk_folder_none">कोई फ़ोल्डर नहीं चुना गया</string>
     <string name="bk_folder_pick">फ़ोल्डर चुनें</string>
-    <string name="bk_folder_change">फ़ोल्डर बदलें</string>
     <string name="bk_folder_permission_lost">स्टोरेज एक्सेस हटा दिया गया। फ़ोल्डर फिर से चुनने के लिए टैप करें।</string>
     <string name="bk_folder_not_found">बैकअप फ़ोल्डर उपलब्ध नहीं है या गायब है। नया फ़ोल्डर चुनने के लिए टैप करें।</string>
     <string name="bk_freq_title">कितनी बार</string>
@@ -1211,7 +1117,6 @@
     <string name="bk_notif_folder_missing">बैकअप फ़ोल्डर नहीं मिला। बैकअप फ़ोल्डर चुनने के लिए टैप करें।</string>
     <string name="bk_notif_failed_repeated">बैकअप लगातार %1$d बार विफल हुआ। बैकअप सेटिंग्स जांचने के लिए टैप करें।</string>
     <string name="us_title">सॉफ़्टवेयर अपडेट</string>
-    <string name="us_checking">अपडेट की जांच हो रही है...</string>
     <string name="us_checking_short">जांच हो रही है...</string>
     <string name="us_no_releases">अभी कोई रिलीज़ उपलब्ध नहीं।</string>
     <string name="us_no_releases_short">कोई रिलीज़ नहीं</string>
@@ -1219,14 +1124,10 @@
     <string name="us_up_to_date">आपका ऐप अप-टू-डेट है</string>
     <string name="us_error">कुछ गड़बड़ हो गई</string>
     <string name="us_whats_new">नया क्या है</string>
-    <string name="us_release_image">रिलीज़ इमेज</string>
-    <string name="us_your_device">आपका डिवाइस</string>
     <string name="us_architecture">आर्किटेक्चर</string>
     <string name="us_apk">APK</string>
-    <string name="us_size">साइज़</string>
     <string name="us_view_release">GitHub पर रिलीज़ देखें</string>
     <string name="us_all_variants">सभी वेरिएंट</string>
-    <string name="us_all_good">सब ठीक है!</string>
     <string name="us_latest_body">आप Koda का नया वर्शन इस्तेमाल कर रहे हैं।</string>
     <string name="us_couldnt_check">अपडेट की जांच नहीं हो सकी</string>
     <string name="us_check_again">फिर से जांचें</string>
@@ -1405,7 +1306,6 @@
     <string name="ar_sort_title">A-Z</string>
     <string name="ar_sort_album">एल्बम</string>
     <string name="ar_sort_longest">सबसे लंबे</string>
-    <string name="ar_filter_songs">इन गानों को फ़िल्टर करें</string>
     <string name="ar_filter_hint">गाने या एल्बम का नाम</string>
     <string name="ar_no_matching_songs">कोई गाना मेल नहीं खाता</string>
     <string name="ar_matching_count">%2$d में से %1$d</string>
@@ -1414,8 +1314,6 @@
     <string name="ar_start_radio">रेडियो शुरू करें</string>
     <string name="unknown_album">अज्ञात एल्बम</string>
     <string name="various_artists">विभिन्न कलाकार</string>
-    <string name="ab_tracks">ट्रैक</string>
-    <string name="ab_download_all">सभी डाउनलोड करें</string>
     <string name="vp_captions">कैप्शन</string>
     <string name="vp_lock_screen">स्क्रीन लॉक करें</string>
     <string name="vp_screen_locked">स्क्रीन लॉक है</string>
@@ -1433,7 +1331,6 @@
     <string name="vp_chapters">चैप्टर</string>
     <string name="vp_live_chat">लाइव चैट</string>
     <string name="vp_open_live_chat">लाइव चैट खोलें</string>
-    <string name="vp_description">विवरण</string>
     <string name="vp_show_less">कम दिखाएं</string>
     <string name="vp_related_videos">मिलते-जुलते वीडियो</string>
     <string name="vp_open_queue">प्लेलिस्ट कतार खोलें</string>
@@ -1444,28 +1341,16 @@
     <string name="vpc_listen_as_music">संगीत के रूप में सुनें</string>
     <string name="vpc_listen_as_music_sub">इस वीडियो को म्यूज़िक प्लेयर में ले जाएं</string>
     <string name="vpc_autoplay">ऑटोप्ले</string>
-    <string name="vpc_autoplay_on">अगला प्लेलिस्ट या मिलता-जुलता वीडियो चलाएं</string>
-    <string name="vpc_autoplay_off">रुकें और इसी वीडियो पर रहें</string>
     <string name="vpc_loop">वीडियो लूप करें</string>
-    <string name="vpc_loop_note">इसे चालू करने से ऑटोप्ले भी चालू हो जाता है</string>
-    <string name="vpc_loop_off">आगे बढ़ने के बजाय यह वीडियो दोहराएं</string>
-    <string name="vpc_loop_on">खत्म होने पर यह वीडियो दोहराएं</string>
     <string name="vpc_no_qualities">कोई गुणवत्ता उपलब्ध नहीं</string>
     <string name="vpc_normal">सामान्य</string>
     <string name="vpc_pip">पिक्चर-इन-पिक्चर</string>
-    <string name="vpc_pip_sub">दूसरे ऐप्स के ऊपर देखते रहें</string>
-    <string name="vpc_return_to_video">पूरे वीडियो पर लौटें</string>
-    <string name="vpc_browse_conversation">बातचीत देखें</string>
     <string name="vpc_queue_sub">देखें और चुनें कि आगे क्या चलेगा</string>
-    <string name="vpc_timed_comments_sub">कमेंट को वीडियो के उन्हीं पलों पर दिखाएं</string>
-    <string name="vpc_live_chat_sub">स्ट्रीम के पास बातचीत दिखाएं</string>
     <string name="vpc_vertical_live">वर्टिकल लाइव व्यू</string>
     <string name="vpc_vertical_live_sub">पूरी ऊंचाई वाली स्ट्रीम पर लौटें</string>
     <string name="vpc_zoom_to_fill">भरने के लिए ज़ूम करें</string>
-    <string name="vpc_zoom_to_fill_sub">स्क्रीन भरने के लिए वीडियो क्रॉप करें</string>
     <string name="vpc_zoomed_to_fill">भरने के लिए ज़ूम किया</string>
     <string name="vpc_zoom_original">मूल</string>
-    <string name="vpc_language">भाषा</string>
     <string name="vpc_no_captions">इस वीडियो के लिए कोई कैप्शन उपलब्ध नहीं</string>
     <string name="vpc_off">बंद</string>
     <string name="vpc_no_embedded_subtitles">इस वीडियो में कोई सबटाइटल ट्रैक नहीं है</string>
@@ -1478,7 +1363,6 @@
     <string name="dv_open_with_subtitle">किसी दूसरे ऐप में इसका नाम बदलें, इसे दूसरी जगह ले जाएं या मिटाएं</string>
     <string name="dv_open_with_none">इस डिवाइस का कोई ऐप यह वीडियो नहीं खोल सकता</string>
     <string name="dv_opened_externally">दूसरे ऐप से खोला गया</string>
-    <string name="dv_card_subtitle">आपके फ़ोन में रखे वीडियो</string>
     <string name="dv_all_videos">सभी वीडियो</string>
     <string name="dv_one_video">1 वीडियो</string>
     <string name="dv_many_videos">%1$d वीडियो</string>
@@ -1618,8 +1502,6 @@
     <string name="hvm_copy_empty">आपके खाते में कॉपी करने के लिए कोई सब्सक्रिप्शन नहीं है।</string>
     <string name="hvm_network">YouTube से कनेक्ट नहीं हो सका।</string>
     <string name="sm_exported">%1$d चैनल एक्सपोर्ट किए गए</string>
-    <string name="wifi">Wi-Fi</string>
-    <string name="mobile_data">मोबाइल डेटा</string>
     <string name="ch_post_open_comments">इस पोस्ट पर टिप्पणियाँ खोलें</string>
     <string name="ch_post_like">यह पोस्ट पसंद करें</string>
     <string name="ch_post_unlike">इस पोस्ट से अपनी पसंद हटाएं</string>
@@ -1748,7 +1630,6 @@
     <string name="lib_hidden_count">%1$d छिपाई गई</string>
     <string name="lib_unhide">दिखाएं</string>
     <string name="lib_hidden_explainer">ये आपके खाते में बनी रहती हैं। Koda बस इन्हें दिखाना बंद कर देता है।</string>
-    <string name="lib_playlist_hidden">Koda से छिपाई गई</string>
     <string name="lib_removed_from_library">आपकी लाइब्रेरी से हटाया गया</string>
     <string name="lib_load_failed_title">ट्रैक लोड नहीं हो सके</string>
     <string name="lib_load_failed_body">यह प्लेलिस्ट खाली लौटी। अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
@@ -1810,22 +1691,11 @@
     <string name="searching_albums">एल्बम खोजे जा रहे हैं...</string>
     <string name="searching_playlists">प्लेलिस्ट खोजी जा रही हैं...</string>
     <string name="searching_videos">वीडियो खोजे जा रहे हैं...</string>
-    <string name="topic_gaming">गेमिंग</string>
-    <string name="topic_music">म्यूज़िक</string>
-    <string name="topic_news">न्यूज़</string>
-    <string name="topic_live">लाइव</string>
-    <string name="topic_podcasts">पॉडकास्ट</string>
-    <string name="topic_movies">फ़िल्में</string>
-    <string name="topic_tech">टेक</string>
-    <string name="topic_sports">खेल</string>
-    <string name="topic_learning">सीखें</string>
-    <string name="search_explore_title">एक्सप्लोर करें</string>
     <string name="trending_now">अभी ट्रेंडिंग</string>
     <string name="search_video_idle_hint">वीडियो, चैनल और प्लेलिस्ट खोजें</string>
     <string name="browse_your_library">अपनी लाइब्रेरी देखें</string>
     <string name="section_channels">चैनल</string>
     <string name="section_playlists">प्लेलिस्ट</string>
-    <string name="section_artists">कलाकार</string>
     <string name="section_albums">एल्बम</string>
     <string name="ar_section_popular">लोकप्रिय गाने</string>
     <string name="ar_section_on_device">इस डिवाइस पर</string>
@@ -1842,9 +1712,6 @@
     <string name="spin_source_recent">हाल के</string>
     <string name="spin_empty">व्हील पर अभी कुछ नहीं है</string>
     <string name="spin_empty_hint">कुछ गाने चलाएं या पसंद करें, वे यहाँ दिखने लगेंगे।</string>
-    <string name="source_youtube_videos">YouTube वीडियो</string>
-    <string name="source_youtube_music">YouTube Music</string>
-    <string name="source_local_library">लोकल लाइब्रेरी</string>
     <string name="search_no_results">कोई परिणाम नहीं मिला</string>
     <string name="search_top_result">टॉप परिणाम</string>
     <string name="search_no_results_hint">अलग कीवर्ड या फ़िल्टर आज़माएं</string>
@@ -1875,10 +1742,6 @@
     <string name="link_tap_to_play_videos">%1$d वीडियो • चलाने के लिए टैप करें</string>
     <string name="link_error_title">यह लिंक लोड नहीं हो सका</string>
     <string name="link_error_body">सामग्री निजी हो सकती है, या आप ऑफ़लाइन हैं</string>
-    <plurals name="n_results">
-        <item quantity="one">%1$d परिणाम</item>
-        <item quantity="other">%1$d परिणाम</item>
-    </plurals>
     <string name="palette_style_title">पैलेट स्टाइल</string>
     <string name="palette_style_description">चुनें कि आपकी थीम कितनी रंगीन लगे। आपके एक्सप्लोर करते ही प्रीव्यू अपडेट होते हैं।</string>
     <string name="palette_style_presets_hint">स्टाइल प्रीसेट पैलेट पर लागू होते हैं। वॉलपेपर आपके सिस्टम रंगों का पालन करता है; ब्लैक और व्हाइट का अपना लुक रहता है।</string>
@@ -1892,7 +1755,6 @@
     <string name="vl_downloaded_content">डाउनलोड की गई सामग्री</string>
     <string name="vl_downloaded_content_sub">सहेजे गए वीडियो देखें और डाउनलोड मैनेज करें</string>
     <string name="sp_app_icon">ऐप आइकन</string>
-    <string name="sp_app_icon_subtitle">लॉन्चर आइकन की स्टाइल और रंग बदलें</string>
     <string name="app_icon_classic">Koda क्लासिक</string>
     <string name="app_icon_classic_desc">गहरा बैंगनी, क्रीम नोट और नियॉन लाइम चमक के साथ</string>
     <string name="app_icon_crimson">क्रिमसन बीट</string>
@@ -1924,7 +1786,6 @@
     <string name="app_icon_apply_failed">Android ने आइकन बदलने से मना कर दिया। कुछ नहीं बदला गया।</string>
     <string name="app_icon_current">सक्रिय</string>
     <string name="app_icon_apply_button">होम स्क्रीन पर लागू करें</string>
-    <string name="app_icon_closest_preset">\"%1$s\" प्रीसेट से मेल खाता है</string>
     <string name="app_icon_reset">रीसेट करें</string>
     <string name="app_icon_shape_squircle">स्क्विर्कल</string>
     <string name="app_icon_shape_circle">गोल</string>
@@ -1944,9 +1805,6 @@
     <string name="settings_hold_hint">कोई भी सेटिंग क्या करती है, जानने के लिए उसे दबाकर रखें</string>
     <string name="si_got_it">समझ गया</string>
     <string name="sp_touch_feedback">टच फ़ीडबैक</string>
-    <string name="sp_display_section">डिस्प्ले</string>
-    <string name="sp_home_and_navigation">होम और नेविगेशन</string>
-    <string name="sp_video_section">वीडियो</string>
     <string name="sp_remember_brightness">फ़ुलस्क्रीन ब्राइटनेस याद रखें</string>
     <string name="sp_pip_buttons">पिक्चर-इन-पिक्चर बटन</string>
     <string name="sp_pip_buttons_videos">अगला वीडियो</string>
@@ -1958,26 +1816,19 @@
     <string name="sp_nav_floating">फ़्लोटिंग</string>
     <string name="sp_nav_standard">स्टैंडर्ड</string>
     <string name="si_hub_account">अपनी प्लेलिस्ट, पसंद, हिस्ट्री और सब्सक्रिप्शन लाने के लिए YouTube Music खाता कनेक्ट करें। Koda साइन आउट रहकर भी पूरी तरह काम करता है; साइन इन करने से पर्सनलाइज़्ड फ़ीड मिलती हैं।</string>
-    <string name="si_hub_appearance">Koda के लुक और फ़ील से जुड़ी हर चीज़: थीम, रंग, ऐप आइकन, डिस्प्ले साइज़, होम लेआउट, नेविगेशन स्टाइल और टच फ़ीडबैक।</string>
     <string name="si_hub_player">आठ नाउ-प्लेइंग डिज़ाइन में से चुनें और तय करें कि प्लेयर एल्बम आर्टवर्क के रंगों का कैसे इस्तेमाल करे।</string>
     <string name="si_hub_playback">गानों के बीच ट्रांज़िशन, वॉल्यूम बराबर करना, कतार का व्यवहार, और हर नेटवर्क के लिए अलग स्ट्रीमिंग गुणवत्ता।</string>
-    <string name="si_hub_content">म्यूज़िक और वीडियो मोड के बीच स्विच करें, पूरी तरह ऑफ़लाइन जाएं, और Shorts, फ़ीड व सुझावों को अपने हिसाब से सेट करें।</string>
     <string name="si_hub_subscriptions">फ़ॉलो किए चैनल मैनेज करें, चुनें कि वे इस डिवाइस पर रहें या आपके खाते में, और फ़ीड कैसे रिफ़्रेश हो।</string>
     <string name="si_hub_sponsorblock">कम्युनिटी के भेजे टाइमस्टैम्प से वीडियो में स्पॉन्सर वाले हिस्से और दूसरे सेगमेंट अपने-आप स्किप करता है। डिफ़ॉल्ट रूप से बंद।</string>
-    <string name="si_hub_storage">डाउनलोड कहाँ रखे जाते हैं, तुरंत दोबारा चलाने के लिए क्या कैश होता है, और Koda कितनी जगह इस्तेमाल कर सकता है।</string>
     <string name="si_hub_notifications">फ़ॉलो किए चैनलों के नए अपलोड की सूचनाएं, और डाउनलोड व प्लेबैक की स्टेटस बार में लाइव प्रगति।</string>
     <string name="si_hub_local_library">इस डिवाइस पर पहले से मौजूद म्यूज़िक फ़ाइलें अपनी लाइब्रेरी में YouTube Music के साथ दिखाएं।</string>
     <string name="si_hub_backup">सेटिंग, प्लेलिस्ट, हिस्ट्री और आँकड़े एक फ़ाइल में सहेजें जिसे किसी भी डिवाइस पर रिस्टोर किया जा सके।</string>
-    <string name="si_hub_advanced">सख्त बैटरी सेवर के लिए समाधान, Android Auto मदद, रोज़ की समय सीमा, और बग रिपोर्टिंग।</string>
     <string name="si_amoled">डार्क थीम में गहरे स्लेटी की जगह पूरा काला रंग इस्तेमाल करता है। OLED स्क्रीन पर काले पिक्सल पूरी तरह बंद हो जाते हैं, जिससे कंट्रास्ट गहरा होता है और बैटरी बचती है।</string>
     <string name="si_ambient">जो भी चल रहा है उसके एल्बम आर्ट से लिए हल्के रंगों से ऐप का बैकग्राउंड रंगता है।</string>
     <string name="si_app_icon">आकार और रंग के प्रीसेट में से अपनी होम स्क्रीन पर Koda के आइकन के लिए अलग लुक चुनें।</string>
-    <string name="si_display_size">सिस्टम फ़ॉन्ट साइज़ बदले बिना पूरे इंटरफ़ेस को बड़ा या छोटा करता है। लागू होने से पहले आप बदलाव का प्रीव्यू देख सकते हैं।</string>
     <string name="si_rotate_with_device">Koda को आपके फ़ोन के साथ घूमने देता है, लैंडस्केप के लिए बने लेआउट के साथ: साइड में नेविगेशन और ऐसा प्लेयर जो आर्टवर्क को कंट्रोल के बगल में रखता है। आपका सिस्टम रोटेशन लॉक लागू रहता है। टैबलेट और खुले फ़ोल्डेबल हमेशा घूमते हैं।</string>
     <string name="si_spotlight">एक ही सामग्री दिखाने वाले दो होम डिज़ाइन। क्लासिक में ऊपर बड़ा हीरो और कैरोसेल होते हैं; स्पॉटलाइट शॉर्टकट, क्विक पिक्स और आर्टवर्क शेल्फ़ की घनी ग्रिड है।</string>
     <string name="si_nav_bar">फ़्लोटिंग टूलबार नीचे स्क्रॉल करने पर छिप जाता है और ऊपर स्क्रॉल करने पर लौट आता है। स्टैंडर्ड बार लेबल वाला एक स्थिर Material 3 नेविगेशन बार है।</string>
-    <string name="si_haptics">छूने पर Koda कितनी ज़ोर से वाइब्रेट करे: खींचना, टॉगल, स्किप और टैप। रिच पूरा सेट इस्तेमाल करता है; सटल सिर्फ़ ज़रूरी पलों को रखता है।</string>
-    <string name="si_artwork_colors">प्लेयर के कंट्रोल और बैकग्राउंड, और प्लेलिस्ट या एल्बम पेज को ऐप थीम की जगह कवर से लिए रंगों से रंगता है।</string>
     <string name="si_crossfade">एक गाना अगले गाने में कैसे बदले। AutoMix टेम्पो और खामोशी का विश्लेषण करके मेल खाते गानों को मिलाता है; मैनुअल हमेशा तय समय तक ओवरलैप करता है; बंद रखने पर ट्रैक सीधे बदलते हैं।</string>
     <string name="si_normalize">गानों के बीच आवाज़ बराबर करता है, ताकि एक धीमा अकूस्टिक ट्रैक और एक तेज़ मास्टर किया गया ट्रैक लगभग एक जैसे लेवल पर चलें।</string>
     <string name="si_discord">Koda में चल रहा गाना आपकी Discord प्रोफ़ाइल पर उसके कवर और प्रोग्रेस बार के साथ दिखाता है। इसके लिए Discord ऐप इंस्टॉल और साइन इन होना चाहिए, Koda खाते की ज़रूरत नहीं। पॉज़ करने के एक मिनट बाद यह हट जाता है, और इनकॉग्निटो चालू होने पर कभी नहीं दिखता। वीडियो कभी नहीं दिखाए जाते।</string>
@@ -1985,7 +1836,6 @@
     <string name="si_music_history">आपके चलाए गानों का लॉग इस डिवाइस पर रखता है। इसी से आपके आँकड़े और हाल में चलाए गए गाने बनते हैं। आपके YouTube खाते की हिस्ट्री से अलग।</string>
     <string name="si_frame_interpolation">वीडियो फ़्रेम इंटरपोलेशन। हर दो फ़्रेम के बीच Koda पता लगाता है कि चीज़ें कैसे हिलीं और GPU पर बीच के फ़्रेम बनाता है, ताकि 24, 30 या 60 fps का वीडियो स्क्रीन पर स्थिर 60, 90 या 120 fps में दिखे। जहाँ अच्छा मेल नहीं मिलता, जैसे सीन बदलने पर, वहाँ यह नया फ़्रेम बनाने की बजाय पास वाला असली फ़्रेम दोहराता है। इसे यहाँ चालू करने से वीडियो प्लेयर की सेटिंग में स्मूद मोशन स्विच जुड़ जाता है, जो चालू से शुरू होता है और आपकी पिछली पसंद याद रखता है।</string>
     <string name="si_hdr">जब किसी वीडियो का HDR वर्शन हो और आपकी स्क्रीन उसका समर्थन करे, तो Koda HDR वर्शन चलाता है। रंग ज़्यादा गहरे, पर डेटा और बैटरी ज़्यादा।</string>
-    <string name="si_pip_buttons">Android पिक्चर-इन-पिक्चर विंडो में तीन बटन दिखाता है, इसलिए यह चुनता है कि प्ले और पॉज़ के दोनों ओर क्या रहे।</string>
     <string name="si_brightness">फ़ुलस्क्रीन वीडियो में आप जितनी ब्राइटनेस सेट करते हैं, Koda उसे याद रखता है और अगली बार वही लागू करता है, सिस्टम लेवल पर रीसेट करने की बजाय।</string>
     <string name="si_local_only">इंटरनेट का पूरा इस्तेमाल बंद कर देता है। सिर्फ़ इस डिवाइस के डाउनलोड और फ़ाइलें चलती हैं; खोज, स्ट्रीमिंग और YouTube से जुड़ा सब कुछ तब तक बंद रहता है जब तक आप वापस स्विच न करें।</string>
     <string name="si_home_mode_toggle">होम हेडर में म्यूज़िक/वीडियो स्विच दिखाता है ताकि आप सेटिंग खोले बिना मोड बदल सकें।</string>
@@ -1993,7 +1843,6 @@
     <string name="si_shorts_hard_block">Shorts बंद करने से भी आगे जाता है: चैनल पेज से Shorts टैब और Shorts शेल्फ़ गायब हो जाते हैं, और वीडियो खोज में Shorts शामिल नहीं होते। इसे वापस लेने के लिए Shorts फिर से चालू करें।</string>
     <string name="si_shorts">पूरे ऐप में Shorts दिखाएं या छिपाएं। छिपाए गए Shorts सिर्फ़ छिपते नहीं - वे लोड होना ही बंद हो जाते हैं।</string>
     <string name="si_recent_searches">खोज फ़ील्ड पर टैप करने पर आपकी पिछली खोजें दिखाता है। इसे बंद करने पर वे छिप जाती हैं, मिटती नहीं।</string>
-    <string name="si_compact_video_home">वीडियो होम फ़ीड में छोटे वीडियो कार्ड, ताकि एक स्क्रीन पर ज़्यादा दिखें।</string>
     <string name="si_related_videos">चल रहे वीडियो के नीचे के सुझाव। इन्हें बंद करने से ध्यान नहीं भटकता; प्लेलिस्ट और कतार काम करती रहती हैं।</string>
     <string name="si_inline_previews">जिस कार्ड पर आप रुकते हैं, वह बिना आवाज़ और बिना खोले अपनी जगह पर चलने लगता है। एक समय में एक प्रीव्यू, और मोबाइल डेटा या डेटा सेवर चालू होने पर कभी नहीं। डिफ़ॉल्ट रूप से बंद, क्योंकि अपने-आप चलने वाली फ़ीड बिना पूछे बैटरी और डेटा खर्च करती है।</string>
     <string name="si_not_interested">वह सब जिसे सुझाना बंद करने के लिए आपने Koda से कहा है - छिपाए गए वीडियो और ब्लॉक किए चैनल। यहाँ से कुछ भी फिर से दिखाया जा सकता है।</string>
@@ -2043,27 +1892,19 @@
     <string name="si_visualizer">हर बड़े प्लेयर स्टाइल में प्रोग्रेस वाली पंक्ति के नीचे एक एनिमेटेड पट्टी दिखाता है। यह वही ऑडियो पढ़ता है जो Koda पहले से चला रहा है, इसलिए माइक्रोफ़ोन अनुमति की ज़रूरत नहीं और कुछ रिकॉर्ड नहीं होता। म्यूज़िक चलने पर यह नाचता है और पॉज़ होने पर थम जाता है, ऐप के रंगों का पालन करता है, और कम मोशन या बैटरी सेवर में स्थिर रहता है।</string>
     <string name="cd_visualizer">ऑडियो विज़ुअलाइज़र</string>
     <string name="lyrics_settings_title">बोल</string>
-    <string name="lyrics_hero_title">आपके बोल, आपके स्रोत</string>
     <string name="lyrics_settings_intro">जिन सेवाओं पर आपको भरोसा है उन्हें चुनें और पसंदीदा को सबसे ऊपर रखें।</string>
-    <string name="lyrics_local_note">गाने के साथ सहेजे गए बोल हमेशा सबसे पहले आते हैं।</string>
     <string name="lyrics_remote">ऑनलाइन बोल</string>
     <string name="lyrics_remote_sub">चालू किए गए प्रोवाइडर से गायब बोल खोजें।</string>
     <string name="lyrics_matching">सही बोल ढूँढना</string>
-    <string name="lyrics_prefer_synced">सिंक किए बोल को प्राथमिकता दें</string>
     <string name="lyrics_prefer_synced_sub">पहले शब्द-स्तर की टाइमिंग, फिर पंक्ति-स्तर की। बराबरी होने पर आपका क्रम तय करता है।</string>
     <string name="lyrics_strict_order_sub">आपके क्रम में पहला मेल इस्तेमाल करें, भले ही बाद वाले स्रोत की टाइमिंग बेहतर हो।</string>
     <string name="lyrics_plain">सादा टेक्स्ट की अनुमति दें</string>
-    <string name="lyrics_plain_sub">सिंक किया मेल न मिलने पर बिना टाइमिंग के बोल दिखाएं। सिंक प्राथमिकता बंद होने पर प्रोवाइडर का क्रम लागू होता है।</string>
     <string name="lyrics_provider_order">प्रोवाइडर प्राथमिकता</string>
-    <string name="lyrics_order_sub">ऊपर वाला ज़्यादा पसंदीदा। क्रम बदलने के लिए तीर और स्रोत हटाने के लिए स्विच इस्तेमाल करें। आपके विकल्प अपने-आप सहेजे जाते हैं।</string>
     <string name="lyrics_local_only">सिर्फ़ लोकल बोल</string>
     <string name="lyrics_local_only_note">ऑनलाइन खोज बंद है। सिर्फ़ आपके गानों के साथ सहेजे गए बोल इस्तेमाल होंगे; आप फिर भी नीचे प्रोवाइडर का क्रम बदल सकते हैं।</string>
-    <string name="lyrics_provider_on">ऑनलाइन खोज में शामिल</string>
-    <string name="lyrics_provider_off">ऑनलाइन खोज से बाहर</string>
     <string name="lyrics_move_up">%1$s को ऊपर ले जाएं</string>
     <string name="lyrics_move_down">%1$s को नीचे ले जाएं</string>
     <string name="lyrics_reset">बोल की डिफ़ॉल्ट सेटिंग वापस लाएं</string>
-    <string name="lyrics_apply_note">बदलाव अगली बार बोल खोजने पर लागू होंगे, नए डाउनलोड समेत। लोकल ओनली मोड भी ऑनलाइन खोज रोकता है।</string>
     <string name="lyrics_provider_summary">%1$d चालू · %2$s पहले</string>
     <string name="lyrics_drag_hint">क्रम बदलने के लिए खींचें। किसी स्रोत को छोड़ने के लिए उसे बंद करें।</string>
     <string name="lyrics_reorder_provider">%1$s का क्रम बदलें</string>
@@ -2084,28 +1925,21 @@
     <string name="lastfm_enable">Last.fm इस्तेमाल करें</string>
     <string name="lastfm_fill_album">गायब एल्बम भरें</string>
     <string name="lastfm_fill_album_sub">जब किसी गाने का एल्बम न हो, तो उसे Last.fm पर खोजें ताकि स्क्रॉबल पूरा रहे</string>
-    <string name="lastfm_switch_detail">चालू रहने पर म्यूज़िक प्ले सिंक होते हैं। बंद करने पर अनुरोध रुक जाते हैं और न भेजे गए प्ले मिट जाते हैं।</string>
-    <string name="lastfm_off_hero">आपका म्यूज़िक, आपकी पसंद</string>
-    <string name="lastfm_off_detail">डिफ़ॉल्ट रूप से बंद। Koda Last.fm खाते के बिना पूरी तरह काम करता है। इनकॉग्निटो और लोकल ओनली भी Last.fm को रोक देते हैं।</string>
     <string name="lastfm_connect">अपना खाता कनेक्ट करें</string>
     <string name="lastfm_login_detail">अपने ब्राउज़र में सुरक्षित रूप से साइन इन करें, एक्सेस की अनुमति दें, फिर Koda पर लौटें। आपका Last.fm पासवर्ड ब्राउज़र में ही रहता है।</string>
     <string name="lastfm_key">API key</string>
     <string name="lastfm_secret">Shared secret</string>
-    <string name="lastfm_secret_detail">स्क्रॉबलिंग के लिए आपकी API key और shared secret दोनों चाहिए, उसके बाद खाते की अनुमति। क्रेडेंशियल इस डिवाइस पर एन्क्रिप्ट करके रखे जाते हैं।</string>
     <string name="lastfm_get_key">Last.fm API क्रेडेंशियल पाएं</string>
     <string name="lastfm_sign_in">Last.fm से साइन इन करें</string>
     <string name="lastfm_finish">साइन इन पूरा करें</string>
     <string name="lastfm_finish_detail">ब्राउज़र में एक्सेस की अनुमति देने के बाद, यहाँ लौटें और एक घंटे के अंदर साइन इन पूरा करें।</string>
     <string name="lastfm_disconnect">डिस्कनेक्ट करें और खाता भूल जाएं</string>
     <string name="lastfm_paused">इनकॉग्निटो या लोकल ओनली चालू होने पर Last.fm रुका रहता है। कोई नया प्ले रिकॉर्ड या सिंक नहीं होता।</string>
-    <string name="lastfm_play_count">Last.fm पर %1$s स्क्रॉबल</string>
     <string name="lastfm_queue">%1$d प्ले सिंक होने का इंतज़ार कर रहे हैं</string>
     <string name="lastfm_refreshed">%1$s अपडेट हुआ</string>
     <string name="lastfm_sync">अभी सिंक करें</string>
     <string name="lastfm_recent">हाल में सुना गया</string>
-    <string name="lastfm_empty">अभी हाल में सुना गया कुछ लोड नहीं हुआ। अपना Last.fm इतिहास जाँचने के लिए सिंक करें।</string>
     <string name="lastfm_now_playing">अब चल रहा है</string>
-    <string name="lastfm_scope">आधा ट्रैक या चार मिनट सुनने के बाद, जो भी पहले हो, म्यूज़िक प्ले भेजे जाते हैं। ट्रैक 30 सेकंड से लंबे होने चाहिए। वीडियो स्क्रॉबल नहीं होते। बाकी प्ले म्यूज़िक सर्विस के चलते समय फिर से भेजे जाते हैं; अभी सिंक करें भी उन्हें भेजता है।</string>
     <string name="lastfm_error_browser">Last.fm खोलने के लिए कोई ब्राउज़र नहीं मिला। ब्राउज़र इंस्टॉल करके फिर से कोशिश करें।</string>
     <string name="lastfm_error_credentials">32 अक्षरों वाली मान्य API key और shared secret डालें।</string>
     <string name="lastfm_error_start">Last.fm साइन इन फिर से शुरू करें।</string>
@@ -2288,10 +2122,6 @@
         <item quantity="one">%1$d गाना जोड़ें</item>
         <item quantity="other">%1$d गाने जोड़ें</item>
     </plurals>
-    <plurals name="import_added_n_songs">
-        <item quantity="one">%1$d गाना जोड़ा गया</item>
-        <item quantity="other">%1$d गाने जोड़े गए</item>
-    </plurals>
     <string name="import_no_source_playlists">अभी कॉपी करने के लिए कुछ नहीं है। प्लेलिस्ट और पसंदीदा गाने यहाँ दिखेंगे।</string>
     <string name="import_source_empty">इस प्लेलिस्ट में जोड़ने के लिए कोई गाना नहीं है</string>
     <string name="import_all_added">यहाँ की हर चीज़ पहले से इस प्लेलिस्ट में है</string>
@@ -2465,13 +2295,11 @@
     <string name="lyrics_look_high">ऊपर</string>
     <string name="lyrics_look_third">ऊपरी तिहाई</string>
     <string name="lyrics_look_center">बीच में</string>
-    <string name="sp_music_player_gestures">म्यूज़िक प्लेयर</string>
     <string name="sp_cover_double_tap_seek">सीक करने के लिए कवर पर डबल-टैप करें</string>
     <string name="sp_cover_double_tap_seek_sub">बायाँ हिस्सा 10 सेकंड पीछे, दायाँ आगे</string>
     <string name="vpc_load_subtitle_file">सबटाइटल फ़ाइल लोड करें</string>
     <string name="vpc_load_subtitle_file_sub">आपके फ़ोन से .srt या .vtt फ़ाइल</string>
     <string name="vpc_subtitle_file_unreadable">उस फ़ाइल से कोई सबटाइटल पढ़ा नहीं जा सका</string>
-    <string name="cz_feed_section_explore">एक्सप्लोर करें</string>
     <string name="cz_feed_explore">विषय एक्सप्लोर करें</string>
     <string name="cz_feed_explore_sub">होम पर विषयों की एक पंक्ति: हाइप, म्यूज़िक, गेमिंग, न्यूज़ और भी बहुत कुछ</string>
     <string name="explore_for_you">आपके लिए</string>
@@ -2492,9 +2320,7 @@
     <string name="home_section_speed_dial">स्पीड डायल</string>
     <string name="cz_section_home_sections">म्यूज़िक होम के सेक्शन</string>
     <string name="cz_home_section_artists">कलाकार</string>
-    <string name="cz_home_section_sub">यह सेक्शन म्यूज़िक होम पर दिखाएं</string>
     <string name="cz_section_library_tabs">लाइब्रेरी टैब</string>
-    <string name="cz_library_tab_sub">यह टैब अपनी लाइब्रेरी में दिखाएं</string>
     <string name="library_tab_all">सभी</string>
     <string name="library_tab_playlists">प्लेलिस्ट</string>
     <string name="library_tab_artists">कलाकार</string>
@@ -2719,11 +2545,6 @@
     <string name="sp_queue_skip_recent">अभी सुने गाने छोड़ें</string>
     <string name="sp_queue_skip_recent_sub">रेडियो और सुझाए गए गानों में वे गाने नहीं आते जो आपने पिछले एक दिन में चलाए। आपके खुद जोड़े गाने हमेशा जुड़ते हैं</string>
     <string name="automix_destination">%1$s में मिक्स हो रहा है</string>
-    <string name="automix_beats">बीट मिक्स</string>
-    <string name="automix_echo">इको आउट</string>
-    <string name="automix_fade">फ़ेड राइड</string>
-    <string name="automix_blend">मिक्सिंग</string>
-    <string name="automix_loop">लूप मिक्स</string>
     <string name="automix_loop_destination">%1$s पर वापस लौट रहे हैं</string>
     <string name="ps_style_custom">कस्टम</string>
     <string name="ps_sub_custom">ऐसा प्लेयर जिसे आप खुद सजाते हैं</string>
@@ -2742,7 +2563,6 @@
     <string name="pd_lossless_skip">जहां आपके सर्वरों के पास है वहां FLAC। बाकी गाने छोड़ दिए जाते हैं।</string>
     <string name="lossless_pill">लॉसलेस</string>
     <string name="lossless_pill_hires">हाई-रेज़</string>
-    <string name="lossless_section_audio">ऑडियो</string>
     <string name="lossless_title">लॉसलेस ऑडियो</string>
     <string name="lossless_explanation">अपने चलाए या पहुंच वाले लॉसलेस सर्वरों से गाने FLAC में चलाएं और डाउनलोड करें। Koda का अपना कोई सर्वर नहीं है, इसलिए जब तक आप एक न जोड़ें कुछ नहीं बदलता।</string>
     <string name="lossless_summary_off">बंद। इस्तेमाल के लिए लॉसलेस सर्वर जोड़ें</string>
@@ -2911,7 +2731,6 @@
     <string name="aq_v_lossy_source_title">लॉसी फ़ाइल से बनी</string>
     <string name="aq_v_lossy_source_body">आवाज़ में AAC या MP3 एन्कोडर के छोड़े निशान हैं। फ़ाइल लॉसलेस है, पर उसके अंदर की आवाज़ नहीं।</string>
     <string name="aq_v_lossy_title">कंप्रेस्ड स्ट्रीम</string>
-    <string name="aq_v_lossy_body">यह YouTube का कंप्रेस्ड ऑडियो है। लॉसलेस सर्वर से सुनने के लिए सेटिंग्स, फिर एडवांस्ड में लॉसलेस स्ट्रीमिंग चालू करें।</string>
     <string name="aq_v_unsure_title">इस गाने से पता नहीं चल रहा</string>
     <string name="aq_v_unsure_body">अब तक संगीत में ट्रेबल बहुत कम है, जो पुरानी या शांत रिकॉर्डिंग में आम है। कोई ज़्यादा चमकदार गाना आज़माएं।</string>
     <string name="aq_footnote">इस डिवाइस की फ़ाइलें पूरी जांची जाती हैं, यह भी कि कितने बिट आवाज़ रखते हैं। सर्वर से स्ट्रीम हुए गाने चलते समय जांचे जाते हैं, जिसमें बिट डेप्थ नहीं दिखती। जांच देखती है कि आवाज़ कहां रुकती है, कितनी तेज़ी से, और सबसे ऊंचे सुर कटते हैं या नहीं; इन्हीं से लॉसी और अपसैंपल फ़ाइलें पकड़ में आती हैं।</string>
@@ -3397,7 +3216,6 @@
     <string name="festive_icon_section">ऐप आइकन</string>
     <string name="festive_icon_toggle">क्रिसमस आइकन</string>
     <string name="festive_icon_toggle_sub">Koda के होम स्क्रीन आइकन पर सांता टोपी, बर्फ़ और होली। सामान्य आइकन पर यह हर दिसंबर में एक बार अपने-आप लगता है और 6 जनवरी के बाद हट जाता है। इसे बंद करने पर आपका पहले वाला आइकन वापस आ जाता है।</string>
-    <string name="festive_icon_auto_notice">Koda ने 6 जनवरी तक अपना क्रिसमस आइकन लगाया है। आप इसे सेटिंग्स, कस्टमाइज़ेशन, त्योहारी बर्फ़ में बंद कर सकते हैं।</string>
     <string name="festive_snow_how">बर्फ़ 1 दिसंबर से 6 जनवरी तक गिरती है और बाकी साल नहीं दिखती। बैटरी सेवर चालू होने पर, फ़ोन की सेटिंग्स में एनिमेशन बंद होने पर, और कोई वीडियो या पूरा प्लेयर खुला होने पर यह रुक जाती है।</string>
     <string name="festive_snow_summary_on">चालू</string>
     <string name="festive_snow_summary_off">बंद</string>

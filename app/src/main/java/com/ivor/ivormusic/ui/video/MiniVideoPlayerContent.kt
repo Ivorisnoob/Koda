@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,16 +18,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,11 +33,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
@@ -52,11 +48,8 @@ import com.ivor.ivormusic.data.VideoItem
 import com.ivor.ivormusic.ui.components.BindMiniSkip
 import com.ivor.ivormusic.ui.components.MiniSkipCarousel
 import com.ivor.ivormusic.ui.components.MiniSkipState
-import com.ivor.ivormusic.ui.components.VideoThumbnail
+import com.ivor.ivormusic.ui.components.miniSkipGesture
 import com.ivor.ivormusic.ui.player.rememberPlayerHaptics
-
-/** Height of the collapsed bar. Shared with the overlay that sizes it. */
-val MINI_VIDEO_HEIGHT = 88.dp
 
 /**
  * Gap between the collapsed bar and whatever is beneath it - the system
@@ -64,39 +57,32 @@ val MINI_VIDEO_HEIGHT = 88.dp
  */
 val MINI_VIDEO_MARGIN = 16.dp
 
-/**
- * Width of the video preview. Sized so a 16:9 frame is 52dp tall inside an
- * 88dp bar - enough that the picture reads as picture - while leaving the
- * title room to say something on a narrow screen.
- */
-internal val MINI_VIDEO_THUMB_WIDTH = 92.dp
-
-/** Inset of the bar's content from the card edge. */
-internal val MINI_VIDEO_BAR_PADDING = 12.dp
-
-/** Rounding of the video frame inside the bar. */
-internal val MINI_VIDEO_THUMB_CORNER = 12.dp
-
-/** Rounding of the bar itself. */
-internal val MINI_VIDEO_BAR_CORNER = 28.dp
-
 /** Depth of the bar, which the container transform starts from and lands on. */
 internal val MINI_VIDEO_BAR_SHADOW = 12.dp
 
 /**
- * The floating card a wide window collapses to instead of the bar
- * [judgement November 2026]: a small video in the bottom corner with its
- * controls under it. A bar across a tablet, or a phone on its side, is a strip
- * the width of the screen holding a thumbnail and a title, over content that
- * has little height to spare.
+ * The floating card the player collapses to [judgement November 2026 for wide
+ * windows, December 2026 for phones too]: a small video in the bottom corner
+ * with its controls under it. A bar across the bottom is a strip the width of
+ * the screen holding a thumbnail and a title. This is the card's widest; see
+ * [miniVideoCardSize].
  */
 internal val MINI_VIDEO_FLOATING_WIDTH = 256.dp
 
 /** The row under the floating card's picture. */
 internal val MINI_VIDEO_FLOATING_CONTROLS = 48.dp
 
-/** The whole floating card: a 16:9 picture and the row under it. */
-internal val MINI_VIDEO_FLOATING_HEIGHT = MINI_VIDEO_FLOATING_WIDTH * 9 / 16 + MINI_VIDEO_FLOATING_CONTROLS
+/**
+ * The whole floating card: a 16:9 picture and the row under it. A little over
+ * half the width of a phone held upright, so the page beside it stays usable,
+ * and [MINI_VIDEO_FLOATING_WIDTH] from there up. Home reserves this height too.
+ */
+@Composable
+internal fun miniVideoCardSize(): DpSize {
+    val width = (com.ivor.ivormusic.ui.theme.currentWindowLayout().width * 0.56f)
+        .coerceIn(208.dp, MINI_VIDEO_FLOATING_WIDTH)
+    return DpSize(width, width * 9 / 16 + MINI_VIDEO_FLOATING_CONTROLS)
+}
 
 /** Rounding of the floating card. */
 internal val MINI_VIDEO_FLOATING_CORNER = 20.dp
@@ -105,11 +91,13 @@ internal val MINI_VIDEO_FLOATING_CORNER = 20.dp
  * The video player's collapsed bar: the video still playing, what it is, and
  * the two controls worth reaching for without opening the player.
  *
- * Play/pause and Close are the durable actions here. A downward pull is the
- * dismiss shortcut, never the only way to stop a persistent player. A sideways
- * swipe moves to the next or previous video inside the bar - the bar stays put,
- * the video slides, and the one it would move to peeks in from the edge - the
- * same gesture the music pill answers to. Next is the playlist's next video, or
+ * Play/pause and Close are the durable actions here. Dragging moves the card
+ * anywhere, and pulling it off the bottom is the dismiss shortcut, never the
+ * only way to stop a persistent player. A sideways swipe on the title moves to
+ * the next or previous video - the card stays put, the title slides, and the
+ * one it would move to peeks in from the edge - the same gesture the music pill
+ * answers to. Only on the title, because everywhere else sideways is the card
+ * being moved. Next is the playlist's next video, or
  * the related one autoplay would pick when there is no playlist; previous
  * exists only inside a playlist.
  *
@@ -129,14 +117,8 @@ fun MiniVideoPlayerContent(
      * (see bindVideoSurface). Anywhere else the bar always holds it.
      */
     holdsSurface: () -> Boolean = { true },
-    /** The bar's sideways swipe, owned by the overlay's gesture and bound here. */
+    /** The title's sideways swipe. */
     skipState: MiniSkipState,
-    /**
-     * Draw the floating card a wide window uses (the video with a slim row of
-     * controls under it) instead of the bar. The overlay sizes the container
-     * to match; see [MINI_VIDEO_FLOATING_WIDTH].
-     */
-    floating: Boolean = false,
 ) {
     val currentVideo by viewModel.currentVideo.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
@@ -175,192 +157,74 @@ fun MiniVideoPlayerContent(
     val playLabel = stringResource(R.string.cd_play)
     val pauseLabel = stringResource(R.string.cd_pause)
 
-    if (floating) {
-        // The card: the picture, and one slim row under it. On a wide window
-        // a bar across the bottom spends the full width on a thumbnail and a
-        // title; here the video is the thing, at a size worth watching.
-        Column(modifier = Modifier.fillMaxSize()) {
-            MiniVideoSurface(
-                viewModel = viewModel,
-                isBuffering = isBuffering,
-                isPortrait = isPortrait,
-                isLive = isLive,
-                progress = progress,
-                holdsSurface = holdsSurface,
-                frameModifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(MINI_VIDEO_FLOATING_CONTROLS)
-                    .padding(start = 12.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MiniSkipCarousel(
-                    state = skipState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    previousLabel = stringResource(R.string.cd_previous),
-                    nextLabel = stringResource(R.string.cd_next),
-                    previous = previousVideo,
-                    next = nextVideo,
-                    neighbour = { neighbour -> MiniFloatingTitle(neighbour.title, neighbour.channelName, false) },
-                ) {
-                    MiniFloatingTitle(
-                        title = video.title,
-                        line = if (isLive) {
-                            listOf(liveLabel, video.channelName).filter { it.isNotBlank() }.joinToString("  •  ")
-                        } else {
-                            video.channelName
-                        },
-                        accent = isLive
-                    )
-                }
-                androidx.compose.material3.IconButton(
-                    onClick = {
-                        haptics.playPause(!isPlaying)
-                        viewModel.togglePlayPause()
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) pauseLabel else playLabel,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                androidx.compose.material3.IconButton(
-                    onClick = { viewModel.closePlayer() },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.mv_close_player),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = MINI_VIDEO_BAR_PADDING),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MiniSkipCarousel(
-            state = skipState,
+    // The card: the picture, and one slim row under it. The video is
+    // the thing here, at a size worth watching.
+    Column(modifier = Modifier.fillMaxSize()) {
+        MiniVideoSurface(
+            viewModel = viewModel,
+            isBuffering = isBuffering,
+            isPortrait = isPortrait,
+            isLive = isLive,
+            progress = progress,
+            holdsSurface = holdsSurface,
+            frameModifier = Modifier.fillMaxWidth()
+        )
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            previousLabel = stringResource(R.string.cd_previous),
-            nextLabel = stringResource(R.string.cd_next),
-            previous = previousVideo,
-            next = nextVideo,
-            neighbour = { video -> MiniVideoNeighbour(video) },
+                .fillMaxWidth()
+                .height(MINI_VIDEO_FLOATING_CONTROLS)
+                .padding(start = 12.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
+            MiniSkipCarousel(
+                state = skipState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .miniSkipGesture(skipState),
+                previousLabel = stringResource(R.string.cd_previous),
+                nextLabel = stringResource(R.string.cd_next),
+                previous = previousVideo,
+                next = nextVideo,
+                neighbour = { neighbour -> MiniFloatingTitle(neighbour.title, neighbour.channelName, false) },
             ) {
-                MiniVideoSurface(
-                    viewModel = viewModel,
-                    isBuffering = isBuffering,
-                    isPortrait = isPortrait,
-                    isLive = isLive,
-                    progress = progress,
-                    holdsSurface = holdsSurface
+                MiniFloatingTitle(
+                    title = video.title,
+                    line = if (isLive) {
+                        listOf(liveLabel, video.channelName).filter { it.isNotBlank() }.joinToString("  •  ")
+                    } else {
+                        video.channelName
+                    },
+                    accent = isLive
                 )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        // A live broadcast has no position to report, so the line
-                        // that would carry one says what it is instead, in the
-                        // accent rather than the red every other app uses: a
-                        // hardcoded red is what the palette system exists to
-                        // prevent, and the word already reads as live on its own.
-                        text = when {
-                            isLive ->
-                                listOf(liveLabel, video.channelName)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString("  •  ")
-                            else -> video.channelName
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isLive) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            }
+            androidx.compose.material3.IconButton(
+                onClick = {
+                    haptics.playPause(!isPlaying)
+                    viewModel.togglePlayPause()
+                },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (isPlaying) pauseLabel else playLabel,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            androidx.compose.material3.IconButton(
+                onClick = { viewModel.closePlayer() },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.mv_close_player),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
-
-        Spacer(modifier = Modifier.width(6.dp))
-
-        // Play/pause stays live while buffering rather than being
-        // replaced by a spinner the way the music pill's is. Buffering is
-        // already reported on the video itself a few dp to the left, and
-        // two indicators for one state read as two problems; pausing a
-        // video that is still loading is also a thing people do on purpose.
-        FilledIconButton(
-            onClick = {
-                haptics.playPause(!isPlaying)
-                viewModel.togglePlayPause()
-            },
-            modifier = Modifier.size(44.dp),
-            shapes = IconButtonDefaults.shapes(),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        ) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Rounded.Pause
-                    else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) pauseLabel else playLabel,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(6.dp))
-        FilledIconButton(
-            onClick = { viewModel.closePlayer() },
-            modifier = Modifier.size(44.dp),
-            shapes = IconButtonDefaults.shapes(),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.mv_close_player),
-                modifier = Modifier.size(22.dp)
-            )
-        }
     }
-
 }
 
 /** The two lines under the floating card's picture. */
@@ -383,48 +247,6 @@ private fun MiniFloatingTitle(title: String, line: String, accent: Boolean) {
                 style = MaterialTheme.typography.labelSmall,
                 color = if (accent) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-/**
- * A neighbouring video as it peeks in during a swipe: its thumbnail in the
- * frame the playing video occupies, then its title and channel, laid out
- * exactly like the bar so the one sliding in lands where the other was.
- */
-@Composable
-private fun MiniVideoNeighbour(video: VideoItem) {
-    Row(
-        modifier = Modifier.fillMaxSize(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        VideoThumbnail(
-            video = video,
-            modifier = Modifier
-                .width(MINI_VIDEO_THUMB_WIDTH)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(MINI_VIDEO_THUMB_CORNER)),
-            showProgress = false,
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = video.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = video.channelName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -460,8 +282,7 @@ private fun MiniVideoSurface(
     isLive: Boolean,
     progress: Float,
     holdsSurface: () -> Boolean,
-    /** Null is the bar's small rounded frame; the floating card passes its own. */
-    frameModifier: Modifier? = null
+    frameModifier: Modifier
 ) {
     val resizeMode = remember(isPortrait) {
         if (isPortrait) AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -472,7 +293,7 @@ private fun MiniVideoSurface(
     val videoAspectRatio by viewModel.videoAspectRatio.collectAsState()
 
     Box(
-        modifier = (frameModifier ?: Modifier.width(MINI_VIDEO_THUMB_WIDTH))
+        modifier = frameModifier
             .aspectRatio(16f / 9f)
             // PiP entry from the collapsed player must animate from the video
             // thumbnail, never from a stale expanded-player rectangle or the
@@ -488,9 +309,6 @@ private fun MiniVideoSurface(
                     )
                 )
             }
-            // The floating card's frame is the top of the card, which the card
-            // already rounds.
-            .clip(RoundedCornerShape(if (frameModifier == null) MINI_VIDEO_THUMB_CORNER else 0.dp))
             // Letterbox bars are the absence of picture, not a themed surface,
             // so they stay black in either theme. The documented exception to
             // the palette rule, same as the watch page's own video box.

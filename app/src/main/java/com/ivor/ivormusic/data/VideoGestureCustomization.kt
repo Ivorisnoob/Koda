@@ -80,6 +80,8 @@ data class VideoGestureCustomization(
     val showPipButton: Boolean = false,
     /** A button that opens the playback-speed page. Off, so the bar does not grow. */
     val showSpeedShortcut: Boolean = false,
+    /** Hurry through the quiet parts of a video. Never applied to a live one. */
+    val skipSilence: Boolean = false,
 ) {
     /** How many of the three gesture toggles are switched off. */
     val offCount: Int

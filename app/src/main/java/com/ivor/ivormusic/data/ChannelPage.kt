@@ -69,12 +69,6 @@ data class ChannelHeader(
     /** The account bell beside Subscribe, when the header drew one (signed in). */
     val bell: ChannelBell? = null
 ) {
-    fun toLocalSubscription(): LocalSubscription = LocalSubscription(
-        channelId = channelId,
-        name = name,
-        avatarUrl = avatarUrl,
-        handle = handle
-    )
 
     fun toSubscribedChannel(): SubscribedChannel = SubscribedChannel(
         channelId = channelId,

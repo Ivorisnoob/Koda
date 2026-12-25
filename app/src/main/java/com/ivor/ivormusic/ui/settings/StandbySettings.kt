@@ -3,7 +3,7 @@ package com.ivor.ivormusic.ui.settings
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
@@ -19,7 +19,7 @@ import com.ivor.ivormusic.data.ThemePreferences
 
 /**
  * Standby's two choices: whether Koda offers it when the phone is set down on
- * its side to charge, and whether it dims itself when left alone.
+ * its side, and whether it dims itself when left alone.
  *
  * Like the other newer Customization pages it reads and writes its own
  * `ThemePreferences`; Standby and its offer hold instances of their own and
@@ -41,7 +41,7 @@ internal fun StandbySettingsPage(onBack: () -> Unit) {
             SettingsSection(title = stringResource(R.string.cz_standby_section)) {
                 SettingsCard {
                     SettingsToggleRow(
-                        icon = Icons.Rounded.BatteryChargingFull,
+                        icon = Icons.Rounded.ScreenRotation,
                         title = stringResource(R.string.cz_standby_suggest),
                         subtitle = stringResource(R.string.cz_standby_suggest_sub),
                         enabled = suggest,

@@ -152,7 +152,7 @@ fun DialPlayerSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(field)
+            .stageGround(field)
     ) {
         Crossfade(targetState = showQueue, label = "DialQueueTransition") { queueVisible ->
             if (queueVisible) {
@@ -693,6 +693,7 @@ internal fun DialTitle(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .songTitleHold()
                 .padding(horizontal = 24.dp)
         )
         val artistName = song?.artist?.takeIf { !isUnknownArtist(it) } ?: "Unknown Artist"

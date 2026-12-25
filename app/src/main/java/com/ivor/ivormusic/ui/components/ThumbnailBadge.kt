@@ -48,7 +48,7 @@ fun ThumbnailBadge(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (live) LIVE_BADGE_RED else MaterialTheme.colorScheme.scrim.copy(alpha = 0.8f)
     ) {
         Text(
@@ -57,7 +57,7 @@ fun ThumbnailBadge(
             fontWeight = if (live) FontWeight.Bold else FontWeight.Medium,
             color = Color.White,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
         )
     }
 }

@@ -13,10 +13,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import com.ivor.ivormusic.data.playerlayout.BlockShape
 import com.ivor.ivormusic.data.playerlayout.ButtonLook
+import androidx.compose.ui.graphics.luminance
+import com.ivor.ivormusic.ui.player.gradientBrush
+import com.ivor.ivormusic.ui.player.gradientColors
+import com.ivor.ivormusic.ui.player.readableOn
 import com.ivor.ivormusic.data.playerlayout.LayoutBackground
 import com.ivor.ivormusic.data.playerlayout.LayoutBlock
 import com.ivor.ivormusic.data.playerlayout.LayoutBlockKind
@@ -51,6 +56,9 @@ internal fun LayoutWireframe(layout: PlayerLayout, modifier: Modifier = Modifier
             LayoutBackground.TONAL, LayoutBackground.CONTAINER -> scheme.onPrimaryContainer
             // Canvas is white over its scrim in every theme.
             LayoutBackground.CANVAS -> CanvasGlyph
+            LayoutBackground.PHOTO -> if (layout.paint.photo != null) CanvasGlyph else scheme.onSurface
+            LayoutBackground.GRADIENT ->
+                readableOn(layout.paint.gradientColors(scheme).map { it.luminance() }.average().toFloat())
             else -> scheme.onSurface
         }
         when (layout.background) {
@@ -76,6 +84,10 @@ internal fun LayoutWireframe(layout: PlayerLayout, modifier: Modifier = Modifier
                 drawRect(ground)
                 drawRect(canvasScrimBrush(endY = size.height))
             }
+            LayoutBackground.GRADIENT ->
+                drawRect(gradientBrush(layout.paint.gradientColors(scheme), layout.paint.angle))
+            // Stands for the picture, which a drawing this small would not show.
+            LayoutBackground.PHOTO -> drawRect(if (layout.paint.photo != null) scheme.inverseSurface.takeIf { it.luminance() < 0.3f } ?: scheme.surfaceVariant else ground)
             else -> drawRect(ground)
         }
 
@@ -93,7 +105,9 @@ internal fun LayoutWireframe(layout: PlayerLayout, modifier: Modifier = Modifier
                 if (block.right >= 0.998f) right = size.width
                 if (block.bottom >= 0.998f) bottom = size.height
             }
-            drawBlock(block, Offset(left, y), Size(right - left, bottom - y), shapes, scheme, ink)
+            rotate(block.effects.rotation, pivot = Offset((left + right) / 2f, (y + bottom) / 2f)) {
+                drawBlock(block, Offset(left, y), Size(right - left, bottom - y), shapes, scheme, ink)
+            }
         }
     }
 }
@@ -107,13 +121,14 @@ private fun DrawScope.drawBlock(
     ink: Color,
 ) {
     if (size.width <= 0f || size.height <= 0f) return
-    val accent = when (block.color) {
+    val own = block.ownColor?.let { Color(it) }
+    val accent = own ?: when (block.color) {
         LayoutColor.PRIMARY -> scheme.primary
         LayoutColor.SECONDARY -> scheme.secondary
         LayoutColor.TERTIARY -> scheme.tertiary
         LayoutColor.NEUTRAL -> ink
     }
-    val container = when (block.color) {
+    val container = own ?: when (block.color) {
         LayoutColor.PRIMARY -> scheme.primaryContainer
         LayoutColor.SECONDARY -> scheme.secondaryContainer
         LayoutColor.TERTIARY -> scheme.tertiaryContainer
@@ -144,6 +159,16 @@ private fun DrawScope.drawBlock(
             square = block.shape == BlockShape.ROUND || block.shape.isPolygon
         )
         LayoutBlockKind.PANEL -> shapeIn(block.shape, origin, size, container, square = false)
+        LayoutBlockKind.TEXT ->
+            bar(origin.x + size.width * 0.08f, origin.y + size.height * 0.3f, size.width * 0.84f, size.height * 0.4f, accent)
+        LayoutBlockKind.PHOTO -> shapeIn(block.shape, origin, size, scheme.tertiary, square = block.shape.isPolygon)
+        LayoutBlockKind.SHAPE -> shapeIn(
+            block.shape, origin, size,
+            if (block.look == ButtonLook.TONAL) container else accent,
+            square = block.shape.isPolygon, outline = block.look == ButtonLook.OUTLINED
+        )
+        LayoutBlockKind.STICKER -> shapeIn(BlockShape.FLOWER, origin, size, accent, square = true)
+        LayoutBlockKind.SVG -> shapeIn(BlockShape.GEM, origin, size, accent, square = true)
         LayoutBlockKind.TITLE -> {
             val h = (size.height * 0.22f).coerceAtLeast(2f)
             val titleWidth = size.width * 0.8f

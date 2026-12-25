@@ -35,7 +35,6 @@
     <string name="local_only_video_mode_subtitle">وضع الفيديو يحتاج إلى الإنترنت. أوقف وضع «محلي فقط» من الإعدادات لمشاهدة الفيديوهات.</string>
     <string name="local_only_video_search_subtitle">البحث عن الفيديوهات يحتاج إلى الإنترنت. أوقف وضع «محلي فقط» من الإعدادات للبحث عن الفيديوهات.</string>
     <string name="local_only_subscriptions_subtitle">الاشتراكات تحتاج إلى الإنترنت. أوقف وضع «محلي فقط» من الإعدادات لمشاهدتها.</string>
-    <string name="local_only_video_library_subtitle">مكتبة الفيديو تحتاج إلى الإنترنت. أوقف وضع «محلي فقط» من الإعدادات لمشاهدتها.</string>
     <string name="local_only_update_subtitle">التحقق من التحديثات يحتاج إلى الإنترنت. أوقف وضع «محلي فقط» من الإعدادات للتحقق من التحديثات.</string>
 
     <string name="crash_dialog_title">تعطّل Koda في المرة الأخيرة</string>
@@ -47,8 +46,6 @@
 
     <string name="home_section_recent_albums">ألبومات حديثة</string>
     <string name="home_section_jump_back_in">تابع من حيث توقفت</string>
-    <string name="your_mix_line1">مزيجك</string>
-    <string name="your_mix_line2">الخاص</string>
     <string name="update_badge_version">v%1$s</string>
     <string name="artists_joined">%1$s، %2$s</string>
     <string name="cd_profile">الملف الشخصي</string>
@@ -62,7 +59,6 @@
 
     <string name="spotlight_quick_picks">اختيارات سريعة</string>
     <string name="spotlight_your_playlists">قوائم التشغيل الخاصة بك</string>
-    <string name="spotlight_from_your_library">من مكتبتك</string>
     <string name="spotlight_caption_liked">من الأغاني التي أعجبتك</string>
     <string name="spotlight_caption_recent">من ما استمعت إليه مؤخرًا</string>
     <string name="shortcut_liked_songs">الأغاني المفضلة</string>
@@ -88,7 +84,6 @@
 
     <string name="cd_switch_to_music">التبديل إلى وضع الموسيقى</string>
     <string name="cd_switch_to_video">التبديل إلى وضع الفيديو</string>
-    <string name="cd_drag_to_reorder">اسحب لإعادة الترتيب</string>
     <string name="cd_favorite">المفضلة</string>
     <string name="cd_clear_search">مسح البحث</string>
     <string name="queue_removed_snackbar">تمت إزالة %1$s</string>
@@ -128,24 +123,14 @@
     <string name="cd_couldnt_save">تعذّر الحفظ</string>
     <string name="cd_in_this_playlist">في قائمة التشغيل هذه</string>
 
-    <string name="settings_section_you">حسابك</string>
-    <string name="settings_section_look_and_feel">المظهر</string>
-    <string name="settings_section_playback_and_content">التشغيل والمحتوى</string>
-    <string name="settings_section_system">النظام</string>
     <string name="settings_section_about">حول</string>
     <string name="settings_account">الحساب</string>
     <string name="settings_appearance">المظهر</string>
     <string name="settings_player">المشغل</string>
     <string name="settings_playback_and_quality">التشغيل والجودة</string>
-    <string name="settings_content_and_feeds">المحتوى والخلاصات</string>
     <string name="settings_subscriptions">الاشتراكات</string>
-    <string name="settings_storage_and_cache">التخزين وذاكرة التخزين المؤقت</string>
     <string name="settings_notifications">الإشعارات</string>
-    <string name="settings_local_library">المكتبة المحلية</string>
     <string name="settings_backup_and_restore">النسخ الاحتياطي والاستعادة</string>
-    <string name="settings_advanced">خيارات متقدمة</string>
-    <string name="settings_advanced_value_xiaomi">موصى به على هذا الجهاز</string>
-    <string name="settings_advanced_value_other">إصلاحات المسح والبطارية</string>
     <string name="settings_version_subtitle">الإصدار %1$s (%2$d)</string>
     <string name="sp_prefer_hdr">تفضيل فيديو HDR</string>
     <string name="sp_prefer_hdr_sub">استخدم HDR فقط عندما تدعمه الشاشة ووحدة فك الترميز</string>
@@ -153,7 +138,6 @@
     <string name="vpc_quality_standard">قياسي</string>
 
     <string name="profiles_title">الملفات الشخصية</string>
-    <string name="profiles_description">تُحفظ الاشتراكات والتوصيات المخفية لكل ملف شخصي. قوائم التشغيل والأغاني المفضلة والتنزيلات مشتركة.</string>
     <string name="add_youtube_account">إضافة حساب YouTube</string>
     <string name="add_youtube_account_subtitle">تسجيل الدخول بحساب Google آخر</string>
     <string name="add_device_profile">إضافة ملف شخصي على هذا الجهاز</string>
@@ -210,7 +194,6 @@
     <string name="hvm_subs_feed_rate_limited_soon">يحد YouTube من الطلبات الواردة من هذه الشبكة. حاول مرة أخرى بعد قليل.</string>
 
     <string name="vhc_title">الرئيسية للفيديو</string>
-    <string name="vhc_summary">الخلاصة والوجهات وترتيبها</string>
     <string name="vhc_feed_section">خلاصة الرئيسية</string>
     <string name="vhc_recommendations">التوصيات والاقتراحات</string>
     <string name="vhc_recommendations_sub">تحميل الفيديوهات المقترحة في الرئيسية</string>
@@ -218,11 +201,8 @@
     <string name="vhc_navigation_hint">أخفِ أي وجهة لا تستخدمها. تبقى وجهة واحدة على الأقل ظاهرة.</string>
     <string name="vhc_move_up">نقل %1$s للأعلى</string>
     <string name="vhc_move_down">نقل %1$s للأسفل</string>
-    <string name="vh_recommendations_off">التوصيات متوقفة</string>
-    <string name="vh_recommendations_off_sub">يمكن أن تظهر Shorts هنا عند تفعيلها.</string>
     <string name="vp_resumed_from">استؤنف من %1$s</string>
     <string name="vp_play_from_start">تشغيل من البداية</string>
-    <string name="section_releases">الإصدارات</string>
 
     <!-- Top-visible sweep Sep 2026 -->
     <string name="widget_tap_to_listen">انقر للاستماع</string>
@@ -237,10 +217,6 @@
     <string name="widget_action_pause">إيقاف مؤقت</string>
     <string name="widget_action_next">التالي</string>
     <string name="widget_action_previous">السابق</string>
-    <string name="widget_action_shuffle">عشوائي</string>
-    <string name="widget_action_repeat">تكرار</string>
-    <string name="widget_action_repeat_one">تكرار واحد</string>
-    <string name="widget_action_repeat_all">تكرار الكل</string>
     <string name="widget_nothing_up_next">لا يوجد ما سيليه</string>
     <string name="widget_preview_title">Midnight Drive</string>
     <string name="widget_preview_artist">Neon Coast</string>
@@ -255,7 +231,6 @@
     <string name="action_check_updates">التحقق من التحديثات</string>
     <string name="action_got_it">فهمت</string>
     <string name="action_like">أعجبني</string>
-    <string name="action_refresh">تحديث</string>
     <string name="spotlight_new_for_you">جديد لك</string>
     <string name="spotlight_new_for_you_caption">أغانٍ لم تشغّلها من فنانين تستمع إليهم</string>
     <string name="spotlight_discovery_empty">لا جديد لاقتراحه بعد</string>
@@ -273,7 +248,6 @@
     <string name="song_options_block_artist">عدم اقتراح %1$s</string>
     <string name="song_options_speed">سرعة التشغيل</string>
     <string name="song_options_speed_value">%1$d%%</string>
-    <string name="song_options_speed_normal">السرعة العادية</string>
     <string name="cd_speed_reset">إعادة السرعة إلى العادية</string>
     <string name="np_tile_radio">راديو</string>
     <string name="np_tile_playlist">قائمة</string>
@@ -291,7 +265,6 @@
     <string name="ps_lyrics">كلمات الأغنية</string>
     <string name="ps_up_next">التالي</string>
     <string name="ps_queue_empty">قائمة الانتظار فارغة</string>
-    <string name="ps_queue">قائمة الانتظار</string>
     <string name="queue_save_as_playlist">حفظ قائمة الانتظار كقائمة تشغيل</string>
     <string name="queue_save_default_name">قائمة الانتظار · %1$s</string>
     <plurals name="queue_saved_to_playlist">
@@ -322,7 +295,6 @@
     <string name="vh_available_offline">متاح بلا إنترنت</string>
     <string name="vh_recommended_for_you">مقترح لك</string>
     <string name="vh_trending_videos">فيديوهات رائجة</string>
-    <string name="vh_from_subscriptions">من اشتراكاتك</string>
     <string name="vh_no_subscriptions">لا توجد اشتراكات بعد</string>
     <string name="vh_no_subscriptions_sub">اشترك في القنوات لرؤية أحدث فيديوهاتها في الرئيسية</string>
     <string name="vh_youre_offline">أنت بلا اتصال</string>

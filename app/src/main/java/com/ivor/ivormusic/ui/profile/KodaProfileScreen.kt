@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +91,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -98,7 +100,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.GlobalStats
 import com.ivor.ivormusic.data.KodaAvatar
@@ -162,11 +164,11 @@ fun KodaProfileScreen(
 
     val stored by produceState(ProfileListening(), activeId) {
         value = withContext(Dispatchers.Default) {
-            val stats = StatsRepository(context)
+            val stats = StatsRepository(context, activeId)
             ProfileListening(
                 stats = stats.getGlobalStats(),
                 firstPlayAtMs = stats.loadHistory().minOfOrNull { it.timestamp },
-                likedCount = LikedSongsRepository(context).getAllLikedSongIds().size
+                likedCount = LikedSongsRepository(context, activeId).getAllLikedSongIds().size
             )
         }
     }
@@ -214,6 +216,7 @@ fun KodaProfileScreen(
         }
     }
 
+    val hasFriends = com.ivor.ivormusic.ui.friends.rememberHasFriends()
     var editing by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
 
@@ -275,6 +278,7 @@ fun KodaProfileScreen(
                         listening = listening,
                         taste = taste,
                         artistPhotos = artistPhotos,
+                        hasFriends = hasFriends,
                         onOpenStats = onOpenStats
                     )
                     item(key = "bottom_inset") {
@@ -315,6 +319,7 @@ fun KodaProfileScreen(
                 listening = listening,
                 taste = taste,
                 artistPhotos = artistPhotos,
+                hasFriends = hasFriends,
                 onOpenStats = onOpenStats
             )
         }
@@ -342,8 +347,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.profileSections(
     listening: ProfileListening,
     taste: com.ivor.ivormusic.data.TasteProfileData,
     artistPhotos: Map<String, String>,
+    hasFriends: Boolean,
     onOpenStats: () -> Unit
 ) {
+    // Absent, gap and all, where there are none to have.
+    if (hasFriends) item(key = "friends") {
+        com.ivor.ivormusic.ui.friends.FriendsEntryCard(Modifier.padding(horizontal = 16.dp))
+    }
     item(key = "stats") {
         val stats = listening.stats
         val hours = stats.totalPlayTimeSeconds / 3600.0
@@ -776,6 +786,10 @@ private fun ProfileHero(
 /**
  * The picture, landing with a bounce and then drifting very slightly, so the
  * screen has something alive on it without anything that reads as loading.
+ *
+ * A drawn face can be poked: it squashes and looks startled, and five in a row
+ * make it dizzy. The pencil on its corner and the button below edit it. A photo
+ * has no face to pull, so there a tap still edits.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -798,19 +812,35 @@ private fun HeroAvatar(
         animationSpec = infiniteRepeatable(tween(durationMillis = 2600), RepeatMode.Reverse),
         label = "profileAvatarDriftValue"
     )
+    val life = rememberAvatarLife()
+    val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
+    val scope = rememberCoroutineScope()
+    val pokeable = hasKodaFace(profile, card)
     Box(contentAlignment = Alignment.BottomEnd) {
         ProfileAvatar(
             profile = profile,
             card = card,
+            life = life,
             modifier = Modifier
                 .size(size)
                 .graphicsLayer {
-                    scaleX = entrance
-                    scaleY = entrance
+                    val squash = life.squash.value
+                    scaleX = entrance * (1f + squash * 0.12f)
+                    scaleY = entrance * (1f - squash * 0.16f)
                     translationY = drift * 4.dp.toPx()
-                    rotationZ = drift * 1.5f
+                    rotationZ = drift * 1.5f + life.roll
                 }
-                .then(if (onEdit != null) Modifier.clickable(onClick = onEdit) else Modifier)
+                .then(
+                    when {
+                        pokeable -> Modifier.pointerInput(life) {
+                            detectTapGestures {
+                                if (life.poke(scope)) haptics.reject() else haptics.tick()
+                            }
+                        }
+                        onEdit != null -> Modifier.clickable(onClick = onEdit)
+                        else -> Modifier
+                    }
+                )
         )
         if (onEdit != null) {
             FilledTonalIconButton(

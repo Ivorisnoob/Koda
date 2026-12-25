@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Matrix
 import android.net.Uri
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ImageAnalysis
@@ -124,7 +125,16 @@ fun canScanPairingCodes(context: android.content.Context): Boolean =
  * own palette, as a camera is: the frame and hints read over any picture.
  */
 @Composable
-fun PairingScanScreen(onFound: (String) -> Unit, onTypeInstead: () -> Unit, onClose: () -> Unit) {
+fun PairingScanScreen(
+    onFound: (String) -> Unit,
+    onTypeInstead: () -> Unit,
+    onClose: () -> Unit,
+    /** Which codes are the ones looked for; any other is passed over. */
+    accepts: (String) -> Boolean = { it.startsWith(PAIRING_LINK) },
+    @StringRes hint: Int = R.string.cloud_scan_hint,
+    @StringRes insteadLabel: Int = R.string.cloud_type_code,
+    @StringRes refusedBody: Int = R.string.cloud_camera_refused_body,
+) {
     val context = LocalContext.current
     val prefs = remember(context) { ThemePreferences(context) }
     val palette by prefs.colorPalette.collectAsState()
@@ -138,7 +148,7 @@ fun PairingScanScreen(onFound: (String) -> Unit, onTypeInstead: () -> Unit, onCl
         MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
             CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
                 Surface(color = scheme.surfaceContainerLowest, modifier = Modifier.fillMaxSize()) {
-                    ScanContent(onFound, onTypeInstead, onClose)
+                    ScanContent(onFound, onTypeInstead, onClose, accepts, hint, insteadLabel, refusedBody)
                 }
             }
         }
@@ -149,7 +159,15 @@ private enum class Access { ASKING, GRANTED, DENIED }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScanContent(onFound: (String) -> Unit, onTypeInstead: () -> Unit, onClose: () -> Unit) {
+private fun ScanContent(
+    onFound: (String) -> Unit,
+    onTypeInstead: () -> Unit,
+    onClose: () -> Unit,
+    accepts: (String) -> Boolean,
+    @StringRes hint: Int,
+    @StringRes insteadLabel: Int,
+    @StringRes refusedBody: Int,
+) {
     val context = LocalContext.current
     fun granted() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var access by remember { mutableStateOf(if (granted()) Access.GRANTED else Access.ASKING) }
@@ -184,11 +202,12 @@ private fun ScanContent(onFound: (String) -> Unit, onTypeInstead: () -> Unit, on
                             link = text
                         }
                     },
+                    accepts = accepts,
                     modifier = Modifier.fillMaxSize(),
                 )
                 ScanFrame(caught = caught, modifier = Modifier.fillMaxSize())
             }
-            Access.DENIED -> CameraRefused(onTypeInstead, Modifier.align(Alignment.Center))
+            Access.DENIED -> CameraRefused(onTypeInstead, insteadLabel, refusedBody, Modifier.align(Alignment.Center))
             Access.ASKING -> {}
         }
 
@@ -204,11 +223,11 @@ private fun ScanContent(onFound: (String) -> Unit, onTypeInstead: () -> Unit, on
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                ScanHint(caught = link != null)
+                ScanHint(caught = link != null, hint = hint)
                 AnimatedVisibility(link == null, enter = fadeIn(), exit = fadeOut()) {
                     FilledTonalButton(onClick = onTypeInstead, shape = CircleShape) {
                         Icon(Icons.Rounded.Keyboard, null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.cloud_type_code), Modifier.padding(start = 8.dp))
+                        Text(stringResource(insteadLabel), Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -219,7 +238,7 @@ private fun ScanContent(onFound: (String) -> Unit, onTypeInstead: () -> Unit, on
 /** What to do, in a pill at the foot: point at the code, then that it was caught. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScanHint(caught: Boolean) {
+private fun ScanHint(caught: Boolean, @StringRes hint: Int) {
     Surface(
         color = if (caught) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (caught) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -242,7 +261,7 @@ private fun ScanHint(caught: Boolean) {
             ) {
                 Icon(if (done) Icons.Rounded.Check else Icons.Rounded.QrCodeScanner, null, Modifier.size(20.dp))
                 Text(
-                    stringResource(if (done) R.string.cloud_scan_caught else R.string.cloud_scan_hint),
+                    stringResource(if (done) R.string.cloud_scan_caught else hint),
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -252,7 +271,12 @@ private fun ScanHint(caught: Boolean) {
 
 /** The camera was refused: what that costs, and the two ways on. */
 @Composable
-private fun CameraRefused(onTypeInstead: () -> Unit, modifier: Modifier = Modifier) {
+private fun CameraRefused(
+    onTypeInstead: () -> Unit,
+    @StringRes insteadLabel: Int,
+    @StringRes refusedBody: Int,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     Column(
         modifier.padding(32.dp).widthIn(max = 420.dp),
@@ -269,7 +293,7 @@ private fun CameraRefused(onTypeInstead: () -> Unit, modifier: Modifier = Modifi
             style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
         )
         Text(
-            stringResource(R.string.cloud_camera_refused_body),
+            stringResource(refusedBody),
             style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -284,7 +308,7 @@ private fun CameraRefused(onTypeInstead: () -> Unit, modifier: Modifier = Modifi
             shape = RoundedCornerShape(22.dp),
         ) { Text(stringResource(R.string.cloud_camera_settings)) }
         FilledTonalButton(onClick = onTypeInstead, modifier = Modifier.height(56.dp), shape = RoundedCornerShape(22.dp)) {
-            Text(stringResource(R.string.cloud_type_code))
+            Text(stringResource(insteadLabel))
         }
     }
 }
@@ -294,7 +318,7 @@ private fun CameraRefused(onTypeInstead: () -> Unit, modifier: Modifier = Modifi
  * gets the link and where the code sits, in this view's own pixels, once.
  */
 @Composable
-private fun CameraFeed(onCode: (String, Rect) -> Unit, modifier: Modifier = Modifier) {
+private fun CameraFeed(onCode: (String, Rect) -> Unit, accepts: (String) -> Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val latest by rememberUpdatedState(onCode)
@@ -303,7 +327,7 @@ private fun CameraFeed(onCode: (String, Rect) -> Unit, modifier: Modifier = Modi
         LifecycleCameraController(context).apply {
             setEnabledUseCases(LifecycleCameraController.IMAGE_ANALYSIS)
             imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-            setImageAnalysisAnalyzer(executor, PairingCodeAnalyzer { text, bounds ->
+            setImageAnalysisAnalyzer(executor, PairingCodeAnalyzer(accepts) { text, bounds ->
                 ContextCompat.getMainExecutor(context).execute { latest(text, bounds) }
             })
         }
@@ -329,7 +353,10 @@ private fun CameraFeed(onCode: (String, Rect) -> Unit, modifier: Modifier = Modi
  * view (`COORDINATE_SYSTEM_VIEW_REFERENCED`), so the code's place on screen
  * comes out exact whatever the phone's rotation and the preview's crop.
  */
-private class PairingCodeAnalyzer(private val found: (String, Rect) -> Unit) : ImageAnalysis.Analyzer {
+private class PairingCodeAnalyzer(
+    private val accepts: (String) -> Boolean,
+    private val found: (String, Rect) -> Unit,
+) : ImageAnalysis.Analyzer {
     private val reader = QRCodeReader()
     private val hints = mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE))
     @Volatile private var toView: Matrix? = null
@@ -362,7 +389,7 @@ private class PairingCodeAnalyzer(private val found: (String, Rect) -> Unit) : I
                 reader.reset()
             }
             val text = result.text ?: return
-            if (!text.startsWith(PAIRING_LINK)) return
+            if (!accepts(text)) return
             done = true
             found(text, bounds(result.resultPoints.map { p -> floatArrayOf(p.x, p.y) }))
         }

@@ -26,29 +26,7 @@ class SessionManager(context: Context) {
     private val appContext = context.applicationContext
     private val profileManager = ProfileManager(context)
 
-    fun saveUserAvatar(url: String) {
-        profileManager.updateIdentity(activeId(), avatarUrl = url)
-    }
-
     fun getUserAvatar(): String? = profileManager.active().avatarUrl
-
-    /**
-     * Save session cookies obtained from WebView.
-     *
-     * A deliberate sign-in, so it bumps the session generation: anything still
-     * in flight for the previous login stops counting as the current one. The
-     * rotation path is [mergeResponseCookies], which keeps the generation. Use
-     * [startSession] when the user has just logged in.
-     *
-     * A rotation arriving while a local profile is active is dropped: there is
-     * no account to refresh, and writing it would quietly turn a device-only
-     * profile into a signed-in one.
-     */
-    fun saveCookies(cookies: String) {
-        val active = profileManager.active()
-        if (active.isLocal) return
-        profileManager.saveCookiesFor(active.id, cookies)
-    }
 
     /**
      * Begin a session the user has just signed into.
@@ -146,6 +124,18 @@ class SessionManager(context: Context) {
     internal fun captureSession(): YouTubeSession? = profileManager.captureSession()
 
     /**
+     * [captureSession] for the profile music belongs to, which in video mode
+     * can be another one than is active ([ModeAccounts]).
+     */
+    internal fun captureMusicSession(): YouTubeSession? =
+        profileManager.captureSession(ModeAccounts.musicProfileId(appContext))
+
+    /** [currentSession] for a login from [captureMusicSession]. */
+    internal fun currentMusicSession(session: YouTubeSession): YouTubeSession? =
+        if (session.profileId != ModeAccounts.musicProfileId(appContext)) null
+        else profileManager.currentSession(session, requireActive = false)
+
+    /**
      * [session] refreshed to the cookies stored now, or null if that login is
      * over: the profile was removed, another one is active, or the user signed
      * in again. A cookie rotation is not the login ending.
@@ -169,26 +159,6 @@ class SessionManager(context: Context) {
     internal fun updateSessionIdentity(
         session: YouTubeSession, name: String? = null, avatarUrl: String? = null, datasyncId: String? = null,
     ) = profileManager.updateSessionIdentity(session, name, avatarUrl, datasyncId)
-
-    fun saveUserName(name: String) {
-        profileManager.updateIdentity(activeId(), name = name)
-    }
-
-    /**
-     * Record YouTube's own identifier for the account behind the active
-     * profile.
-     *
-     * Nothing wrote this until backups needed it, which meant
-     * [ProfileManager.addYouTubeProfile]'s dedupe by [Profile.datasyncId] had
-     * never once fired: signing back into an account already in the roster
-     * added a second identical row instead of repairing the first, and a
-     * restored backup could not tell that an account on the file was the one
-     * this device is already signed into.
-     */
-    fun saveDatasyncId(datasyncId: String) {
-        if (datasyncId.isBlank()) return
-        profileManager.updateIdentity(activeId(), datasyncId = datasyncId)
-    }
 
     fun getUserName(): String? = profileManager.active().name.takeIf { !profileManager.active().isLocal }
 

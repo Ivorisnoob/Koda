@@ -67,7 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.IncognitoMode
 import com.ivor.ivormusic.data.AccountSwitcher
 import com.ivor.ivormusic.data.Profile
@@ -146,7 +146,7 @@ fun AccountSwitcherSheet(
                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
             )
             Text(
-                text = stringResource(R.string.profiles_description),
+                text = stringResource(R.string.profiles_kept_apart),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, bottom = 16.dp)
@@ -217,6 +217,11 @@ fun AccountSwitcherSheet(
             Spacer(Modifier.height(16.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(12.dp))
+            com.ivor.ivormusic.ui.friends.FriendsEntryCard(
+                modifier = Modifier.padding(bottom = 8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                onOpen = onDismiss,
+            )
             IncognitoRow(
                 enabled = incognito,
                 onCheckedChange = { IncognitoMode.setEnabled(context, it) }

@@ -82,6 +82,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -582,17 +583,16 @@ fun ArtistScreen(
     // Koda Cloud's Send to device, once the artist's channel id is known.
     val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
     var sendingArtist by remember { mutableStateOf<String?>(null) }
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
+    fun artistItem(id: String) = com.ivor.ivormusic.cloud.CloudLive.SendItem(
+        kind = "artist",
+        youtubeId = id,
+        title = displayName,
+        artist = "",
+        artworkUrl = followArtist.thumbnailUrl,
+    )
     sendingArtist?.let { id ->
-        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(
-            com.ivor.ivormusic.cloud.CloudLive.SendItem(
-                kind = "artist",
-                youtubeId = id,
-                title = displayName,
-                artist = "",
-                artworkUrl = followArtist.thumbnailUrl,
-            ),
-            onDismiss = { sendingArtist = null },
-        )
+        com.ivor.ivormusic.ui.cloud.SendToDeviceSheet(artistItem(id), onDismiss = { sendingArtist = null })
     }
 
     val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -700,6 +700,26 @@ fun ArtistScreen(
                                         )
                                     }
                                     Spacer(Modifier.weight(1f))
+                                    // To a friend.
+                                    if (sendToFriend != null && channelId != null) {
+                                        FilledIconButton(
+                                            onClick = { sendToFriend(artistItem(channelId)) },
+                                            modifier = Modifier.size(48.dp),
+                                            shape = CircleShape,
+                                            colors = IconButtonDefaults.filledIconButtonColors(
+                                                containerColor = MaterialTheme.colorScheme
+                                                    .surfaceContainerHighest,
+                                                contentColor = MaterialTheme.colorScheme
+                                                    .onSurfaceVariant
+                                            )
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Group,
+                                                contentDescription = stringResource(R.string.friends_send_row),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
                                     // Koda Cloud: this artist, to play or open on
                                     // another of the profile's devices.
                                     if (canSendToDevice && channelId != null) {

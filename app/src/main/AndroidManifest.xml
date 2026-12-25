@@ -93,6 +93,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+            <!-- An invitation to be friends on Koda Cloud (koda-cloud://invite?...). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="koda-cloud" android:host="invite" />
+            </intent-filter>
+
             <!--
                 "Open with" for YouTube links. Paths are constrained to what
                 YouTubeLinkParser can act on - videos, playlists and the four

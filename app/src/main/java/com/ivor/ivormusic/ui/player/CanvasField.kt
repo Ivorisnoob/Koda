@@ -20,12 +20,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import com.ivor.ivormusic.data.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import coil3.request.allowHardware
 
 /**
  * The ground the Canvas cover stands on.
@@ -141,7 +142,7 @@ private suspend fun sampleFieldColors(context: android.content.Context, model: A
                 .allowHardware(false)
                 .build()
             val bitmap = (context.imageLoader.execute(request) as? SuccessResult)
-                ?.drawable?.let { (it as? android.graphics.drawable.BitmapDrawable)?.bitmap }
+                ?.image?.let { (it as? coil3.BitmapImage)?.bitmap }
                 ?: return@withContext null
             if (bitmap.width < 3 || bitmap.height < 3) return@withContext null
 

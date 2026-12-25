@@ -50,8 +50,15 @@ data class HomeNavigationCustomization(
     val tabLabels: NavTabLabels = NavTabLabels.AUTO,
     /** Whether the floating navigation bar slides away as a page scrolls. */
     val barHidesOnScroll: Boolean = true,
+    /**
+     * The floating bar and the music mini player as one shape (`HomeDock`).
+     * A beta feature, switched on from its own page and off until then.
+     */
+    val joinsMiniPlayer: Boolean = false,
     /** The greeting beside the profile picture on the Home top bar. */
     val showGreeting: Boolean = true,
+    /** The song names circling the Your Mix covers on Classic Home. */
+    val mixNames: Boolean = true,
     /**
      * Keep the downloads button on the Home top bar. Off, it appears only
      * while something is downloading.

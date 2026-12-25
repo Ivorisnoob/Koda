@@ -94,13 +94,26 @@ class BackupRepository(context: Context) {
          */
         private val PREFERENCE_FILES = listOf(
             "ivor_music_theme_prefs",   // every setting, palette and player style
-            "saved_playlists",          // playlists kept as references, both modes
-            "hidden_playlists",         // playlists the user told Koda not to show
-            "playlist_modes",           // playlists kept to music or video mode
             "ivor_track_loudness",      // measured per-track gain
             "koda_icon_styles",         // icon looks the user mixed themselves
             "koda_player_layouts"       // custom player layouts (PlayerLayoutStore)
         )
+
+        /**
+         * Playlists are per profile (#415). The active profile's keep the
+         * names every backup has used for the device's one set, so an older
+         * Koda still restores them; every other profile's go beside them under
+         * names it passes over: `saved_playlists@<id>` among the preferences
+         * and `profiles/<id>/playlists/` among the files. Its settings, when
+         * profiles keep their own, are `ivor_music_theme_prefs@<id>`.
+         *
+         * [PER_PROFILE] marks a backup that has the split. One without it is
+         * from before, and its playlists go to every profile, as the upgrade
+         * itself did.
+         */
+        private const val PER_PROFILE = "per_profile"
+        private const val KEY_PLAYLISTS_SPLIT = "playlists"
+        private fun named(file: String, profileId: String) = "$file@$profileId"
 
         /**
          * Keys skipped inside an otherwise-copied preference file.
@@ -116,7 +129,8 @@ class BackupRepository(context: Context) {
                 "last_song_artist",
                 "last_song_album",
                 "last_song_artwork",
-                "last_song_duration"
+                "last_song_duration",
+                ProfileSettings.LIVE
             )
         )
 
@@ -128,9 +142,14 @@ class BackupRepository(context: Context) {
          * nothing to regenerate it from.
          */
         private val BACKED_UP_DIRECTORIES = listOf(
-            "playlists",        // local music playlists, songs embedded
-            "playlist_covers",  // generated and chosen artwork
-            "video_playlists"   // local video playlists, videos embedded
+            "playlist_covers",    // generated and chosen artwork
+            "player_backgrounds"  // photos behind custom player layouts (LayoutPhotos)
+        )
+
+        /** Like [BACKED_UP_DIRECTORIES], for each profile. */
+        private val PROFILE_DIRECTORIES = listOf(
+            ProfilePlaylists.DIR_PLAYLISTS,        // local music playlists, songs embedded
+            ProfilePlaylists.DIR_VIDEO_PLAYLISTS   // local video playlists, videos embedded
         )
 
         /**
@@ -203,11 +222,12 @@ class BackupRepository(context: Context) {
 
     /** Everything this install would put in a backup. */
     suspend fun collect(): BackupSnapshot = withContext(Dispatchers.IO) {
-        val preferences = collectPreferences()
         val profileManager = ProfileManager(appContext)
         val profiles = profileManager.profiles.value
+        val activeId = profileManager.active().id
+        val preferences = collectPreferences() + collectProfilePreferences(profiles, activeId)
         val profileData = collectProfileData(profiles)
-        val files = collectFiles()
+        val files = collectFiles() + collectProfileFiles(profiles, activeId)
 
         BackupSnapshot(
             manifest = BackupManifest(
@@ -259,6 +279,47 @@ class BackupRepository(context: Context) {
             null
         }
     }
+
+    /** Each profile's playlists and settings kept in preference files; see [PER_PROFILE]. */
+    private fun collectProfilePreferences(
+        profiles: List<Profile>,
+        activeId: String
+    ): Map<String, Map<String, PreferenceValue>> = buildMap {
+        fun values(all: Map<String, *>) =
+            all.mapNotNull { (key, value) -> PreferenceValue.of(value)?.let { key to it } }.toMap()
+
+        for (profile in profiles) {
+            for ((file, key) in ProfilePlaylists.PREFERENCES) {
+                val value = appContext.getSharedPreferences(file, Context.MODE_PRIVATE)
+                    .getString(ProfilePlaylists.key(appContext, key, profile.id), null) ?: continue
+                put(if (profile.id == activeId) file else named(file, profile.id), mapOf(key to PreferenceValue.Text(value)))
+            }
+            // The active profile's settings are the ones in use, already in.
+            if (profile.id == activeId) continue
+            values(ProfileSettings.snapshot(appContext, profile.id).all).takeIf { it.isNotEmpty() }
+                ?.let { put(named(ThemePreferences.PREFS_NAME, profile.id), it) }
+        }
+        for (file in listOf(ProfileSettings.STATE_PREFS, ModeAccounts.PREFS_NAME)) {
+            values(appContext.getSharedPreferences(file, Context.MODE_PRIVATE).all).takeIf { it.isNotEmpty() }
+                ?.let { put(file, it) }
+        }
+        put(PER_PROFILE, mapOf(KEY_PLAYLISTS_SPLIT to PreferenceValue.Flag(true)))
+    }
+
+    private fun collectProfileFiles(profiles: List<Profile>, activeId: String): List<BackupFile> =
+        profiles.flatMap { profile ->
+            PROFILE_DIRECTORIES.flatMap { base ->
+                val prefix = if (profile.id == activeId) base
+                    else "${ProfilePlaylists.PROFILES_DIR}/${ProfileManager.safeFileId(profile.id)}/$base"
+                ProfilePlaylists.dir(appContext, base, profile.id).listFiles().orEmpty()
+                    .filter { it.isFile }
+                    .mapNotNull { file ->
+                        runCatching { BackupFile("$prefix/${file.name}", file.readBytes()) }
+                            .onFailure { KLog.w(TAG, "Skipped ${file.name}", it) }
+                            .getOrNull()
+                    }
+            }
+        }
 
     private fun collectPreferences(): Map<String, Map<String, PreferenceValue>> =
         PREFERENCE_FILES.associateWith { fileName ->
@@ -385,11 +446,11 @@ class BackupRepository(context: Context) {
         } ?: 0
 
         return mapOf(
-            COUNT_PLAYLISTS to files.count { it.path.startsWith("playlists/") },
-            COUNT_VIDEO_PLAYLISTS to files.count { it.path.startsWith("video_playlists/") },
-            COUNT_SAVED_PLAYLISTS to arrayLength(
-                (preferences["saved_playlists"]?.get("playlists") as? PreferenceValue.Text)?.value
-            ),
+            COUNT_PLAYLISTS to files.count { it.path.startsWith("playlists/") || "/playlists/" in it.path },
+            COUNT_VIDEO_PLAYLISTS to files.count { it.path.startsWith("video_playlists/") || "/video_playlists/" in it.path },
+            COUNT_SAVED_PLAYLISTS to preferences
+                .filterKeys { it == "saved_playlists" || it.startsWith("saved_playlists@") }
+                .values.sumOf { arrayLength((it["playlists"] as? PreferenceValue.Text)?.value) },
             // Summed across profiles, like watch history below: both moved
             // into the per-profile section in format 2.
             COUNT_LIKED_SONGS to profileData.values.sumOf { it.likedSongIds?.size ?: 0 },
@@ -437,6 +498,8 @@ class BackupRepository(context: Context) {
             restorePreferences(snapshot)
             restoreProfileData(snapshot, profileMap)
             restoreFiles(snapshot)
+            restoreProfilePlaylists(snapshot, profileMap)
+            restoreProfileSettings(snapshot, profileMap)
             // The restored roster can land the app on a different identity to
             // the one it was on a moment ago, and visitorData is the anti-bot
             // token that identity was minted under. AccountSwitcher already
@@ -544,20 +607,107 @@ class BackupRepository(context: Context) {
         for (fileName in PREFERENCE_FILES) {
             val prefs = appContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
             val editor = prefs.edit().clear()
-            snapshot.preferences[fileName]?.forEach { (key, value) ->
-                when (value) {
-                    is PreferenceValue.Text -> editor.putString(key, value.value)
-                    is PreferenceValue.Integer -> editor.putInt(key, value.value)
-                    is PreferenceValue.LongNumber -> editor.putLong(key, value.value)
-                    is PreferenceValue.FloatNumber -> editor.putFloat(key, value.value)
-                    is PreferenceValue.Flag -> editor.putBoolean(key, value.value)
-                    is PreferenceValue.StringSet -> editor.putStringSet(key, value.value)
-                }
-            }
+            editor.putAll(snapshot.preferences[fileName])
             // commit, not apply: the process is about to be killed, and an
             // apply() still queued when it dies takes the restore with it.
             editor.commit()
         }
+    }
+
+    private fun android.content.SharedPreferences.Editor.putAll(values: Map<String, PreferenceValue>?) {
+        values?.forEach { (key, value) ->
+            when (value) {
+                is PreferenceValue.Text -> putString(key, value.value)
+                is PreferenceValue.Integer -> putInt(key, value.value)
+                is PreferenceValue.LongNumber -> putLong(key, value.value)
+                is PreferenceValue.FloatNumber -> putFloat(key, value.value)
+                is PreferenceValue.Flag -> putBoolean(key, value.value)
+                is PreferenceValue.StringSet -> putStringSet(key, value.value)
+            }
+        }
+    }
+
+    /**
+     * Each profile's playlists, replacing every profile's here. The plain
+     * names are the profile the restore lands on; a backup from before
+     * playlists were per profile gives every profile it restores a copy.
+     */
+    private fun restoreProfilePlaylists(snapshot: BackupSnapshot, profileMap: Map<String, String>) {
+        val landedOn = ProfileManager.requireActiveProfileId(appContext)
+        val split = PER_PROFILE in snapshot.preferences
+        // Local profile to the backup profile its playlists come from, or
+        // null for the plain names.
+        val sources = HashMap<String, String?>()
+        profileMap.forEach { (backupId, localId) -> sources[localId] = backupId.takeIf { split } }
+        sources[landedOn] = null
+
+        val editors = ProfilePlaylists.PREFERENCES.keys.associateWith {
+            appContext.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear()
+        }
+        // Settled first: finding a folder would otherwise start the split.
+        ProfilePlaylists.markSplit(appContext)
+        PROFILE_DIRECTORIES.forEach { File(filesDir, it).deleteRecursively() }
+        File(filesDir, ProfilePlaylists.PROFILES_DIR).deleteRecursively()
+
+        for ((localId, backupId) in sources) {
+            for ((file, key) in ProfilePlaylists.PREFERENCES) {
+                val stored = snapshot.preferences[if (backupId == null) file else named(file, backupId)]
+                (stored?.get(key) as? PreferenceValue.Text)?.let {
+                    editors.getValue(file).putString(ProfilePlaylists.key(appContext, key, localId), it.value)
+                }
+            }
+            for (base in PROFILE_DIRECTORIES) {
+                val prefix = if (backupId == null) "$base/"
+                    else "${ProfilePlaylists.PROFILES_DIR}/${ProfileManager.safeFileId(backupId)}/$base/"
+                val dir = ProfilePlaylists.dir(appContext, base, localId)
+                for (file in snapshot.files) {
+                    val name = file.path.removePrefix(prefix)
+                    // One name and nothing more: no entry leaves the folder.
+                    if (name == file.path || name.isBlank() || '/' in name || '\\' in name) continue
+                    runCatching {
+                        dir.mkdirs()
+                        File(dir, name).writeBytes(
+                            if (base == ProfilePlaylists.DIR_PLAYLISTS) rehomeCoverPath(file.bytes) else file.bytes
+                        )
+                    }.onFailure { KLog.w(TAG, "Could not write ${file.path}", it) }
+                }
+            }
+        }
+        editors.values.forEach { it.commit() }
+    }
+
+    /**
+     * Profiles' own settings, and which profile is for music and which for
+     * videos. The settings in use were restored with the other preferences
+     * and are the landing profile's.
+     */
+    private fun restoreProfileSettings(snapshot: BackupSnapshot, profileMap: Map<String, String>) {
+        val landedOn = ProfileManager.requireActiveProfileId(appContext)
+        for (profile in ProfileManager(appContext).profiles.value) {
+            ProfileSettings.snapshot(appContext, profile.id).edit().clear().commit()
+        }
+        for ((backupId, localId) in profileMap) {
+            if (localId == landedOn) continue
+            snapshot.preferences[named(ThemePreferences.PREFS_NAME, backupId)]?.let {
+                ProfileSettings.snapshot(appContext, localId).edit().apply { putAll(it) }.commit()
+            }
+        }
+        appContext.getSharedPreferences(ThemePreferences.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(ProfileSettings.LIVE, landedOn).commit()
+        appContext.getSharedPreferences(ProfileSettings.STATE_PREFS, Context.MODE_PRIVATE)
+            .edit().clear().apply { putAll(snapshot.preferences[ProfileSettings.STATE_PREFS]) }.commit()
+
+        val modes = snapshot.preferences[ModeAccounts.PREFS_NAME].orEmpty()
+        fun local(key: String) = (modes[key] as? PreferenceValue.Text)?.value?.let { profileMap[it] }
+        val music = local(ModeAccounts.KEY_MUSIC)
+        val video = local(ModeAccounts.KEY_VIDEO)
+        val editor = appContext.getSharedPreferences(ModeAccounts.PREFS_NAME, Context.MODE_PRIVATE).edit().clear()
+        if (modes[ModeAccounts.KEY_ENABLED] == PreferenceValue.Flag(true) && music != null && video != null) {
+            editor.putBoolean(ModeAccounts.KEY_ENABLED, true)
+                .putString(ModeAccounts.KEY_MUSIC, music)
+                .putString(ModeAccounts.KEY_VIDEO, video)
+        }
+        editor.commit()
     }
 
     /**
@@ -725,11 +875,7 @@ class BackupRepository(context: Context) {
             }
             runCatching {
                 target.parentFile?.mkdirs()
-                if (file.path.startsWith("playlists/")) {
-                    target.writeBytes(rehomeCoverPath(file.bytes))
-                } else {
-                    target.writeBytes(file.bytes)
-                }
+                target.writeBytes(file.bytes)
             }.onFailure { KLog.w(TAG, "Could not write ${file.path}", it) }
         }
     }

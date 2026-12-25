@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +78,7 @@ import com.ivor.ivormusic.ui.home.HomeViewModel
 import com.ivor.ivormusic.util.rememberKodaHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ivor.ivormusic.ui.components.CatMood
 
 /**
  * "Add songs" from the playlist page's app bar: pick from what is already to
@@ -343,7 +343,7 @@ fun PlaylistAddSongsScreen(
 
                 deviceMatches.isEmpty() && onlineResults.isEmpty() -> item(key = "no_results") {
                     EmptyLibraryState(
-                        icon = Icons.Rounded.SearchOff,
+                        cat = CatMood.Puzzled,
                         title = stringResource(R.string.addsongs_no_results, searchedQuery),
                         subtitle = ""
                     )

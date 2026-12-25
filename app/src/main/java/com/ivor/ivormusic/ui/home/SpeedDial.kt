@@ -26,7 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.PlayHistoryEntry
 import com.ivor.ivormusic.data.Song
@@ -68,6 +68,9 @@ internal fun speedDialFrom(
 
 /** Three rows of three, as YouTube Music lays it out. */
 internal const val SPEED_DIAL_SIZE = 9
+
+/** How many a history shelf's own page lists (HomeShelfScreen). */
+internal const val SHELF_PAGE_ITEMS = 100
 
 /** Fewer than this and the section is left out rather than drawn half empty. */
 internal const val SPEED_DIAL_MIN = 3

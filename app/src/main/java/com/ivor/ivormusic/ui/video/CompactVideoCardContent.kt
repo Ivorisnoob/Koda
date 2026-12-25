@@ -35,7 +35,7 @@ internal fun CompactVideoCardContent(
             modifier = Modifier
                 .weight(0.36f)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
         ) {
             VideoThumbnail(video = video, modifier = Modifier.fillMaxSize())
             com.ivor.ivormusic.ui.components.NowPlayingMark(

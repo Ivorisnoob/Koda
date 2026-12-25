@@ -44,7 +44,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkAdded
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
@@ -54,6 +53,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -129,6 +129,7 @@ import com.ivor.ivormusic.ui.library.playlistRaisedSurface
 import com.ivor.ivormusic.ui.player.rememberArtworkColorScheme
 import com.ivor.ivormusic.ui.theme.MontserratFamily
 import kotlinx.coroutines.launch
+import com.ivor.ivormusic.ui.components.CatMood
 
 /**
  * Playlist contents page for video mode: the Library tab drill-in, video-mode
@@ -223,6 +224,7 @@ fun VideoPlaylistDetail(
     // /browse/ address - a playlist URL built from a browse id is dead.
     val isShareable = !isLocal && !isMusicModePlaylist &&
         playlist.playlistId != "WL" && playlist.playlistId != "LL"
+    val sendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend()
     // A device playlist is the user's own list, so it gets the tools music's
     // local playlists have (feedback, September 2026): rename, sort, drag to
     // rearrange, export, delete. Import lives on the Library's playlist list.
@@ -537,7 +539,7 @@ fun VideoPlaylistDetail(
                         // request is a fetch problem, not an empty playlist, so
                         // this state offers the recovery instead of dead-ending.
                         EmptyLibraryState(
-                            icon = Icons.Rounded.CloudOff,
+                            cat = CatMood.Puzzled,
                             title = stringResource(R.string.vpl_load_failed_title),
                             subtitle = stringResource(R.string.vpl_load_failed_body),
                             action = {
@@ -550,7 +552,6 @@ fun VideoPlaylistDetail(
 
                     videos.isEmpty() && !pageState.hasMore -> item(key = "playlist_empty") {
                         EmptyLibraryState(
-                            icon = Icons.Rounded.VideoLibrary,
                             title = stringResource(R.string.vl_no_videos),
                             subtitle = stringResource(R.string.vpl_empty_body)
                         )
@@ -753,6 +754,26 @@ fun VideoPlaylistDetail(
                                         onClick = { showLocalMenu = false; confirmDelete = true }
                                     )
                                 }
+                            }
+                        }
+                        if (isShareable && sendToFriend != null) {
+                            IconButton(onClick = {
+                                val album = playlist.playlistId.startsWith("MPRE")
+                                sendToFriend(
+                                    com.ivor.ivormusic.cloud.CloudLive.SendItem(
+                                        kind = if (album) "album" else "playlist",
+                                        youtubeId = playlist.playlistId.removePrefix("VL"),
+                                        title = playlist.title,
+                                        artist = "",
+                                        artworkUrl = playlist.thumbnailUrl,
+                                    )
+                                )
+                            }) {
+                                Icon(
+                                    Icons.Rounded.Group,
+                                    contentDescription = stringResource(R.string.friends_send_row),
+                                    tint = playlistOnGround()
+                                )
                             }
                         }
                         if (isShareable) {

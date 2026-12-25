@@ -67,6 +67,7 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.ivor.ivormusic.cloud.CloudRoom
 import java.util.concurrent.ConcurrentHashMap
 
 @UnstableApi
@@ -144,7 +145,6 @@ class MusicService : MediaLibraryService() {
             resolveScope = resolveScope,
             youtube = { youtubeRepository },
             downloadedSongs = { downloadRepository.downloadedSongs.value },
-            cacheEnabled = { isCacheEnabled },
             cachedSong = { browseTree.cachedSong(it) },
             lossless = losslessStreams,
         )
@@ -181,6 +181,22 @@ class MusicService : MediaLibraryService() {
             forgetWarmed = { streamWarmer.clear() },
             announce = ::announcePlaybackFailure,
             losslessFailed = { losslessStreams.playbackFailed(it) },
+            held = { CloudRoom.couldNotPlay(roomPlayback, it.mediaId) },
+        )
+    }
+
+    /** This player in a room with friends; see [RoomPlayback]. */
+    private val roomPlayback by lazy {
+        RoomPlayback(
+            player = { player },
+            setSpeed = { engine.setBaseSpeed(it) },
+            listenersSpeed = { playbackSpeed },
+            settle = {
+                engine.cancelTransition()
+                automaticCrossfades.forgetAttempt()
+            },
+            skip = { forward -> requestManualSkip(forward = forward) },
+            keepOrder = { player.occurrenceKeys().let { queueShuffle.adopt(it, it) } },
         )
     }
 
@@ -211,7 +227,7 @@ class MusicService : MediaLibraryService() {
 
     /** See [HeadsetButtonHandler]. */
     private val headsetButtons by lazy {
-        HeadsetButtonHandler(serviceScope) { forward, restartCurrent ->
+        HeadsetButtonHandler(serviceScope, taken = { plays -> roomTakes(plays) }) { forward, restartCurrent ->
             requestManualSkip(forward = forward, restartCurrentOnPrevious = restartCurrent)
         }
     }
@@ -241,8 +257,9 @@ class MusicService : MediaLibraryService() {
             analyses = { mixAnalysisStore },
             settings = {
                 AutomaticCrossfades.Settings(
-                    crossfade = isCrossfadeEnabled,
-                    autoMix = isAutoMixEnabled,
+                    // In a room one song ends where the next begins, or no two phones agree.
+                    crossfade = isCrossfadeEnabled && !CloudRoom.isInRoom,
+                    autoMix = isAutoMixEnabled && !CloudRoom.isInRoom,
                     crossfadeDurationMs = crossfadeDurationMs,
                     playbackSpeed = playbackSpeed,
                     stopAtEndOfSong = sleepTimer.endOfTrack,
@@ -317,7 +334,7 @@ class MusicService : MediaLibraryService() {
     /** What Koda Cloud's live connection reads and drives while this service runs. */
     private val livePlayback = object : com.ivor.ivormusic.cloud.LivePlayback {
         override val player: Player get() = this@MusicService.player
-        override val rate: Float get() = playbackSpeed
+        override val rate: Float get() = if (CloudRoom.isInRoom) 1f else playbackSpeed
         override fun skip(forward: Boolean) = requestManualSkip(forward = forward)
         override fun unshuffledOrder(): List<String>? = queueShuffle.unshuffledOrder()
 
@@ -366,7 +383,6 @@ class MusicService : MediaLibraryService() {
          * rather than re-hearing yesterday's first half. [judgement]
          */
         private const val RECENT_PLAY_WINDOW_MS = 3L * 24 * 60 * 60 * 1000
-        private const val PREFETCH_AHEAD_COUNT = 3
 
         private const val PLACEHOLDER_PREFIX = MusicStreamResolver.PLACEHOLDER_PREFIX
         private const val CACHED_PREFIX = MusicStreamResolver.CACHED_PREFIX
@@ -512,6 +528,7 @@ class MusicService : MediaLibraryService() {
 
         // 8. Koda Cloud's other devices see what plays here, and can control it.
         com.ivor.ivormusic.cloud.CloudLive.attach(livePlayback)
+        CloudRoom.attach(roomPlayback)
     }
 
     /**
@@ -569,7 +586,8 @@ class MusicService : MediaLibraryService() {
      *
      * Music that is meant to be playing keeps playing - swiping away the screen
      * is not a request to stop the music, and every other player treats it
-     * that way. Only an idle service stops, which is also the one case the old
+     * that way, unless the listener chose otherwise in Settings, Playback.
+     * Without that choice only an idle service stops, which is also the one case the old
      * reason for always stopping applied to: a paused foreground notification
      * cannot be swiped away by the user.
      *
@@ -584,11 +602,12 @@ class MusicService : MediaLibraryService() {
             current.mediaItemCount > 0 &&
             current.playbackState != Player.STATE_ENDED &&
             current.playbackState != Player.STATE_IDLE
-        if (!meantToPlay) pauseAllPlayersAndStopSelf()
+        if (!meantToPlay || themePreferences.isStopWhenCleared()) pauseAllPlayersAndStopSelf()
     }
 
     override fun onDestroy() {
         KLog.i(TAG, "MusicService Destroying...")
+        CloudRoom.detach(roomPlayback)
         com.ivor.ivormusic.cloud.CloudLive.detach(livePlayback)
         // The widgets keep the track but must not keep claiming it is playing:
         // they render from a stored snapshot with no session of their own, so
@@ -780,27 +799,31 @@ class MusicService : MediaLibraryService() {
         // AUDIOFOCUS_LOSS and pause itself - which during a crossfade is the
         // outgoing track dying exactly when the incoming one starts. Focus is
         // owned by [audioFocus] instead.
+        EqualizerControl.start(this)
         val buildPlayer: () -> ExoPlayer = {
             val transitionFilter = TransitionFilterAudioProcessor()
             // After the filter, so the strip shows what is actually heard
             // during an overlap. This is why the visualizer needs no
             // permission: the PCM is already ours on its way to the sink.
             val visualizerTap = VisualizerAudioProcessor()
+            // After the tap: the waveform and the quality check measure the
+            // recording, not the listener's taste.
+            val equalizer = EqualizerAudioProcessor { EqualizerControl.music }
             val renderersFactory = object : DefaultRenderersFactory(this) {
                 override fun buildAudioSink(
                     context: android.content.Context,
                     enableFloatOutput: Boolean,
                     enableAudioTrackPlaybackParams: Boolean,
-                ): AudioSink = DefaultAudioSink.Builder(context)
+                ): AudioSink = SpectrumAudioSink(DefaultAudioSink.Builder(context)
                     // Koda's own chain, for its tempo change: a stretcher
                     // made for music does the small corrections AutoMix
                     // asks for, in place of the speech-tuned default.
                     .setAudioProcessorChain(
-                        MusicAudioProcessorChain(arrayOf(transitionFilter, visualizerTap))
+                        MusicAudioProcessorChain(arrayOf(transitionFilter, visualizerTap, equalizer))
                     )
                     .setEnableFloatOutput(false)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .build()
+                    .build())
             }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             ExoPlayer.Builder(this)
                 .setRenderersFactory(renderersFactory)
@@ -1149,6 +1172,13 @@ class MusicService : MediaLibraryService() {
                 // old fade clock is just as stale as a different-song jump.
                 engine.cancelTransition()
                 automaticCrossfades.forgetAttempt()
+                // The notification's own scrubber, which says where only once
+                // it has moved: the room goes there too.
+                if (!roomPlayback.isDriving && CloudRoom.isFollowing(video = false) &&
+                    oldPosition.mediaItemIndex == newPosition.mediaItemIndex
+                ) {
+                    CloudRoom.takes(CloudRoom.Ask.Seek(newPosition.positionMs), video = false)
+                }
             }
         }
 
@@ -1165,7 +1195,7 @@ class MusicService : MediaLibraryService() {
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             automaticCrossfades.forgetAttempt()
-            themePreferences.setPlaybackShuffle(shuffleModeEnabled)
+            if (!roomPlayback.isFollowing) themePreferences.setPlaybackShuffle(shuffleModeEnabled)
             engine.setShuffleMode(shuffleModeEnabled)
             val keys = player.occurrenceKeys()
             when {
@@ -1182,7 +1212,7 @@ class MusicService : MediaLibraryService() {
         override fun onRepeatModeChanged(repeatMode: Int) {
             automaticCrossfades.forgetAttempt()
             playbackRepeatMode = repeatMode
-            themePreferences.setPlaybackRepeatMode(repeatMode)
+            if (!roomPlayback.isFollowing) themePreferences.setPlaybackRepeatMode(repeatMode)
             engine.setRepeatMode(repeatMode)
             refreshMediaButtons()
         }
@@ -1194,6 +1224,7 @@ class MusicService : MediaLibraryService() {
             }
             automaticCrossfades.forgetAttempt()
             refreshMediaButtons()
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) CloudRoom.wentOn(roomPlayback)
             // Arriving at a song - an advance, a skip, a seek back to it - gives
             // it a fresh recovery allowance. Not a playlist change: that is also
             // what replacing a failed song's source reports, and resetting there
@@ -1325,6 +1356,7 @@ class MusicService : MediaLibraryService() {
                 )
             ) {
                 com.ivor.ivormusic.cloud.CloudLive.playerChanged()
+                CloudRoom.playerChanged(roomPlayback)
             }
         }
 
@@ -1353,6 +1385,15 @@ class MusicService : MediaLibraryService() {
             if (!playWhenReady && !audioFocus.isPausedByFocusLoss) {
                 audioFocus.abandon()
             }
+            CloudRoom.playWhenReadyChanged(
+                roomPlayback,
+                playWhenReady,
+                why = when {
+                    audioFocus.isPausedByFocusLoss -> CloudRoom.Held.INTERRUPTED
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> CloudRoom.Held.HEADPHONES
+                    else -> CloudRoom.Held.PAUSED
+                },
+            )
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1427,6 +1468,16 @@ class MusicService : MediaLibraryService() {
     // --- Logic 2: Robust Prefetching ---
 
     private fun prefetchUpcomingSongs() {
+        val ahead = com.ivor.ivormusic.data.CacheChoices.read(this).preloadSongs
+        player.currentMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { index ->
+            // One more than is prepared, so AutoMix's next song is always covered.
+            val coming = (index + 1..index + ahead + 1).toMutableSet().apply { add(player.nextMediaItemIndex) }
+            CacheManager.nowPlaying(
+                this,
+                player.currentMediaItem?.mediaId,
+                coming.filter { it in 0 until player.mediaItemCount }.map { player.getMediaItemAt(it).mediaId },
+            )
+        }
         if (!ThemePreferences.isPlaybackPreloadEnabled(this)) return
         // Up to three full resolutions for songs not yet reached, each of which
         // the bot check would refuse the same way. The song the user is on
@@ -1443,13 +1494,13 @@ class MusicService : MediaLibraryService() {
         player.getNextMediaItemIndex()
             .takeIf { it != C.INDEX_UNSET }
             ?.let(targetIndices::add)
-        for (i in 1..PREFETCH_AHEAD_COUNT) {
+        for (i in 1..ahead) {
             val targetIndex = currentIndex + i
             if (targetIndex >= player.mediaItemCount) break
             targetIndices.add(targetIndex)
         }
 
-        targetIndices.take(PREFETCH_AHEAD_COUNT).forEachIndexed { offset, targetIndex ->
+        targetIndices.take(ahead).forEachIndexed { offset, targetIndex ->
             val item = player.getMediaItemAt(targetIndex)
             val uri = item.localConfiguration?.uri
 
@@ -1661,7 +1712,9 @@ class MusicService : MediaLibraryService() {
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             CMD_SKIP_TO_INDEX -> {
-                requestManualTransition(args.getInt(ARG_SKIP_INDEX, C.INDEX_UNSET))
+                val index = args.getInt(ARG_SKIP_INDEX, C.INDEX_UNSET)
+                val row = index.takeIf { it in 0 until player.mediaItemCount }?.let { player.getMediaItemAt(it).queueItemId }
+                if (row == null || !CloudRoom.takes(CloudRoom.Ask.SkipTo(row), video = false)) requestManualTransition(index)
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             CMD_CYCLE_REPEAT -> {
@@ -1723,7 +1776,7 @@ class MusicService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
             playerCommand: Int,
-        ): Int = when (playerCommand) {
+        ): Int = if (roomTakesCommand(playerCommand)) SessionResult.RESULT_ERROR_NOT_SUPPORTED else when (playerCommand) {
             Player.COMMAND_SEEK_TO_NEXT,
             Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
                 requestManualSkip(forward = true)
@@ -1842,7 +1895,8 @@ class MusicService : MediaLibraryService() {
             ThemePreferences.MAX_PLAYBACK_SPEED,
         )
         playbackSpeed = bounded
-        if (::engine.isInitialized) engine.setBaseSpeed(bounded)
+        // A room plays at one speed; this one is kept for after it.
+        if (::engine.isInitialized && !CloudRoom.isInRoom) engine.setBaseSpeed(bounded)
         if (persist) themePreferences.setPlaybackSpeed(bounded)
         publishSessionState()
     }
@@ -2037,7 +2091,38 @@ class MusicService : MediaLibraryService() {
         forward: Boolean,
         restartCurrentOnPrevious: Boolean = true,
     ) {
+        if (CloudRoom.takes(if (forward) CloudRoom.Ask.Next else CloudRoom.Ask.Previous, video = false)) return
         player.manualSkipTarget(forward, restartCurrentOnPrevious)?.let(::requestManualTransition)
+    }
+
+    /** Play or pause pressed outside the app's own screens, for a room to take; see [CloudRoom.takes]. */
+    private fun roomTakes(plays: Boolean): Boolean =
+        CloudRoom.takes(if (plays) CloudRoom.Ask.Play else CloudRoom.Ask.Pause, video = false)
+
+    /**
+     * Whether a room this device follows deals with a controller's command
+     * itself: the notification's, a headset's, a widget's. Skips are asked in
+     * [requestManualSkip], and where a seek goes is only known once it is made.
+     */
+    private fun roomTakesCommand(command: Int): Boolean {
+        if (!CloudRoom.isFollowing(video = false)) return false
+        return when (command) {
+            Player.COMMAND_PLAY_PAUSE -> roomTakes(plays = !player.playWhenReady)
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+            Player.COMMAND_SEEK_BACK,
+            Player.COMMAND_SEEK_FORWARD -> CloudRoom.refusesSeek()
+            Player.COMMAND_SET_SHUFFLE_MODE,
+            Player.COMMAND_SET_REPEAT_MODE,
+            Player.COMMAND_SET_SPEED_AND_PITCH -> true
+            Player.COMMAND_SET_MEDIA_ITEM,
+            Player.COMMAND_CHANGE_MEDIA_ITEMS -> {
+                // Something else to play, from a car or a voice request: they are out of the room.
+                CloudRoom.playedSomethingElse()
+                false
+            }
+            else -> false
+        }
     }
 
     /**
