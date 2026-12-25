@@ -131,6 +131,10 @@ object CloudRoom {
         /** A button that is only the host's was pressed. */
         data class HostOnly(val host: String) : Note
         data class Ended(val title: String, val lost: Boolean) : Note
+        /** This device asked to come in, and there is no space. */
+        data object Full : Note
+        /** To the host: someone else did. */
+        data class TurnedAway(val name: String) : Note
         data class NowHosting(val title: String) : Note
         data class Added(val title: String) : Note
     }
@@ -418,10 +422,12 @@ object CloudRoom {
                     Reaction(++reactionIds, event.text("from").orEmpty(), event.text("emoji") ?: return@launch, isMine = false),
                 )
                 "room_host" -> if (event.fields.optBoolean("hosting")) _notes.emit(Note.NowHosting(room?.title.orEmpty()))
-                "room_ended" -> {
-                    val reason = event.text("reason")
-                    if (reason != "left") _notes.emit(Note.Ended(lastTitle, lost = reason == "lost"))
+                "room_ended" -> when (val reason = event.text("reason")) {
+                    "left" -> Unit
+                    "full" -> _notes.emit(Note.Full)
+                    else -> _notes.emit(Note.Ended(lastTitle, lost = reason == "lost"))
                 }
+                "room_full" -> _notes.emit(Note.TurnedAway(event.text("name").orEmpty()))
             }
             room?.title?.takeIf { it.isNotBlank() }?.let { lastTitle = it }
         }

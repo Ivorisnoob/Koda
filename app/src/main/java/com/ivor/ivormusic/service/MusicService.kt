@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -225,6 +226,12 @@ class MusicService : MediaLibraryService() {
         )
     }
 
+    /**
+     * When a controller (the notification, a headset, a car) last asked for a
+     * seek a room may have to follow; 0 once that seek was made.
+     */
+    private var controllerSeekAtMs = 0L
+
     /** See [HeadsetButtonHandler]. */
     private val headsetButtons by lazy {
         HeadsetButtonHandler(serviceScope, taken = { plays -> roomTakes(plays) }) { forward, restartCurrent ->
@@ -383,6 +390,9 @@ class MusicService : MediaLibraryService() {
          * rather than re-hearing yesterday's first half. [judgement]
          */
         private const val RECENT_PLAY_WINDOW_MS = 3L * 24 * 60 * 60 * 1000
+
+        /** A controller's seek is made at once; one that moved nothing is forgotten after this. */
+        private const val CONTROLLER_SEEK_MS = 1_000L
 
         private const val PLACEHOLDER_PREFIX = MusicStreamResolver.PLACEHOLDER_PREFIX
         private const val CACHED_PREFIX = MusicStreamResolver.CACHED_PREFIX
@@ -1173,9 +1183,16 @@ class MusicService : MediaLibraryService() {
                 engine.cancelTransition()
                 automaticCrossfades.forgetAttempt()
                 // The notification's own scrubber, which says where only once
-                // it has moved: the room goes there too.
-                if (!roomPlayback.isDriving && CloudRoom.isFollowing(video = false) &&
-                    oldPosition.mediaItemIndex == newPosition.mediaItemIndex
+                // it has moved: the room goes there too. Only for a seek a
+                // controller asked for, and once: the player seeks by itself as
+                // well (a resolved stream put in place, the room's own word),
+                // and taking one of those for the listener's had the room seek
+                // this player again, which was taken for the listener's, until
+                // the app froze.
+                val asked = controllerSeekAtMs
+                controllerSeekAtMs = 0L
+                if (asked > 0L && SystemClock.elapsedRealtime() - asked < CONTROLLER_SEEK_MS &&
+                    CloudRoom.isFollowing(video = false) && oldPosition.mediaItemIndex == newPosition.mediaItemIndex
                 ) {
                     CloudRoom.takes(CloudRoom.Ask.Seek(newPosition.positionMs), video = false)
                 }
@@ -2111,7 +2128,9 @@ class MusicService : MediaLibraryService() {
             Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
             Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
             Player.COMMAND_SEEK_BACK,
-            Player.COMMAND_SEEK_FORWARD -> CloudRoom.refusesSeek()
+            Player.COMMAND_SEEK_FORWARD -> CloudRoom.refusesSeek().also { isRefused ->
+                if (!isRefused) controllerSeekAtMs = SystemClock.elapsedRealtime()
+            }
             Player.COMMAND_SET_SHUFFLE_MODE,
             Player.COMMAND_SET_REPEAT_MODE,
             Player.COMMAND_SET_SPEED_AND_PITCH -> true

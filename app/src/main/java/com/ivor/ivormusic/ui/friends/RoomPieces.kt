@@ -289,11 +289,16 @@ fun RoomWords() {
                 is CloudRoom.Note.HostOnly ->
                     if (note.host.isBlank()) context.getString(R.string.friends_error_not_allowed) else context.getString(R.string.friends_room_host_only, note.host)
                 is CloudRoom.Note.Ended -> context.getString(if (note.lost) R.string.friends_room_lost else R.string.friends_room_ended)
+                is CloudRoom.Note.Full -> context.getString(R.string.friends_room_full)
+                is CloudRoom.Note.TurnedAway ->
+                    context.getString(R.string.friends_room_turned_away, note.name.ifBlank { context.getString(R.string.friends_someone) })
                 is CloudRoom.Note.NowHosting -> context.getString(R.string.friends_room_you_host)
                 is CloudRoom.Note.Added -> context.getString(R.string.friends_room_added, note.title)
             }
             last?.cancel()
-            last = Toast.makeText(context, word, Toast.LENGTH_SHORT).also { it.show() }
+            // Someone waited for these, and they say what to do.
+            val isLonger = note is CloudRoom.Note.Full || note is CloudRoom.Note.TurnedAway
+            last = Toast.makeText(context, word, if (isLonger) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).also { it.show() }
         }
     }
     out?.let { way ->

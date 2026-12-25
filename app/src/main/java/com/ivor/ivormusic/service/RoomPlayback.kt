@@ -45,19 +45,6 @@ internal class RoomPlayback(
     /** The queue is a room's: its repeat and shuffle are not the listener's choice to keep. */
     val isFollowing: Boolean get() = modesBefore != null
 
-    /** True while the room moves this player, so its own seeks aren't taken for the listener's. */
-    var isDriving = false
-        private set
-
-    private inline fun drive(body: () -> Unit) {
-        isDriving = true
-        try {
-            body()
-        } finally {
-            isDriving = false
-        }
-    }
-
     override fun now(): RoomPlayer.Now? {
         val player = player()
         val entry = player.currentMediaItem?.entry() ?: return null
@@ -116,7 +103,7 @@ internal class RoomPlayback(
 
     // MARK: Following
 
-    override fun load(entry: RoomEntry, next: List<RoomEntry>, positionMs: Long, playing: Boolean): Unit = drive {
+    override fun load(entry: RoomEntry, next: List<RoomEntry>, positionMs: Long, playing: Boolean) {
         val player = player()
         settle()
         setSpeed(1f)
@@ -162,7 +149,7 @@ internal class RoomPlayback(
         player().clearMediaItems()
     }
 
-    override fun seekTo(positionMs: Long) = drive {
+    override fun seekTo(positionMs: Long) {
         val player = player()
         settle()
         val length = player.duration

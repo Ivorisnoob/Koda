@@ -4438,6 +4438,8 @@
     <string name="friends_room_host_only">%1$s picks what plays in this room</string>
     <string name="friends_room_lost">The room ended because the host was gone for too long</string>
     <string name="friends_room_ended">The room has ended</string>
+    <string name="friends_room_full">The room is full. Try again when someone leaves.</string>
+    <string name="friends_room_turned_away">%1$s couldn’t join, the room is full</string>
     <string name="friends_room_you_host">You’re the host. What you play, everyone hears.</string>
     <string name="friends_room_hosted_by">%1$s is the host</string>
     <string name="friends_room_added">“%1$s” is in the room’s queue</string>
