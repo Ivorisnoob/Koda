@@ -170,7 +170,7 @@ object CloudRoom {
     /** Answers of `room_follow` that leave playing or paused as it is. */
     private val KEEPS_PLAYING = setOf("none", "rate", "seek")
 
-    /** A song starting is given this long before being asked whether it is in step. */
+    /** A song starting, or loading after a jump, is given this long before being asked whether it is in step. */
     private const val SETTLE_MS = 12_000L
 
     /** Going on to the next song by itself, how long the host's word for it may take. */
@@ -480,7 +480,11 @@ object CloudRoom {
         val late = SystemClock.elapsedRealtime() - askedAtMs
         when (answer.optString("do")) {
             "rate" -> here?.setRate(answer.optInt("rate_permille", 1000))
-            "seek" -> here?.seekTo(answer.optLong("position_ms") + late)
+            "seek" -> {
+                // It loads again there: judged meanwhile, it would only be told to jump once more.
+                loadedAtMs = SystemClock.elapsedRealtime()
+                here?.seekTo(answer.optLong("position_ms") + late)
+            }
             "play" -> {
                 toldToPlay = true
                 here?.setPlaying(true)
