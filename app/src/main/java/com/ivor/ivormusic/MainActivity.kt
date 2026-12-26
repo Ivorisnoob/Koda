@@ -1279,7 +1279,7 @@ fun MusicApp(
     // empty slot where a parked pill used to be.
     val musicPillVisible = playingSong != null && !com.ivor.ivormusic.ui.player.isMusicMiniParked(
         videoMode = videoMode,
-        hasVideoMiniPlayer = hasVideoMiniPlayer,
+        hasVideoPlayer = overlayVideo != null,
         musicPlayWhenReady = musicPlayWhenReady,
     )
     val nowPlayingState = com.ivor.ivormusic.ui.components.LocalNowPlaying.current

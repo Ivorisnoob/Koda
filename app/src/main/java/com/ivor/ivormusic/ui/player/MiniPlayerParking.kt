@@ -15,12 +15,16 @@ package com.ivor.ivormusic.ui.player
  * is never hidden: those are the controls for what is coming out of the
  * speaker. Music mode keeps both, as before.
  *
+ * It stays away while the video page is open too, though that covers it anyway:
+ * parked only once the video was minimised, it came back unseen behind the
+ * page, and each minimise showed it leaving again.
+ *
  * One rule for both places that need it: `HomeScreen`, which draws the pill
  * and reserves room for it, and `MainActivity`, which stacks the video bar
  * above it. If the two disagreed the video bar would float over a gap.
  */
 fun isMusicMiniParked(
     videoMode: Boolean,
-    hasVideoMiniPlayer: Boolean,
+    hasVideoPlayer: Boolean,
     musicPlayWhenReady: Boolean,
-): Boolean = videoMode && hasVideoMiniPlayer && !musicPlayWhenReady
+): Boolean = videoMode && hasVideoPlayer && !musicPlayWhenReady

@@ -934,7 +934,7 @@ fun HomeScreen(
     // In video mode the video bar alone is shown; see isMusicMiniParked.
     val musicMiniParked = com.ivor.ivormusic.ui.player.isMusicMiniParked(
         videoMode = videoMode,
-        hasVideoMiniPlayer = hasVideoMiniPlayer,
+        hasVideoPlayer = hasVideoMiniPlayer || hasExpandedVideoPlayer,
         musicPlayWhenReady = playWhenReady,
     )
     // Koda Cloud: while another of the profile's devices plays and this one
