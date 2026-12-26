@@ -28,23 +28,28 @@ internal object BotCheckVerdict {
     @Volatile private var refusedAtMs: Long = 0L
 
     /** Never a reason to refuse a request the user made. */
-    fun isActive(): Boolean {
+    fun isActive(nowMs: Long = System.currentTimeMillis()): Boolean {
         val at = refusedAtMs
         if (at == 0L) return false
         // A negative age is a clock that moved backwards: expire the verdict
         // rather than pin it.
-        return System.currentTimeMillis() - at in 0 until HOLD_MS
+        return nowMs - at in 0 until HOLD_MS
     }
 
-    fun note(videoId: String) {
-        if (!isActive()) {
-            KLog.w(
-                STREAM_TAG,
-                "Bot check refused videoId=$videoId with a fresh identity; " +
-                    "holding automatic retries and prefetch for ${HOLD_MS / 1000}s",
-            )
-        }
-        refusedAtMs = System.currentTimeMillis()
+    /**
+     * Start the hold. One already running is not extended: while it stands a
+     * resolution keeps the refused token, so a refusal inside it says nothing
+     * new, and restarting the clock on each one kept a user who went on
+     * trying stuck on that token until they changed network.
+     */
+    fun note(videoId: String, nowMs: Long = System.currentTimeMillis()) {
+        if (isActive(nowMs)) return
+        KLog.w(
+            STREAM_TAG,
+            "Bot check refused videoId=$videoId with a fresh identity; " +
+                "holding automatic retries and prefetch for ${HOLD_MS / 1000}s",
+        )
+        refusedAtMs = nowMs
     }
 
     /** A stream resolved, so the address is being served again. */

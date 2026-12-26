@@ -244,7 +244,7 @@ class ShortsPlayerViewModel(application: android.app.Application) : AndroidViewM
         youtubeRepository.refreshVisitorDataAfterPlaybackFailure()
         // Everything prefetched was resolved under the old address.
         invalidatePrefetchedQualities()
-        if (_connectionAdvice.value != null && _isActive.value) retryCurrent()
+        if (_connectionAdvice.value != null && _isActive.value) replayCurrent()
     }
 
     /**
@@ -788,8 +788,29 @@ class ShortsPlayerViewModel(application: android.app.Application) : AndroidViewM
         if (isInBackground) playDeferredToForeground = true else _exoPlayer?.play()
     }
 
-    /** Re-attempt playback of the current Short after an error. */
+    /**
+     * Re-attempt playback of the current Short after an error. When YouTube
+     * refused the connection the token is replaced first, as in
+     * `VideoRecovery.retry`.
+     */
     fun retryCurrent() {
+        if (_connectionAdvice.value?.refusal?.retryWithNewToken != true) {
+            replayCurrent()
+            return
+        }
+        val refusedUrl = _playbackError.value?.let { com.ivor.ivormusic.data.httpFailureUrl(it) }
+        _playbackError.value = null
+        _isBuffering.value = true
+        recoveryJob?.cancel()
+        // Swiping on cancels this through playIndex.
+        recoveryJob = viewModelScope.launch {
+            youtubeRepository.refreshVisitorDataAfterPlaybackFailure(refusedUrl)
+            invalidatePrefetchedQualities()
+            replayCurrent()
+        }
+    }
+
+    private fun replayCurrent() {
         rendererRetryCount = 0
         sourceRetryCount = 0
         // The cached URLs for this Short are what just failed, and a manual

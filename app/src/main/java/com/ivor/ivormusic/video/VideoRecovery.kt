@@ -157,9 +157,16 @@ class VideoRecovery(
      * Retry after playback failed, from the error overlay. Re-resolves the
      * stream and rebuilds the media source at the current position; falls back
      * to re-running the whole load when there is no player to reload into.
+     *
+     * When YouTube refused the connection, the token goes first: the one held
+     * is the one refused, and nothing else replaces it while the bot-check
+     * verdict stands. `ReplacementBudget` bounds how often that can happen.
      */
-    fun retry() {
+    fun retry() = retry(newToken = _connectionAdvice.value?.refusal?.retryWithNewToken == true)
+
+    private fun retry(newToken: Boolean) {
         policy.onRetry()
+        val refusedUrl = playbackError.value?.let(::httpFailureUrl)
         playbackError.value = null
         val video = host.currentVideo ?: return
         if (host.isLocalPlayback || !host.hasPlayer) {
@@ -174,6 +181,7 @@ class VideoRecovery(
         host.setLoading(true)
         job?.cancel()
         job = scope.launch {
+            if (newToken) repository.refreshVisitorDataAfterPlaybackFailure(refusedUrl)
             if (!host.reresolveAndReload(video)) {
                 playbackError.value = Exception("Unable to load video stream")
                 host.setLoading(false)
@@ -261,7 +269,7 @@ class VideoRecovery(
         YouTubeRepository.forgetConnectionVerdicts()
         repository.refreshVisitorDataAfterPlaybackFailure()
         // The user may have moved on or retried while the remint ran.
-        if (_connectionAdvice.value != null) retry()
+        if (_connectionAdvice.value != null) retry(newToken = false)
     }
 
     private fun networkPlaybackAllowed(): Boolean {

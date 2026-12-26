@@ -25,7 +25,15 @@ enum class ConnectionRefusal {
     RATE_LIMITED,
 
     /** googlevideo answered 403 to URLs re-resolved under a fresh identity. */
-    STREAM_REFUSED,
+    STREAM_REFUSED;
+
+    /**
+     * Whether a Retry the user pressed is worth a new visitorData. The token
+     * held is the one just refused, so asking again under it fails the same
+     * way, and another is often accepted. A 429 is about the number of
+     * requests, which a new token does not change.
+     */
+    val retryWithNewToken: Boolean get() = this != RATE_LIMITED
 }
 
 /** The network the advice is for; the fix differs for each. */
