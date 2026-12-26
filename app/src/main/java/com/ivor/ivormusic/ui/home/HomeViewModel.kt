@@ -23,6 +23,7 @@ import com.ivor.ivormusic.data.showsIn
 import com.ivor.ivormusic.data.VideoPlaylist
 import com.ivor.ivormusic.data.SubscriptionPostsIssue
 import com.ivor.ivormusic.data.YouTubeRepository
+import com.ivor.ivormusic.data.LikeActions
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.HomeRecommendationCache
 import com.ivor.ivormusic.data.usableHomeRecommendations
@@ -432,6 +433,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _likedSongs = MutableStateFlow<List<Song>>(emptyList())
     // Combine YouTube liked songs with manually liked songs (local or YT)
     private val likedSongsRepository = LikedSongsRepository(application)
+    private val likeActions = LikeActions(application)
     
     // Combined liked songs: manually liked (full metadata stored on like, so
     // YouTube songs show without a login) + YT-account liked + liked local songs.
@@ -439,10 +441,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _likedSongs,                       // YouTube Liked (from API, requires login)
         _songs,                            // Local Songs
         likedSongsRepository.likedSongs,   // Manually liked, with metadata (newest first)
-        likedSongsRepository.likedSongIds  // Manually liked IDs (covers legacy likes without metadata)
-    ) { ytLiked, localSongs, manuallyLikedSongs, manuallyLikedIds ->
+        likedSongsRepository.likedSongIds, // Manually liked IDs (covers legacy likes without metadata)
+        likedSongsRepository.unlikedOnAccount // Unliked here since YouTube listed them
+    ) { ytLiked, localSongs, manuallyLikedSongs, manuallyLikedIds, unliked ->
         val manuallyLikedLocalSongs = localSongs.filter { it.id in manuallyLikedIds }
-        (manuallyLikedSongs + ytLiked + manuallyLikedLocalSongs).distinctBy { it.id }
+        (manuallyLikedSongs + ytLiked.filter { it.id !in unliked } + manuallyLikedLocalSongs).distinctBy { it.id }
     }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
 
     // YouTube playlists
@@ -3557,7 +3560,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     if (loggedIn) {
                         launch {
                             libraryPart("liked songs") {
-                                val liked = youtubeRepository.getLikedMusic()
+                                val liked = loadAccountLikes()
                                 // An empty answer is a failed walk far more
                                 // often than an account with no likes; keep
                                 // what is on screen.
@@ -3638,9 +3641,28 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * The account's liked songs, which also tell every heart in the app what
+     * the account likes. Likes it has not been told about are sent first; the
+     * list does not wait for them, because they stay laid over it.
+     */
+    private suspend fun loadAccountLikes(): List<Song> {
+        likeActions.send()
+        val app = getApplication<Application>()
+        val profileId = com.ivor.ivormusic.data.ProfileManager.activeProfileId(app)
+        val liked = youtubeRepository.loadLikedMusic()
+        // Another profile may be active by now, and the list is not its.
+        if (com.ivor.ivormusic.data.ProfileManager.activeProfileId(app) == profileId) {
+            withContext(Dispatchers.IO) {
+                likedSongsRepository.accountListed(profileId, liked.named, liked.complete)
+            }
+        }
+        return liked.songs
+    }
+
     private suspend fun loadLibraryData() {
         try {
-            _likedSongs.value = youtubeRepository.getLikedMusic()
+            _likedSongs.value = loadAccountLikes()
             _youtubePlaylists.value = youtubeRepository.getUserPlaylists()
             accountLoadedAtMs = System.currentTimeMillis()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -3887,7 +3909,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 (cachedLiked.isEmpty() || !loadedRecently(accountLoadedAtMs))
             ) {
                 val fresh = try {
-                    youtubeRepository.getLikedMusic()
+                    loadAccountLikes()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -3896,7 +3918,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 if (fresh.isNotEmpty()) _likedSongs.value = fresh
                 fresh.ifEmpty { cachedLiked }
             } else cachedLiked
-            return (manuallyLiked + ytLiked + likedLocalSongs).distinctBy { it.id }
+            val unliked = likedSongsRepository.unlikedOnAccount.first()
+            return (manuallyLiked + ytLiked.filter { it.id !in unliked } + likedLocalSongs).distinctBy { it.id }
         }
 
         // Check local first
@@ -4114,7 +4137,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     // Update library data
-                    _likedSongs.value = youtubeRepository.getLikedMusic()
+                    _likedSongs.value = loadAccountLikes()
                     _youtubePlaylists.value = youtubeRepository.getUserPlaylists()
                     accountLoadedAtMs = System.currentTimeMillis()
                 } else if (_youtubeSongs.value.isNotEmpty()) {
@@ -5222,6 +5245,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Remove a song from a YouTube Music playlist ("LM" removes the like). */
     fun removeSongFromYouTubePlaylist(playlistId: String, song: Song) {
+        if (playlistId == "LM" || playlistId == "VLLM") {
+            likeActions.set(song, liked = false)
+            return
+        }
         viewModelScope.launch {
             youtubeRepository.removeFromYouTubePlaylist(playlistId, song.id, music = true)
         }

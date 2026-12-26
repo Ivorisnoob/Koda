@@ -878,11 +878,11 @@ object KodaCloud {
                 val id = key.removePrefix("song:")
                 val liked = LikedSongsRepository(app, profile)
                 if (value == null) {
-                    if (liked.isLiked(id)) liked.unlikeSong(id)
+                    if (liked.isLikedInKoda(id)) liked.unlikeSong(id)
                 } else {
                     val song = CloudLibrary.songFrom(runCatching { JSONObject(value) }.getOrNull()) ?: return false
                     if (song.id != id) return false
-                    if (!liked.isLiked(id)) liked.likeSong(song)
+                    if (!liked.isLikedInKoda(id)) liked.likeSong(song)
                 }
             }
             "playlists" -> {

@@ -4,6 +4,9 @@ paths:
   - "app/src/main/java/com/ivor/ivormusic/data/ProfileManager.kt"
   - "app/src/main/java/com/ivor/ivormusic/data/AccountSwitcher.kt"
   - "app/src/main/java/com/ivor/ivormusic/data/IncognitoMode.kt"
+  - "app/src/main/java/com/ivor/ivormusic/data/LikedSongsRepository.kt"
+  - "app/src/main/java/com/ivor/ivormusic/data/LikeActions.kt"
+  - "app/src/main/java/com/ivor/ivormusic/data/AccountLikes.kt"
   - "app/src/main/java/com/ivor/ivormusic/data/Backup*.kt"
   - "app/src/main/java/com/ivor/ivormusic/data/KodaProfile*.kt"
   - "app/src/main/java/com/ivor/ivormusic/data/TasteProfile*.kt"
@@ -24,6 +27,7 @@ changing code here.
 - Stated taste (`TasteProfileStore`: picked and followed artists, genres, deck songs) is profile-scoped beside the history it supplements, and `RecommendationEngine` alternates it with the played artists. The taste deck previews through its own player (`TastePreviewPlayer`), never `MusicService`, so a sample is not a play.
 - Koda profiles: a device-only profile has a name and a picture of its own, a drawn `KodaAvatar` (stored as indices, appended to and never reordered) or a photo copied into app storage (`KodaProfileStore`, device-wide, not yet in the backup). Draw any profile's picture with `ProfileAvatar`. In music mode a tap on the profile picture opens `KodaProfileScreen` and a long press the account switcher; in both modes a swipe up or down on it changes profile (`SwipeProfileAvatar`, which switches after the roll settles, not on release).
 - Music and video mode can each have a profile (`ModeAccounts`); a mode change is then an ordinary switch. Liked songs, listening history and the YouTube play report follow `ModeAccounts.musicProfileId`, not the active profile.
+- A heart shows Koda's own like or the YouTube account's (`LikedSongsRepository.isLiked`), and every tap on one goes through `LikeActions`, which writes both. The account's likes are never copied into Koda's own.
 - Incognito is enforced inside each write store, suppresses recording only, and is persisted before the flag flips.
 - Backups copy allowlisted stores (renames silently drop out), carry profile-scoped stores structurally, restore with `commit()` and restart the process.
 
@@ -42,3 +46,4 @@ Compile-clean traps in this area that fail at runtime; the doc has each story.
 | A setting that describes the device, its storage or the current playback, left out of `ProfileSettings`' shared keys | With separate settings on, switching profile changes it |
 | Koda Cloud or another long job reading a store without naming its profile | A switch mid-sync writes one account's library into the other's |
 | An active-profile change without `AccountSwitcher.prepareForActiveProfile` as `setActive`'s `beforePublish` | Process-wide stores keep the last profile's likes and subscriptions, and their next write files them under the new one |
+| `isLiked` instead of `isLikedInKoda` in Koda Cloud or a backup | A like the YouTube account also holds is never stored here, then syncs away as removed |

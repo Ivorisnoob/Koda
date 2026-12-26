@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ivor.ivormusic.data.ArtistTasteSample
+import com.ivor.ivormusic.data.LikeActions
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.MusicShelfItem
 import com.ivor.ivormusic.data.NotInterestedRepository
@@ -70,6 +71,7 @@ class TasteViewModel(application: Application) : AndroidViewModel(application) {
     private val store = TasteProfileStore(application)
     private val engine = RecommendationEngine(application, repository)
     private val likedSongs = LikedSongsRepository(application)
+    private val likeActions = LikeActions(application)
     private val notInterested = NotInterestedRepository(application)
     val preview = TastePreviewPlayer(application, repository, viewModelScope)
 
@@ -401,7 +403,7 @@ class TasteViewModel(application: Application) : AndroidViewModel(application) {
             DeckVerdict.YES, DeckVerdict.LOVE -> {
                 store.addSong(TasteSong(song.id, song.title, song.artist, song.thumbnailUrl))
                 _keptCount.value += 1
-                if (verdict == DeckVerdict.LOVE && !likedSongs.isLiked(song.id)) likedSongs.toggleLike(song)
+                if (verdict == DeckVerdict.LOVE && !likedSongs.isLiked(song.id)) likeActions.set(song, liked = true)
             }
         }
         val next = index + 1

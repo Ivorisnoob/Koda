@@ -4,8 +4,11 @@ import com.ivor.ivormusic.util.KLog
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -32,6 +35,13 @@ import java.io.File
  * Liked songs are music's, so an instance follows the profile music belongs to
  * ([ModeAccounts.musicProfileId]), which in video mode can be another one than
  * is active. Given a [profileId] it keeps to that one, for Koda Cloud.
+ *
+ * **Two kinds of like fill a heart** (December 2026): Koda's own, which this
+ * store has always held and which backups and Koda Cloud carry, and the ones
+ * on the profile's YouTube account ([AccountLikes]), kept beside them and
+ * never copied into them. [likedSongIds] and [isLiked] are both together, for
+ * drawing a heart; [likedSongs], [isLikedInKoda] and [getAllLikedSongIds] are
+ * Koda's own. A tap on a heart goes through [LikeActions], which writes both.
  */
 class LikedSongsRepository(context: Context, private val profileId: String? = null) {
 
@@ -51,6 +61,15 @@ class LikedSongsRepository(context: Context, private val profileId: String? = nu
         // Process-wide state (see class doc).
         private val ids = ProfileStore<Set<String>>(emptySet())
         private val songs = ProfileStore<List<Song>>(emptyList())
+        private val account = ProfileStore<AccountLikes>(AccountLikes())
+        private val hearts = ProfileStore<Set<String>>(emptySet())
+
+        // The account's half is changed from the main thread and from
+        // [LikeActions]' sender, and [hearts] is worked out from both halves.
+        private val accountLock = Any()
+
+        // Not in a backup: YouTube has it, and no login travels with one.
+        private const val ACCOUNT_PREFS_NAME = "account_likes"
 
         /** [profileId]'s liked-id key, for backups and a new profile's copy. */
         internal fun idsKeyFor(context: Context, profileId: String): String =
@@ -80,15 +99,23 @@ class LikedSongsRepository(context: Context, private val profileId: String? = nu
          * [ProfileManager.activeProfileId] has emitted.
          */
         fun reloadForActiveProfile(context: Context) {
-            LikedSongsRepository(context)
+            LikedSongsRepository(context).followAccount()
         }
     }
 
-    /** IDs of all liked songs (local and YouTube). */
-    val likedSongIds: StateFlow<Set<String>>
-        get() = if (profileId == null) ids.shown else MutableStateFlow(idsOf(profileId))
+    private val accountPrefs: SharedPreferences = appContext.getSharedPreferences(
+        ACCOUNT_PREFS_NAME, Context.MODE_PRIVATE
+    )
 
-    /** Full metadata for liked songs, newest like first. */
+    /** Every song whose heart is filled: liked in Koda or on the profile's YouTube account. */
+    val likedSongIds: StateFlow<Set<String>>
+        get() = if (profileId == null) hearts.shown else MutableStateFlow(heartsOf(profileId))
+
+    /** Unliked in Koda, and possibly still in a list YouTube has answered with. */
+    val unlikedOnAccount: Flow<Set<String>>
+        get() = account.shown.map { it.unliked }.distinctUntilChanged()
+
+    /** Full metadata for the songs liked in Koda, newest like first. */
     val likedSongs: StateFlow<List<Song>>
         get() = if (profileId == null) songs.shown else MutableStateFlow(songsOf(profileId))
 
@@ -112,12 +139,86 @@ class LikedSongsRepository(context: Context, private val profileId: String? = nu
      */
     private fun writeTarget(): String = profileId ?: ModeAccounts.musicProfileId(appContext).also { target ->
         ids.show(target) { loadIds(target) }
+        account.show(target) { loadAccount(target) }
+        hearts.show(target) { heartsOf(target) }
         songs.show(target) { loadSongMetadata(songsFileFor(appContext, target)) }
     }
 
     private fun saveLikedIds(profileId: String, songIds: Set<String>) {
         prefs.edit().putStringSet(idsKeyFor(appContext, profileId), songIds).apply()
         ids.put(profileId, songIds)
+        publishHearts(profileId)
+    }
+
+    // ---------------- The YouTube account's likes ----------------
+
+    private fun hasAccount(target: String): Boolean =
+        ProfileManager(appContext).get(target)?.isLocal == false
+
+    private fun accountOf(target: String): AccountLikes =
+        if (hasAccount(target)) account.of(target) { loadAccount(target) } else AccountLikes()
+
+    private fun loadAccount(target: String): AccountLikes {
+        if (!hasAccount(target)) return AccountLikes()
+        val stored = accountPrefs.getString(target, null) ?: return AccountLikes()
+        return try {
+            json.decodeFromString<AccountLikes>(stored)
+        } catch (e: Exception) {
+            KLog.e(TAG, "Error loading the account's likes", e)
+            AccountLikes()
+        }
+    }
+
+    private fun heartsOf(target: String): Set<String> = idsOf(target) + accountOf(target).ids
+
+    private fun publishHearts(target: String) = synchronized(accountLock) {
+        hearts.put(target, heartsOf(target))
+    }
+
+    /** False, with nothing changed, for a profile without a YouTube account. */
+    private fun updateAccount(target: String, change: (AccountLikes) -> AccountLikes): Boolean =
+        synchronized(accountLock) {
+            if (!hasAccount(target)) return false
+            val before = accountOf(target)
+            val after = change(before)
+            if (after != before) {
+                accountPrefs.edit().putString(target, json.encodeToString(after)).apply()
+                account.put(target, after)
+                publishHearts(target)
+            }
+            true
+        }
+
+    /** Signing out can keep the profile and drop its account; the account's likes go with it. */
+    private fun followAccount() {
+        val target = writeTarget()
+        synchronized(accountLock) {
+            if (!hasAccount(target)) {
+                if (accountPrefs.contains(target)) accountPrefs.edit().remove(target).apply()
+                account.put(target, AccountLikes())
+            }
+            publishHearts(target)
+        }
+    }
+
+    /**
+     * Record a heart tapped on or off for the account to be told about.
+     * False when the profile has no YouTube account.
+     */
+    internal fun changeAccountLike(songId: String, liked: Boolean): Boolean =
+        updateAccount(writeTarget()) { it.changed(songId, liked) }
+
+    internal fun waitingForAccount(profileId: String): Map<String, Boolean> = accountOf(profileId).waiting
+
+    internal fun accountAnswered(profileId: String, songId: String, liked: Boolean, accepted: Boolean) {
+        updateAccount(profileId) {
+            if (accepted) it.accepted(songId, liked, System.currentTimeMillis()) else it.refused(songId, liked)
+        }
+    }
+
+    /** What [profileId]'s Liked Music on YouTube has just listed. */
+    internal fun accountListed(profileId: String, songIds: Set<String>, complete: Boolean) {
+        updateAccount(profileId) { it.listed(songIds, complete, System.currentTimeMillis()) }
     }
 
     private fun loadSongMetadata(songsFile: File): List<Song> {
@@ -162,26 +263,13 @@ class LikedSongsRepository(context: Context, private val profileId: String? = nu
         }
     }
 
-    /**
-     * Check if a song is liked.
-     */
+    /** Whether a song's heart is filled, by a like in Koda or on the YouTube account. */
     fun isLiked(songId: String): Boolean {
         return likedSongIds.value.contains(songId)
     }
 
-    /**
-     * Toggle the liked status of a song, storing its full metadata on like.
-     * Prefer this over the ID-only overload whenever the [Song] is available.
-     * @return true if the song is now liked, false if unliked
-     */
-    fun toggleLike(song: Song): Boolean {
-        val isNowLiked = toggleLike(song.id)
-        if (isNowLiked) {
-            val profileId = writeTarget()
-            saveSongMetadata(profileId, listOf(song.likedNow()) + songsOf(profileId).filter { it.id != song.id })
-        }
-        return isNowLiked
-    }
+    /** Whether Koda itself holds the like, which is what backups and Koda Cloud go by. */
+    fun isLikedInKoda(songId: String): Boolean = songId in getAllLikedSongIds()
 
     /**
      * In the library, a liked song's "date added" is when it was liked — not
@@ -189,39 +277,14 @@ class LikedSongsRepository(context: Context, private val profileId: String? = nu
      */
     private fun Song.likedNow(): Song = copy(dateAdded = System.currentTimeMillis())
 
-    /**
-     * Toggle the liked status of a song by ID only (no metadata stored).
-     * @return true if the song is now liked, false if unliked
-     */
-    fun toggleLike(songId: String): Boolean {
-        val profileId = writeTarget()
-        val currentLiked = idsOf(profileId).toMutableSet()
-        val isNowLiked = if (currentLiked.contains(songId)) {
-            currentLiked.remove(songId)
-            false
-        } else {
-            currentLiked.add(songId)
-            true
-        }
-        saveLikedIds(profileId, currentLiked)
-        if (!isNowLiked && songsOf(profileId).any { it.id == songId }) {
-            saveSongMetadata(profileId, songsOf(profileId).filter { it.id != songId })
-        }
-        return isNowLiked
-    }
-
-    /**
-     * Add a song to liked.
-     */
+    /** Like a song in Koda only. A tap on a heart goes through [LikeActions]. */
     fun likeSong(song: Song) {
         val profileId = writeTarget()
         saveLikedIds(profileId, idsOf(profileId) + song.id)
         saveSongMetadata(profileId, listOf(song.likedNow()) + songsOf(profileId).filter { it.id != song.id })
     }
 
-    /**
-     * Remove a song from liked.
-     */
+    /** Take back Koda's own like only. A tap on a heart goes through [LikeActions]. */
     fun unlikeSong(songId: String) {
         val profileId = writeTarget()
         saveLikedIds(profileId, idsOf(profileId) - songId)
@@ -230,10 +293,6 @@ class LikedSongsRepository(context: Context, private val profileId: String? = nu
         }
     }
 
-    /**
-     * Get all liked song IDs.
-     */
-    fun getAllLikedSongIds(): Set<String> {
-        return likedSongIds.value
-    }
+    /** The ids Koda itself holds a like for, without the YouTube account's. */
+    fun getAllLikedSongIds(): Set<String> = if (profileId == null) ids.shown.value else idsOf(profileId)
 }

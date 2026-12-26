@@ -41,6 +41,7 @@ import com.ivor.ivormusic.data.CacheManager
 import com.ivor.ivormusic.data.DownloadRepository
 import com.ivor.ivormusic.service.automix.MixAnalysisStore
 import com.ivor.ivormusic.data.TrackLoudnessStore
+import com.ivor.ivormusic.data.LikeActions
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.MusicQueueItem
 import com.ivor.ivormusic.data.arrangedBy
@@ -99,6 +100,7 @@ class MusicService : MediaLibraryService() {
     private lateinit var themePreferences: ThemePreferences
     private lateinit var mixAnalysisStore: MixAnalysisStore
     private val likedSongsRepository by lazy { LikedSongsRepository(this) }
+    private val likeActions by lazy { LikeActions(this) }
     private val statsRepository by lazy { StatsRepository(this) }
     private val songRepository by lazy { SongRepository(this) }
     private val transitionFilters = ConcurrentHashMap<ExoPlayer, TransitionFilterAudioProcessor>()
@@ -995,7 +997,7 @@ class MusicService : MediaLibraryService() {
      */
     private fun toggleCurrentSongLike(player: Player) {
         val song = player.currentMediaItem?.toQueueSong() ?: return
-        likedSongsRepository.toggleLike(song)
+        likeActions.toggle(song)
         // The store's flow calls refreshMediaButtons too; this just skips the wait.
         refreshMediaButtons()
     }

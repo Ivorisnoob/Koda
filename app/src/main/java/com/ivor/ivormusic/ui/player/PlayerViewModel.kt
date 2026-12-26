@@ -21,6 +21,7 @@ import com.ivor.ivormusic.data.MusicQueueItem
 import com.ivor.ivormusic.data.QUEUE_START_ABSENT
 import com.ivor.ivormusic.data.arrangedBy
 import com.ivor.ivormusic.data.queueStartIndex
+import com.ivor.ivormusic.data.LikeActions
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.LyricsRepository
 import com.ivor.ivormusic.data.LyricsResult
@@ -150,6 +151,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     
     // Liked songs functionality
     private val likedSongsRepository = LikedSongsRepository(context)
+    private val likeActions = LikeActions(context)
     
     private val _isCurrentSongLiked = MutableStateFlow(false)
     val isCurrentSongLiked: StateFlow<Boolean> = _isCurrentSongLiked.asStateFlow()
@@ -1793,7 +1795,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         val song = _currentSong.value ?: return
         // Pass the full song so its metadata is persisted — the Library's
         // Liked Songs list needs it to display YouTube songs without a login.
-        val isNowLiked = likedSongsRepository.toggleLike(song)
+        val isNowLiked = likeActions.toggle(song)
         _isCurrentSongLiked.value = isNowLiked
     }
 
@@ -1806,7 +1808,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
      * @return true when the song is now liked.
      */
     fun toggleLike(song: Song): Boolean {
-        val isNowLiked = likedSongsRepository.toggleLike(song)
+        val isNowLiked = likeActions.toggle(song)
         if (song.id == _currentSong.value?.id) _isCurrentSongLiked.value = isNowLiked
         return isNowLiked
     }

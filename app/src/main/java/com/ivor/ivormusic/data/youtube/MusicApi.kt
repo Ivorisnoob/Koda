@@ -2,6 +2,7 @@ package com.ivor.ivormusic.data.youtube
 
 import com.ivor.ivormusic.data.SessionManager
 import com.ivor.ivormusic.data.YouTubeAuthUtils
+import com.ivor.ivormusic.data.YouTubeSession
 import com.ivor.ivormusic.data.YouTubeRateLimit
 import com.ivor.ivormusic.util.KLog
 import kotlinx.coroutines.CancellationException
@@ -217,8 +218,12 @@ internal class MusicApi(
      * music-origin SAPISIDHASH (the hash is per-origin — a www.youtube.com
      * hash is rejected here). Returns the raw body or null on failure.
      */
-    fun postMusicApi(endpoint: String, body: JSONObject): String? {
-        val session = sessionManager.captureSession() ?: return null
+    fun postMusicApi(
+        endpoint: String,
+        body: JSONObject,
+        session: YouTubeSession? = sessionManager.captureSession()
+    ): String? {
+        if (session == null) return null
         // Signing is not optional here: these are account writes, and an
         // unsigned one answers 200 having done nothing.
         if (YouTubeAuthUtils.getSapisid(session.cookies) == null) return null

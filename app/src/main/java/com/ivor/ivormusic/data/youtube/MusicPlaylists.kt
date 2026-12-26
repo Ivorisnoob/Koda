@@ -22,6 +22,14 @@ private const val MIX_SONG_CEILING = 500
 private const val MAX_PLAYLIST_PAGES = 80
 
 /**
+ * The account's liked songs. [named] are the ones its Liked Music playlist
+ * listed, all of them when [complete]. The rest of [songs] came from the
+ * Library's Songs shelf, which also holds songs that were saved but never
+ * liked, so they may be shown in the list but must not fill a heart.
+ */
+class LikedMusic(val songs: List<Song>, val named: Set<String> = emptySet(), val complete: Boolean = false)
+
+/**
  * The songs of a YouTube Music playlist or album, and the account's own
  * library of playlists and likes.
  *
@@ -88,24 +96,46 @@ internal class MusicPlaylists(
      * its first two pages. That shelf stays as the fallback for an account
      * whose playlist walk fails, and the longer of the two wins.
      */
-    suspend fun getLikedMusic(): List<Song> = withContext(Dispatchers.IO) {
+    suspend fun getLikedMusic(): List<Song> = loadLikedMusic().songs
+
+    /** [getLikedMusic], with which of its songs YouTube's Liked Music itself named. */
+    suspend fun loadLikedMusic(): LikedMusic = withContext(Dispatchers.IO) {
         if (!sessionManager.isLoggedIn()) {
-            return@withContext getPlaylistInternal("LM")
+            return@withContext LikedMusic(getPlaylistInternal("LM"))
         }
 
         val playlist = getBrowsePlaylistSongs("LM")
         val likedPlaylist = playlist.songs.distinctBy { it.id }
-        if (playlist.complete && likedPlaylist.isNotEmpty()) return@withContext likedPlaylist
+        val named = likedPlaylist.mapTo(HashSet()) { it.id }
+        if (playlist.complete && likedPlaylist.isNotEmpty()) {
+            return@withContext LikedMusic(likedPlaylist, named, complete = true)
+        }
         KLog.w(
             YOUTUBE_TAG,
             "Liked Music walk incomplete at ${likedPlaylist.size} songs; trying the Library songs shelf"
         )
         val shelf = getLibrarySongsShelf()
-        if (likedPlaylist.size >= shelf.size && likedPlaylist.isNotEmpty()) return@withContext likedPlaylist
-        if (shelf.isNotEmpty()) return@withContext shelf
+        if (likedPlaylist.size >= shelf.size && likedPlaylist.isNotEmpty()) {
+            return@withContext LikedMusic(likedPlaylist, named)
+        }
+        if (shelf.isNotEmpty()) return@withContext LikedMusic(shelf, named)
 
         // Fallback to NewPipe method
-        getPlaylistInternal("LM")
+        LikedMusic(getPlaylistInternal("LM"), named)
+    }
+
+    /**
+     * Like a song on [profileId]'s account, or take the like back. Asked of
+     * YouTube Music, whose Liked Music is the list Koda reads. Null when that
+     * profile is not the one music belongs to or has no login.
+     */
+    suspend fun rateSong(profileId: String, videoId: String, liked: Boolean): Boolean? = withContext(Dispatchers.IO) {
+        val session = sessionManager.captureMusicSession()?.takeIf { it.profileId == profileId }
+            ?: return@withContext null
+        val body = JSONObject()
+            .put("context", musicApi.musicContext())
+            .put("target", JSONObject().put("videoId", videoId))
+        musicApi.postMusicApi(if (liked) "like/like" else "like/removelike", body, session) != null
     }
 
     /** The Library's Songs shelf, `FEmusic_liked_videos`, every page of it. */

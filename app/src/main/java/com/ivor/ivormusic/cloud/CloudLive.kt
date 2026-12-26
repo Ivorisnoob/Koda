@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.media3.common.Player
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.data.LikeActions
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.MusicQueueItem
 import com.ivor.ivormusic.data.Song
@@ -931,8 +932,7 @@ object CloudLive {
             "seek" -> player?.seekTo(command.optLong("position_ms").coerceAtLeast(0))
             "set_volume" -> setVolumePercent(command.optInt("volume_percent"))
             "like" -> if (song != null) scope.launch(Dispatchers.IO) {
-                val liked = LikedSongsRepository(app)
-                if (!liked.isLiked(song.id)) liked.likeSong(song)
+                if (!LikedSongsRepository(app).isLiked(song.id)) LikeActions(app).set(song, liked = true)
             }
             "queue_add" -> if (song != null) {
                 val playNext = command.optBoolean("play_next")

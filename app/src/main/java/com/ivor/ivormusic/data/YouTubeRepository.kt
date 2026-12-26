@@ -298,6 +298,11 @@ class YouTubeRepository(private val context: Context) {
 
     suspend fun getLikedMusic(): List<Song> = musicPlaylists.getLikedMusic()
 
+    suspend fun loadLikedMusic(): com.ivor.ivormusic.data.youtube.LikedMusic = musicPlaylists.loadLikedMusic()
+
+    suspend fun rateSong(profileId: String, videoId: String, liked: Boolean): Boolean? =
+        musicPlaylists.rateSong(profileId, videoId, liked)
+
     suspend fun getUserPlaylists(): List<PlaylistDisplayItem> = musicPlaylists.getUserPlaylists()
 
     // --- Song streams (SongStreams) ---
