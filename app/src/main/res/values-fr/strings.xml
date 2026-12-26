@@ -1352,6 +1352,7 @@
     <string name="vpc_zoom_to_fill">Zoomer pour remplir</string>
     <string name="vpc_zoomed_to_fill">Zoom pour remplir</string>
     <string name="vpc_zoom_original">Original</string>
+    <string name="vpc_zoom_reset">Réinitialiser le zoom</string>
     <string name="vpc_no_captions">Aucun sous-titre disponible pour cette vidéo</string>
     <string name="vpc_off">Désactivés</string>
     <string name="vpc_no_embedded_subtitles">Cette vidéo n\'a aucune piste de sous-titres</string>

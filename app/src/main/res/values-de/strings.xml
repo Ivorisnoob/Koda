@@ -1350,6 +1350,7 @@
     <string name="vpc_zoom_to_fill">Zoomen zum Ausfüllen</string>
     <string name="vpc_zoomed_to_fill">Auf Bildschirm gezoomt</string>
     <string name="vpc_zoom_original">Original</string>
+    <string name="vpc_zoom_reset">Zoom zurücksetzen</string>
     <string name="vpc_no_captions">Für dieses Video sind keine Untertitel verfügbar</string>
     <string name="vpc_off">Aus</string>
     <string name="vpc_no_embedded_subtitles">Dieses Video hat keine Untertitelspuren</string>

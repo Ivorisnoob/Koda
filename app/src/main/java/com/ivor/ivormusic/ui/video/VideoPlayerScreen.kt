@@ -480,8 +480,8 @@ fun FullscreenPlayerContent(
     /**
      * Pinch-to-zoom: fill the screen (crop) vs fit inside it.
      *
-     * Hoisted to the caller and keyed on the video id there, so opening a new
-     * video always starts fitted rather than inheriting the last video's crop.
+     * Hoisted to the caller and keyed on the video id there, so a video opens
+     * the way it was last watched and never inherits another video's crop.
      * The caller also owns [zoomToFillAvailable]; a request arriving while the
      * crop would exceed it is ignored rather than stored.
      */

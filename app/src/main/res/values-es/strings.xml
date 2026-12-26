@@ -1362,6 +1362,7 @@
     <string name="vpc_zoom_to_fill">Ampliar para llenar</string>
     <string name="vpc_zoomed_to_fill">Ampliado para llenar</string>
     <string name="vpc_zoom_original">Original</string>
+    <string name="vpc_zoom_reset">Restablecer zoom</string>
     <string name="vpc_no_captions">No hay subtítulos disponibles para este vídeo</string>
     <string name="vpc_off">Desactivados</string>
     <string name="vpc_no_embedded_subtitles">Este vídeo no tiene pistas de subtítulos</string>

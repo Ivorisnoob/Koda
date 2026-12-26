@@ -280,9 +280,18 @@ fun VideoPlayerContent(
     // Keyed to the video so a source switch can never inherit a drag that
     // belonged to the old timeline.
     var isSeekScrubbing by remember(video?.videoId) { mutableStateOf(false) }
-    // The zoom-to-fill request, keyed the same way: opening a new video
-    // always starts fitted rather than inheriting the last video's crop.
-    var isZoomedToFill by remember(video?.videoId) { mutableStateOf(false) }
+    // The zoom-to-fill request, keyed the same way: a video opens the way it
+    // was last watched, never with the crop of the one before it.
+    var isZoomedToFill by remember(video?.videoId) {
+        mutableStateOf(viewModel.isZoomedToFill(video?.videoId))
+    }
+    // A pinch reports on every move past its threshold, so only a change is kept.
+    val setZoomedToFill: (Boolean) -> Unit = { zoomed ->
+        if (zoomed != isZoomedToFill) {
+            isZoomedToFill = zoomed
+            viewModel.setZoomedToFill(video?.videoId, zoomed)
+        }
+    }
     var isFullscreen by remember { mutableStateOf(false) }
     /**
      * The fullscreen screen lock.
@@ -928,7 +937,7 @@ fun VideoPlayerContent(
                 },
                 compactChrome = fullscreenIsPortrait,
                 isZoomedToFill = isZoomedToFill,
-                onZoomedToFillChange = { isZoomedToFill = it },
+                onZoomedToFillChange = setZoomedToFill,
                 zoomToFillAvailable = zoomToFillAvailable,
                 videoAspectRatio = videoAspectRatio,
                 onRetry = { viewModel.recovery.retry() }
@@ -951,27 +960,43 @@ fun VideoPlayerContent(
                     )
                 }
 
-                // Outside the controls' visibility gate on purpose: a skip
-                // happens without being asked for, so its undo has to be
-                // reachable whether or not the chrome is up.
-                SponsorBlockOverlay(
-                    skipNotice = skipNotice,
-                    manualSegment = manualSegment,
-                    onUndoSkip = { viewModel.undoSponsorSkip() },
-                    onSkipSegment = { viewModel.skipCurrentSegment() },
+                // One column, because a remembered zoom and a resume point
+                // tend to arrive together: the reset sits above the chip.
+                Column(
+                    horizontalAlignment = Alignment.End,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 24.dp, bottom = fullscreenOverlayBottom)
-                )
+                        .padding(
+                            // Clear of the docked chat column, which covers this corner.
+                            end = 24.dp + if (showLiveChat && isLive) landscapeChatWidth else 0.dp,
+                            bottom = fullscreenOverlayBottom
+                        )
+                ) {
+                    ResetZoomButton(
+                        videoId = currentVideo.videoId,
+                        zoomed = isZoomedToFill && zoomToFillAvailable,
+                        onReset = { setZoomedToFill(false) },
+                        suppressed = screenLocked
+                    )
 
-                ResumePlaybackChip(
-                    resumedFromMs = visibleResumedFromMs,
-                    onPlayFromStart = { viewModel.playFromBeginning() },
-                    onDismiss = { viewModel.dismissResumeNotice() },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 24.dp, bottom = fullscreenOverlayBottom)
-                )
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        // Outside the controls' visibility gate on purpose: a skip
+                        // happens without being asked for, so its undo has to be
+                        // reachable whether or not the chrome is up.
+                        SponsorBlockOverlay(
+                            skipNotice = skipNotice,
+                            manualSegment = manualSegment,
+                            onUndoSkip = { viewModel.undoSponsorSkip() },
+                            onSkipSegment = { viewModel.skipCurrentSegment() }
+                        )
+
+                        ResumePlaybackChip(
+                            resumedFromMs = visibleResumedFromMs,
+                            onPlayFromStart = { viewModel.playFromBeginning() },
+                            onDismiss = { viewModel.dismissResumeNotice() }
+                        )
+                    }
+                }
 
                 // Regular comments stay inside immersive landscape as a
                 // detached trailing panel. The video remains fullscreen behind
@@ -1719,7 +1744,7 @@ fun VideoPlayerContent(
             zoomToFillActive = isZoomedToFill,
             // Kept open like the timed-comments switch: the video stays
             // visible beside the panel, so the crop change answers instantly.
-            onZoomToFillChanged = { isZoomedToFill = it },
+            onZoomToFillChanged = setZoomedToFill,
             showListenAsMusic = showListenAsMusic,
             // The migration tears the player down, so the settings close
             // behind it the way the channel hand-off already does.

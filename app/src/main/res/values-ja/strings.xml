@@ -1335,6 +1335,7 @@
     <string name="vpc_zoom_to_fill">ズームして全画面に</string>
     <string name="vpc_zoomed_to_fill">ズームして全画面表示中</string>
     <string name="vpc_zoom_original">オリジナル</string>
+    <string name="vpc_zoom_reset">ズームをリセット</string>
     <string name="vpc_no_captions">この動画には字幕がありません</string>
     <string name="vpc_off">オフ</string>
     <string name="vpc_no_embedded_subtitles">この動画には字幕トラックがありません</string>

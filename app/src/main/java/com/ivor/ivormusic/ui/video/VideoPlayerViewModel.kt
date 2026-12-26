@@ -3951,6 +3951,28 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         if (_previousRestartsVideo.value != restarts) _previousRestartsVideo.value = restarts
     }
 
+    /**
+     * The last zoom chosen, by video id. Kept here as well as in the history
+     * store so minimizing and coming back holds the zoom where nothing may be
+     * written: incognito, history off, and one-off external files.
+     */
+    private var chosenZoom: Pair<String, Boolean>? = null
+
+    /** Whether [videoId] opens zoomed to fill, as it was last watched. */
+    fun isZoomedToFill(videoId: String?): Boolean {
+        if (videoId == null) return false
+        chosenZoom?.let { (id, zoomed) -> if (id == videoId) return zoomed }
+        return videoHistoryRepository.isZoomedToFill(videoId)
+    }
+
+    fun setZoomedToFill(videoId: String?, zoomed: Boolean) {
+        if (videoId == null) return
+        chosenZoom = videoId to zoomed
+        if (!videoId.startsWith("external:")) {
+            videoHistoryRepository.saveZoomedToFill(videoId, zoomed)
+        }
+    }
+
     /** The viewer has read the resume notice and wants it gone. */
     fun dismissResumeNotice() {
         _resumedFromMs.value = null

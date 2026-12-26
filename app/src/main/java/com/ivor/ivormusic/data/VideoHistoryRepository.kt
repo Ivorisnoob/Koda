@@ -71,6 +71,12 @@ class VideoHistoryRepository(context: Context) {
         ProfileManager.legacyProfileId(appContext)
     )
 
+    private fun zoomedKey(): String = ProfileManager.profileScopedKey(
+        KEY_ZOOMED,
+        ProfileManager.activeProfileId(appContext),
+        ProfileManager.legacyProfileId(appContext)
+    )
+
     private val state: MutableStateFlow<List<VideoItem>> get() = sharedHistory!!
     val history: StateFlow<List<VideoItem>> get() = state.asStateFlow()
 
@@ -182,6 +188,7 @@ class VideoHistoryRepository(context: Context) {
             prefs.edit().putStringSet(hiddenKey(), hiddenIds() + videoId).apply()
             save(load().filterNot { it.videoId == videoId })
             removeResumePositionLocked(videoId)
+            saveZoomedLocked(loadZoomed() - videoId)
         }
     }
 
@@ -223,7 +230,7 @@ class VideoHistoryRepository(context: Context) {
      */
     fun clearHistory() {
         synchronized(LOCK) {
-            prefs.edit().remove(hiddenKey()).remove(resumeKey()).apply()
+            prefs.edit().remove(hiddenKey()).remove(resumeKey()).remove(zoomedKey()).apply()
             save(emptyList())
         }
     }
@@ -289,6 +296,45 @@ class VideoHistoryRepository(context: Context) {
     fun clearResumePosition(videoId: String) {
         if (videoId.isBlank()) return
         synchronized(LOCK) { removeResumePositionLocked(videoId) }
+    }
+
+    /** Whether [videoId] was last watched zoomed to fill, suppressed in incognito mode. */
+    fun isZoomedToFill(videoId: String): Boolean {
+        if (videoId.isBlank() || IncognitoMode.isEnabled(appContext)) return false
+        return synchronized(LOCK) { videoId in loadZoomed() }
+    }
+
+    /**
+     * Remember how [videoId] is watched. A zoom says the video was watched, so
+     * it is recorded only when a resume point would be; forgetting one records
+     * nothing and always goes through.
+     */
+    fun saveZoomedToFill(videoId: String, zoomed: Boolean) {
+        if (videoId.isBlank()) return
+        if (zoomed && (IncognitoMode.isEnabled(appContext) ||
+                !preferences.isSaveVideoHistoryEnabled())) return
+        synchronized(LOCK) {
+            val others = loadZoomed() - videoId
+            saveZoomedLocked(if (zoomed) listOf(videoId) + others else others)
+        }
+    }
+
+    private fun saveZoomedLocked(videoIds: List<String>) {
+        prefs.edit()
+            .putString(zoomedKey(), JSONArray(videoIds.take(MAX_ZOOMED_ENTRIES)).toString())
+            .apply()
+    }
+
+    /** Most recently zoomed first. */
+    private fun loadZoomed(): List<String> {
+        val raw = prefs.getString(zoomedKey(), null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }
+        } catch (e: org.json.JSONException) {
+            KLog.e("VideoHistoryRepo", "Failed to load zoomed videos", e)
+            emptyList()
+        }
     }
 
     private fun removeResumePositionLocked(videoId: String) {
@@ -416,6 +462,8 @@ class VideoHistoryRepository(context: Context) {
          * section rather than the raw preference copy.
          */
         const val KEY_RESUME_POSITIONS = "resume_positions"
+        /** Videos last watched zoomed to fill. A viewing habit, so backups leave it out. */
+        private const val KEY_ZOOMED = "zoomed_videos"
         /**
          * Ten times the 100 it was (November 2026), which kept about a week of
          * a regular viewer's history. Not unlimited: the list is one
@@ -426,6 +474,7 @@ class VideoHistoryRepository(context: Context) {
          */
         private const val MAX_ENTRIES = 1000
         private const val MAX_RESUME_ENTRIES = 100
+        private const val MAX_ZOOMED_ENTRIES = 200
 
         /**
          * Re-read the flow after a profile switch.
@@ -441,12 +490,12 @@ class VideoHistoryRepository(context: Context) {
             }
         }
 
-        /** Give [toProfileId] a copy of [fromProfileId]'s history, removals and resume points, where it has none. */
+        /** Give [toProfileId] a copy of [fromProfileId]'s history, removals, resume points and zooms, where it has none. */
         internal fun copyProfileData(context: Context, fromProfileId: String, toProfileId: String) {
             val legacyId = ProfileManager.legacyProfileId(context)
             ProfileManager.copyScopedPreferences(
                 context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
-                listOf(KEY_HISTORY, KEY_HIDDEN, KEY_RESUME_POSITIONS), fromProfileId, toProfileId
+                listOf(KEY_HISTORY, KEY_HIDDEN, KEY_RESUME_POSITIONS, KEY_ZOOMED), fromProfileId, toProfileId
             ) { base, profileId -> ProfileManager.profileScopedKey(base, profileId, legacyId) }
         }
     }

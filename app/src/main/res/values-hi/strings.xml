@@ -1351,6 +1351,7 @@
     <string name="vpc_zoom_to_fill">भरने के लिए ज़ूम करें</string>
     <string name="vpc_zoomed_to_fill">भरने के लिए ज़ूम किया</string>
     <string name="vpc_zoom_original">मूल</string>
+    <string name="vpc_zoom_reset">ज़ूम रीसेट करें</string>
     <string name="vpc_no_captions">इस वीडियो के लिए कोई कैप्शन उपलब्ध नहीं</string>
     <string name="vpc_off">बंद</string>
     <string name="vpc_no_embedded_subtitles">इस वीडियो में कोई सबटाइटल ट्रैक नहीं है</string>

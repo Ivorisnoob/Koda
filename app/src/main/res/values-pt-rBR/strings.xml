@@ -1750,6 +1750,7 @@
     <string name="vpc_zoom_to_fill">Zoom para preencher</string>
     <string name="vpc_zoomed_to_fill">Zoom para preencher ativado</string>
     <string name="vpc_zoom_original">Original</string>
+    <string name="vpc_zoom_reset">Redefinir zoom</string>
     <string name="vpc_audio_track_dubbed">Dublado</string>
     <string name="vpc_audio_track_auto_dubbed">Dublado automaticamente</string>
     <string name="vpc_audio_track_descriptive">Audiodescrição</string>

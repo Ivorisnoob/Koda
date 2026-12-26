@@ -1501,6 +1501,7 @@
     <string name="vpc_zoom_to_fill">Zoom to fill</string>
     <string name="vpc_zoomed_to_fill">Zoomed to fill</string>
     <string name="vpc_zoom_original">Original</string>
+    <string name="vpc_zoom_reset">Reset zoom</string>
     <string name="vpc_no_captions">No captions available for this video</string>
     <string name="vpc_auto_translate">Auto-translate</string>
     <string name="vpc_auto_translate_sub">Show the captions in another language</string>
