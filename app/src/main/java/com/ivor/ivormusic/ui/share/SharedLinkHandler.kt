@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.data.ModeAccounts
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.SpotifyLinks
 import com.ivor.ivormusic.data.SpotifyMatcher
@@ -84,6 +85,8 @@ fun SharedLinkHandler(
     playerViewModel: PlayerViewModel,
     videoPlayerViewModel: VideoPlayerViewModel,
     onNavigateHome: () -> Unit,
+    /** Switch to video mode, which also moves to the profile videos use. */
+    onEnterVideoMode: () -> Unit,
     /**
      * Open a shared channel link. Takes the reference as the link named it -
      * a `UC…` id, an `@handle` or a legacy vanity name - because the channel
@@ -167,6 +170,15 @@ fun SharedLinkHandler(
         val staysInPlace = pending.fromApp && !link.isMusicLink &&
             (channelRef != null || (videoId != null && playlistId == null))
         if (!staysInPlace) onNavigateHome()
+
+        // With a profile per mode, only a change of mode changes the profile.
+        // A video from another app would otherwise play, and be kept in
+        // history, under the music profile. Before anything plays: the player
+        // files a video under the profile active when it starts.
+        val opensVideo = !link.isMusicLink && channelRef == null && (videoId != null || playlistId != null)
+        if (opensVideo && !pending.fromApp && ModeAccounts.videosUseAnotherProfile(context)) {
+            onEnterVideoMode()
+        }
 
         when {
             // A channel link, in any of its four shapes.

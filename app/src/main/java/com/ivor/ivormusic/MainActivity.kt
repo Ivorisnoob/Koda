@@ -1444,6 +1444,7 @@ fun MusicApp(
                 launchSingleTop = true
             }
         },
+        onEnterVideoMode = { switchPlaybackMode(true) },
         onOpenChannel = openChannel
     )
 

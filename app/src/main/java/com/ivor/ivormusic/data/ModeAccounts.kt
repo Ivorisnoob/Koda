@@ -52,6 +52,13 @@ object ModeAccounts {
             ?.takeIf { ProfileManager(context).get(it) != null }
             ?: ProfileManager.requireActiveProfileId(context)
 
+    /** Whether videos have a profile of their own and another one is active. */
+    fun videosUseAnotherProfile(context: Context): Boolean {
+        val video = state(context).value.takeIf { it.enabled }?.video ?: return false
+        return video != ProfileManager.requireActiveProfileId(context) &&
+            ProfileManager(context).get(video) != null
+    }
+
     fun setEnabled(context: Context, on: Boolean) {
         val active = ProfileManager.requireActiveProfileId(context)
         save(context, State(on, active.takeIf { on }, active.takeIf { on }))
