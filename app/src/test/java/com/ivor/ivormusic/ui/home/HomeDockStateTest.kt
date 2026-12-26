@@ -50,6 +50,19 @@ class HomeDockStateTest {
         assertEquals(68f, pill(), 0.01f)
     }
 
+    /** A song can arrive in or leave a dock that is folded or folding. */
+    @Test
+    fun theSongsDeckIsNeverNarrowerThanItsDrop() = runBlocking {
+        val state = HomeDockState()
+        state.openWidthPx = 328f
+        for (song in 0..20) for (fold in 0..20) {
+            state.song.snapTo(song / 20f)
+            state.fold.snapTo(fold / 20f)
+            val half = with(state) { with(plain) { songHalfPx(328f) } }
+            assertTrue("song $song, fold $fold: $half", half >= 34f * state.dropScale() - 0.01f)
+        }
+    }
+
     @Test
     fun restingSizes() = runBlocking {
         val state = HomeDockState()

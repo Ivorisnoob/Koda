@@ -283,9 +283,13 @@ class HomeDockState {
         return max(tabsHeightPx(), centre + SONG_SIZE.toPx() / 2f * dropScale())
     }
 
-    /** Half the width of the song's deck. */
+    /**
+     * Half the width of the song's deck. The fold comes off the width the drop
+     * spreads to, as it does in the pill: taken off the drop itself, a song
+     * arriving in or leaving a folded dock had a width below zero, which crashed.
+     */
     internal fun Density.songHalfPx(dockWidth: Float): Float =
-        lerp(SONG_SIZE.toPx() / 2f * dropScale(), dockWidth / 2f, spread()) - foldSidePx()
+        lerp(SONG_SIZE.toPx() / 2f * dropScale(), dockWidth / 2f - foldSidePx(), spread())
 
     /**
      * Half the width of the tabs' deck. Drawn in as it goes up, so the song's
