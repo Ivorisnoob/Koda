@@ -88,6 +88,19 @@ object CloudFriends {
     private const val SAMPLE_SONGS = 150
     private const val RECENT_PLAYS = 10
 
+    /** What passes between friends by the second is written this long after, once for a run of it. */
+    private const val SAVE_SOON_MS = 30_000L
+
+    /**
+     * This many messages at most go out between two saves. The client allows
+     * for the last sixteen to be forgotten when the app is killed (koda-cloud
+     * `client/README.md`, "The loop").
+     */
+    private const val UNSAVED_FRAMES = 8
+
+    /** Said to whoever is there now, every few seconds in a room, and kept by nobody. */
+    private val PASSING = setOf("room_state", "room_command", "room_react", "activity")
+
     private val confined = Dispatchers.IO.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + confined)
 
@@ -130,6 +143,13 @@ object CloudFriends {
     /** The next loop the client asked for itself (`wait_ms`). */
     private var later: Job? = null
     private var heartbeat: Job? = null
+
+    /** The store as it is, waiting to be written. */
+    private var saving: Job? = null
+    private var unsavedFrames = 0
+
+    /** The state's version the screens have. */
+    private var shownVersion = -1L
     private val redraw = Channel<Unit>(Channel.CONFLATED)
     private var foreground = false
     private var lastLoopMs = 0L
@@ -180,6 +200,7 @@ object CloudFriends {
         if (!started) return
         scope.launch {
             foreground = isForeground
+            if (!isForeground && saving != null) saveNow()
             if (isForeground && opened != null && System.currentTimeMillis() - lastLoopMs > 60_000) wake("start")
         }
     }
@@ -251,6 +272,10 @@ object CloudFriends {
         later?.cancel()
         heartbeat?.cancel()
         heartbeat = null
+        saving?.cancel()
+        saving = null
+        unsavedFrames = 0
+        shownVersion = -1L
         synchronized(storeLock) {
             save()
             opened = null
@@ -276,6 +301,29 @@ object CloudFriends {
                 File(file.parentFile, file.name + ".old").delete()
             }
         }
+    }
+
+    /**
+     * [save] a little later, once for a run of messages: the whole store is
+     * written each time, pictures and all, and a room says something every few
+     * seconds. On [confined].
+     */
+    private fun saveSoon() {
+        if (saving != null) return
+        saving = scope.launch {
+            delay(SAVE_SOON_MS)
+            saving = null
+            unsavedFrames = 0
+            save()
+        }
+    }
+
+    /** [save] on [confined], in place of one that was waiting. */
+    private fun saveNow() {
+        saving?.cancel()
+        saving = null
+        unsavedFrames = 0
+        save()
     }
 
     /** Writes the client's sealed store beside the account's other files, whole or not at all. */
@@ -331,15 +379,17 @@ object CloudFriends {
         val origin = KodaCloud.origin ?: return false
         val http = CloudHttp(origin)
         lastLoopMs = System.currentTimeMillis()
+        var didSomething = false
         try {
             while (opened?.account == account) {
                 val next = CloudCore.call("friends.next", "account" to account, "now_ms" to CloudCore.nowMs)
-                take(next)
+                if (take(next)) didSomething = true
                 val request = next.optJSONObject("request")
                 if (request == null) {
                     if (!next.isNull("wait_ms")) goOnIn(next.optLong("wait_ms"))
                     break
                 }
+                didSomething = true
                 val id = request.opt("id")
                 val (status, body) = try {
                     carryOut(http, origin, request)
@@ -347,7 +397,7 @@ object CloudFriends {
                     KLog.i(TAG, "The friends loop stopped: ${e.code.ifEmpty { "no answer" }}")
                     if (opened?.account == account) {
                         CloudCore.call("friends.failed", "account" to account, "id" to id, "now_ms" to CloudCore.nowMs)
-                        save()
+                        saveNow()
                     }
                     _state.update { it.copy(isOffline = true) }
                     retryLater()
@@ -368,9 +418,10 @@ object CloudFriends {
             KLog.w(TAG, "The friends loop ended early: ${e.message}")
         }
         if (opened?.account != account) return false
-        save()
+        // Most runs find nothing to do: in a room someone says something every few seconds.
+        if (didSomething) saveNow() else saveSoon()
         _state.update { it.copy(isOffline = false) }
-        redraw.trySend(Unit)
+        if (didSomething) redraw.trySend(Unit)
         // The friends collection writes its own ops into the account: push them.
         KodaCloud.pushSoonIfPending()
         return true
@@ -408,14 +459,19 @@ object CloudFriends {
     /**
      * Takes what an answer of the client carries: its frames onto the live
      * connection, its events to whoever they are for. [persist] writes the
-     * store before a frame leaves, so what was sent is never forgotten.
+     * store before a frame leaves, so what was sent is never forgotten;
+     * without it only the last few messages can be ([UNSAVED_FRAMES]), and the
+     * client skips past those once it has been saved after a group's first
+     * (`save`).
+     * Answers whether it carried anything.
      */
-    private suspend fun take(answer: JSONObject, persist: Boolean = false) {
+    private suspend fun take(answer: JSONObject, persist: Boolean = false): Boolean {
         val frames = CloudCore.strings(answer.optJSONArray("frames")).filter { it.isNotEmpty() }
-        if (persist) save()
+        unsavedFrames += frames.size
+        if (persist || answer.optBoolean("save") || unsavedFrames >= UNSAVED_FRAMES) saveNow()
         if (frames.isNotEmpty()) CloudLive.sendFrames(frames.map(CloudCore::unb64))
-        val events = answer.optJSONArray("events") ?: return
-        if (events.length() == 0) return
+        val events = answer.optJSONArray("events")
+        if (events == null || events.length() == 0) return frames.isNotEmpty()
         // The state first: whoever hears an event reads it at once.
         publish()
         for (i in 0 until events.length()) {
@@ -429,18 +485,23 @@ object CloudFriends {
             if (!foreground) CloudFriendsNotices.show(app, event, _state.value.friends)
             _events.emit(event)
         }
+        return true
     }
 
     /** Reads the state again and gives it to the screens. On [confined]. */
     private suspend fun publish() {
         val account = opened?.account ?: return
+        val version: Long
         val friends = try {
-            FriendsState.from(CloudCore.call("friends.state", "account" to account, "now_ms" to CloudCore.nowMs))
+            val answer = CloudCore.call("friends.state", "account" to account, "now_ms" to CloudCore.nowMs)
+            version = answer.optLong("version", -1L)
+            FriendsState.from(answer)
         } catch (e: Exception) {
             KLog.w(TAG, "The friends state wasn't read: ${e.message}")
             return
         }
         if (opened?.account != account) return
+        shownVersion = version
         _state.update { it.copy(access = Access.OPEN, friends = friends) }
         CloudRoom.roomChanged(friends.room)
         giveSamples(friends)
@@ -455,8 +516,10 @@ object CloudFriends {
     internal fun heard(answer: JSONObject) {
         scope.launch {
             if (opened == null) return@launch
-            take(answer, persist = true)
-            redraw.trySend(Unit)
+            // The player first: a pause is heard when it is carried out, not when it is written down.
+            take(answer)
+            saveSoon()
+            if (answer.optLong("state_version", -1L) != shownVersion) redraw.trySend(Unit)
             run(null)
         }
     }
@@ -501,7 +564,9 @@ object CloudFriends {
     suspend fun act(action: String, vararg params: Pair<String, Any?>): JSONObject = withContext(confined) {
         val account = opened?.account ?: throw CloudCore.Failure("closed", "No account")
         val answer = call(account, action, *params)
-        take(answer, persist = true)
+        val isPassing = action in PASSING
+        take(answer, persist = !isPassing)
+        if (isPassing) saveSoon()
         redraw.trySend(Unit)
         run(null)
         answer
@@ -533,7 +598,7 @@ object CloudFriends {
     internal suspend fun follow(positionMs: Long, atMs: Long, playing: Boolean, itemId: String?): JSONObject =
         withContext(confined) {
             val waited = if (playing) (android.os.SystemClock.elapsedRealtime() - atMs).coerceAtLeast(0) else 0
-            ask("room_follow", "position_ms" to positionMs + waited, "playing" to playing, "item_id" to itemId)
+            ask("room_follow", "position_ms" to positionMs + waited, "playing" to playing, "item_id" to itemId, "leads" to true)
         }
 
     /** [act] from a button: a refusal is logged and shown as an `error` event like the server's own. */
