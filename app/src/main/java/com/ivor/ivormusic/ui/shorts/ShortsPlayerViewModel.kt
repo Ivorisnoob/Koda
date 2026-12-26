@@ -789,8 +789,8 @@ class ShortsPlayerViewModel(application: android.app.Application) : AndroidViewM
     }
 
     /**
-     * Re-attempt playback of the current Short after an error. When YouTube
-     * refused the connection the token is replaced first, as in
+     * Re-attempt playback of the current Short after an error. When googlevideo
+     * refused the stream the token is replaced first, as in
      * `VideoRecovery.retry`.
      */
     fun retryCurrent() {

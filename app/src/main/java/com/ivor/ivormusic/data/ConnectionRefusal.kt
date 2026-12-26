@@ -28,12 +28,13 @@ enum class ConnectionRefusal {
     STREAM_REFUSED;
 
     /**
-     * Whether a Retry the user pressed is worth a new visitorData. The token
-     * held is the one just refused, so asking again under it fails the same
-     * way, and another is often accepted. A 429 is about the number of
-     * requests, which a new token does not change.
+     * Whether a Retry the user pressed has to replace the visitorData itself.
+     * Only googlevideo's refusal: `/player` answers OK under such a token, so
+     * resolving again would hand out URLs refused the same way. A bot check
+     * shows in the resolution, which replaces the token there, and a 429 is
+     * about the number of requests, which a new token does not change.
      */
-    val retryWithNewToken: Boolean get() = this != RATE_LIMITED
+    val retryWithNewToken: Boolean get() = this == STREAM_REFUSED
 }
 
 /** The network the advice is for; the fix differs for each. */

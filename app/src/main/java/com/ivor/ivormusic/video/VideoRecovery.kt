@@ -158,9 +158,8 @@ class VideoRecovery(
      * stream and rebuilds the media source at the current position; falls back
      * to re-running the whole load when there is no player to reload into.
      *
-     * When YouTube refused the connection, the token goes first: the one held
-     * is the one refused, and nothing else replaces it while the bot-check
-     * verdict stands. `ReplacementBudget` bounds how often that can happen.
+     * When googlevideo refused the stream, the token goes first; see
+     * [com.ivor.ivormusic.data.ConnectionRefusal.retryWithNewToken].
      */
     fun retry() = retry(newToken = _connectionAdvice.value?.refusal?.retryWithNewToken == true)
 

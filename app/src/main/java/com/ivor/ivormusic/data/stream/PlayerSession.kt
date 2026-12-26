@@ -95,6 +95,12 @@ internal class PlayerSession(
      * [verified September 2026 on device through YouTubeRequestLedger], so
      * every song played showed YouTube three new visitors from one address -
      * the pattern its bot check is built to catch.
+     *
+     * A refused token is replaced while the bot-check verdict stands too.
+     * [scar] It used to be kept until the hold ended, so every song tapped in
+     * those minutes went out on the token just refused. Automatic work checks
+     * the verdict before it gets here, and [ReplacementBudget] bounds what a
+     * run of taps can mint.
      */
     suspend fun visionOs(videoId: String): VisionOsOutcome {
         val token = currentOrMinted()
@@ -103,11 +109,12 @@ internal class PlayerSession(
             is PlayerAnswer.IdentityRefused -> Unit
             else -> return VisionOsOutcome(null, botChecked = false)
         }
-        if (BotCheckVerdict.isActive()) return VisionOsOutcome(null, botChecked = true)
 
         KLog.w(STREAM_TAG, "Player[VISIONOS] visitorData refused, replacing it videoId=$videoId")
         val fresh = identity.replace(token)
-        if (fresh == null || fresh == token) return VisionOsOutcome(null, botChecked = false)
+        if (fresh == null || fresh == token) {
+            return VisionOsOutcome(null, botChecked = BotCheckVerdict.isActive())
+        }
         return when (val retry = player(videoId, PlayerClients.VISION_OS, fresh)) {
             is PlayerAnswer.Playable -> VisionOsOutcome(retry, botChecked = false, fresh)
             is PlayerAnswer.IdentityRefused -> {

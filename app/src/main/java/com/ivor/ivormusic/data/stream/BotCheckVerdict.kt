@@ -15,8 +15,9 @@ import com.ivor.ivormusic.util.KLog
  * them (see `docs/youtube-data.md`).
  *
  * What the verdict changes is only the *automatic* work that would repeat the
- * refusal: remint-and-retry, playback retries, speculative prefetch. A request
- * the user makes still goes out, as with `YouTubeRateLimit`.
+ * refusal: playback retries, queue skipping, speculative prefetch. A request
+ * the user makes still goes out, as with `YouTubeRateLimit`, and may replace
+ * the token within [ReplacementBudget].
  *
  * Process-wide, and part of the identity rather than new state: it is the
  * verdict on that identity, and MusicService, the video players and downloads
@@ -37,10 +38,9 @@ internal object BotCheckVerdict {
     }
 
     /**
-     * Start the hold. One already running is not extended: while it stands a
-     * resolution keeps the refused token, so a refusal inside it says nothing
-     * new, and restarting the clock on each one kept a user who went on
-     * trying stuck on that token until they changed network.
+     * Start the hold. One already running is not extended: what the user asks
+     * for still goes out during it, and restarting the clock on each refusal
+     * kept automatic recovery off for as long as they went on trying.
      */
     fun note(videoId: String, nowMs: Long = System.currentTimeMillis()) {
         if (isActive(nowMs)) return
