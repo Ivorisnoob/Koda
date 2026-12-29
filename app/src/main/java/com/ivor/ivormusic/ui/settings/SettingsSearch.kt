@@ -402,6 +402,18 @@ internal fun buildSettingsSearchIndex(
         listOf("explore", "trending", "hype", "topics", "gaming", "news", "sports", "music videos", "categories")
     ) { onOpenPage(SettingsPage.VIDEO_FEED) }
     entry(
+        "video_feed_people", stringResource(R.string.cz_feed_people), stringResource(R.string.cz_video_feed), Icons.Rounded.PlayCircle,
+        listOf("people", "faces", "channels on home", "hide people", "avatars")
+    ) { onOpenPage(SettingsPage.VIDEO_FEED) }
+    entry(
+        "video_feed_time", stringResource(R.string.cz_feed_time), stringResource(R.string.cz_video_feed), Icons.Rounded.PlayCircle,
+        listOf("time", "length", "duration", "10 minutes", "half an hour", "short videos")
+    ) { onOpenPage(SettingsPage.VIDEO_FEED) }
+    entry(
+        "video_feed_elsewhere", stringResource(R.string.cz_feed_elsewhere), stringResource(R.string.cz_video_feed), Icons.Rounded.PlayCircle,
+        listOf("continue watching", "carry on watching", "resume", "other device", "youtube web")
+    ) { onOpenPage(SettingsPage.VIDEO_FEED) }
+    entry(
         "video_feed_restricted", stringResource(R.string.cz_feed_hide_restricted), stringResource(R.string.cz_video_feed), Icons.Rounded.PlayCircle,
         listOf("paid", "members only", "membership", "rent", "buy", "movies", "hide paid", "premium")
     ) { onOpenPage(SettingsPage.VIDEO_FEED) }

@@ -1689,6 +1689,48 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         observeProfileSwitches()
     }
 
+    // ---------------- Left part way on YouTube, away from Koda ----------------
+
+    private val _accountLastWatched = MutableStateFlow<com.ivor.ivormusic.data.VideoFeedPage?>(null)
+    private val watchedElsewherePrefs by lazy {
+        getApplication<Application>().getSharedPreferences("watched_elsewhere", android.content.Context.MODE_PRIVATE)
+    }
+    private val _dismissedElsewhere = MutableStateFlow<String?>(null)
+    private var accountLastWatchedAt = 0L
+
+    /** See [com.ivor.ivormusic.data.watchedElsewhere]. Null unless YouTube itself has something. */
+    val watchedElsewhere: StateFlow<com.ivor.ivormusic.data.WatchedElsewhere?> = combine(
+        _accountLastWatched, videoHistoryRepository.history, _dismissedElsewhere
+    ) { page, here, dismissed ->
+        page?.let { com.ivor.ivormusic.data.watchedElsewhere(it, here, dismissed, java.time.LocalDate.now()) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun dismissedElsewhereKey() = "last_" + com.ivor.ivormusic.data.ProfileManager.activeProfileId(getApplication())
+
+    /** Asked on every way back to Home; the account's history is read at most every few minutes. */
+    fun checkWatchedElsewhere() {
+        val session = sessionManager.captureSession() ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (accountLastWatchedAt != 0L && now - accountLastWatchedAt < 5 * 60_000L) return
+        if (!hasNetworkConnection() || themePreferences.isLocalOnlyModeEnabled() ||
+            com.ivor.ivormusic.data.YouTubeRateLimit.isHeld() ||
+            com.ivor.ivormusic.data.IncognitoMode.isEnabled(getApplication())
+        ) return
+        accountLastWatchedAt = now
+        viewModelScope.launch {
+            val page = youtubeRepository.getWatchHistoryPage(null, session)
+            // The account may have been switched while this was on its way.
+            if (sessionManager.currentSession(session) == null) return@launch
+            _dismissedElsewhere.value = watchedElsewherePrefs.getString(dismissedElsewhereKey(), null)
+            if (page != null) _accountLastWatched.value = page
+        }
+    }
+
+    fun dismissWatchedElsewhere(videoId: String) {
+        watchedElsewherePrefs.edit().putString(dismissedElsewhereKey(), videoId).apply()
+        _dismissedElsewhere.value = videoId
+    }
+
     /**
      * Surface a play recorded by the video player or Shorts immediately in
      * Library. Those surfaces and this ViewModel own different repository
@@ -1806,6 +1848,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         // when the result is non-empty, so clearing is what guarantees a failed
         // refetch leaves nothing rather than the wrong account's videos.
         _trendingVideos.value = emptyList()
+        _accountLastWatched.value = null
+        accountLastWatchedAt = 0L
         clearShortsFeed()
         clearSubscriptionMix()
         clearFeedPosts()

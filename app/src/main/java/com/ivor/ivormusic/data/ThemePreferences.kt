@@ -541,7 +541,8 @@ class ThemePreferences(context: Context) {
             KEY_VIDEO_SHADER_LAYERS, KEY_VIDEO_SHADER_SAVED_LOOKS ->
                 _videoShaders.value = readVideoShaders()
             KEY_VIDEO_FEED_POSTS, KEY_VIDEO_FEED_LIVE, KEY_VIDEO_FEED_HIDE_WATCHED_HOME,
-            KEY_VIDEO_FEED_EXPLORE, KEY_VIDEO_FEED_HIDE_RESTRICTED ->
+            KEY_VIDEO_FEED_EXPLORE, KEY_VIDEO_FEED_HIDE_RESTRICTED,
+            KEY_VIDEO_FEED_PEOPLE, KEY_VIDEO_FEED_TIME, KEY_VIDEO_FEED_ELSEWHERE ->
                 _videoFeed.value = readVideoFeed()
             KEY_START_TAB, KEY_START_MODE, KEY_NAV_TAB_LABELS, KEY_NAV_BAR_HIDES_ON_SCROLL, KEY_LIQUID_NAVIGATION,
             KEY_HOME_GREETING, KEY_HOME_ALWAYS_DOWNLOADS, KEY_SEARCH_OPENS_KEYBOARD,
@@ -751,6 +752,9 @@ class ThemePreferences(context: Context) {
         private const val KEY_VIDEO_FEED_LIVE = "video_feed_live"
         private const val KEY_VIDEO_FEED_HIDE_WATCHED_HOME = "video_feed_hide_watched_home"
         private const val KEY_VIDEO_FEED_EXPLORE = "video_feed_explore"
+        private const val KEY_VIDEO_FEED_PEOPLE = "video_feed_people"
+        private const val KEY_VIDEO_FEED_TIME = "video_feed_time_picker"
+        private const val KEY_VIDEO_FEED_ELSEWHERE = "video_feed_watched_elsewhere"
         private const val KEY_VIDEO_FEED_HIDE_RESTRICTED = "video_feed_hide_restricted"
         private const val KEY_HOME_GREETING = "home_top_bar_greeting"
         private const val KEY_HOME_ALWAYS_DOWNLOADS = "home_top_bar_always_downloads"
@@ -1857,6 +1861,9 @@ class ThemePreferences(context: Context) {
         hideWatchedOnHome = prefs.getBoolean(KEY_VIDEO_FEED_HIDE_WATCHED_HOME, false),
         showExplore = prefs.getBoolean(KEY_VIDEO_FEED_EXPLORE, true),
         hideRestricted = prefs.getBoolean(KEY_VIDEO_FEED_HIDE_RESTRICTED, false),
+        showPeople = prefs.getBoolean(KEY_VIDEO_FEED_PEOPLE, true),
+        showTimePicker = prefs.getBoolean(KEY_VIDEO_FEED_TIME, true),
+        showWatchedElsewhere = prefs.getBoolean(KEY_VIDEO_FEED_ELSEWHERE, true),
     )
 
     fun setVideoFeed(customization: VideoFeedCustomization) {
@@ -1866,6 +1873,9 @@ class ThemePreferences(context: Context) {
             .putBoolean(KEY_VIDEO_FEED_HIDE_WATCHED_HOME, customization.hideWatchedOnHome)
             .putBoolean(KEY_VIDEO_FEED_EXPLORE, customization.showExplore)
             .putBoolean(KEY_VIDEO_FEED_HIDE_RESTRICTED, customization.hideRestricted)
+            .putBoolean(KEY_VIDEO_FEED_PEOPLE, customization.showPeople)
+            .putBoolean(KEY_VIDEO_FEED_TIME, customization.showTimePicker)
+            .putBoolean(KEY_VIDEO_FEED_ELSEWHERE, customization.showWatchedElsewhere)
             .apply()
         _videoFeed.value = customization
     }

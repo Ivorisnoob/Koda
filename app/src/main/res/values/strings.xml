@@ -559,6 +559,13 @@
     <string name="cz_video_controls_hide_value">%1$d s</string>
     <string name="cz_video_feed">Video feed</string>
     <string name="cz_info_video_feed">Choose what the Home and Subscriptions feeds show in video mode: community posts, the Shorts shelf, live streams and videos you have already watched.</string>
+    <string name="cz_feed_section_top">Top of Home</string>
+    <string name="cz_feed_people">Your people</string>
+    <string name="cz_feed_people_sub">Faces of the channels you follow, with who has something new</string>
+    <string name="cz_feed_time">How long have you got?</string>
+    <string name="cz_feed_time_sub">Buttons that show only videos that fit the time you have</string>
+    <string name="cz_feed_elsewhere">Pick up from YouTube</string>
+    <string name="cz_feed_elsewhere_sub">Offers the last video you left part way on YouTube, on a computer, TV or another phone</string>
     <string name="cz_feed_section_mixed_in">In the feed</string>
     <string name="cz_feed_posts">Community posts</string>
     <string name="cz_feed_posts_sub">Posts from channels you follow, between the videos on Home</string>
@@ -4622,4 +4629,23 @@
     <string name="vo_block_sub">You won\'t be shown their videos any more</string>
     <string name="vo_other_apps">Another app</string>
     <string name="vo_other_apps_sub">Messages, email and more</string>
+    <!-- Video Home -->
+    <string name="home_elsewhere">You were watching this on YouTube</string>
+    <string name="home_carry_on_hide">Don\'t show this one</string>
+    <plurals name="home_minutes_left">
+        <item quantity="one">%1$d minute left</item>
+        <item quantity="other">%1$d minutes left</item>
+    </plurals>
+    <string name="home_hours_left">%1$d h %2$d min left</string>
+    <string name="home_how_long">How long have you got?</string>
+    <string name="home_any_length">Any length</string>
+    <string name="home_ten_minutes">10 minutes</string>
+    <string name="home_half_hour">Half an hour</string>
+    <string name="home_evening">All evening</string>
+    <string name="home_fits">Fits the time you\'ve got</string>
+    <string name="home_finding">Finding videos for you</string>
+    <string name="home_time_none">Nothing that long right now</string>
+    <string name="home_time_none_body">Try another length, or come back later when there are new videos.</string>
+    <string name="home_offline_saved">These are saved on your phone, so they still play.</string>
+    <string name="home_offline_feed">These need internet to play.</string>
 </resources>

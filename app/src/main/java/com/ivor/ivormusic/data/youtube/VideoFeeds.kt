@@ -324,7 +324,10 @@ internal class VideoFeeds(
                 } ?: video
             }
             KLog.d(YOUTUBE_TAG, "History ${if (continuation == null) "first" else "next"} page: ${videos.size} videos, ${days.size} dated")
-            VideoFeedPage(videos, videoListContinuationToken(root))
+            VideoFeedPage(
+                videos, videoListContinuationToken(root),
+                com.ivor.ivormusic.data.parseHistoryStartSeconds(root)
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

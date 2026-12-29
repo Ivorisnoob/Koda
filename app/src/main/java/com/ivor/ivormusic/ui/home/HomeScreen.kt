@@ -245,6 +245,8 @@ fun HomeScreen(
     /** The activity's Recap, for the once-a-year "Your Recap is here" splash. */
     recapViewModel: com.ivor.ivormusic.ui.recap.RecapViewModel? = null,
     onNavigateToVideoPlayer: (VideoItem) -> Unit = {},
+    /** The same, starting at a place in it (milliseconds). */
+    onPlayVideoAt: (VideoItem, Long) -> Unit = { video, _ -> onNavigateToVideoPlayer(video) },
     /** Play completed video downloads as a local queue, without URL resolution. */
     onPlayDownloadedVideos: (
         List<com.ivor.ivormusic.data.DownloadedVideo>,
@@ -1525,7 +1527,14 @@ fun HomeScreen(
                                     onVideoModeToggle = onVideoModeToggle,
                                     showModeToggle = showModeToggle,
                                     modeToggleState = modeToggleState,
-                                    listState = videoHomeScrollState
+                                    listState = videoHomeScrollState,
+                                    onVideoClickAt = onPlayVideoAt,
+                                    onSeeAllPeople = {
+                                        val tab = com.ivor.ivormusic.data.VideoHomeDestination.SUBSCRIPTIONS
+                                        // The tab can be hidden in settings; its list still has a page.
+                                        if (tab in videoHomeConfiguration.visibleDestinations) selectedTab = tab.tabId
+                                        else onNavigateToSubscriptions()
+                                    }
                                 )
                             }
                             else {

@@ -1662,6 +1662,7 @@ fun MusicApp(
                     onNavigateToVideoPlayer = { video ->
                         videoPlayerViewModel.playVideo(video)
                     },
+                    onPlayVideoAt = videoPlayerViewModel::playVideoAt,
                     onPlayDownloadedVideos = { videos, selected ->
                         videoPlayerViewModel.playDownloadedVideos(videos, selected)
                     },

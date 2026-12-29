@@ -280,12 +280,7 @@ fun SubscriptionsContent(
     // off and the row does not move under the finger.
     val lastNewByPerson = remember { arrayOf(emptyMap<String, Int>()) }
     val newByPerson = remember(catchUp) {
-        if (catchUp != null) lastNewByPerson[0] = buildMap {
-            catchUp.people.forEach { person ->
-                put(person.key, person.videos.size)
-                put(person.videos.first().channelName.trim().lowercase(), person.videos.size)
-            }
-        }
+        if (catchUp != null) lastNewByPerson[0] = newCounts(catchUp)
         lastNewByPerson[0]
     }
     // A card each only for the people watched most. Somebody following hundreds
@@ -470,92 +465,18 @@ fun SubscriptionsContent(
     }
 
     // Persist the rail preference independently of this tab's composition.
-    val railPreferences = remember(context) { context.getSharedPreferences("subscription_channel_rail", 0) }
+    val railPreferences = remember(context) { context.getSharedPreferences(PEOPLE_ROW_PREFS, 0) }
     var channelSort by remember(railPreferences) {
         mutableStateOf(railPreferences.getString("sort_mode", "RECENT") ?: "RECENT")
     }
     val channelWatchCounts by viewModel.channelWatchCounts.collectAsState()
     val pinnedChannelPositions = remember(context) {
-        androidx.compose.runtime.mutableStateMapOf<String, Int>().apply {
-            runCatching {
-                val json = org.json.JSONObject(railPreferences.getString("pinned_positions", "{}") ?: "{}")
-                val keys = json.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val position = json.optInt(key, 0)
-                    if (position > 0) put(key, position)
-                }
-            }
-        }
+        androidx.compose.runtime.mutableStateMapOf<String, Int>().apply { putAll(readPinnedPeople(railPreferences)) }
     }
     var channelToPosition by remember { mutableStateOf<SubscribedChannel?>(null) }
     var channelPositionInput by rememberSaveable { mutableStateOf("1") }
     val recentlyUploadingChannels = remember(channels, feed, channelSort, channelWatchCounts, pinnedChannelPositions.toMap()) {
-        val newestUploadById = mutableMapOf<String, Long>()
-        val newestUploadByName = mutableMapOf<String, Long>()
-        val now = System.currentTimeMillis()
-        feed.forEachIndexed { index, video ->
-            val uploadedAt = video.publishedAtMs
-                ?: VideoItem.parseRelativeTime(video.uploadedDate, now)
-                ?: (now - index)
-            video.channelId?.takeIf { it.isNotBlank() }?.let { id ->
-                newestUploadById[id] = maxOf(newestUploadById[id] ?: Long.MIN_VALUE, uploadedAt)
-            }
-            val normalizedName = video.channelName.trim().lowercase()
-            if (normalizedName.isNotEmpty()) {
-                newestUploadByName[normalizedName] = maxOf(
-                    newestUploadByName[normalizedName] ?: Long.MIN_VALUE, uploadedAt
-                )
-            }
-        }
-        val byRecent = compareByDescending<SubscribedChannel> { channel ->
-            newestUploadById[channel.channelId]
-                ?: newestUploadByName[channel.name.trim().lowercase()]
-                ?: Long.MIN_VALUE
-        }.thenBy { it.name.lowercase() }
-        val sortedAll = when (channelSort) {
-            "MOST_WATCHED" -> channels.sortedWith(
-                compareByDescending<SubscribedChannel> {
-                    channelWatchCounts[it.channelId] ?: channelWatchCounts["name:" + it.name.trim().lowercase()] ?: 0
-                }.thenBy { it.name.lowercase() }
-            )
-            "NAME" -> channels.sortedBy { it.name.lowercase() }
-            "OLDEST" -> channels.sortedWith(
-                compareBy<SubscribedChannel> { channel ->
-                    newestUploadById[channel.channelId]
-                        ?: newestUploadByName[channel.name.trim().lowercase()]
-                        ?: Long.MIN_VALUE
-                }.thenBy { it.name.lowercase() }
-            )
-            // Official keeps YouTube's source subscription order. Recent is
-            // explicitly ranked by the newest upload found in the loaded feed.
-            "OFFICIAL" -> channels
-            "RECENT" -> channels.sortedWith(byRecent)
-            else -> channels.sortedWith(byRecent)
-        }
-        // Fixed channels occupy absolute 1-based positions; the selected sort
-        // fills all remaining slots.
-        val ordered = MutableList<SubscribedChannel?>(channels.size) { null }
-        val channelById = channels.associateBy { it.channelId }
-        pinnedChannelPositions.entries
-            .mapNotNull { (id, position) -> channelById[id]?.let { it to position } }
-            .sortedWith(compareBy<Pair<SubscribedChannel, Int>> { it.second }.thenBy { it.first.name.lowercase() })
-            .forEach { (channel, requestedPosition) ->
-                if (ordered.isNotEmpty()) {
-                    val target = (requestedPosition - 1).coerceIn(0, ordered.lastIndex)
-                    var slot = target
-                    while (slot < ordered.size && ordered[slot] != null) slot++
-                    if (slot >= ordered.size) {
-                        slot = target
-                        while (slot >= 0 && ordered[slot] != null) slot--
-                    }
-                    if (slot >= 0) ordered[slot] = channel
-                }
-            }
-        val fixedIds = pinnedChannelPositions.keys
-        val remaining = sortedAll.filter { it.channelId !in fixedIds }.iterator()
-        ordered.indices.forEach { index -> if (ordered[index] == null && remaining.hasNext()) ordered[index] = remaining.next() }
-        ordered.filterNotNull()
+        orderPeople(channels, feed, channelSort, channelWatchCounts, pinnedChannelPositions)
     }
 
     // Confirmation before dropping a channel, because the gesture that opens
@@ -905,9 +826,7 @@ fun SubscriptionsContent(
                         item(key = "people") {
                             PeopleRow(
                                 channels = recentlyUploadingChannels,
-                                newCount = {
-                                    newByPerson[it.channelId] ?: newByPerson[it.name.trim().lowercase()] ?: 0
-                                },
+                                newCount = { newByPerson.countFor(it) },
                                 selectedId = selectedChannelId,
                                 onSelect = { channel ->
                                     haptics.subtle()

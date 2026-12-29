@@ -95,6 +95,101 @@ import kotlinx.coroutines.delay
  * faces have something new, one card per person for it, and then an end.
  */
 
+/** Where the order and the kept places of the faces are remembered. */
+internal const val PEOPLE_ROW_PREFS = "subscription_channel_rail"
+
+/** Faces the user keeps in one place: channel id to position, counted from one. */
+internal fun readPinnedPeople(prefs: android.content.SharedPreferences): Map<String, Int> = runCatching {
+    val json = org.json.JSONObject(prefs.getString("pinned_positions", "{}") ?: "{}")
+    json.keys().asSequence().associateWith { json.optInt(it, 0) }.filterValues { it > 0 }
+}.getOrDefault(emptyMap())
+
+/** How many new videos each person has, under their channel id and their name. */
+internal fun newCounts(catchUp: com.ivor.ivormusic.data.CatchUp): Map<String, Int> = buildMap {
+    catchUp.people.forEach { person ->
+        put(person.key, person.videos.size)
+        put(person.videos.first().channelName.trim().lowercase(), person.videos.size)
+    }
+}
+
+internal fun Map<String, Int>.countFor(channel: SubscribedChannel): Int =
+    this[channel.channelId] ?: this[channel.name.trim().lowercase()] ?: 0
+
+/** The faces in the order the user chose, the same on Home and on Subscriptions. */
+internal fun orderPeople(
+    channels: List<SubscribedChannel>,
+    feed: List<VideoItem>,
+    sort: String,
+    watchCounts: Map<String, Int>,
+    pinned: Map<String, Int>,
+): List<SubscribedChannel> {
+    val newestUploadById = mutableMapOf<String, Long>()
+    val newestUploadByName = mutableMapOf<String, Long>()
+    val now = System.currentTimeMillis()
+    feed.forEachIndexed { index, video ->
+        val uploadedAt = video.publishedAtMs
+            ?: VideoItem.parseRelativeTime(video.uploadedDate, now)
+            ?: (now - index)
+        video.channelId?.takeIf { it.isNotBlank() }?.let { id ->
+            newestUploadById[id] = maxOf(newestUploadById[id] ?: Long.MIN_VALUE, uploadedAt)
+        }
+        val normalizedName = video.channelName.trim().lowercase()
+        if (normalizedName.isNotEmpty()) {
+            newestUploadByName[normalizedName] = maxOf(
+                newestUploadByName[normalizedName] ?: Long.MIN_VALUE, uploadedAt
+            )
+        }
+    }
+    val byRecent = compareByDescending<SubscribedChannel> { channel ->
+        newestUploadById[channel.channelId]
+            ?: newestUploadByName[channel.name.trim().lowercase()]
+            ?: Long.MIN_VALUE
+    }.thenBy { it.name.lowercase() }
+    val sortedAll = when (sort) {
+        "MOST_WATCHED" -> channels.sortedWith(
+            compareByDescending<SubscribedChannel> {
+                watchCounts[it.channelId] ?: watchCounts["name:" + it.name.trim().lowercase()] ?: 0
+            }.thenBy { it.name.lowercase() }
+        )
+        "NAME" -> channels.sortedBy { it.name.lowercase() }
+        "OLDEST" -> channels.sortedWith(
+            compareBy<SubscribedChannel> { channel ->
+                newestUploadById[channel.channelId]
+                    ?: newestUploadByName[channel.name.trim().lowercase()]
+                    ?: Long.MIN_VALUE
+            }.thenBy { it.name.lowercase() }
+        )
+        // Official keeps YouTube's source subscription order. Recent is
+        // explicitly ranked by the newest upload found in the loaded feed.
+        "OFFICIAL" -> channels
+        "RECENT" -> channels.sortedWith(byRecent)
+        else -> channels.sortedWith(byRecent)
+    }
+    // Fixed channels occupy absolute 1-based positions; the selected sort
+    // fills all remaining slots.
+    val ordered = MutableList<SubscribedChannel?>(channels.size) { null }
+    val channelById = channels.associateBy { it.channelId }
+    pinned.entries
+        .mapNotNull { (id, position) -> channelById[id]?.let { it to position } }
+        .sortedWith(compareBy<Pair<SubscribedChannel, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+        .forEach { (channel, requestedPosition) ->
+            if (ordered.isNotEmpty()) {
+                val target = (requestedPosition - 1).coerceIn(0, ordered.lastIndex)
+                var slot = target
+                while (slot < ordered.size && ordered[slot] != null) slot++
+                if (slot >= ordered.size) {
+                    slot = target
+                    while (slot >= 0 && ordered[slot] != null) slot--
+                }
+                if (slot >= 0) ordered[slot] = channel
+            }
+        }
+    val fixedIds = pinned.keys
+    val remaining = sortedAll.filter { it.channelId !in fixedIds }.iterator()
+    ordered.indices.forEach { index -> if (ordered[index] == null && remaining.hasNext()) ordered[index] = remaining.next() }
+    return ordered.filterNotNull()
+}
+
 /** Everybody keeps one shape, so a face is known by its outline as well. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -255,7 +350,7 @@ internal fun PeopleRow(
     newCount: (SubscribedChannel) -> Int,
     selectedId: String?,
     onSelect: (SubscribedChannel) -> Unit,
-    onLongPress: (SubscribedChannel) -> Unit,
+    onLongPress: ((SubscribedChannel) -> Unit)?,
     onSeeAll: () -> Unit,
     /** Faces spring in the first time only, not on every way back. */
     arrive: Boolean,
@@ -272,10 +367,20 @@ internal fun PeopleRow(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
-            TextButton(onClick = onSeeAll) { Text(stringResource(R.string.action_see_all)) }
+            // Drawn low so the heading sits close to the faces; a tap just
+            // outside it still counts.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp
+            ) {
+                TextButton(
+                    onClick = onSeeAll,
+                    modifier = Modifier.height(32.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) { Text(stringResource(R.string.action_see_all)) }
+            }
         }
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -297,13 +402,13 @@ internal fun PeopleRow(
                         .clip(RoundedCornerShape(24.dp))
                         .combinedClickable(
                             onClick = { onSelect(channel) },
-                            onLongClick = { onLongPress(channel) },
+                            onLongClick = onLongPress?.let { press -> { press(channel) } },
                         )
                         .semantics(mergeDescendants = true) {
                             contentDescription = spoken
                             this.selected = selected
                         }
-                        .padding(horizontal = 6.dp, vertical = 8.dp)
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
                         .width(FACE_SIZE)
                         .graphicsLayer { scaleX = pop.value; scaleY = pop.value },
                 ) {
@@ -326,7 +431,7 @@ internal fun PeopleRow(
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = channel.name,
                         style = MaterialTheme.typography.labelMedium,
@@ -343,6 +448,37 @@ internal fun PeopleRow(
 }
 
 private val FACE_SIZE = 76.dp
+
+/** [PeopleRow] before anybody has arrived: the same title and the same height. */
+@Composable
+internal fun PeopleRowLoading() {
+    val alpha = com.ivor.ivormusic.ui.components.rememberSkeletonAlpha()
+    Column {
+        Box(Modifier.height(32.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
+            Text(
+                text = stringResource(R.string.subs_your_people),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState(), enabled = false)
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            repeat(8) {
+                Box(
+                    Modifier
+                        .padding(bottom = 24.dp)
+                        .size(FACE_SIZE)
+                        .graphicsLayer { this.alpha = alpha }
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                )
+            }
+        }
+    }
+}
 
 /** One person, once their face is tapped: who this is, their channel, and the way back. */
 @OptIn(ExperimentalLayoutApi::class)
