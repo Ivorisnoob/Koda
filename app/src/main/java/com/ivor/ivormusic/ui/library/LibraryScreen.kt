@@ -4607,6 +4607,8 @@ fun PlaylistDetailScreen(
     // reorder maths can read real offsets and sizes out of the layout.
     var draggingKey by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    // How far the finger has moved since it picked the row up.
+    var dragTravel by remember { mutableFloatStateOf(0f) }
     var dragStartIndex by remember { mutableIntStateOf(-1) }
 
     // The track sort: a view over songRows, never a write to the playlist,
@@ -4776,6 +4778,7 @@ fun PlaylistDetailScreen(
     val beginDrag: (PlaylistSongRow) -> Unit = { row ->
         draggingKey = row.key
         dragOffsetY = 0f
+        dragTravel = 0f
         dragStartIndex = songRows.indexOfFirst { it.key == row.key }
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
@@ -4804,7 +4807,9 @@ fun PlaylistDetailScreen(
         songRows = songRows.toMutableList().apply { add(to, removeAt(from)) }
         // The row's settled slot just moved to the target's; cancel that out of
         // the drag offset so the row does not visibly jump under the finger.
-        dragOffsetY -= (target.offset - current.offset).toFloat()
+        dragOffsetY -= com.ivor.ivormusic.ui.components.slotShift(
+            current.offset, current.size, target.offset, target.size
+        )
         if (isLocalPlaylist) reorderDirty = true
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
@@ -4814,27 +4819,44 @@ fun PlaylistDetailScreen(
     // the edge keeps reordering while the list scrolls under it.
     LaunchedEffect(draggingKey) {
         val key = draggingKey ?: return@LaunchedEffect
-        val edge = with(density) { 96.dp.toPx() }
-        val maxStep = with(density) { 14.dp.toPx() }
+        val edge = with(density) { com.ivor.ivormusic.ui.components.REORDER_EDGE_ZONE.toPx() }
+        val maxSpeed = with(density) { com.ivor.ivormusic.ui.components.REORDER_MAX_SCROLL_SPEED.toPx() }
+        val slop = with(density) { com.ivor.ivormusic.ui.components.REORDER_SCROLL_SLOP.toPx() }
+        var lastFrame = 0L
         while (isActive) {
-            withFrameNanos { }
+            val now = withFrameNanos { it }
+            val seconds = com.ivor.ivormusic.ui.components.frameSeconds(lastFrame, now)
+            lastFrame = now
             val info = listState.layoutInfo
             val current = info.visibleItemsInfo.firstOrNull { it.key == key }
             if (current != null) {
                 val top = current.offset + dragOffsetY
-                val bottom = top + current.size
-                val delta = when {
-                    bottom > info.viewportEndOffset - edge ->
-                        (bottom - (info.viewportEndOffset - edge)).coerceAtMost(maxStep)
-                    top < info.viewportStartOffset + edge ->
-                        (top - (info.viewportStartOffset + edge)).coerceAtLeast(-maxStep)
-                    else -> 0f
+                val delta = seconds * com.ivor.ivormusic.ui.components.reorderScrollSpeed(
+                    top = top,
+                    bottom = top + current.size,
+                    viewportStart = info.viewportStartOffset.toFloat(),
+                    viewportEnd = info.viewportEndOffset.toFloat(),
+                    travel = dragTravel,
+                    slop = slop,
+                    edgeZone = edge,
+                    maxSpeed = maxSpeed,
+                )
+                // The held row takes back what the scroll moved it by, so it
+                // stays under the finger (see QueueReorder).
+                if (delta != 0f) {
+                    val scrolled = listState.scrollBy(delta)
+                    if (draggingKey == key) dragOffsetY += scrolled
                 }
-                if (delta != 0f) listState.scrollBy(delta)
             }
             settleSwap()
         }
     }
+
+    com.ivor.ivormusic.ui.components.HoldScrollThroughMoves(
+        listState = listState,
+        order = songRows,
+        isDragging = draggingKey != null,
+    )
 
     val sortLocal: (PlaylistSortAction) -> Unit = { action ->
         val previous = songRows
@@ -5891,6 +5913,7 @@ fun PlaylistDetailScreen(
                                 onDrag = { change, amount ->
                                     change.consume()
                                     dragOffsetY += amount.y
+                                    dragTravel += amount.y
                                 }
                             )
                         }
@@ -5904,6 +5927,7 @@ fun PlaylistDetailScreen(
                                 onDrag = { change, amount ->
                                     change.consume()
                                     dragOffsetY += amount.y
+                                    dragTravel += amount.y
                                 }
                             )
                         }

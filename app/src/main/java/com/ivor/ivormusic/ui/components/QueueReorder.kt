@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlin.math.abs
 
 /**
  * A music queue opens around its current row once, then leaves scrolling under
@@ -142,6 +144,9 @@ class QueueReorderState internal constructor(
 
     private var dragStartIndex by mutableIntStateOf(-1)
 
+    /** How far the finger has moved since it picked the row up, up or down. */
+    private var travel = 0f
+
     internal var onMove: (from: Int, to: Int) -> Unit = { _, _ -> }
     internal var onSettle: () -> Unit = {}
 
@@ -162,6 +167,7 @@ class QueueReorderState internal constructor(
     internal fun begin(key: Any) {
         draggingKey = key
         dragOffsetY = 0f
+        travel = 0f
         dragStartIndex = keyIndex[key] ?: -1
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
@@ -169,6 +175,16 @@ class QueueReorderState internal constructor(
     internal fun drag(delta: Float) {
         if (draggingKey == null) return
         dragOffsetY += delta
+        travel += delta
+    }
+
+    /**
+     * The list scrolled by [distance] under the finger. The row's slot went
+     * with it, so the row takes the same distance back to stay where it is held.
+     */
+    internal fun followScroll(distance: Float) {
+        if (draggingKey == null) return
+        dragOffsetY += distance
     }
 
     internal fun end() {
@@ -206,32 +222,78 @@ class QueueReorderState internal constructor(
         onMove(from, to)
         // The row's settled slot has just become the target's, so take that out
         // of the drag offset or the row visibly jumps under the finger.
-        dragOffsetY -= (target.offset - current.offset).toFloat()
+        dragOffsetY -= slotShift(current.offset, current.size, target.offset, target.size)
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
-    /** Auto-scroll step for this frame; zero away from the viewport edges. */
-    internal fun autoScrollDelta(edgeZonePx: Float, maxStepPx: Float): Float {
+    /** How fast the list should follow the held row, in pixels a second. */
+    internal fun autoScrollSpeed(edgeZonePx: Float, maxSpeedPx: Float, slopPx: Float): Float {
         val key = draggingKey ?: return 0f
         val info = listState.layoutInfo
         val current = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return 0f
         val top = current.offset + dragOffsetY
-        val bottom = top + current.size
-        return when {
-            bottom > info.viewportEndOffset - edgeZonePx ->
-                (bottom - (info.viewportEndOffset - edgeZonePx)).coerceAtMost(maxStepPx)
-            top < info.viewportStartOffset + edgeZonePx ->
-                (top - (info.viewportStartOffset + edgeZonePx)).coerceAtLeast(-maxStepPx)
-            else -> 0f
-        }
+        return reorderScrollSpeed(
+            top = top,
+            bottom = top + current.size,
+            viewportStart = info.viewportStartOffset.toFloat(),
+            viewportEnd = info.viewportEndOffset.toFloat(),
+            travel = travel,
+            slop = slopPx,
+            edgeZone = edgeZonePx,
+            maxSpeed = maxSpeedPx,
+        )
     }
 }
 
 /** How close to an edge a dragged row gets before the list follows it. */
-private val EDGE_ZONE = 96.dp
+internal val REORDER_EDGE_ZONE = 96.dp
 
-/** Ceiling on one frame's auto-scroll, so the list never bolts. */
-private val MAX_SCROLL_STEP = 14.dp
+/** The fastest the list follows a held row, a second. About a dozen rows. */
+internal val REORDER_MAX_SCROLL_SPEED = 840.dp
+
+/** How far a row has to be carried before the list follows it at all. */
+internal val REORDER_SCROLL_SLOP = 8.dp
+
+/**
+ * How fast a list follows a held row, in pixels a second; negative is up.
+ *
+ * A speed, not a step per frame: a step runs twice as fast on a 120 Hz screen.
+ * It builds up with how deep the row is in the edge zone, so the edge of the
+ * zone is not a cliff. And it only runs the way the finger has carried the row
+ * ([travel]): the first and last rows on screen already rest inside a zone, and
+ * picking one up used to be enough to send the list off [scar December 2026].
+ */
+internal fun reorderScrollSpeed(
+    top: Float,
+    bottom: Float,
+    viewportStart: Float,
+    viewportEnd: Float,
+    travel: Float,
+    slop: Float,
+    edgeZone: Float,
+    maxSpeed: Float,
+): Float {
+    val depth = when {
+        travel > slop -> (bottom - (viewportEnd - edgeZone)).coerceAtLeast(0f)
+        travel < -slop -> (top - (viewportStart + edgeZone)).coerceAtMost(0f)
+        else -> 0f
+    }
+    val share = (depth / edgeZone).coerceIn(-1f, 1f)
+    return maxSpeed * share * abs(share)
+}
+
+/**
+ * How far a row's slot moves when it takes [targetOffset]'s place. Going down
+ * it lines up with the target's bottom edge, which is not the target's top once
+ * the two differ in height.
+ */
+internal fun slotShift(offset: Int, size: Int, targetOffset: Int, targetSize: Int): Float =
+    if (targetOffset > offset) (targetOffset + targetSize - offset - size).toFloat()
+    else (targetOffset - offset).toFloat()
+
+/** Seconds since [previous], capped so a stalled frame is not one long jump. */
+internal fun frameSeconds(previous: Long, now: Long): Float =
+    if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, 0.034f)
 
 /**
  * @param keys the queue's row keys, in queue order, as returned by
@@ -260,29 +322,63 @@ fun rememberQueueReorderState(
     state.keyIndex = remember(keys) { keys.withIndex().associate { it.value to it.index } }
     state.onMove = { from, to -> currentMove(from, to) }
     state.onSettle = { currentSettle() }
+    HoldScrollThroughMoves(listState, order = keys, isDragging = state.isDragging)
 
     // Per-frame drag loop: auto-scroll near the edges, then resolve one swap.
     // Both have to happen here rather than in the pointer callback - see the
     // class KDoc.
     LaunchedEffect(state.draggingKey) {
         if (state.draggingKey == null) return@LaunchedEffect
-        val edge = with(density) { EDGE_ZONE.toPx() }
-        val maxStep = with(density) { MAX_SCROLL_STEP.toPx() }
+        val edge = with(density) { REORDER_EDGE_ZONE.toPx() }
+        val maxSpeed = with(density) { REORDER_MAX_SCROLL_SPEED.toPx() }
+        val slop = with(density) { REORDER_SCROLL_SLOP.toPx() }
+        var lastFrame = 0L
         while (isActive) {
-            withFrameNanos { }
-            val delta = state.autoScrollDelta(edge, maxStep)
+            val now = withFrameNanos { it }
+            val delta = state.autoScrollSpeed(edge, maxSpeed, slop) * frameSeconds(lastFrame, now)
+            lastFrame = now
             // Only scroll when the list can actually take it. A `scrollBy` the
             // list cannot consume is passed on through nested scroll, and the
             // video queue lives in a `ModalBottomSheet` - so dragging a row
             // against the top of an already-scrolled-to-top list would drag the
             // sheet down and close it mid-reorder.
             val canScroll = if (delta > 0f) listState.canScrollForward else listState.canScrollBackward
-            if (delta != 0f && canScroll) listState.scrollBy(delta)
+            if (delta != 0f && canScroll) {
+                // Without this the row drifted out of the edge zone with the
+                // list, which stopped the scroll and passed nothing: a long
+                // drag took several goes [scar December 2026].
+                state.followScroll(listState.scrollBy(delta))
+            }
             state.settleSwap()
         }
     }
 
     return state
+}
+
+/**
+ * Keeps the list where it is while a drag changes the order of its rows.
+ *
+ * A `LazyColumn` holds on to its first visible row by key. When a drag swaps
+ * that row, the list follows it to its new place, which moves everything by a
+ * row and can push the held row out of the window, ending the drag. Asking for
+ * the same position by index instead leaves the rows where they are. It runs
+ * once the new order is composed and before it is laid out, whichever frame the
+ * order arrives in: a queue's comes back through a flow.
+ */
+@Composable
+internal fun HoldScrollThroughMoves(listState: LazyListState, order: List<Any>, isDragging: Boolean) {
+    val laidOut = remember(listState) { arrayOf(order) }
+    SideEffect {
+        if (laidOut[0] == order) return@SideEffect
+        laidOut[0] = order
+        if (isDragging) {
+            listState.requestScrollToItem(
+                index = listState.firstVisibleItemIndex,
+                scrollOffset = listState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
 }
 
 /**
