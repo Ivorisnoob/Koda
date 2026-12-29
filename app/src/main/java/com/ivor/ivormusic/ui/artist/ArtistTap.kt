@@ -16,6 +16,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.ArtistCredit
+import com.ivor.ivormusic.data.Song
+import com.ivor.ivormusic.data.isUnknownArtist
+import com.ivor.ivormusic.data.songlink.SongMatcher
+import com.ivor.ivormusic.data.songlink.splitArtists
 import com.ivor.ivormusic.ui.components.AdaptiveModalSheet
 import com.ivor.ivormusic.ui.player.OptionGroup
 import com.ivor.ivormusic.ui.player.OptionRow
@@ -58,6 +62,23 @@ internal fun resolveArtistTap(tapped: String, credits: List<ArtistCredit>): Arti
  */
 internal fun artistMenuNames(displayName: String?, credits: List<ArtistCredit>): List<String> =
     if (credits.size >= 2) credits.map { it.name } else listOfNotNull(displayName)
+
+/**
+ * Whether this song belongs on the page of the artist called any of [names],
+ * whose channel is [channelId] when known.
+ *
+ * The song's credits decide when it has them. A device file or a row saved
+ * before credits were kept has only its artist line, which is compared whole
+ * first, so a name with a comma or an ampersand in it still matches, and then
+ * name by name for a collaboration.
+ */
+internal fun Song.isBy(names: List<String>, channelId: String?): Boolean {
+    if (channelId != null && artistCredits.any { it.id == channelId }) return true
+    val wanted = names.filterNot { isUnknownArtist(it) }.map(SongMatcher::artistKey).filter { it.isNotEmpty() }
+    if (wanted.isEmpty()) return false
+    val credited = artistCredits.map { it.name }.ifEmpty { listOf(artist) + splitArtists(artist) }
+    return credited.any { SongMatcher.artistKey(it) in wanted }
+}
 
 /** Asks which artist of a collaboration to open. */
 @Composable

@@ -147,6 +147,7 @@ import com.ivor.ivormusic.ui.components.releaseCaption
 import com.ivor.ivormusic.ui.home.HomeViewModel
 import com.ivor.ivormusic.ui.library.songRowClick
 import com.ivor.ivormusic.ui.theme.MontserratFamily
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -258,6 +259,12 @@ private fun ArtistSortRow(
 private const val POPULAR_SONG_COUNT = 5
 
 /**
+ * How many liked songs show before "See all". Fewer than Popular, which they
+ * sit above: the rest of the page should still be in reach.
+ */
+private const val LIKED_SONG_COUNT = 3
+
+/**
  * The corner of the content sheet that rises over the hero photo. The large
  * Expressive corner, and the same 28dp the segmented song list uses, so the
  * page's two rounded edges agree.
@@ -352,6 +359,7 @@ fun ArtistScreen(
     // one resolved, so opening an artist from a local song still shows them.
     var deviceSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var showAllDeviceSongs by remember(artistName, artistId) { mutableStateOf(false) }
+    var showAllLikedSongs by remember(artistName, artistId) { mutableStateOf(false) }
     // The canonical UC id behind this artist, once something has resolved one.
     // Local-only artists never get one, which is why every use of it is guarded
     // rather than assumed.
@@ -493,6 +501,17 @@ fun ArtistScreen(
             .distinctBy { it.id }
             .take(POPULAR_SONG_COUNT)
     }
+    // The user's likes by this artist, newest first, from the list Liked songs
+    // shows. A like or unlike anywhere moves a row here at once.
+    val allLikedSongs by remember(viewModel) {
+        viewModel?.likedSongs ?: MutableStateFlow(emptyList<Song>())
+    }.collectAsState()
+    val likedSongs = remember(allLikedSongs, artistName, artistId, artistPage, resolvedChannelId) {
+        val channelId = resolvedChannelId ?: artistId?.takeIf { it.startsWith("UC") }
+        val names = listOfNotNull(artistName, artistPage?.name)
+        allLikedSongs.filter { it.isBy(names, channelId) }
+    }
+
     val canSeeAllSongs = artistSongs.size > popularSongs.size ||
             (!hasLocalSongs && viewModel != null)
 
@@ -767,6 +786,37 @@ fun ArtistScreen(
                             }
                         }
 
+                        // ========== LIKED SONGS ==========
+                        // A tap plays the likes, not the discography: the
+                        // start song has to be in the list it plays from.
+                        if (likedSongs.isNotEmpty()) {
+                            val canExpand = likedSongs.size > LIKED_SONG_COUNT
+                            item(key = "liked_header") {
+                                ArtistSectionHeader(
+                                    title = stringResource(R.string.shortcut_liked_songs),
+                                    actionLabel = if (canExpand) {
+                                        stringResource(
+                                            if (showAllLikedSongs) R.string.action_show_less
+                                            else R.string.action_see_all
+                                        )
+                                    } else null,
+                                    onAction = { showAllLikedSongs = !showAllLikedSongs }
+                                )
+                            }
+                            val shownLikedSongs = if (showAllLikedSongs) {
+                                likedSongs
+                            } else {
+                                likedSongs.take(LIKED_SONG_COUNT)
+                            }
+                            items(shownLikedSongs, key = { "liked_${it.id}" }) { song ->
+                                PopularSongRow(
+                                    song = song,
+                                    onClick = { onPlayQueue(likedSongs, song) },
+                                    onMore = onSongLongPress?.let { press -> { press(song) } }
+                                )
+                            }
+                        }
+
                         // ========== POPULAR SONGS ==========
                         // The top of the discography, open rows as the
                         // reference draws them. "See all" opens the whole list
@@ -1010,7 +1060,7 @@ fun ArtistScreen(
                             }
                         }
 
-                        if (artistSongs.isEmpty()) {
+                        if (artistSongs.isEmpty() && likedSongs.isEmpty()) {
                             item(key = "empty") {
                                 Box(
                                     modifier = Modifier

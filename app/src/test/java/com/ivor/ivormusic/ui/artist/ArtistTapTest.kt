@@ -1,7 +1,10 @@
 package com.ivor.ivormusic.ui.artist
 
 import com.ivor.ivormusic.data.ArtistCredit
+import com.ivor.ivormusic.data.Song
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArtistTapTest {
@@ -38,5 +41,25 @@ class ArtistTapTest {
         assertEquals(listOf("Calvin Harris", "Dua Lipa"), artistMenuNames("Calvin Harris, Dua Lipa", listOf(calvin, dua)))
         assertEquals(listOf("Calvin Harris"), artistMenuNames("Calvin Harris", listOf(calvin)))
         assertEquals(emptyList<String>(), artistMenuNames(null, emptyList()))
+    }
+
+    private fun song(artist: String, vararg credits: ArtistCredit) =
+        Song(id = "id", title = "Song", artist = artist, album = "", duration = 0, artistCredits = credits.toList())
+
+    @Test
+    fun `a collaboration is by each artist credited on it and nobody else`() {
+        val both = song("Calvin Harris, Dua Lipa", calvin, dua)
+        assertTrue(both.isBy(listOf("Another spelling"), dua.id))
+        assertTrue(both.isBy(listOf("calvin harris"), null))
+        assertFalse(both.isBy(listOf("Dua"), "UCsomebodyelse"))
+    }
+
+    @Test
+    fun `a song without credits is matched on its artist line`() {
+        assertTrue(song("Tyler, The Creator").isBy(listOf("Tyler, The Creator"), "UCtyler"))
+        assertTrue(song("Calvin Harris feat. Dua Lipa").isBy(listOf("Dua Lipa"), dua.id))
+        assertTrue(song("Red Velvet - Topic").isBy(listOf("Red Velvet"), null))
+        assertFalse(song("Red Velvet").isBy(listOf("Velvet"), null))
+        assertFalse(song("Unknown Artist").isBy(listOf("Unknown Artist"), null))
     }
 }
