@@ -1,6 +1,5 @@
 package com.ivor.ivormusic.ui.video
 import com.ivor.ivormusic.ui.components.AdaptiveModalSheet
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,10 +87,23 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import com.ivor.ivormusic.data.personKey
+import com.ivor.ivormusic.ui.components.VideoThumbnail
+import com.ivor.ivormusic.ui.components.VideoThumbnailBadge
+import com.ivor.ivormusic.ui.friends.pressScale
 import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.LocalVideo
 import com.ivor.ivormusic.data.LocalVideoPlaylistsRepository
@@ -104,8 +115,8 @@ import kotlinx.coroutines.delay
 /** Per-row save progress. */
 private enum class SaveRowState { IDLE, SAVING, SAVED, FAILED }
 
-/** Which half of the sheet is on screen. */
-private enum class OptionsPane { ACTIONS, PLAYLISTS }
+/** Which page of the sheet is on screen. */
+private enum class OptionsPane { ACTIONS, PLAYLISTS, SHARE }
 
 /**
  * Row ids for the two queue actions. They share the sheet's save-state machine
@@ -124,7 +135,13 @@ private const val PICKER_SEARCH_THRESHOLD = 8
 /**
  * What you get for long-pressing a video card, anywhere in video mode.
  *
- * **Two panes in one sheet, not one long scroll.** The previous single-column
+ * **What people come for is big; everything else says what it does.** It was
+ * nine rows of one weight, four of them some kind of "later" with nothing to
+ * tell them apart. Watch later, Download and Share are buttons now, the rows
+ * carry a line in everyday words, and sending to a friend, a device or another
+ * app is one Share rather than three rows.
+ *
+ * **Panes in one sheet, not one long scroll.** The previous single-column
  * version laid ~1100dp of fixed rows into a sheet that gets ~890dp on a
  * Pixel-class phone, so New playlist and both "stop recommending" rows sat
  * below the fold with no gesture that could reach them - and in landscape,
@@ -278,9 +295,9 @@ fun VideoOptionsSheet(
 
     fun save(id: String, terminal: Boolean) {
         if (rowState(id) == SaveRowState.SAVED) {
-            // Only the picker unticks; a terminal row (Watch later in the
-            // action list) stays add-only.
-            if (!terminal) remove(id)
+            // A second tap takes it back out, unless the sheet is already
+            // closing behind the first.
+            if (confirmedTerminal == null) remove(id)
             return
         }
         if (id in savingIds) return
@@ -335,14 +352,25 @@ fun VideoOptionsSheet(
         // registered first, and the one ModalBottomSheet installs for its own
         // dismissal is composed with the sheet, so a handler declared beside
         // the sheet would lose to it and close the whole thing.
-        androidx.activity.compose.BackHandler(enabled = pane == OptionsPane.PLAYLISTS) {
+        androidx.activity.compose.BackHandler(enabled = pane != OptionsPane.ACTIONS) {
             pane = OptionsPane.ACTIONS
+        }
+
+        val context = LocalContext.current
+        val toDevice: (() -> Unit)? = if (canSendToDevice && !video.isLive) {
+            { sendToDevice = true }
+        } else null
+        val toFriend: (() -> Unit)? = sendToFriend?.takeIf { video.canTravel }?.let { send ->
+            {
+                onDismiss()
+                send(video.toSendItem())
+            }
         }
 
         AnimatedContent(
             targetState = pane,
             transitionSpec = {
-                if (targetState == OptionsPane.PLAYLISTS) {
+                if (targetState != OptionsPane.ACTIONS) {
                     (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
                         (slideOutHorizontally { -it / 3 } + fadeOut())
                 } else {
@@ -355,15 +383,18 @@ fun VideoOptionsSheet(
             when (current) {
                 OptionsPane.ACTIONS -> ActionsPane(
                     video = video,
-                    onSendToDevice = if (canSendToDevice && !video.isLive) {
-                        { sendToDevice = true }
-                    } else null,
-                    onSendToFriend = sendToFriend?.takeIf { video.canTravel }?.let { send ->
-                        {
-                            onDismiss()
-                            send(video.toSendItem())
-                        }
+                    onShare = {
+                        // Nowhere inside Koda to send it: straight to the
+                        // phone's own share sheet, not a page with one row.
+                        if (toDevice != null || toFriend != null) pane = OptionsPane.SHARE
+                        else shareVideoLink(context, video)
                     },
+                    savedIn = playlists.filter {
+                        // Watch later has its own button, which already says so.
+                        it.playlistId != WATCH_LATER_ID &&
+                            it.playlistId != LocalVideoPlaylistsRepository.WATCH_LATER_ID &&
+                            rowState(it.playlistId) == SaveRowState.SAVED
+                    }.map { it.title },
                     isSignedOut = isSignedOut,
                     watchLaterState = rowState(WATCH_LATER_ID),
                     playNextState = rowState(ENQUEUE_NEXT_ROW),
@@ -417,6 +448,13 @@ fun VideoOptionsSheet(
                     }
                 )
 
+                OptionsPane.SHARE -> SharePane(
+                    video = video,
+                    onBack = { pane = OptionsPane.ACTIONS },
+                    onSendToFriend = toFriend,
+                    onSendToDevice = toDevice
+                )
+
                 OptionsPane.PLAYLISTS -> PlaylistPickerPane(
                     playlists = playlists,
                     isLoading = isLoading,
@@ -436,8 +474,8 @@ fun VideoOptionsSheet(
 }
 
 /**
- * The fixed half: one action per row, no dynamic content, and therefore a
- * height the sheet can always show. It scrolls anyway, because landscape (which
+ * The fixed half: three buttons, then one action per row, no dynamic content,
+ * and therefore a height the sheet can always show. It scrolls anyway, because landscape (which
  * the video player opens this over) leaves under 400dp and no arrangement of
  * eight rows fits that.
  */
@@ -459,10 +497,9 @@ private fun ActionsPane(
     isWatched: Boolean = false,
     onRemoveFromHistory: (() -> Unit)?,
     onOpenChannel: (() -> Unit)?,
-    /** Koda Cloud's Send to device; null hides the row. */
-    onSendToDevice: (() -> Unit)? = null,
-    /** To a friend; null hides the row. */
-    onSendToFriend: (() -> Unit)? = null,
+    onShare: () -> Unit,
+    /** The playlists it is already in, by name. */
+    savedIn: List<String> = emptyList(),
 ) {
     val context = LocalContext.current
 
@@ -491,27 +528,95 @@ private fun ActionsPane(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Grouped rather than a stack of separate cards: eight standalone
-        // 68dp cards is what made this sheet taller than the screen, and a
-        // menu is what this actually is.
-        OptionGroup {
-            if (onEnqueue != null) {
-                OptionRow(
-                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                    title = stringResource(R.string.song_options_play_next),
-                    state = playNextState,
-                    onClick = { onEnqueue(true) }
+        if (!isDeviceVideo) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OptionTile(
+                    icon = if (watchLaterState == SaveRowState.SAVED) Icons.Rounded.Check else Icons.Rounded.WatchLater,
+                    label = when (watchLaterState) {
+                        SaveRowState.SAVING -> stringResource(R.string.vo_saving)
+                        SaveRowState.SAVED -> stringResource(R.string.vo_saved)
+                        SaveRowState.FAILED -> stringResource(R.string.action_try_again)
+                        SaveRowState.IDLE -> stringResource(R.string.video_options_watch_later)
+                    },
+                    busy = watchLaterState == SaveRowState.SAVING,
+                    on = watchLaterState == SaveRowState.SAVED,
+                    onClick = onWatchLater,
+                    modifier = Modifier.weight(1f)
                 )
-                OptionRowDivider()
-                OptionRow(
-                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                    title = stringResource(R.string.song_options_add_to_queue),
-                    state = addToQueueState,
-                    onClick = { onEnqueue(false) }
+                OptionTile(
+                    icon = Icons.Rounded.Download,
+                    label = stringResource(R.string.video_options_download),
+                    onClick = onDownload,
+                    modifier = Modifier.weight(1f)
                 )
-                OptionRowDivider()
+                OptionTile(
+                    icon = Icons.Rounded.Share,
+                    label = stringResource(R.string.video_options_share),
+                    onClick = onShare,
+                    modifier = Modifier.weight(1f)
+                )
             }
+            val note = when {
+                watchLaterState == SaveRowState.FAILED -> stringResource(R.string.vo_not_saved)
+                // Signed out the save lands on the phone, not on the account
+                // somebody may well think they are saving to.
+                isSignedOut && watchLaterState == SaveRowState.SAVED -> stringResource(R.string.vo_saved_here)
+                watchLaterState == SaveRowState.SAVED -> stringResource(R.string.vo_saved_tap)
+                else -> null
+            }
+            if (note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (watchLaterState == SaveRowState.FAILED) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .padding(top = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
+        // With nothing on, both queue rows used to start the video on the spot,
+        // which is not what either of them says. And a video cannot be lined up
+        // behind itself.
+        val playingId = com.ivor.ivormusic.ui.components.LocalNowPlaying.current.videoId
+        if (onEnqueue != null && playingId != video.videoId) {
+            OptionGroup {
+                if (playingId == null) {
+                    OptionRow(
+                        icon = Icons.Rounded.PlayArrow,
+                        title = stringResource(R.string.widget_action_play),
+                        subtitle = stringResource(R.string.vo_play_sub),
+                        state = playNextState,
+                        onClick = { onEnqueue(true) }
+                    )
+                } else {
+                    OptionRow(
+                        icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                        title = stringResource(R.string.song_options_play_next),
+                        subtitle = stringResource(R.string.vo_play_next_sub),
+                        state = playNextState,
+                        onClick = { onEnqueue(true) }
+                    )
+                    OptionRow(
+                        icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                        title = stringResource(R.string.song_options_add_to_queue),
+                        subtitle = stringResource(R.string.vo_queue_sub),
+                        state = addToQueueState,
+                        onClick = { onEnqueue(false) }
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        OptionGroup {
             if (isDeviceVideo) {
                 OptionRow(
                     icon = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -522,53 +627,6 @@ private fun ActionsPane(
                     }
                 )
             } else {
-                OptionRow(
-                    icon = Icons.Rounded.WatchLater,
-                    title = stringResource(R.string.video_options_watch_later),
-                    // The one place the signed-out story has to be told: the save
-                    // lands on the device, not on the account the user may well
-                    // think they are saving to.
-                    subtitle = if (isSignedOut) stringResource(R.string.video_options_kept_on_device) else null,
-                    state = watchLaterState,
-                    onClick = onWatchLater
-                )
-                // Beside Watch later because the two are the same kind of
-                // thing: what this video is to me, rather than what to do with
-                // it. Suppressed on the history surfaces, which have Remove.
-                if (onToggleWatched != null) {
-                    OptionRowDivider()
-                    OptionRow(
-                        icon = if (isWatched) {
-                            Icons.Rounded.VisibilityOff
-                        } else {
-                            Icons.Rounded.CheckCircle
-                        },
-                        title = if (isWatched) {
-                            stringResource(R.string.video_options_mark_unwatched)
-                        } else {
-                            stringResource(R.string.video_options_mark_watched)
-                        },
-                        onClick = onToggleWatched
-                    )
-                }
-                OptionRowDivider()
-                OptionRow(
-                    icon = Icons.Rounded.PlaylistAdd,
-                    title = stringResource(R.string.video_options_save_to_playlist),
-                    subtitle = when (playlistCount) {
-                        0 -> null
-                        else -> pluralStringResource(R.plurals.n_playlists, playlistCount, playlistCount)
-                    },
-                    trailing = OptionRowTrailing.CHEVRON,
-                    onClick = onOpenPlaylists
-                )
-                OptionRowDivider()
-                OptionRow(
-                    icon = Icons.Rounded.Download,
-                    title = stringResource(R.string.video_options_download),
-                    trailing = OptionRowTrailing.CHEVRON,
-                    onClick = onDownload
-                )
                 // The universal way into a creator's page. Every video-mode surface
                 // opens this sheet, so putting it here is what makes "tap a
                 // channel" mean the same thing in the feed, in search, in history
@@ -577,50 +635,43 @@ private fun ActionsPane(
                 // and some legacy renderers), which is honest: there is nothing to
                 // open.
                 onOpenChannel?.let { action ->
-                    OptionRowDivider()
                     OptionRow(
                         icon = Icons.Rounded.AccountCircle,
                         title = video.channelName.takeIf { it.isNotBlank() }
                             ?.let { stringResource(R.string.song_options_go_to_artist, it) }
                             ?: stringResource(R.string.video_options_go_to_channel),
+                        subtitle = stringResource(R.string.vo_channel_sub),
                         trailing = OptionRowTrailing.CHEVRON,
+                        // The same face, in the same shape, as on Subscriptions.
+                        leading = video.channelIconUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                            { PersonFace(video.channelName, url, video.personKey(), 32.dp) }
+                        },
                         onClick = action
                     )
                 }
-                OptionRowDivider()
                 OptionRow(
-                    icon = Icons.Rounded.Share,
-                    title = stringResource(R.string.video_options_share),
-                    onClick = {
-                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(
-                                android.content.Intent.EXTRA_TEXT,
-                                "https://youtube.com/watch?v=${video.videoId}"
-                            )
-                        }
-                        context.startActivity(
-                            android.content.Intent.createChooser(send, context.getString(R.string.video_options_share_chooser))
-                        )
-                    }
+                    icon = Icons.Rounded.PlaylistAdd,
+                    title = stringResource(R.string.video_options_save_to_playlist),
+                    subtitle = when {
+                        savedIn.isNotEmpty() -> stringResource(R.string.vo_playlist_in, savedIn.joinToString(", "))
+                        playlistCount == 0 -> stringResource(R.string.vo_playlist_sub_none)
+                        else -> stringResource(R.string.vo_playlist_sub)
+                    },
+                    trailing = OptionRowTrailing.CHEVRON,
+                    onClick = onOpenPlaylists
                 )
-                onSendToFriend?.let { action ->
-                    OptionRowDivider()
+                // Suppressed on the history surfaces, which have Remove.
+                if (onToggleWatched != null) {
                     OptionRow(
-                        icon = Icons.Rounded.Group,
-                        title = stringResource(R.string.friends_send_row),
-                        trailing = OptionRowTrailing.CHEVRON,
-                        onClick = action
-                    )
-                }
-                // Koda Cloud: to another of the profile's devices, to play or open there.
-                onSendToDevice?.let { action ->
-                    OptionRowDivider()
-                    OptionRow(
-                        icon = Icons.Rounded.Devices,
-                        title = stringResource(R.string.cloud_send_row),
-                        trailing = OptionRowTrailing.CHEVRON,
-                        onClick = action
+                        icon = if (isWatched) Icons.Rounded.VisibilityOff else Icons.Rounded.CheckCircle,
+                        title = stringResource(
+                            if (isWatched) R.string.video_options_mark_unwatched
+                            else R.string.video_options_mark_watched
+                        ),
+                        subtitle = stringResource(
+                            if (isWatched) R.string.vo_unwatched_sub else R.string.vo_watched_sub
+                        ),
+                        onClick = onToggleWatched
                     )
                 }
             }
@@ -646,6 +697,7 @@ private fun ActionsPane(
                     OptionRow(
                         icon = Icons.Rounded.NotInterested,
                         title = stringResource(R.string.video_options_not_interested),
+                        subtitle = stringResource(R.string.vo_not_interested_sub),
                         muted = true,
                         onClick = action
                     )
@@ -657,6 +709,7 @@ private fun ActionsPane(
                         title = video.channelName.takeIf { it.isNotBlank() }
                             ?.let { stringResource(R.string.video_options_dont_recommend_channel_name, it) }
                             ?: stringResource(R.string.video_options_dont_recommend_channel),
+                        subtitle = stringResource(R.string.vo_block_sub),
                         muted = true,
                         onClick = action
                     )
@@ -664,6 +717,134 @@ private fun ActionsPane(
             }
         }
     }
+}
+
+/** One of the three things people open this menu for. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OptionTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Done: filled, so it reads as switched on. */
+    on: Boolean = false,
+    busy: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Surface(
+        onClick = { if (!busy) onClick() },
+        modifier = modifier.fillMaxHeight().pressScale(pressed),
+        shape = RoundedCornerShape(28.dp),
+        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+        contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+        interactionSource = interaction
+    ) {
+        Column(
+            modifier = Modifier.heightIn(min = 92.dp).padding(horizontal = 6.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+        ) {
+            if (busy) {
+                LoadingIndicator(modifier = Modifier.size(28.dp), color = LocalContentColor.current)
+            } else {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(28.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Back arrow and title of a page inside the sheet. */
+@Composable
+private fun PaneTitle(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.cd_back)
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/** Everywhere a video can be sent, in one place. */
+@Composable
+private fun SharePane(
+    video: VideoItem,
+    onBack: () -> Unit,
+    onSendToFriend: (() -> Unit)?,
+    onSendToDevice: (() -> Unit)?
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(bottom = 16.dp)
+    ) {
+        PaneTitle(stringResource(R.string.video_options_share_chooser), onBack)
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            OptionGroup {
+                onSendToFriend?.let { action ->
+                    OptionRow(
+                        icon = Icons.Rounded.Group,
+                        title = stringResource(R.string.friends_send_row),
+                        subtitle = stringResource(R.string.friends_send_row_sub),
+                        trailing = OptionRowTrailing.CHEVRON,
+                        onClick = action
+                    )
+                }
+                onSendToDevice?.let { action ->
+                    OptionRow(
+                        icon = Icons.Rounded.Devices,
+                        title = stringResource(R.string.cloud_send_row),
+                        subtitle = stringResource(R.string.cloud_send_row_sub),
+                        trailing = OptionRowTrailing.CHEVRON,
+                        onClick = action
+                    )
+                }
+                OptionRow(
+                    icon = Icons.Rounded.Share,
+                    title = stringResource(R.string.vo_other_apps),
+                    subtitle = stringResource(R.string.vo_other_apps_sub),
+                    trailing = OptionRowTrailing.CHEVRON,
+                    onClick = { shareVideoLink(context, video) }
+                )
+            }
+        }
+    }
+}
+
+private fun shareVideoLink(context: android.content.Context, video: VideoItem) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_TEXT, "https://youtube.com/watch?v=${video.videoId}")
+    }
+    context.startActivity(
+        android.content.Intent.createChooser(send, context.getString(R.string.video_options_share_chooser))
+    )
 }
 
 /**
@@ -710,25 +891,7 @@ private fun PlaylistPickerPane(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back)
-                )
-            }
-            Text(
-                text = stringResource(R.string.video_options_save_to_playlist),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        PaneTitle(stringResource(R.string.video_options_save_to_playlist), onBack)
 
         // A search field over six playlists is a control in the way. Over
         // sixty it is the only way to find one.
@@ -837,19 +1000,12 @@ private fun VideoOptionsHeader(video: VideoItem) {
     ) {
         Box(
             modifier = Modifier
-                .width(96.dp)
-                .height(54.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .width(128.dp)
+                .height(72.dp)
+                .clip(RoundedCornerShape(16.dp))
         ) {
-            if (!video.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = video.thumbnailUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            }
+            VideoThumbnail(video = video, modifier = Modifier.fillMaxSize(), showProgress = false)
+            VideoThumbnailBadge(video, Modifier.align(Alignment.BottomEnd).padding(5.dp))
         }
 
         Spacer(modifier = Modifier.width(14.dp))
@@ -857,15 +1013,16 @@ private fun VideoOptionsHeader(video: VideoItem) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = video.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            video.channelName.takeIf { it.isNotBlank() }?.let { channel ->
+            val facts = listOfNotNull(video.channelName, video.uploadedDate).filter { it.isNotBlank() }
+            if (facts.isNotEmpty()) {
                 Text(
-                    text = channel,
+                    text = facts.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -915,7 +1072,9 @@ private fun OptionRow(
     subtitle: String? = null,
     state: SaveRowState = SaveRowState.IDLE,
     trailing: OptionRowTrailing = OptionRowTrailing.NONE,
-    muted: Boolean = false
+    muted: Boolean = false,
+    /** Drawn in place of [icon]. */
+    leading: (@Composable () -> Unit)? = null
 ) {
     val contentColor = if (muted) {
         MaterialTheme.colorScheme.onSurfaceVariant
@@ -936,14 +1095,13 @@ private fun OptionRow(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(24.dp)
-        )
+        // One width for a picture and an icon, so every title starts in line.
+        Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.Center) {
+            if (leading != null) leading()
+            else Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(24.dp))
+        }
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(

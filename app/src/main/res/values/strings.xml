@@ -4591,4 +4591,23 @@
     <string name="subs_still_counting">Still counting</string>
     <string name="subs_everyone_else">Everyone else</string>
     <string name="subs_mark_seen">I\'ve seen everything</string>
+    <!-- The video menu: a line under what is not obvious -->
+    <string name="vo_saving">Saving</string>
+    <string name="vo_saved">Saved</string>
+    <string name="vo_saved_tap">It\'s in Watch later. Tap Saved to take it out.</string>
+    <string name="vo_saved_here">It\'s in Watch later on this phone. Tap Saved to take it out.</string>
+    <string name="vo_not_saved">That didn\'t work. Check your internet and try again.</string>
+    <string name="vo_play_sub">Start watching now</string>
+    <string name="vo_play_next_sub">Right after the video that\'s on now</string>
+    <string name="vo_queue_sub">After everything else you\'ve lined up</string>
+    <string name="vo_channel_sub">See all their videos</string>
+    <string name="vo_playlist_sub">Keep it in one of your lists</string>
+    <string name="vo_playlist_sub_none">Make a list and keep it there</string>
+    <string name="vo_playlist_in">It\'s in %1$s</string>
+    <string name="vo_watched_sub">You\'ve already seen this one</string>
+    <string name="vo_unwatched_sub">Treat it like you haven\'t seen it</string>
+    <string name="vo_not_interested_sub">Hide this video and show fewer like it</string>
+    <string name="vo_block_sub">You won\'t be shown their videos any more</string>
+    <string name="vo_other_apps">Another app</string>
+    <string name="vo_other_apps_sub">Messages, email and more</string>
 </resources>
