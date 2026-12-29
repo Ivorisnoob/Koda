@@ -1475,6 +1475,15 @@
     <string name="vp_speed_short">%1$s×</string>
     <string name="vp_pip">Picture-in-picture</string>
     <string name="vp_chapters">Chapters</string>
+    <!-- When a video ends -->
+    <string name="vp_next_in">Next video in %1$d</string>
+    <string name="vp_up_next_spoken">Up next: %1$s</string>
+    <string name="vp_play_now">Play now</string>
+    <string name="vp_finished">That\'s the end</string>
+    <string name="vp_watch_again">Watch again</string>
+    <string name="vp_next_video">Next video</string>
+    <string name="vp_enter_fullscreen">Full screen</string>
+    <string name="vp_exit_fullscreen">Leave full screen</string>
     <string name="vp_live_chat">Live chat</string>
     <string name="vp_open_live_chat">Open live chat</string>
     <string name="vp_show_less">Show less</string>
@@ -1485,6 +1494,7 @@
 
     <!-- Playback settings / captions sheets -->
     <string name="vpc_playback_settings">Playback settings</string>
+    <string name="vpc_quality">Quality</string>
     <string name="vpc_quality_auto">Auto</string>
     <string name="vpc_quality_auto_now">Auto (%1$s)</string>
     <string name="qd_video_auto">Auto (follows your connection)</string>
@@ -1505,6 +1515,8 @@
     <string name="vpc_no_captions">No captions available for this video</string>
     <string name="vpc_auto_translate">Auto-translate</string>
     <string name="vpc_auto_translate_sub">Show the captions in another language</string>
+    <string name="vpc_all_languages">All languages</string>
+    <string name="vpc_search_languages">Search languages</string>
     <!-- %1$s is the captions being translated, such as "English (auto)" -->
     <string name="vpc_auto_translate_from">From %1$s</string>
     <string name="vpc_auto_translate_failed">Couldn\'t translate these captions. Try again later.</string>

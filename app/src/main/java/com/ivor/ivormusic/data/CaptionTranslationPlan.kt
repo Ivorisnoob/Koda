@@ -250,6 +250,56 @@ object CaptionLanguages {
     }
 
     /**
+     * The languages [query] could mean, those starting with it first. Found by
+     * the name shown, the language's own name, English or its code, and without
+     * needing the accents: "espanol", "Spanish" and "es" are all Spanish.
+     */
+    fun <T> search(languages: List<T>, query: String, codeOf: (T) -> String, nameOf: (T) -> String): List<T> {
+        val wanted = plain(query)
+        if (wanted.isEmpty()) return languages
+        return languages.mapNotNull { language ->
+            val code = codeOf(language)
+            val own = Locale.forLanguageTag(code)
+            val names = listOf(nameOf(language), own.getDisplayName(own), own.getDisplayName(Locale.ENGLISH)).map(::plain)
+            when {
+                code.equals(wanted, ignoreCase = true) || names.any { it.startsWith(wanted) } -> language to 0
+                names.any { wanted in it } -> language to 1
+                else -> null
+            }
+        }.sortedBy { it.second }.map { it.first }
+    }
+
+    /**
+     * The [count] of [languages] worth showing first: the one in use, the
+     * phone's own, English, then the video's order. They keep that video order
+     * among themselves, so the short list reads like the long one.
+     */
+    fun <T> likely(
+        languages: List<T>,
+        count: Int,
+        deviceLanguages: List<String>,
+        codeOf: (T) -> String,
+        inUse: (T) -> Boolean,
+    ): List<T> {
+        if (languages.size <= count) return languages
+        val wanted = deviceLanguages + "en"
+        fun rank(language: T): Int {
+            if (inUse(language)) return -1
+            val match = wanted.indexOfFirst { sameLanguage(codeOf(language), it) }
+            return if (match < 0) wanted.size else match
+        }
+        return languages.indices.sortedBy { rank(languages[it]) }.take(count).sorted().map { languages[it] }
+    }
+
+    /** [text] as it is compared in a search: lower case, no accents. */
+    fun plain(text: String): String =
+        java.text.Normalizer.normalize(text.trim(), java.text.Normalizer.Form.NFD)
+            .replace(ACCENTS, "")
+            .lowercase(Locale.ROOT)
+
+    private val ACCENTS = Regex("\\p{Mn}+")
+
+    /**
      * "en-GB" is English; simplified and traditional Chinese are two choices.
      * Going through Locale also settles the codes YouTube spells the old way
      * (Hebrew's "iw").

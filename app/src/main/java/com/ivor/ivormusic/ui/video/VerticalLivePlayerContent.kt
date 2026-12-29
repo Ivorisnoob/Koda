@@ -503,19 +503,12 @@ fun VerticalLivePlayerContent(
                     onNext = onNext,
                     onSeekBackward = onSeekBackward,
                     onSeekForward = onSeekForward,
-                    endButtonSize = 48.dp,
-                    spacing = if (centreButtons == com.ivor.ivormusic.data.VideoCentreButtons.BOTH) {
-                        12.dp
-                    } else {
-                        24.dp
-                    },
-                ) {
-                    ExpressivePlayPauseButton(
-                        isPlaying = isPlaying,
-                        isBuffering = isBuffering,
-                        onClick = onPlayPause
-                    )
-                }
+                    isPlaying = isPlaying,
+                    isBuffering = isBuffering,
+                    onPlayPause = onPlayPause,
+                    tall = 60.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
 
             Column(

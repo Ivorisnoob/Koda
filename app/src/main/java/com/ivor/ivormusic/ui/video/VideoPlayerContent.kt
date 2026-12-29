@@ -51,13 +51,14 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.ClosedCaptionOff
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.*
@@ -124,6 +125,9 @@ private const val DEFAULT_VIDEO_ASPECT = 16f / 9f
  * rather than pushing the page off the screen.
  */
 private const val MAX_VIDEO_BOX_HEIGHT_FRACTION = 0.62f
+
+/** Videos offered once one has finished: a row of three, or a short list upright. */
+private const val ENDING_SUGGESTIONS = 3
 
 /**
  * Content for the full Video Player Overlay.
@@ -209,6 +213,7 @@ fun VideoPlayerContent(
     // Both chips claim the same corner. A SponsorBlock skip is the more urgent
     // of the two and expires on its own, so the resume notice steps aside and
     // comes back rather than being stacked or dropped.
+    val ending by viewModel.ending.collectAsState()
     val visibleResumedFromMs = resumedFromMs
         ?.takeIf { skipNotice == null && manualSegment == null }
     val captionTextColor by viewModel.captionTextColor.collectAsState()
@@ -292,6 +297,8 @@ fun VideoPlayerContent(
             viewModel.setZoomedToFill(video?.videoId, zoomed)
         }
     }
+    // The controls' menu is open: they must not hide on their timer under it.
+    var playerMenuOpen by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
     /**
      * The fullscreen screen lock.
@@ -306,10 +313,9 @@ fun VideoPlayerContent(
     var screenLocked by remember { mutableStateOf(false) }
     LaunchedEffect(isFullscreen) { if (!isFullscreen) screenLocked = false }
     var showChaptersSheet by remember { mutableStateOf(false) }
-    // Which deck the playback settings open on. The settings button opens on
-    // quality; the captions button opens the same panel on its Captions tab, so
-    // captions have one home rather than a sheet of their own.
-    var settingsDeck by remember { mutableStateOf(SettingsPicker.QUALITY) }
+    // Which page the playback settings are on. The settings button opens the
+    // board; captions and speed have buttons that open straight on theirs.
+    var settingsDeck by remember { mutableStateOf(SettingsPicker.MAIN) }
     // Keyed on the playlist, so the flag cannot outlive the queue it belongs to.
     // Running off the end of a playlist drops the queue and takes the sheet off
     // screen without ever calling its onDismiss; left un-keyed, the flag would
@@ -513,8 +519,8 @@ fun VideoPlayerContent(
     }
 
     // Auto-hide controls
-    LaunchedEffect(showControls, isPlaying, isSeekScrubbing) {
-        if (showControls && isPlaying && !isSeekScrubbing) {
+    LaunchedEffect(showControls, isPlaying, isSeekScrubbing, playerMenuOpen) {
+        if (showControls && isPlaying && !isSeekScrubbing && !playerMenuOpen) {
             // The user's own delay, read as the timer starts so a change in
             // Settings applies to the very next time the controls come up.
             delay(com.ivor.ivormusic.data.ThemePreferences.videoControlsHideMs(context))
@@ -712,11 +718,6 @@ fun VideoPlayerContent(
         if (showPlaybackSettings && settingsDeck == SettingsPicker.CAPTIONS) viewModel.ensureCaptionsLoaded()
     }
 
-    // Sleep timer sheet. Opened from playback settings, which closes first:
-    // a picker sheet stacked over the settings sheet is the nesting the
-    // comments and queue sheets already avoid by the same hand-off.
-    var showSleepTimerSheet by remember { mutableStateOf(false) }
-
     // Comments Sheet + Sign-in Dialog State
     // A page opened from a comment collapses this player, and back brings it
     // up new: the sheet and its place are read from what was left behind. The
@@ -817,6 +818,83 @@ fun VideoPlayerContent(
         }
     }
 
+    // The finished screen replaces the controls, so the next video opens clean.
+    LaunchedEffect(ending != null) { if (ending != null) showControls = false }
+
+    // What follows this video, and what the finished screen offers. A running
+    // playlist's own next videos come before recommendations, by index: it may
+    // list one video twice.
+    val upcoming = queue?.let { it.videos.drop(it.index + 1) }.orEmpty()
+    val nextUp = upcoming.firstOrNull() ?: relatedVideos.firstOrNull()
+    val endingLayer: (@Composable () -> Unit)? = ending?.let { shown ->
+        {
+            VideoEndingOverlay(
+                ending = shown,
+                next = nextUp,
+                suggestions = when {
+                    upcoming.isNotEmpty() -> upcoming.take(ENDING_SUGGESTIONS)
+                    showRelatedVideos -> relatedVideos.take(ENDING_SUGGESTIONS)
+                    else -> emptyList()
+                },
+                locked = screenLocked,
+                onBack = {
+                    if (isFullscreen) {
+                        isFullscreen = false
+                        fullscreenIsPortrait = false
+                    } else {
+                        onBackClick()
+                    }
+                },
+                onPlayNext = { viewModel.playUpNext() },
+                onCancel = { viewModel.cancelUpNext() },
+                onWatchAgain = { viewModel.togglePlayPause() },
+                onSuggestion = { index ->
+                    val active = queue
+                    if (active != null && upcoming.isNotEmpty()) {
+                        viewModel.playQueueIndex(active.index + 1 + index)
+                    } else {
+                        relatedVideos.getOrNull(index)?.let { viewModel.playVideo(it) }
+                    }
+                },
+            )
+        }
+    }
+    // A tap on the empty part of the finished screen puts it away and brings
+    // the controls up. During the countdown it does nothing: Cancel is there.
+    val onPlayerTap = {
+        when {
+            ending == null -> showControls = !showControls
+            ending?.countdown == null -> {
+                viewModel.dismissEnding()
+                showControls = true
+            }
+        }
+    }
+
+    // Everything the menu holds is also in Playback settings; these are the
+    // ones worth reaching in two taps. What has its own button is left out.
+    val playerMenu = buildList {
+        if (!videoControls.showSpeedShortcut) add(
+            PlayerMenuEntry(
+                stringResource(R.string.vp_playback_speed, stringResource(R.string.vp_speed_short, speedShortcutLabel)),
+                Icons.Rounded.Speed,
+            ) { openPlaybackSettings(SettingsPicker.SPEED) }
+        )
+        if (!isLive) add(
+            PlayerMenuEntry(stringResource(R.string.vpc_loop), Icons.Rounded.RepeatOne, checked = isLooping) {
+                viewModel.toggleLooping()
+            }
+        )
+        add(
+            PlayerMenuEntry(stringResource(R.string.sleep_timer_title), Icons.Rounded.Bedtime) {
+                openPlaybackSettings(SettingsPicker.SLEEP)
+            }
+        )
+        if (pipSupported && !videoControls.showPipButton) add(
+            PlayerMenuEntry(stringResource(R.string.vp_pip), Icons.Rounded.PictureInPictureAlt) { openPip() }
+        )
+    }
+
     // ---------------- UI ----------------
     
     Box(
@@ -860,7 +938,7 @@ fun VideoPlayerContent(
                 exoPlayer = exoPlayer,
                 videoId = currentVideo.videoId,
                 showControls = showControls,
-                onToggleControls = { if (!screenLocked) showControls = !showControls },
+                onToggleControls = { if (!screenLocked) onPlayerTap() },
                 screenLocked = screenLocked,
                 onScreenLockChange = { locked ->
                     screenLocked = locked
@@ -894,7 +972,7 @@ fun VideoPlayerContent(
                     isFullscreen = false
                     fullscreenIsPortrait = false
                 },
-                onSettings = { openPlaybackSettings(SettingsPicker.QUALITY) },
+                onSettings = { openPlaybackSettings(SettingsPicker.MAIN) },
                 chapters = chapters,
                 sponsorSegments = sponsorSegments,
                 onOpenChapters = { showChaptersSheet = true },
@@ -924,6 +1002,9 @@ fun VideoPlayerContent(
                 speedLabel = speedShortcutLabel,
                 onPipClick = openPip,
                 onSpeedClick = { openPlaybackSettings(SettingsPicker.SPEED) },
+                menu = playerMenu,
+                onMenuOpenChange = { playerMenuOpen = it },
+                ending = endingLayer,
                 isLive = isLive,
                 liveTargetOffsetMs = liveTargetOffsetMs,
                 onSeekToLive = { exoPlayer.seekToDefaultPosition() },
@@ -984,8 +1065,8 @@ fun VideoPlayerContent(
                         // happens without being asked for, so its undo has to be
                         // reachable whether or not the chrome is up.
                         SponsorBlockOverlay(
-                            skipNotice = skipNotice,
-                            manualSegment = manualSegment,
+                            skipNotice = skipNotice.takeIf { ending == null },
+                            manualSegment = manualSegment.takeIf { ending == null },
                             onUndoSkip = { viewModel.undoSponsorSkip() },
                             onSkipSegment = { viewModel.skipCurrentSegment() }
                         )
@@ -1148,7 +1229,7 @@ fun VideoPlayerContent(
                     onExitToPage = { showVideoPageForVerticalLive = true },
                     onOpenFullChat = { showLiveChat = true },
                     onCaptionsClick = { openPlaybackSettings(SettingsPicker.CAPTIONS) },
-                    onSettings = { openPlaybackSettings(SettingsPicker.QUALITY) },
+                    onSettings = { openPlaybackSettings(SettingsPicker.MAIN) },
                     onSubscribeClick = { requireSubscribeLogin { viewModel.toggleSubscribe() } },
                     onLikeClick = { requireLogin { viewModel.toggleLike() } },
                     onRetry = { viewModel.recovery.retry() },
@@ -1317,7 +1398,7 @@ fun VideoPlayerContent(
                         holdsVideoSurface = holdsVideoSurface,
                         videoId = currentVideo.videoId,
                         showControls = showControls,
-                        onToggleControls = { showControls = !showControls },
+                        onToggleControls = onPlayerTap,
                         hasError = playbackError != null,
                         errorMessage = playbackError?.message ?: "",
                         connectionAdvice = connectionAdvice,
@@ -1342,7 +1423,7 @@ fun VideoPlayerContent(
                             fullscreenIsPortrait = portraitFullscreenAvailable
                             isFullscreen = true
                         },
-                        onSettings = { openPlaybackSettings(SettingsPicker.QUALITY) },
+                        onSettings = { openPlaybackSettings(SettingsPicker.MAIN) },
                         chapters = chapters,
                         sponsorSegments = sponsorSegments,
                         onOpenChapters = { showChaptersSheet = true },
@@ -1360,7 +1441,7 @@ fun VideoPlayerContent(
                         onPreviousInQueue = onPreviousVideo,
                         onNextInQueue = onNextVideo,
                         centreButtons = videoControls.centreButtons,
-                        showSkipInSkipMode = false,
+                        showSkipInSkipMode = true,
                         skipSeconds = videoControls.skipSeconds,
                         timeDisplay = videoControls.timeDisplay,
                         playbackSpeed = playbackSpeed,
@@ -1371,6 +1452,9 @@ fun VideoPlayerContent(
                         speedLabel = speedShortcutLabel,
                         onPipClick = openPip,
                         onSpeedClick = { openPlaybackSettings(SettingsPicker.SPEED) },
+                        menu = playerMenu,
+                        onMenuOpenChange = { playerMenuOpen = it },
+                        ending = endingLayer,
                         isLive = isLive,
                         liveTargetOffsetMs = liveTargetOffsetMs,
                         onSeekToLive = { exoPlayer.seekToDefaultPosition() },
@@ -1413,8 +1497,8 @@ fun VideoPlayerContent(
                         label = "sponsorChipPadding"
                     )
                     SponsorBlockOverlay(
-                        skipNotice = skipNotice,
-                        manualSegment = manualSegment,
+                        skipNotice = skipNotice.takeIf { ending == null },
+                        manualSegment = manualSegment.takeIf { ending == null },
                         onUndoSkip = { viewModel.undoSponsorSkip() },
                         onSkipSegment = { viewModel.skipCurrentSegment() },
                         modifier = Modifier
@@ -1617,37 +1701,6 @@ fun VideoPlayerContent(
         }
     }
 
-    // Sleep timer sheet. Sibling of the other sheets rather than nested in
-    // playback settings, which closes on the way here.
-    if (showSleepTimerSheet) {
-        com.ivor.ivormusic.ui.components.SleepTimerSheet(
-            endsAt = sleepTimerEndsAt,
-            endOfTrack = sleepTimerEndOfVideo,
-            onStartMinutes = { viewModel.startSleepTimer(it) },
-            onStartEndOfTrack = { viewModel.startSleepTimerEndOfVideo() },
-            onCancel = { viewModel.cancelSleepTimer() },
-            onDismiss = { showSleepTimerSheet = false },
-            endOfMediaLabel = stringResource(R.string.sleep_timer_end_of_video),
-            endOfMediaDetail = stringResource(R.string.sleep_timer_detail_video),
-            statusMediaHeadline = stringResource(R.string.sleep_timer_status_video),
-            durationDetail = stringResource(R.string.sleep_timer_detail_duration_video)
-        )
-    }
-
-    // Chapters list sheet
-    if (showChaptersSheet) {
-        ChaptersSheet(
-            chapters = chapters,
-            currentPositionMs = currentPosition,
-            onChapterClick = {
-                viewModel.seekToChapter(it)
-                showChaptersSheet = false
-            },
-            onDismiss = { showChaptersSheet = false },
-            keepSystemBarsHidden = isFullscreen
-        )
-    }
-
     // Sign-in dialog for like/dislike/subscribe when logged out
     if (showSignInDialog) {
         com.ivor.ivormusic.ui.auth.YouTubeAuthDialog(
@@ -1671,8 +1724,9 @@ fun VideoPlayerContent(
         else -> smoothMotionStatusText(smoothMotionStatus)
             ?: stringResource(R.string.vpc_smooth_motion_measuring)
     }
-    val playbackSettingsContent: @Composable () -> Unit = {
+    val playbackSettingsContent: @Composable (onClose: (() -> Unit)?) -> Unit = { onClose ->
         PlayerSettingsSections(
+            onClose = onClose,
             deck = settingsDeck,
             onDeckChange = { settingsDeck = it },
             isLoading = isLoading,
@@ -1696,10 +1750,9 @@ fun VideoPlayerContent(
             },
             sleepTimerEndsAt = sleepTimerEndsAt,
             sleepTimerEndOfVideo = sleepTimerEndOfVideo,
-            onSleepTimerClick = {
-                showPlaybackSettings = false
-                showSleepTimerSheet = true
-            },
+            onSleepTimerMinutes = viewModel::startSleepTimer,
+            onSleepTimerEndOfVideo = viewModel::startSleepTimerEndOfVideo,
+            onSleepTimerOff = viewModel::cancelSleepTimer,
             showPip = pipSupported,
             onPipClick = {
                 showPlaybackSettings = false
@@ -1795,120 +1848,68 @@ fun VideoPlayerContent(
         )
     }
 
-    // Playback settings: bottom sheet in portrait, side panel over the video
-    // in fullscreen landscape so the video stays visible while adjusting
-    androidx.activity.compose.BackHandler(enabled = showPlaybackSettings && isFullscreen) {
+    // Settings and chapters: a panel beside the picture in fullscreen, a sheet
+    // on the watch page.
+    androidx.activity.compose.BackHandler(enabled = isFullscreen && (showPlaybackSettings || showChaptersSheet)) {
         showPlaybackSettings = false
+        showChaptersSheet = false
+    }
+    val chapterList: @Composable (Modifier) -> Unit = { listModifier ->
+        ChapterList(
+            chapters = chapters,
+            positionMs = currentPosition,
+            durationMs = duration,
+            onChapterClick = {
+                viewModel.seekToChapter(it)
+                showChaptersSheet = false
+            },
+            modifier = listModifier,
+        )
     }
 
     if (isFullscreen) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AnimatedVisibility(
-                visible = showPlaybackSettings,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                // No dimming: quality, zoom and Smooth motion are judged on the
-                // picture beside the panel, so the tap-to-close layer is clear.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { showPlaybackSettings = false }
-                )
-            }
-            AnimatedVisibility(
-                visible = showPlaybackSettings,
-                modifier = Modifier.align(Alignment.CenterEnd),
-                enter = slideInHorizontally(
-                    animationSpec = spring(stiffness = 300f, dampingRatio = 0.8f),
-                    initialOffsetX = { it }
-                ) + fadeIn(),
-                exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(12.dp)
-                        .width(360.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    // The sheet's own container, so the deck and the tiles
-                    // stand off it here as they do in portrait.
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = stringResource(R.string.vpc_playback_settings),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            FilledTonalIconButton(onClick = { showPlaybackSettings = false }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Close")
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        playbackSettingsContent()
-                    }
-                }
-            }
+        PlayerSidePanel(showPlaybackSettings, onDismiss = { showPlaybackSettings = false }) {
+            playbackSettingsContent { showPlaybackSettings = false }
         }
-    } else if (showPlaybackSettings) {
-        AdaptiveModalSheet(
+        PlayerSidePanel(showChaptersSheet, onDismiss = { showChaptersSheet = false }) {
+            PlayerPanelBar(stringResource(R.string.vp_chapters), onClose = { showChaptersSheet = false })
+            chapterList(Modifier.weight(1f))
+        }
+    } else {
+        if (showPlaybackSettings) AdaptiveModalSheet(
             onDismissRequest = { showPlaybackSettings = false },
             sheetState = playbackSettingsSheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.vpc_playback_settings),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(start = 8.dp, bottom = 12.dp),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                playbackSettingsContent()
-            }
+            playbackSettingsContent(null)
+        }
+        if (showChaptersSheet) AdaptiveModalSheet(
+            onDismissRequest = { showChaptersSheet = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            PlayerPanelBar(stringResource(R.string.vp_chapters))
+            chapterList(Modifier.weight(1f, fill = false))
         }
     }
 }
 
 /**
- * Shared content for the portrait playback sheet and fullscreen side panel.
+ * Playback settings, the same body in the watch page's sheet and the fullscreen
+ * side panel.
  *
- * **A control panel, the video twin of the music player's
- * `NowPlayingOptionsSheet`.** Two blocks. The top is the **values**: quality,
- * speed and (where there is a choice) the audio track, as a connected row of
- * tabs that each name their live value, over one deck that shows the options
- * for whichever tab is selected. The bottom is the **action grid**: the
- * switches as filled tiles, then the places this panel can leave to, unfilled
- * on the same four columns.
- *
- * It was one list of up to fifteen rows, with quality and speed as accordions
- * over sideways-scrolling chip strips: two taps and a swipe to reach a rung
- * that was off the edge, and every switch a full-width row with a sentence
- * under it. Here the deck is already open on quality when the panel appears,
- * every rung is on screen at once, and a switch carries its state in its fill.
+ * The first page is a board of tiles: what has a value says it and opens a page
+ * of its own, a switch flips where it is, and the outlined ones leave the panel.
+ * It fits a phone held sideways without scrolling, which the tabs and grids it
+ * replaced did not.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerSettingsSections(
-    /** The deck on show, held by the host so the captions button can open on its tab. */
+    /** Null in a sheet, which has its own ways to close. */
+    onClose: (() -> Unit)?,
+    /** The page on show, held by the host so the captions button can open on its own. */
     deck: SettingsPicker,
     onDeckChange: (SettingsPicker) -> Unit,
     isLoading: Boolean,
@@ -1938,7 +1939,9 @@ private fun PlayerSettingsSections(
     onLoopChanged: (Boolean) -> Unit,
     sleepTimerEndsAt: Long?,
     sleepTimerEndOfVideo: Boolean,
-    onSleepTimerClick: () -> Unit,
+    onSleepTimerMinutes: (Int) -> Unit,
+    onSleepTimerEndOfVideo: () -> Unit,
+    onSleepTimerOff: () -> Unit,
     showPip: Boolean,
     onPipClick: () -> Unit,
     showComments: Boolean,
@@ -1990,15 +1993,20 @@ private fun PlayerSettingsSections(
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    // Exactly one deck. The settings button opens on quality, what this panel
-    // is most often opened for; the captions button opens on Captions.
-    // The next video in a queue can have a single audio track, which takes the
-    // tab away under an open panel.
-    val shownDeck = when {
-        deck == SettingsPicker.AUDIO && audioTracks.isEmpty() -> SettingsPicker.QUALITY
-        deck == SettingsPicker.SHADERS && !showVideoShaders -> SettingsPicker.QUALITY
+    // The next video in a queue can have a single audio track, or no captions
+    // to translate, which takes the page away under an open panel.
+    val page = when {
+        deck == SettingsPicker.AUDIO && audioTracks.isEmpty() -> SettingsPicker.MAIN
+        deck == SettingsPicker.SHADERS && !showVideoShaders -> SettingsPicker.MAIN
+        deck == SettingsPicker.TRANSLATION && captions.translationSource == null -> SettingsPicker.CAPTIONS
         else -> deck
     }
+    // The two long lists of languages, which belong to the captions page.
+    val searching = page == SettingsPicker.LANGUAGES || page == SettingsPicker.TRANSLATION
+    val goBack = {
+        onDeckChange(if (searching) SettingsPicker.CAPTIONS else SettingsPicker.MAIN)
+    }
+    androidx.activity.compose.BackHandler(enabled = page != SettingsPicker.MAIN, onBack = goBack)
 
     // Ladder split for the quality deck: the HDR/Standard switch and the
     // follow-the-source effect live with the rungs they filter.
@@ -2035,468 +2043,384 @@ private fun PlayerSettingsSections(
     fun speedLabel(speed: Float): String = if (speed == 1f) normalSpeedLabel
         else "${speed.toString().removeSuffix(".0")}x"
 
-    val qualityValue: String? = when {
-        isLoading || qualities.isEmpty() -> null
-        else -> currentQuality?.displayLabel ?: stringResource(R.string.vpc_quality_auto)
+    val off = stringResource(R.string.vpc_off)
+    val sleepTimerActive = sleepTimerEndOfVideo || sleepTimerEndsAt != null
+    val values = buildList {
+        add(
+            SettingsTile(
+                Icons.Rounded.HighQuality,
+                stringResource(R.string.vpc_quality),
+                value = when {
+                    isLoading || qualities.isEmpty() -> "-"
+                    autoPlayingLabel != null -> stringResource(R.string.vpc_quality_auto_now, autoPlayingLabel)
+                    else -> currentQuality?.displayLabel ?: stringResource(R.string.vpc_quality_auto)
+                },
+                busy = isLoading,
+            ) { onDeckChange(SettingsPicker.QUALITY) }
+        )
+        add(
+            SettingsTile(
+                Icons.Rounded.Speed,
+                stringResource(R.string.st_button_speed),
+                value = speedLabel(playbackSpeed),
+                lit = playbackSpeed != 1f,
+            ) { onDeckChange(SettingsPicker.SPEED) }
+        )
+        val captionLanguage = captions.selectedLabel()
+        add(
+            SettingsTile(
+                Icons.Rounded.ClosedCaption,
+                stringResource(R.string.vp_captions),
+                value = captionLanguage ?: off,
+                lit = captionLanguage != null,
+            ) { onDeckChange(SettingsPicker.CAPTIONS) }
+        )
+        add(
+            SettingsTile(
+                Icons.Rounded.Bedtime,
+                stringResource(R.string.sleep_timer_title),
+                // Coarse minutes, no ticker: the picker itself counts down.
+                value = when {
+                    sleepTimerEndOfVideo -> stringResource(R.string.sleep_timer_status_video)
+                    sleepTimerEndsAt != null -> stringResource(
+                        R.string.minutes_short,
+                        ((sleepTimerEndsAt - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1L).toInt()
+                    )
+                    else -> off
+                },
+                lit = sleepTimerActive,
+            ) { onDeckChange(SettingsPicker.SLEEP) }
+        )
+        if (audioTracks.isNotEmpty()) add(
+            SettingsTile(
+                Icons.Rounded.Audiotrack,
+                stringResource(R.string.vpc_audio_track),
+                value = audioTracks.firstOrNull { it.isSelected }?.label ?: "-",
+            ) { onDeckChange(SettingsPicker.AUDIO) }
+        )
+        if (showVideoShaders) {
+            // Sliders moved under no preset still change the picture, so
+            // "Original" would be untrue.
+            val active = videoShadersInstalled && videoShaders.isEffectActive
+            add(
+                SettingsTile(
+                    Icons.Rounded.Tune,
+                    stringResource(R.string.vpc_shaders),
+                    value = if (active) shaderLookName(videoShaders) else stringResource(R.string.vsp_preset_none),
+                    lit = active,
+                ) { onDeckChange(SettingsPicker.SHADERS) }
+            )
+        }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                val tabs = buildList {
-                    add(Triple(SettingsPicker.QUALITY, "Quality", qualityValue))
-                    add(
-                        Triple(
-                            SettingsPicker.SPEED,
-                            stringResource(R.string.song_options_speed),
-                            speedLabel(playbackSpeed)
-                        )
-                    )
-                    if (audioTracks.isNotEmpty()) {
-                        add(
-                            Triple(
-                                SettingsPicker.AUDIO,
-                                stringResource(R.string.vpc_audio_track),
-                                audioTracks.firstOrNull { it.isSelected }?.label
-                            )
-                        )
-                    }
-                    add(
-                        Triple(
-                            SettingsPicker.CAPTIONS,
-                            stringResource(R.string.vp_captions),
-                            captions.selectedLabel() ?: stringResource(R.string.vpc_off)
-                        )
-                    )
-                    if (showVideoShaders) {
-                        add(
-                            Triple(
-                                SettingsPicker.SHADERS,
-                                stringResource(R.string.vpc_shaders),
-                                // Sliders moved under no preset still change
-                                // the picture, so "Original" would be untrue.
-                                if (!videoShadersInstalled || !videoShaders.isEffectActive) {
-                                    stringResource(R.string.vsp_preset_none)
-                                } else {
-                                    shaderLookName(videoShaders)
-                                }
-                            )
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // Tabs of one height even when one value wraps.
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        ButtonGroupDefaults.ConnectedSpaceBetween
-                    )
-                ) {
-                    tabs.forEachIndexed { index, (picker, label, value) ->
-                        val selected = shownDeck == picker
-                        ToggleButton(
-                            checked = selected,
-                            onCheckedChange = {
-                                if (!selected) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                    onDeckChange(picker)
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .heightIn(min = 60.dp),
-                            shapes = when (index) {
-                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                            },
-                            colors = optionColors,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (picker == SettingsPicker.QUALITY && isLoading) {
-                                    LoadingIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        color = LocalContentColor.current
-                                    )
-                                } else {
-                                    Text(
-                                        // A dash rather than an empty line, so a
-                                        // tab with nothing to name keeps its height.
-                                        text = value ?: "-",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                AnimatedContent(
-                    targetState = shownDeck,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "PlaybackSettingsDeck"
-                ) { target ->
-                    when (target) {
-                        SettingsPicker.QUALITY -> when {
-                            isLoading -> Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ContainedLoadingIndicator()
-                            }
-                            qualities.isEmpty() -> Text(
-                                text = stringResource(R.string.vpc_no_qualities),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp)
-                            )
-                            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (showDynamicRangePicker) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(
-                                            ButtonGroupDefaults.ConnectedSpaceBetween
-                                        )
-                                    ) {
-                                        listOf(
-                                            true to stringResource(R.string.vpc_quality_hdr),
-                                            false to stringResource(R.string.vpc_quality_standard),
-                                        ).forEachIndexed { index, (showsHdr, label) ->
-                                            val selected = showHdrQualities == showsHdr
-                                            ToggleButton(
-                                                checked = selected,
-                                                onCheckedChange = { if (!selected) showHdrQualities = showsHdr },
-                                                modifier = Modifier.weight(1f),
-                                                shapes = if (index == 0) {
-                                                    ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                                } else {
-                                                    ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                                },
-                                                colors = optionColors,
-                                            ) {
-                                                if (selected) {
-                                                    Icon(
-                                                        Icons.Rounded.Check,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                }
-                                                Text(label)
-                                            }
-                                        }
-                                    }
-                                }
-                                // The whole ladder on the panel's columns, so no
-                                // rung is hidden behind a sideways scroll.
-                                SettingsGrid(
-                                    visibleQualities.map { quality ->
-                                        { modifier ->
-                                            val selected = isQualitySelected(quality)
-                                            DeckCell(
-                                                label = if (selected && autoPlayingLabel != null) {
-                                                    stringResource(R.string.vpc_quality_auto_now, autoPlayingLabel)
-                                                } else if (showDynamicRangePicker) {
-                                                    quality.resolution
-                                                } else {
-                                                    quality.displayLabel
-                                                },
-                                                selected = selected,
-                                                modifier = modifier,
-                                                onClick = {
-                                                    if (!selected) {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                        onQualitySelected(quality)
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                )
-                            }
-                        }
-
-                        SettingsPicker.SPEED -> SpeedDeck(
-                            playbackSpeed = playbackSpeed,
-                            speedLabel = ::speedLabel,
-                            onSpeedPreview = onSpeedPreview,
-                            onSpeedSelected = onSpeedSelected
-                        )
-
-                        // Rows rather than cells: a track name carries a language,
-                        // a codec and a channel layout, and any of those truncated
-                        // into a cell is exactly the part that distinguishes it
-                        // from the track above it.
-                        SettingsPicker.AUDIO -> Column(
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                        ) {
-                            audioTracks.forEach { track ->
-                                com.ivor.ivormusic.ui.player.OptionRow(
-                                    icon = Icons.Rounded.Audiotrack,
-                                    title = track.label,
-                                    subtitle = track.detail,
-                                    trailing = if (track.isSelected) {
-                                        com.ivor.ivormusic.ui.player.OptionRowTrailing.CHECK
-                                    } else {
-                                        com.ivor.ivormusic.ui.player.OptionRowTrailing.NONE
-                                    },
-                                    onClick = { if (!track.isSelected) onAudioTrackSelected(track) }
-                                )
-                            }
-                        }
-
-                        SettingsPicker.SHADERS -> ShaderDeck(
-                            settings = videoShaders,
-                            installed = videoShadersInstalled,
-                            onPreview = onVideoShadersPreview,
-                            onChange = onVideoShadersChanged,
-                            customShaders = customShaders
-                        )
-
-                        SettingsPicker.CAPTIONS -> CaptionsDeck(
-                            state = captions,
-                            optionColors = optionColors,
-                            onSelect = { track ->
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onCaptionSelected(track)
-                            },
-                            onTranslate = { language ->
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onTranslateCaptions(language)
-                            },
-                            onEmbeddedSelect = { track ->
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onEmbeddedCaptionSelected(track)
-                            },
-                            onLoadSubtitleFile = onLoadSubtitleFile,
-                            onTextSizeChanged = onCaptionTextSizeChanged,
-                            onTextColorChanged = onCaptionTextColorChanged,
-                            onBackgroundChanged = onCaptionBackgroundChanged
-                        )
-                    }
-                }
-            }
+    // Autoplay and loop lead because they answer the same question: what
+    // happens next.
+    val switches = buildList {
+        if (showEndBehavior) {
+            add(SettingsTile(Icons.Rounded.PlayArrow, stringResource(R.string.vpc_autoplay), checked = autoplayEnabled) {
+                onAutoplayChanged(!autoplayEnabled)
+            })
+            add(SettingsTile(Icons.Rounded.RepeatOne, stringResource(R.string.vpc_loop), checked = isLooping) {
+                onLoopChanged(!isLooping)
+            })
+            add(SettingsTile(Icons.Rounded.GraphicEq, stringResource(R.string.vpc_skip_silence), checked = skipSilence) {
+                onSkipSilenceChanged(!skipSilence)
+            })
         }
-
-        // The switches, as tiles whose fill is the state. Autoplay, loop and
-        // sleep lead because they answer the same question: what happens next.
-        val sleepTimerActive = sleepTimerEndOfVideo || sleepTimerEndsAt != null
-        val switches = buildList<@Composable (Modifier) -> Unit> {
-            if (showEndBehavior) {
-                add { modifier ->
-                    com.ivor.ivormusic.ui.player.OptionTile(
-                        icon = Icons.Rounded.PlayArrow,
-                        label = stringResource(R.string.vpc_autoplay),
-                        selected = autoplayEnabled,
-                        modifier = modifier,
-                        onClick = {
-                            haptics.performHapticFeedback(
-                                if (autoplayEnabled) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
-                            )
-                            onAutoplayChanged(!autoplayEnabled)
-                        }
-                    )
-                }
-                add { modifier ->
-                    com.ivor.ivormusic.ui.player.OptionTile(
-                        icon = Icons.Rounded.RepeatOne,
-                        label = stringResource(R.string.vpc_loop),
-                        selected = isLooping,
-                        modifier = modifier,
-                        onClick = {
-                            haptics.performHapticFeedback(
-                                if (isLooping) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
-                            )
-                            onLoopChanged(!isLooping)
-                        }
-                    )
-                }
-            }
-            add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionTile(
-                    icon = Icons.Rounded.Bedtime,
-                    // A running timer names what is left in place of its title.
-                    // Coarse minutes, no ticker: the picker sheet itself counts
-                    // down once opened.
-                    label = when {
-                        sleepTimerEndOfVideo -> stringResource(R.string.sleep_timer_status_video)
-                        sleepTimerEndsAt != null -> {
-                            val remainingMin = ((sleepTimerEndsAt - System.currentTimeMillis()) / 60_000L)
-                                .coerceAtLeast(1L).toInt()
-                            stringResource(R.string.minutes_short, remainingMin)
-                        }
-                        else -> stringResource(R.string.sleep_timer_title)
-                    },
-                    selected = sleepTimerActive,
-                    modifier = modifier,
-                    onClick = onSleepTimerClick
-                )
-            }
-            if (showEndBehavior) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionTile(
-                    icon = Icons.Rounded.GraphicEq,
-                    label = stringResource(R.string.vpc_skip_silence),
-                    selected = skipSilence,
-                    modifier = modifier,
-                    onClick = {
-                        haptics.performHapticFeedback(
-                            if (skipSilence) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
-                        )
-                        onSkipSilenceChanged(!skipSilence)
-                    }
-                )
-            }
-            if (showZoomToFill) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionTile(
-                    icon = Icons.Rounded.ZoomIn,
-                    label = stringResource(R.string.vpc_zoom_to_fill),
-                    selected = zoomToFillActive,
-                    modifier = modifier,
-                    onClick = {
-                        haptics.performHapticFeedback(
-                            if (zoomToFillActive) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
-                        )
-                        onZoomToFillChanged(!zoomToFillActive)
-                    }
-                )
-            }
-            // Settings makes Smooth motion available (behind its warning); this
-            // tile turns it on and off from the video itself and is remembered.
-            if (showSmoothMotion) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionTile(
-                    icon = Icons.Rounded.Animation,
-                    label = stringResource(R.string.vpc_smooth_motion),
-                    selected = smoothMotionOn,
-                    modifier = modifier,
-                    onClick = {
-                        haptics.performHapticFeedback(
-                            if (smoothMotionOn) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
-                        )
-                        onSmoothMotionChanged(!smoothMotionOn)
-                    }
-                )
-            }
-            if (showTimedComments) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionTile(
-                    icon = Icons.AutoMirrored.Rounded.Comment,
-                    label = stringResource(R.string.sp_timed_comments),
-                    selected = timedCommentsActive,
-                    modifier = modifier,
-                    onClick = {
-                        haptics.performHapticFeedback(
-                            if (timedCommentsActive) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
-                        )
-                        onTimedCommentsChanged(!timedCommentsActive)
-                    }
-                )
-            }
-            if (showLiveChat) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionTile(
-                    icon = Icons.AutoMirrored.Rounded.Chat,
-                    label = stringResource(R.string.vp_live_chat),
-                    selected = liveChatActive,
-                    modifier = modifier,
-                    onClick = { onLiveChatChanged(!liveChatActive) }
-                )
-            }
+        if (showZoomToFill) {
+            add(SettingsTile(Icons.Rounded.ZoomIn, stringResource(R.string.vpc_zoom_to_fill), checked = zoomToFillActive) {
+                onZoomToFillChanged(!zoomToFillActive)
+            })
         }
-        SettingsGrid(switches)
-
-        // The one switch whose effect depends on the video, so it keeps the
-        // line that answers "is it doing anything right now?".
+        // Settings makes Smooth motion available (behind its warning); this
+        // turns it on and off from the video itself and is remembered.
         if (showSmoothMotion) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Animation,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = smoothMotionStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            add(SettingsTile(Icons.Rounded.Animation, stringResource(R.string.vpc_smooth_motion), checked = smoothMotionOn) {
+                onSmoothMotionChanged(!smoothMotionOn)
+            })
         }
+        if (showTimedComments) {
+            add(
+                SettingsTile(
+                    Icons.AutoMirrored.Rounded.Comment,
+                    stringResource(R.string.sp_timed_comments),
+                    checked = timedCommentsActive,
+                ) { onTimedCommentsChanged(!timedCommentsActive) }
+            )
+        }
+        if (showLiveChat) {
+            add(SettingsTile(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.vp_live_chat), checked = liveChatActive) {
+                onLiveChatChanged(!liveChatActive)
+            })
+        }
+    }
 
-        // The places this panel leaves to, unfilled on the tiles' columns: each
-        // closes the panel behind it, so none of them has a state to show.
-        val shortcuts = buildList<@Composable (Modifier) -> Unit> {
-            if (showPip) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionUtility(
-                    icon = Icons.Rounded.PictureInPictureAlt,
-                    label = stringResource(R.string.vpc_pip),
-                    modifier = modifier,
-                    onClick = onPipClick
+    // The places this panel leaves to: each closes it behind itself.
+    val shortcuts = buildList {
+        if (showPip) {
+            add(SettingsTile(Icons.Rounded.PictureInPictureAlt, stringResource(R.string.vpc_pip), onClick = onPipClick))
+        }
+        if (showQueue) add(
+            SettingsTile(
+                Icons.AutoMirrored.Rounded.PlaylistPlay,
+                stringResource(R.string.swipe_action_queue),
+                spoken = stringResource(R.string.vpc_queue_sub),
+                onClick = onQueueClick,
+            )
+        )
+        if (showComments) add(
+            SettingsTile(
+                Icons.AutoMirrored.Rounded.Comment,
+                stringResource(if (commentsActive) R.string.cd_close_comments else R.string.cd_comments),
+                onClick = onCommentsClick,
+            )
+        )
+        if (showListenAsMusic) add(
+            SettingsTile(
+                Icons.Rounded.MusicNote,
+                stringResource(R.string.vpc_listen_as_music),
+                spoken = stringResource(R.string.vpc_listen_as_music_sub),
+                onClick = onListenAsMusic,
+            )
+        )
+        if (showVerticalLive) add(
+            SettingsTile(
+                Icons.Rounded.StayCurrentPortrait,
+                stringResource(R.string.vpc_vertical_live),
+                spoken = stringResource(R.string.vpc_vertical_live_sub),
+                onClick = onVerticalLiveClick,
+            )
+        )
+    }
+
+    // A file's own tracks, then the video's or any subtitle files picked for it.
+    val captionLanguages = captions.embeddedTracks.map { track ->
+        LanguageRow(track.language.orEmpty(), track.label, track.isSelected) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            onEmbeddedCaptionSelected(track)
+        }
+    } + captions.tracks.map { track ->
+        LanguageRow(track.languageCode, captionLabel(track), captions.selected == track) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            onCaptionSelected(track)
+        }
+    }
+    var languageQuery by remember(page) { mutableStateOf("") }
+    PlayerPanelBar(
+        title = stringResource(
+            when (page) {
+                SettingsPicker.MAIN -> R.string.vpc_playback_settings
+                SettingsPicker.QUALITY -> R.string.vpc_quality
+                SettingsPicker.SPEED -> R.string.song_options_speed
+                SettingsPicker.AUDIO -> R.string.vpc_audio_track
+                SettingsPicker.CAPTIONS -> R.string.vp_captions
+                SettingsPicker.LANGUAGES -> R.string.vpc_all_languages
+                SettingsPicker.TRANSLATION -> R.string.vpc_auto_translate
+                SettingsPicker.SLEEP -> R.string.sleep_timer_title
+                SettingsPicker.SHADERS -> R.string.vpc_shaders
+            }
+        ),
+        onBack = goBack.takeIf { page != SettingsPicker.MAIN },
+        onClose = onClose,
+        search = if (searching) {
+            {
+                com.ivor.ivormusic.ui.components.SearchField(
+                    languageQuery, { languageQuery = it }, stringResource(R.string.vpc_search_languages)
                 )
             }
-            if (showQueue) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionUtility(
-                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                    label = stringResource(R.string.swipe_action_queue),
-                    contentDescription = stringResource(R.string.vpc_queue_sub),
-                    modifier = modifier,
-                    onClick = onQueueClick
-                )
-            }
-            if (showComments) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionUtility(
-                    icon = Icons.AutoMirrored.Rounded.Comment,
-                    label = if (commentsActive) {
-                        stringResource(R.string.cd_close_comments)
-                    } else {
-                        stringResource(R.string.cd_comments)
+        } else {
+            null
+        },
+    )
+    AnimatedContent(
+        targetState = page,
+        modifier = Modifier.imePadding(),
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "PlaybackSettingsPage"
+    ) { target ->
+        // Up to a hundred languages, so these pages are lists that scroll themselves.
+        if (target == SettingsPicker.LANGUAGES) {
+            LanguageList(
+                languages = captionLanguages,
+                query = languageQuery,
+                onPicked = { onDeckChange(SettingsPicker.CAPTIONS) }
+            )
+            return@AnimatedContent
+        }
+        if (target == SettingsPicker.TRANSLATION) {
+            captions.translationSource?.let { source ->
+                CaptionTranslationLanguages(
+                    source = source,
+                    query = languageQuery,
+                    showing = captions.selected?.translatedTo,
+                    lastUsed = captions.lastTranslationLanguage,
+                    onSelect = { language ->
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onTranslateCaptions(language)
                     },
-                    modifier = modifier,
-                    onClick = onCommentsClick
+                    onPicked = { onDeckChange(SettingsPicker.CAPTIONS) }
                 )
             }
-            if (showListenAsMusic) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionUtility(
-                    icon = Icons.Rounded.MusicNote,
-                    label = stringResource(R.string.vpc_listen_as_music),
-                    contentDescription = stringResource(R.string.vpc_listen_as_music_sub),
-                    modifier = modifier,
-                    onClick = onListenAsMusic
+            return@AnimatedContent
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(PanelPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (target) {
+                SettingsPicker.MAIN -> {
+                    SettingsTiles(values)
+                    SettingsTiles(switches)
+                    // The one switch whose effect depends on the video, so it
+                    // keeps the line that says whether it is doing anything.
+                    if (showSmoothMotion) Text(
+                        text = stringResource(R.string.vpc_smooth_motion) + ": " + smoothMotionStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    SettingsTiles(shortcuts)
+                }
+
+                SettingsPicker.QUALITY -> when {
+                    isLoading -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ContainedLoadingIndicator()
+                    }
+                    qualities.isEmpty() -> CaptionsEmpty(stringResource(R.string.vpc_no_qualities))
+                    else -> {
+                        if (showDynamicRangePicker) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    ButtonGroupDefaults.ConnectedSpaceBetween
+                                )
+                            ) {
+                                listOf(
+                                    true to stringResource(R.string.vpc_quality_hdr),
+                                    false to stringResource(R.string.vpc_quality_standard),
+                                ).forEachIndexed { index, (showsHdr, label) ->
+                                    val selected = showHdrQualities == showsHdr
+                                    ToggleButton(
+                                        checked = selected,
+                                        onCheckedChange = { if (!selected) showHdrQualities = showsHdr },
+                                        modifier = Modifier.weight(1f),
+                                        shapes = if (index == 0) {
+                                            ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                        } else {
+                                            ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                        },
+                                        colors = optionColors,
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                        }
+                                        Text(label)
+                                    }
+                                }
+                            }
+                        }
+                        com.ivor.ivormusic.ui.components.SegmentedGroup(visibleQualities) { index, count, quality ->
+                            val selected = isQualitySelected(quality)
+                            SettingsChoice(
+                                title = if (selected && autoPlayingLabel != null) {
+                                    stringResource(R.string.vpc_quality_auto_now, autoPlayingLabel)
+                                } else if (showDynamicRangePicker) {
+                                    quality.resolution
+                                } else {
+                                    quality.displayLabel
+                                },
+                                selected = selected,
+                                index = index,
+                                count = count,
+                                onClick = {
+                                    if (!selected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        onQualitySelected(quality)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                SettingsPicker.SPEED -> SpeedDeck(
+                    playbackSpeed = playbackSpeed,
+                    speedLabel = ::speedLabel,
+                    optionColors = optionColors,
+                    onSpeedPreview = onSpeedPreview,
+                    onSpeedSelected = onSpeedSelected
                 )
-            }
-            if (showVerticalLive) add { modifier ->
-                com.ivor.ivormusic.ui.player.OptionUtility(
-                    icon = Icons.Rounded.StayCurrentPortrait,
-                    label = stringResource(R.string.vpc_vertical_live),
-                    contentDescription = stringResource(R.string.vpc_vertical_live_sub),
-                    modifier = modifier,
-                    onClick = onVerticalLiveClick
+
+                SettingsPicker.AUDIO -> com.ivor.ivormusic.ui.components.SegmentedGroup(audioTracks) { index, count, track ->
+                    SettingsChoice(
+                        title = track.label,
+                        detail = track.detail,
+                        selected = track.isSelected,
+                        index = index,
+                        count = count,
+                        onClick = { if (!track.isSelected) onAudioTrackSelected(track) }
+                    )
+                }
+
+                SettingsPicker.SHADERS -> ShaderDeck(
+                    settings = videoShaders,
+                    installed = videoShadersInstalled,
+                    onPreview = onVideoShadersPreview,
+                    onChange = onVideoShadersChanged,
+                    customShaders = customShaders
                 )
+
+                SettingsPicker.CAPTIONS -> CaptionsDeck(
+                    state = captions,
+                    languages = captionLanguages,
+                    optionColors = optionColors,
+                    onOff = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        if (captions.embeddedTracks.isNotEmpty()) onEmbeddedCaptionSelected(null)
+                        onCaptionSelected(null)
+                    },
+                    onOpenLanguages = { onDeckChange(SettingsPicker.LANGUAGES) },
+                    onOpenTranslation = { onDeckChange(SettingsPicker.TRANSLATION) },
+                    onLoadSubtitleFile = onLoadSubtitleFile,
+                    onTextSizeChanged = onCaptionTextSizeChanged,
+                    onTextColorChanged = onCaptionTextColorChanged,
+                    onBackgroundChanged = onCaptionBackgroundChanged
+                )
+
+                SettingsPicker.SLEEP -> SleepTimerPage(
+                    endsAt = sleepTimerEndsAt,
+                    endOfVideo = sleepTimerEndOfVideo,
+                    onMinutes = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSleepTimerMinutes(it)
+                    },
+                    onEndOfVideo = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSleepTimerEndOfVideo()
+                    },
+                    onOff = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSleepTimerOff()
+                    }
+                )
+
+                // Drawn above, as lists of their own.
+                SettingsPicker.LANGUAGES, SettingsPicker.TRANSLATION -> Unit
             }
         }
-        SettingsGrid(shortcuts)
     }
 }
 
@@ -2515,6 +2439,7 @@ private fun PlayerSettingsSections(
 private fun SpeedDeck(
     playbackSpeed: Float,
     speedLabel: (Float) -> String,
+    optionColors: ToggleButtonColors,
     onSpeedPreview: (Float) -> Unit,
     onSpeedSelected: (Float) -> Unit
 ) {
@@ -2527,6 +2452,12 @@ private fun SpeedDeck(
     LaunchedEffect(playbackSpeed, dragging) { if (!dragging) sliderSpeed = playbackSpeed }
 
     Column {
+        Text(
+            text = speedLabel(sliderSpeed),
+            style = MaterialTheme.typography.displaySmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Slider(
                 value = videoSpeedToSlider(sliderSpeed),
@@ -2568,79 +2499,34 @@ private fun SpeedDeck(
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
-        SettingsGrid(
-            SPEED_PRESETS.map { preset ->
-                { modifier ->
-                    val selected = sliderSpeed == preset
-                    DeckCell(
-                        label = speedLabel(preset),
-                        selected = selected,
-                        modifier = modifier,
-                        onClick = {
-                            if (!selected) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                dragging = false
-                                sliderSpeed = preset
-                                onSpeedSelected(preset)
-                            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+        ) {
+            SPEED_PRESETS.forEachIndexed { index, preset ->
+                val selected = sliderSpeed == preset
+                ToggleButton(
+                    checked = selected,
+                    onCheckedChange = {
+                        if (!selected) {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            dragging = false
+                            sliderSpeed = preset
+                            onSpeedSelected(preset)
                         }
-                    )
+                    },
+                    modifier = Modifier.weight(1f),
+                    shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        SPEED_PRESETS.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    colors = optionColors,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Text(speedLabel(preset), maxLines = 1, softWrap = false)
                 }
             }
-        )
-    }
-}
-
-/**
- * One option inside a deck - a quality rung, a speed preset. The selected one
- * fills and squares off, the selection language of the tiles below it.
- */
-@Composable
-private fun DeckCell(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val corner by animateDpAsState(
-        targetValue = if (selected) 12.dp else 24.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "deckCellCorner"
-    )
-    val container by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "deckCellContainer"
-    )
-    Surface(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(corner),
-        color = container,
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                // Two lines: "2160p Dolby Vision" in a quarter of the panel.
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -2677,10 +2563,10 @@ private fun SettingsGrid(cells: List<@Composable (Modifier) -> Unit>) {
     }
 }
 
-/** Which deck the playback settings are showing; exactly one, chosen by the tabs. */
-private enum class SettingsPicker { QUALITY, SPEED, AUDIO, CAPTIONS, SHADERS }
+/** The pages of the playback settings: [MAIN] is the board of tiles, the others open from it. */
+private enum class SettingsPicker { MAIN, QUALITY, SPEED, AUDIO, CAPTIONS, LANGUAGES, TRANSLATION, SLEEP, SHADERS }
 
-/** Columns in the playback settings panel: deck cells, tiles and shortcuts share them. */
+/** Columns of the shader looks. */
 private const val SETTINGS_COLUMNS = 4
 
 /** The rates worth a one-tap cell; the slider reaches everything between and beyond. */
@@ -2851,89 +2737,6 @@ internal fun KeepSystemBarsHidden(enabled: Boolean) {
     }
 }
 
-/**
- * Bottom sheet listing the video's chapters. The chapter containing the
- * current playback position is highlighted; tapping a row seeks to it.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ChaptersSheet(
-    chapters: List<VideoChapter>,
-    currentPositionMs: Long,
-    onChapterClick: (VideoChapter) -> Unit,
-    onDismiss: () -> Unit,
-    keepSystemBarsHidden: Boolean = false
-) {
-    val activeIndex = currentChapterIndex(chapters, currentPositionMs)
-    AdaptiveModalSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        KeepSystemBarsHidden(keepSystemBarsHidden)
-        Text(
-            text = stringResource(R.string.vp_chapters),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)
-        )
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 32.dp)
-        ) {
-            itemsIndexed(chapters) { index, chapter ->
-                val isActive = index == activeIndex
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onChapterClick(chapter) }
-                        .background(
-                            if (isActive) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                            else Color.Transparent
-                        )
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (!chapter.thumbnailUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = chapter.thumbnailUrl,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .width(96.dp)
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = chapter.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isActive) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2
-                        )
-                        Text(
-                            text = formatChapterTime(chapter.startMs),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (isActive) {
-                        Icon(
-                            Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(R.string.cd_now_playing),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** What the Captions deck draws: the tracks on offer and the caption style. */
 private class CaptionsDeckState(
     val tracks: List<CaptionTrack>,
@@ -2964,72 +2767,80 @@ private class CaptionsDeckState(
 
 private fun captionLabel(track: CaptionTrack): String = when {
     track.translatedTo != null -> CaptionLanguages.nameOf(track.translatedTo)
-    track.isAutoGenerated -> "${track.name} (auto)"
+    track.isAutoGenerated -> {
+        // YouTube often says "(auto-generated)" in the name already.
+        val said = track.name.substringAfterLast(" (", "").contains("auto", ignoreCase = true)
+        "${if (said) track.name.substringBeforeLast(" (") else track.name} (auto)"
+    }
     else -> track.name
 }
 
+/** One language captions can be shown in, whichever list it came from. */
+private class LanguageRow(
+    val code: String,
+    val name: String,
+    val selected: Boolean,
+    val onPick: () -> Unit,
+)
+
 /**
- * The Captions deck of the playback settings: the languages as rows (Off
- * first), then the caption style - size, colour, background.
+ * The captions page: the few languages someone is likely to want, a way to the
+ * rest, then the style.
  *
- * Captions were a sheet of their own, opened from the CC button, which drew
- * differently from this panel and stacked a second modal over the video in
- * fullscreen. They live here now, and the CC button opens this panel on this
- * tab. Rows rather than cells for the languages, as for audio tracks: "English
- * (auto)" and "English" cut short in a quarter of the panel are the same word.
+ * A video can carry dozens of languages. Listed whole they pushed the style off
+ * the screen, where nobody knew it could be changed, so the list stops at
+ * [CAPTION_ROWS_TALL] rows or [CAPTION_ROWS_SHORT] and the rest are a page away.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CaptionsDeck(
     state: CaptionsDeckState,
+    languages: List<LanguageRow>,
     optionColors: ToggleButtonColors,
-    onSelect: (CaptionTrack?) -> Unit,
-    onTranslate: (String) -> Unit,
-    onEmbeddedSelect: (PlayerTrackOption?) -> Unit,
+    onOff: () -> Unit,
+    onOpenLanguages: () -> Unit,
+    onOpenTranslation: () -> Unit,
     onLoadSubtitleFile: (() -> Unit)?,
     onTextSizeChanged: (Float) -> Unit,
     onTextColorChanged: (CaptionTextColor) -> Unit,
     onBackgroundChanged: (CaptionBackground) -> Unit
 ) {
-    // The languages Auto-translate offers are over a hundred, so they open in
-    // place of this deck and never join the video's own list.
-    // Keyed, so a list left open does not come back by itself on the next video.
-    var choosingTranslation by remember(state.translationSource == null) { mutableStateOf(false) }
-    if (choosingTranslation && state.translationSource != null) {
-        CaptionTranslationLanguages(
-            source = state.translationSource,
-            showing = state.selected?.translatedTo,
-            lastUsed = state.lastTranslationLanguage,
-            onBack = { choosingTranslation = false },
-            onSelect = { language ->
-                onTranslate(language)
-                choosingTranslation = false
-            }
-        )
-        return
-    }
-
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        when {
-            // A file's own tracks, then any subtitle files picked for it.
-            state.embeddedTracks.isNotEmpty() -> CaptionLanguageRows(
-                offChecked = state.embeddedTracks.none { it.isSelected } && state.selected == null,
-                onOff = {
-                    onEmbeddedSelect(null)
-                    onSelect(null)
-                },
-                rows = state.embeddedTracks.map { track ->
-                    Triple(track.label, track.isSelected) { onEmbeddedSelect(track) }
-                } + state.tracks.map { track ->
-                    Triple(captionLabel(track), state.selected == track) { onSelect(track) }
-                }
+        val configuration = LocalConfiguration.current
+        // "Off" is one of the rows.
+        val room = (if (configuration.screenHeightDp >= 600) CAPTION_ROWS_TALL else CAPTION_ROWS_SHORT) - 1
+        // Which ones is settled when the page opens: a pick must not reorder
+        // the rows under the finger.
+        val shown = remember(languages.map { it.code to it.name }, room) {
+            CaptionLanguages.likely(
+                languages.indices.toList(),
+                count = room,
+                deviceLanguages = List(configuration.locales.size()) { configuration.locales[it].toLanguageTag() },
+                codeOf = { languages[it].code },
+                inUse = { languages[it].selected },
             )
-            // A local file's subtitle tracks are known the moment it is read, so
-            // an empty list here is the answer, not a pending one. A download is
-            // local too but brings the captions saved beside it, in [tracks].
-            state.isLocalMedia && state.tracks.isEmpty() && !state.isLoading ->
-                CaptionsEmpty(stringResource(R.string.vpc_no_embedded_subtitles))
-            state.isLoading && state.tracks.isEmpty() -> Box(
+        }
+        when {
+            languages.isNotEmpty() -> {
+                val rows = listOf(
+                    LanguageRow(
+                        "",
+                        stringResource(R.string.vpc_off),
+                        selected = state.selected == null && languages.none { it.selected },
+                        onPick = onOff,
+                    )
+                ) + shown.map { languages[it] }
+                com.ivor.ivormusic.ui.components.SegmentedGroup(rows) { index, count, row ->
+                    SettingsChoice(
+                        title = row.name,
+                        selected = row.selected,
+                        index = index,
+                        count = count,
+                        onClick = { if (!row.selected) row.onPick() }
+                    )
+                }
+            }
+            state.isLoading -> Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp),
@@ -3037,49 +2848,51 @@ private fun CaptionsDeck(
             ) {
                 ContainedLoadingIndicator()
             }
-            state.tracks.isEmpty() -> CaptionsEmpty(stringResource(R.string.vpc_no_captions))
-            else -> CaptionLanguageRows(
-                offChecked = state.selected == null,
-                onOff = { onSelect(null) },
-                rows = state.tracks.map { track ->
-                    Triple(captionLabel(track), state.selected == track) { onSelect(track) }
-                }
+            // A local file's subtitle tracks are known the moment it is read, so
+            // an empty list there is the answer, not a pending one.
+            else -> CaptionsEmpty(
+                stringResource(
+                    if (state.isLocalMedia) R.string.vpc_no_embedded_subtitles else R.string.vpc_no_captions
+                )
             )
         }
 
-        if (state.translationSource != null) {
-            val showing = state.selected?.translatedTo
-            Column(modifier = Modifier.clip(RoundedCornerShape(16.dp))) {
-                com.ivor.ivormusic.ui.player.OptionRow(
-                    icon = Icons.Rounded.Translate,
-                    title = stringResource(R.string.vpc_auto_translate),
-                    subtitle = when {
-                        state.translation == CaptionTranslationState.FAILED ->
-                            stringResource(R.string.vpc_auto_translate_failed)
-                        showing != null -> CaptionLanguages.nameOf(showing)
-                        else -> stringResource(R.string.vpc_auto_translate_sub)
-                    },
-                    trailing = when {
-                        state.translation == CaptionTranslationState.WORKING ->
-                            com.ivor.ivormusic.ui.player.OptionRowTrailing.LOADING
-                        showing != null -> com.ivor.ivormusic.ui.player.OptionRowTrailing.CHECK
-                        else -> com.ivor.ivormusic.ui.player.OptionRowTrailing.CHEVRON
-                    },
-                    onClick = { choosingTranslation = true },
+        val translatedTo = state.selected?.translatedTo
+        SettingsTiles(
+            buildList {
+                if (languages.size > shown.size) add(
+                    SettingsTile(
+                        Icons.Rounded.Language,
+                        stringResource(R.string.vpc_all_languages),
+                        value = languages.size.toString(),
+                        onClick = onOpenLanguages,
+                    )
+                )
+                if (state.translationSource != null) add(
+                    SettingsTile(
+                        Icons.Rounded.Translate,
+                        stringResource(R.string.vpc_auto_translate),
+                        value = translatedTo?.let { CaptionLanguages.nameOf(it) } ?: stringResource(R.string.vpc_off),
+                        lit = translatedTo != null,
+                        busy = state.translation == CaptionTranslationState.WORKING,
+                        onClick = onOpenTranslation,
+                    )
+                )
+                if (onLoadSubtitleFile != null) add(
+                    SettingsTile(
+                        Icons.Rounded.UploadFile,
+                        stringResource(R.string.vpc_load_subtitle_file),
+                        onClick = onLoadSubtitleFile,
+                    )
                 )
             }
-        }
-
-        if (onLoadSubtitleFile != null) {
-            Column(modifier = Modifier.clip(RoundedCornerShape(16.dp))) {
-                com.ivor.ivormusic.ui.player.OptionRow(
-                    icon = Icons.Rounded.UploadFile,
-                    title = stringResource(R.string.vpc_load_subtitle_file),
-                    subtitle = stringResource(R.string.vpc_load_subtitle_file_sub),
-                    onClick = onLoadSubtitleFile,
-                )
-            }
-        }
+        )
+        if (state.translation == CaptionTranslationState.FAILED) Text(
+            text = stringResource(R.string.vpc_auto_translate_failed),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
 
         CaptionTextSizeSlider(
             value = state.textSize,
@@ -3109,52 +2922,20 @@ private fun CaptionsDeck(
     }
 }
 
-@Composable
-private fun CaptionLanguageRows(
-    offChecked: Boolean,
-    onOff: () -> Unit,
-    rows: List<Triple<String, Boolean, () -> Unit>>
-) {
-    Column(modifier = Modifier.clip(RoundedCornerShape(16.dp))) {
-        com.ivor.ivormusic.ui.player.OptionRow(
-            icon = Icons.Rounded.ClosedCaptionOff,
-            title = stringResource(R.string.vpc_off),
-            trailing = if (offChecked) {
-                com.ivor.ivormusic.ui.player.OptionRowTrailing.CHECK
-            } else {
-                com.ivor.ivormusic.ui.player.OptionRowTrailing.NONE
-            },
-            onClick = { if (!offChecked) onOff() }
-        )
-        rows.forEach { (label, checked, onClick) ->
-            com.ivor.ivormusic.ui.player.OptionRow(
-                icon = Icons.Rounded.ClosedCaption,
-                title = label,
-                trailing = if (checked) {
-                    com.ivor.ivormusic.ui.player.OptionRowTrailing.CHECK
-                } else {
-                    com.ivor.ivormusic.ui.player.OptionRowTrailing.NONE
-                },
-                onClick = { if (!checked) onClick() }
-            )
-        }
-    }
-}
+/** Rows of languages on the captions page, "Off" included, on a tall and a short screen. */
+private const val CAPTION_ROWS_TALL = 5
+private const val CAPTION_ROWS_SHORT = 3
 
-/**
- * The languages Auto-translate offers, in place of the Captions deck: a row
- * back to it, then the list, which scrolls on its own so the panel keeps its
- * height.
- */
+/** The page of languages Auto-translate offers. */
 @Composable
 private fun CaptionTranslationLanguages(
     source: CaptionTrack,
+    query: String,
     showing: String?,
     lastUsed: String?,
-    onBack: () -> Unit,
     onSelect: (String) -> Unit,
+    onPicked: () -> Unit,
 ) {
-    androidx.activity.compose.BackHandler(onBack = onBack)
     val locales = androidx.compose.ui.platform.LocalConfiguration.current.locales
     val languages = remember(source.languageCode, lastUsed, locales) {
         CaptionLanguages.menu(
@@ -3164,27 +2945,54 @@ private fun CaptionTranslationLanguages(
             locale = locales[0],
         )
     }
-    Column(modifier = Modifier.clip(RoundedCornerShape(16.dp))) {
-        com.ivor.ivormusic.ui.player.OptionRow(
-            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-            title = stringResource(R.string.vpc_auto_translate),
-            subtitle = stringResource(R.string.vpc_auto_translate_from, captionLabel(source)),
-            onClick = onBack,
-        )
-        LazyColumn(modifier = Modifier.heightIn(max = 336.dp)) {
-            items(languages, key = { it.code }) { language ->
-                val checked = language.code == showing
-                com.ivor.ivormusic.ui.player.OptionRow(
-                    icon = Icons.Rounded.Translate,
-                    title = language.name,
-                    trailing = if (checked) {
-                        com.ivor.ivormusic.ui.player.OptionRowTrailing.CHECK
-                    } else {
-                        com.ivor.ivormusic.ui.player.OptionRowTrailing.NONE
-                    },
-                    onClick = { if (checked) onBack() else onSelect(language.code) },
-                )
-            }
+    LanguageList(
+        languages = languages.map { language ->
+            LanguageRow(language.code, language.name, language.code == showing) { onSelect(language.code) }
+        },
+        query = query,
+        onPicked = onPicked,
+        note = stringResource(R.string.vpc_auto_translate_from, captionLabel(source)),
+    )
+}
+
+/** Languages narrowed by [query]. Picking one applies it and reports [onPicked]. */
+@Composable
+private fun LanguageList(
+    languages: List<LanguageRow>,
+    query: String,
+    onPicked: () -> Unit,
+    note: String? = null,
+) {
+    val found = CaptionLanguages.search(languages, query, codeOf = { it.code }, nameOf = { it.name })
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(query) { list.scrollToItem(0) }
+    LazyColumn(
+        state = list,
+        // Its full height whatever is found, so a sheet does not jump as you type.
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PanelPadding,
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+    ) {
+        if (found.isEmpty()) item { CaptionsEmpty(stringResource(R.string.search_no_results)) }
+        if (note != null && query.isBlank()) item {
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+            )
+        }
+        itemsIndexed(found) { index, language ->
+            SettingsChoice(
+                title = language.name,
+                selected = language.selected,
+                index = index,
+                count = found.size,
+                onClick = {
+                    if (!language.selected) language.onPick()
+                    onPicked()
+                }
+            )
         }
     }
 }
@@ -3529,8 +3337,7 @@ private fun ShaderDeck(
 }
 
 /**
- * A preset in the Shaders deck: [DeckCell]'s selection language - the chosen
- * one fills and squares off - with the look's icon over its name, since
+ * A preset in the Shaders deck: the chosen one fills and squares off, with the look's icon over its name, since
  * thirteen words in a grid are read one by one and thirteen icons are found.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
