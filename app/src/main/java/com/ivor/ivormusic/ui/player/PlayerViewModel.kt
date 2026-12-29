@@ -175,7 +175,10 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
     
     // Lyrics Repository and State
-    private val lyricsRepository = LyricsRepository(context)
+    private val lyricsRepository = LyricsRepository(
+        context,
+        downloadedSongs = { downloadRepository.downloadedSongs.value },
+    )
     
     // Stats Repository
     private val statsRepository = com.ivor.ivormusic.data.StatsRepository(context)

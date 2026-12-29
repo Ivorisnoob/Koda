@@ -173,6 +173,38 @@ class LocalLyricsSourceTest {
         assertEquals(false, remoteCalled)
     }
 
+    @Test
+    fun streamedRowOfADownloadedSongShowsTheDownloadsLyricsOffline() = runBlocking {
+        val download = localSong(temporaryFolder.newFile("unused.m4a"))
+            .copy(id = "dQw4w9WgXcQ", filePath = null)
+        // What Home hands the player: the same song, as YouTube lists it.
+        val homeRow = Song.fromYouTube(download.id, "Track", "Artist", "Album", 120_000L, null)
+        val repository = downloadsRepository(listOf(download))
+
+        val result = repository.fetchLyrics(homeRow, allowRemote = false) as LyricsResult.Success
+
+        assertEquals("Downloaded LRC", result.provider)
+        assertEquals("Saved line", result.lines.single().text)
+    }
+
+    @Test
+    fun streamedRowWithoutADownloadDoesNotBorrowAnothersLyrics() = runBlocking {
+        val download = localSong(temporaryFolder.newFile("unused.m4a"))
+            .copy(id = "dQw4w9WgXcQ", filePath = null)
+        val homeRow = Song.fromYouTube("another0000", "Track", "Artist", "Album", 120_000L, null)
+
+        val result = downloadsRepository(listOf(download)).fetchLyrics(homeRow, allowRemote = false)
+
+        assertEquals(LyricsResult.NotFound, result)
+    }
+
+    private fun downloadsRepository(downloads: List<Song>) = LyricsRepository(
+        wordProviders = emptyList(),
+        fallbackProviders = emptyList(),
+        localLyricsSource = LocalLyricsSource(sharedSidecarReader = { "[00:01.00]Saved line" }),
+        downloadedSongs = { downloads },
+    )
+
     private fun recordingProvider(onFetch: () -> Unit) = object : RemoteLyricsProvider {
         override val name = "test"
         override val priority = 0
