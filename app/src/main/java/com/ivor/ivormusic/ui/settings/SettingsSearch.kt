@@ -60,7 +60,6 @@ import androidx.compose.material.icons.rounded.MoneyOff
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.FilterList
@@ -447,13 +446,9 @@ internal fun buildSettingsSearchIndex(
         listOf("open in", "startup", "launch", "music mode", "video mode")
     ) { onOpenPage(SettingsPage.NAVIGATION) }
     entry(
-        "beta_features", stringResource(R.string.beta_title), stringResource(R.string.st_group_app), Icons.Rounded.Science,
-        listOf("beta", "test", "experimental", "labs", "early", "preview", "try")
-    ) { onOpenPage(SettingsPage.BETA) }
-    entry(
-        "beta_liquid_nav", stringResource(R.string.beta_liquid_nav), stringResource(R.string.beta_title), Icons.Rounded.Science,
-        listOf("navigation bar", "merge", "join", "liquid", "island", "dock", "mini player", "bottom bar")
-    ) { onOpenPage(SettingsPage.BETA) }
+        "beta_liquid_nav", stringResource(R.string.beta_liquid_nav), stringResource(R.string.sp_navigation), Icons.Rounded.Dashboard,
+        listOf("navigation bar", "merge", "join", "liquid", "island", "dock", "mini player", "bottom bar", "beta")
+    ) { onOpenPage(SettingsPage.NAVIGATION) }
     entry(
         "bar_hides", stringResource(R.string.cz_bar_hides), stringResource(R.string.sp_navigation), Icons.Rounded.Dashboard,
         listOf("navigation bar", "hide bar", "scroll", "bottom bar", "auto hide")

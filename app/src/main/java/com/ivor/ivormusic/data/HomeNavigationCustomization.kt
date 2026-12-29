@@ -42,7 +42,8 @@ enum class NavTabLabels(val id: String) {
 
 /**
  * How Koda opens and how its navigation bar behaves, as one snapshot. The
- * defaults are the app as it shipped before any of this was a setting.
+ * defaults are the app as it shipped before any of this was a setting, except
+ * the liquid navigation bar, which is on because testers liked it.
  */
 data class HomeNavigationCustomization(
     val startTab: StartTab = StartTab.LAST,
@@ -51,10 +52,10 @@ data class HomeNavigationCustomization(
     /** Whether the floating navigation bar slides away as a page scrolls. */
     val barHidesOnScroll: Boolean = true,
     /**
-     * The floating bar and the music mini player as one shape (`HomeDock`).
-     * A beta feature, switched on from its own page and off until then.
+     * The liquid navigation bar: the floating bar and the music mini player
+     * as one shape (`HomeDock`).
      */
-    val joinsMiniPlayer: Boolean = false,
+    val joinsMiniPlayer: Boolean = true,
     /** The greeting beside the profile picture on the Home top bar. */
     val showGreeting: Boolean = true,
     /** The song names circling the Your Mix covers on Classic Home. */
