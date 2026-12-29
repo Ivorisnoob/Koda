@@ -305,7 +305,6 @@
     <string name="vh_no_videos_found">لم يتم العثور على فيديوهات</string>
     <string name="vh_downloaded_hint">ستظهر الفيديوهات المنزلة هنا</string>
     <string name="vl_watch_history">سجل المشاهدة</string>
-    <string name="vl_library_sub">قوائم التشغيل والسجل والفيديوهات المحفوظة الخاصة بك</string>
     <string name="liked_videos">الفيديوهات المفضلة</string>
     <string name="history">السجل</string>
     <string name="view_all">عرض الكل</string>

@@ -116,7 +116,7 @@ import kotlinx.coroutines.delay
 private enum class SaveRowState { IDLE, SAVING, SAVED, FAILED }
 
 /** Which page of the sheet is on screen. */
-private enum class OptionsPane { ACTIONS, PLAYLISTS, SHARE }
+internal enum class OptionsPane { ACTIONS, PLAYLISTS, SHARE }
 
 /**
  * Row ids for the two queue actions. They share the sheet's save-state machine
@@ -176,7 +176,7 @@ private const val PICKER_SEARCH_THRESHOLD = 8
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoOptionsSheet(
+internal fun VideoOptionsSheet(
     video: VideoItem,
     playlists: List<VideoPlaylist>,
     isLoading: Boolean,
@@ -231,7 +231,9 @@ fun VideoOptionsSheet(
      * item carried no channel id, and where the channel is the page the sheet
      * was opened from.
      */
-    onOpenChannel: (() -> Unit)? = null
+    onOpenChannel: (() -> Unit)? = null,
+    /** The page to open on. Opened on an inner one, that page is the whole sheet and back closes it. */
+    startPane: OptionsPane = OptionsPane.ACTIONS,
 ) {
     // Send to device replaces this sheet with its own, as the playlist picker does in the music one.
     var sendToDevice by remember { mutableStateOf(false) }
@@ -247,7 +249,7 @@ fun VideoOptionsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
 
-    var pane by remember { mutableStateOf(OptionsPane.ACTIONS) }
+    var pane by remember { mutableStateOf(startPane) }
     // Sets rather than single ids: the picker saves to several targets and a
     // second tap must not wait on the first request to come back.
     var savingIds by remember { mutableStateOf(emptySet<String>()) }
@@ -352,7 +354,7 @@ fun VideoOptionsSheet(
         // registered first, and the one ModalBottomSheet installs for its own
         // dismissal is composed with the sheet, so a handler declared beside
         // the sheet would lose to it and close the whole thing.
-        androidx.activity.compose.BackHandler(enabled = pane != OptionsPane.ACTIONS) {
+        androidx.activity.compose.BackHandler(enabled = pane != startPane) {
             pane = OptionsPane.ACTIONS
         }
 
@@ -450,7 +452,7 @@ fun VideoOptionsSheet(
 
                 OptionsPane.SHARE -> SharePane(
                     video = video,
-                    onBack = { pane = OptionsPane.ACTIONS },
+                    onBack = { pane = OptionsPane.ACTIONS }.takeIf { startPane == OptionsPane.ACTIONS },
                     onSendToFriend = toFriend,
                     onSendToDevice = toDevice
                 )
@@ -462,7 +464,7 @@ fun VideoOptionsSheet(
                     stateOf = { id -> rowState(id) },
                     onPick = { id -> save(id, terminal = false) },
                     removable = onRemove != null,
-                    onBack = { pane = OptionsPane.ACTIONS },
+                    onBack = { pane = OptionsPane.ACTIONS }.takeIf { startPane == OptionsPane.ACTIONS },
                     onCreatePlaylist = if (onCreatePlaylist != null) {
                         { showCreateDialog = true }
                     } else null,
@@ -765,14 +767,14 @@ private fun OptionTile(
 
 /** Back arrow and title of a page inside the sheet. */
 @Composable
-private fun PaneTitle(title: String, onBack: () -> Unit) {
+private fun PaneTitle(title: String, onBack: (() -> Unit)?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 16.dp),
+            .padding(start = if (onBack != null) 4.dp else 24.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack) {
+        if (onBack != null) IconButton(onClick = onBack) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = stringResource(R.string.cd_back)
@@ -791,7 +793,7 @@ private fun PaneTitle(title: String, onBack: () -> Unit) {
 @Composable
 private fun SharePane(
     video: VideoItem,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onSendToFriend: (() -> Unit)?,
     onSendToDevice: (() -> Unit)?
 ) {
@@ -837,7 +839,7 @@ private fun SharePane(
     }
 }
 
-private fun shareVideoLink(context: android.content.Context, video: VideoItem) {
+internal fun shareVideoLink(context: android.content.Context, video: VideoItem) {
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(android.content.Intent.EXTRA_TEXT, "https://youtube.com/watch?v=${video.videoId}")
@@ -863,7 +865,7 @@ private fun PlaylistPickerPane(
     isSignedOut: Boolean,
     stateOf: (String) -> SaveRowState,
     onPick: (String) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onCreatePlaylist: (() -> Unit)?,
     onDone: () -> Unit,
     /** A checked row unticks on tap. */
@@ -873,12 +875,15 @@ private fun PlaylistPickerPane(
 
     // Signed out the pinned Watch later row *is* the device's Watch Later, so
     // listing it again here would offer the same target twice under two names.
-    val targets = remember(playlists, isSignedOut) {
-        if (isSignedOut) {
+    // Opened on this page there is no such row to go back to, so it leads here.
+    val watchLater = VideoPlaylist(WATCH_LATER_ID, stringResource(R.string.video_options_watch_later))
+    val targets = remember(playlists, isSignedOut, onBack == null) {
+        val others = if (isSignedOut) {
             playlists.filterNot { it.playlistId == LocalVideoPlaylistsRepository.WATCH_LATER_ID }
         } else {
             playlists
         }
+        if (onBack == null) listOf(watchLater) + others.filterNot { it.playlistId == WATCH_LATER_ID } else others
     }
     val filtered = remember(targets, query) {
         val q = query.trim()
@@ -914,7 +919,7 @@ private fun PlaylistPickerPane(
         Spacer(modifier = Modifier.height(8.dp))
 
         when {
-            isLoading && playlists.isEmpty() -> {
+            isLoading && playlists.isEmpty() && onBack != null -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

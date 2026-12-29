@@ -1,6 +1,9 @@
 package com.ivor.ivormusic.ui.search
 
 import com.ivor.ivormusic.data.isMissingChannelName
+import com.ivor.ivormusic.ui.video.SectionHeading
+import com.ivor.ivormusic.ui.video.VideoLine
+import com.ivor.ivormusic.ui.video.segmentedLine
 import com.ivor.ivormusic.ui.video.videoListItems
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -691,7 +694,7 @@ fun SearchScreen(
             // results, the chips that shape them) stays pinned at the top so a
             // search can be changed from anywhere down the list.
             item(key = SEARCH_TITLE_KEY) {
-                SearchTitle(textColor = textColor)
+                SearchTitle(textColor = textColor, large = videoMode)
             }
             stickyHeader(key = "search_field", contentType = "search_field") {
                 PinnedSearchBar(listState = listState) {
@@ -709,6 +712,9 @@ fun SearchScreen(
                         },
                         placeholderText = if (videoMode) stringResource(R.string.search_placeholder_videos)
                         else stringResource(R.string.search_placeholder_music),
+                        voicePrompt = stringResource(
+                            if (videoMode) R.string.vs_voice_prompt else R.string.search_voice_prompt
+                        ),
                         isLinkDetected = parsedLink != null,
                         primaryColor = primaryColor,
                         primaryContainerColor = primaryContainerColor,
@@ -743,27 +749,18 @@ fun SearchScreen(
                 }
             }
 
-            // Video mode's upload-date and sort chips scroll with the results:
-            // two more rows pinned would leave a phone in landscape little
-            // room to read what they found.
-            if (videoMode && query.isNotEmpty() && parsedLink == null && !editing) {
-                if (selectedVideoCategory == VideoSearchCategory.VIDEOS) {
-                    item {
-                        VideoFilterChipRow(
-                            labels = VideoSearchDateFilter.entries.map { it.label },
-                            selectedIndex = selectedDateFilter.ordinal,
-                            onSelected = { selectedDateFilter = VideoSearchDateFilter.entries[it] },
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-                    item {
-                        VideoFilterChipRow(
-                            labels = VideoSearchSort.entries.map { it.label },
-                            selectedIndex = selectedSort.ordinal,
-                            onSelected = { selectedSort = VideoSearchSort.entries[it] },
-                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-                        )
-                    }
+            // Scrolls with the results rather than being pinned: a phone in
+            // landscape has little room to read what was found.
+            if (videoMode && query.isNotEmpty() && parsedLink == null && !editing &&
+                selectedVideoCategory == VideoSearchCategory.VIDEOS
+            ) {
+                item(key = "video_filters") {
+                    VideoSearchFilters(
+                        date = selectedDateFilter,
+                        onDate = { selectedDateFilter = it },
+                        sort = selectedSort,
+                        onSort = { selectedSort = it }
+                    )
                 }
             }
             
@@ -861,13 +858,14 @@ fun SearchScreen(
                                     onPlayAll = { onVideoClick(state.videos.first()) }
                                 )
                             }
-                            items(state.videos) { video ->
-                                CompactVideoRow(
+                            itemsIndexed(state.videos) { index, video ->
+                                VideoLine(
                                     video = video,
+                                    index = index,
+                                    count = state.videos.size,
                                     onClick = { onVideoClick(video) },
-                                    cardColor = cardColor,
-                                    textColor = textColor,
-                                    secondaryTextColor = secondaryTextColor
+                                    onLongClick = { onVideoLongPress(video) },
+                                    modifier = Modifier.segmentedLine(index)
                                 )
                             }
                         }
@@ -968,6 +966,10 @@ fun SearchScreen(
                     }
                 }
 
+                videoMode && isLoading -> {
+                    item(key = "video_loading") { VideoSearchLoading(selectedVideoCategory, searchGridColumns) }
+                }
+
                 isLoading -> {
                     item {
                         Box(
@@ -984,8 +986,7 @@ fun SearchScreen(
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
                                     when {
-                                        videoMode && selectedVideoCategory == VideoSearchCategory.PLAYLISTS -> stringResource(R.string.searching_playlists)
-                                        videoMode || selectedCategory == SearchCategory.VIDEOS -> stringResource(R.string.searching_videos)
+                                        selectedCategory == SearchCategory.VIDEOS -> stringResource(R.string.searching_videos)
                                         selectedCategory == SearchCategory.ARTISTS -> stringResource(R.string.searching_artists)
                                         selectedCategory == SearchCategory.ALBUMS -> stringResource(R.string.searching_albums)
                                         selectedCategory == SearchCategory.PLAYLISTS -> stringResource(R.string.searching_playlists)
@@ -999,72 +1000,51 @@ fun SearchScreen(
                     }
                 }
                 
-                // Video mode browse: trending instead of the music library.
-                // The old hard-coded category chips duplicated search and made
-                // this state read like an Explore page rather than history.
-                // An empty feed that is not loading stays empty: recommendations
-                // are switched off, the phone is offline, or the request came
-                // back with nothing. Spinning there never ended.
-                videoMode && query.isEmpty() && trendingVideos.isEmpty() && !isVideoFeedLoading -> {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(300.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
-                                    tint = secondaryTextColor.copy(alpha = 0.5f)
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    stringResource(R.string.search_video_idle_hint),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = secondaryTextColor
-                                )
-                            }
-                        }
-                    }
-                }
-
+                // Video mode with nothing typed: the last few searches to run
+                // again, then the videos Home would offer.
                 videoMode && query.isEmpty() -> {
-                    item {
-                        Text(
-                            stringResource(R.string.trending_now),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor,
-                            modifier = Modifier.padding(horizontal = 20.dp)
-                                .padding(top = 20.dp, bottom = 4.dp)
-                        )
-                    }
-
-                    if (trendingVideos.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().height(160.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                LoadingIndicator(
-                                    modifier = Modifier.size(40.dp),
-                                    color = primaryColor
+                    val recent = if (showRecentSearches) searchHistory.take(VIDEO_IDLE_RECENT) else emptyList()
+                    if (recent.isNotEmpty()) item(key = "video_recent") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = SEARCH_HISTORY_MAX_WIDTH)) {
+                                SearchHistoryList(
+                                    history = recent,
+                                    onHistoryClick = { submitSearch(it) },
+                                    onRemoveClick = { viewModel.removeFromSearchHistory(it) },
+                                    onClearAll = { viewModel.clearSearchHistory() },
+                                    textColor = textColor,
+                                    secondaryTextColor = secondaryTextColor
                                 )
                             }
                         }
-                    } else {
-                        items(trendingVideos) { video ->
-                            CompactVideoRow(
-                                video = video,
-                                onClick = { onVideoClick(video) },
-                                cardColor = cardColor,
-                                textColor = textColor,
-                                secondaryTextColor = secondaryTextColor
-                            )
+                    }
+                    when {
+                        trendingVideos.isNotEmpty() -> {
+                            item(key = "video_suggested") {
+                                SectionHeading(
+                                    stringResource(R.string.vs_suggested),
+                                    Modifier.padding(top = 12.dp)
+                                )
+                            }
+                            itemsIndexed(trendingVideos) { index, video ->
+                                VideoLine(
+                                    video = video,
+                                    index = index,
+                                    count = trendingVideos.size,
+                                    onClick = { onVideoClick(video) },
+                                    onLongClick = { onVideoLongPress(video) },
+                                    modifier = Modifier.segmentedLine(index)
+                                )
+                            }
                         }
+
+                        isVideoFeedLoading -> item(key = "video_suggested_loading") {
+                            VideoSearchLoading(VideoSearchCategory.PLAYLISTS, 1)
+                        }
+
+                        // Not loading and still empty: suggestions are switched
+                        // off, the phone is offline, or nothing came back.
+                        recent.isEmpty() -> item(key = "video_idle") { VideoSearchIdle() }
                     }
                 }
 
@@ -1122,34 +1102,34 @@ fun SearchScreen(
                     ) -> {
                     if (channelResults.isNotEmpty()) {
                         item { Spacer(Modifier.height(8.dp)) }
-                        items(channelResults, key = { it.channelId }) { channel ->
-                            ChannelResultRow(
+                        itemsIndexed(channelResults, key = { _, it -> it.channelId }) { index, channel ->
+                            ChannelLine(
                                 channel = channel,
+                                index = index,
+                                count = channelResults.size,
                                 onClick = {
                                     viewModel.addToSearchHistory(query)
                                     onOpenChannel(channel.channelId)
                                 },
-                                cardColor = cardColor,
-                                textColor = textColor,
-                                secondaryTextColor = secondaryTextColor
+                                modifier = Modifier.segmentedLine(index)
                             )
                         }
                     }
 
                     if (videoPlaylistResults.isNotEmpty()) {
                         item { Spacer(Modifier.height(8.dp)) }
-                        items(videoPlaylistResults, key = { it.playlistId }) { playlist ->
-                            VideoPlaylistRow(
+                        itemsIndexed(videoPlaylistResults, key = { _, it -> it.playlistId }) { index, playlist ->
+                            FoundPlaylistLine(
                                 playlist = playlist,
+                                index = index,
+                                count = videoPlaylistResults.size,
+                                saved = savedVideoPlaylistIds.contains(playlist.playlistId),
                                 onClick = {
                                     viewModel.addToSearchHistory(query)
                                     onVideoPlaylistClick(playlist)
                                 },
-                                cardColor = cardColor,
-                                textColor = textColor,
-                                secondaryTextColor = secondaryTextColor,
-                                isSaved = savedVideoPlaylistIds.contains(playlist.playlistId),
-                                onToggleSave = { viewModel.toggleSavedVideoPlaylist(playlist) }
+                                onToggleSave = { viewModel.toggleSavedVideoPlaylist(playlist) },
+                                modifier = Modifier.segmentedLine(index)
                             )
                         }
                     }
@@ -1512,6 +1492,7 @@ private fun SearchHeroHeader(
     /** Ends typing: the keyboard goes and what is in the box shows its results. */
     onBack: () -> Unit,
     placeholderText: String,
+    voicePrompt: String,
     isLinkDetected: Boolean,
     primaryColor: Color,
     primaryContainerColor: Color,
@@ -1568,7 +1549,7 @@ private fun SearchHeroHeader(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "What do you want to listen to?")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, voicePrompt)
         }
         try {
             speechLauncher.launch(intent)
@@ -1992,15 +1973,18 @@ private val SEARCH_PAGE_MAX_WIDTH = 1440.dp
 private const val SUGGESTION_DEBOUNCE_MS = 180L
 
 /** The title's lazy key, read by [PinnedSearchBar] to know where the bar sits. */
+/** Recent searches on video mode's idle page; the field, once focused, shows them all. */
+private const val VIDEO_IDLE_RECENT = 4
+
 private const val SEARCH_TITLE_KEY = "search_title"
 
 /** The page title, above the pinned bar; it scrolls away, the bar does not. */
 @Composable
-private fun SearchTitle(textColor: Color) {
+private fun SearchTitle(textColor: Color, /** Video mode's pages head themselves a size up. */ large: Boolean) {
     Text(
         stringResource(R.string.search_title),
-        style = MaterialTheme.typography.headlineLarge,
-        fontWeight = FontWeight.Bold,
+        style = if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineLarge,
+        fontWeight = if (large) FontWeight.ExtraBold else FontWeight.Bold,
         color = textColor,
         modifier = Modifier
             .fillMaxWidth()
@@ -2563,51 +2547,6 @@ fun SearchFilterChips(
                     )
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun VideoFilterChipRow(
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Single-select filter row for video mode search (upload date, sort
-    // order). The option sets are too wide for a connected button group (the
-    // segmented row is only used where the whole set fits, like the music
-    // categories), so this is a scrollable row of pill FilterChips matching
-    // the explore topic chips above.
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        itemsIndexed(labels) { index, label ->
-            val selected = index == selectedIndex
-            FilterChip(
-                selected = selected,
-                onClick = { onSelected(index) },
-                shape = CircleShape,
-                label = {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                },
-                leadingIcon = if (selected) {
-                    {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize)
-                        )
-                    }
-                } else null
-            )
         }
     }
 }
@@ -3409,220 +3348,6 @@ private fun LinkErrorCard(
 }
 
 /**
- * Playlist row for video mode search results: thumbnail with a stacked
- * playlist badge on the left, title/uploader/count on the right. Same
- * density as [CompactVideoRow] so mixed results read as one list.
- */
-@Composable
-private fun VideoPlaylistRow(
-    playlist: VideoPlaylist,
-    onClick: () -> Unit,
-    cardColor: Color,
-    textColor: Color,
-    secondaryTextColor: Color,
-    /**
-     * Saved state, or null when this row offers no save action. Visible rather
-     * than behind a long-press, matching the music results: nothing else in
-     * this list hides an action behind a hold.
-     */
-    isSaved: Boolean? = null,
-    onToggleSave: () -> Unit = {}
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = cardColor,
-        tonalElevation = 1.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(140.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            ) {
-                AsyncImage(
-                    model = playlist.thumbnailUrl,
-                    contentDescription = playlist.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-                // Playlist badge, like YouTube's stacked-videos corner chip
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp),
-                    shape = RoundedCornerShape(4.dp),
-                    color = Color.Black.copy(alpha = 0.8f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.PlaylistPlay,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = playlist.videoCountText?.substringBefore(" ") ?: "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(top = 2.dp, end = 4.dp)
-            ) {
-                Text(
-                    text = playlist.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = buildString {
-                        append(stringResource(R.string.label_playlist))
-                        playlist.subtitle?.let { append(" • ").append(it) }
-                        playlist.videoCountText?.let { append(" • ").append(it) }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = secondaryTextColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (isSaved != null) {
-                val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
-                IconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        onToggleSave()
-                    },
-                    // Centred against a 16:9 thumbnail rather than the top of
-                    // the row, so it does not float beside a one-line title.
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                ) {
-                    Icon(
-                        imageVector = if (isSaved) Icons.Rounded.Bookmark
-                            else Icons.Rounded.BookmarkBorder,
-                        contentDescription = if (isSaved) stringResource(R.string.cd_remove_from_library)
-                            else stringResource(R.string.cd_save_to_library),
-                        tint = if (isSaved) MaterialTheme.colorScheme.primary
-                            else secondaryTextColor
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Compact video row for the video mode explore list: thumbnail on the
- * left, title/channel/views on the right. Denser than VideoCard so the
- * browse state reads as a list, not a feed.
- */
-@Composable
-private fun CompactVideoRow(
-    video: VideoItem,
-    onClick: () -> Unit,
-    cardColor: Color,
-    textColor: Color,
-    secondaryTextColor: Color
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = cardColor,
-        tonalElevation = 1.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(140.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(10.dp))
-            ) {
-                AsyncImage(
-                    model = video.thumbnailUrl,
-                    contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-                com.ivor.ivormusic.ui.components.NowPlayingMark(
-                    video.videoId,
-                    Modifier.fillMaxSize(),
-                    barSize = 28.dp,
-                    video = true,
-                )
-                VideoThumbnailBadge(
-                    video = video,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(top = 2.dp, end = 4.dp)
-            ) {
-                Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = com.ivor.ivormusic.ui.components.nowPlayingTitleColor(
-                        video.videoId,
-                        textColor,
-                        video = true,
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = buildString {
-                        append(video.channelName)
-                        if (video.viewCount.isNotEmpty()) {
-                            append(" • ")
-                            append(video.viewCount)
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = secondaryTextColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-/**
  * Footer under a paginated result list. Results load automatically as the list
  * nears its end, so this never invites a tap - it only says whether more is on
  * the way or the list has run out.
@@ -3666,72 +3391,6 @@ private fun SearchPagingFooter(
                     color = secondaryTextColor
                 )
             }
-        }
-    }
-}
-
-
-/**
- * A channel in video-mode search results.
- *
- * Deliberately the only video-mode result row with no save or queue action:
- * a channel is not something to keep or play, it is somewhere to go, so the
- * whole row is one target and there is nothing else on it to miss.
- */
-@Composable
-private fun ChannelResultRow(
-    channel: com.ivor.ivormusic.data.SubscribedChannel,
-    onClick: () -> Unit,
-    cardColor: Color,
-    textColor: Color,
-    secondaryTextColor: Color
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = cardColor
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            com.ivor.ivormusic.ui.channel.CreatorAvatar(
-                avatarUrl = channel.avatarUrl,
-                name = channel.name,
-                modifier = Modifier.size(52.dp)
-            )
-            Spacer(modifier = Modifier.size(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val subtitle = listOfNotNull(
-                    channel.handle?.takeIf { it.isNotBlank() },
-                    channel.subscriberCountText?.takeIf { it.isNotBlank() }
-                ).joinToString(" • ")
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = secondaryTextColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = secondaryTextColor
-            )
         }
     }
 }

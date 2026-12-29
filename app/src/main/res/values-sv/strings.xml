@@ -293,7 +293,6 @@
     <string name="vh_no_videos_found">Inga videor hittades</string>
     <string name="vh_downloaded_hint">Nedladdade videor visas här</string>
     <string name="vl_watch_history">Visningshistorik</string>
-    <string name="vl_library_sub">Dina spellistor, historik och sparade videor</string>
     <string name="liked_videos">Gillade videor</string>
     <string name="history">Historik</string>
     <string name="view_all">Visa alla</string>

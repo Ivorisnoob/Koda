@@ -461,7 +461,6 @@
     <string name="vh_downloaded_hint">Vídeos baixados aparecerão aqui</string>
     <!-- Video library -->
     <string name="vl_watch_history">Histórico de exibição</string>
-    <string name="vl_library_sub">Suas playlists, histórico e vídeos salvos</string>
     <string name="liked_videos">Vídeos curtidos</string>
     <string name="history">Histórico</string>
     <string name="view_all">Ver tudo</string>
@@ -989,7 +988,6 @@
     <string name="searching_albums">Pesquisando álbuns...</string>
     <string name="searching_playlists">Pesquisando playlists...</string>
     <string name="searching_videos">Pesquisando vídeos...</string>
-    <string name="trending_now">Em alta agora</string>
     <string name="browse_your_library">Explorar sua biblioteca</string>
     <string name="section_channels">Canais</string>
     <string name="section_playlists">Playlists</string>

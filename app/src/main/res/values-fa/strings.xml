@@ -295,7 +295,6 @@
     <string name="vh_no_videos_found">ویدیویی پیدا نشد</string>
     <string name="vh_downloaded_hint">ویدیوهای دانلودشده اینجا ظاهر می‌شوند</string>
     <string name="vl_watch_history">تاریخچه تماشا</string>
-    <string name="vl_library_sub">فهرست‌های پخش، تاریخچه و ویدیوهای ذخیره‌شده شما</string>
     <string name="liked_videos">ویدیوهای پسندیده‌شده</string>
     <string name="history">تاریخچه</string>
     <string name="view_all">مشاهده همه</string>

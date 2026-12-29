@@ -289,7 +289,6 @@
     <string name="vh_no_videos_found">동영상을 찾지 못했어요</string>
     <string name="vh_downloaded_hint">다운로드한 동영상이 여기에 표시돼요</string>
     <string name="vl_watch_history">시청 기록</string>
-    <string name="vl_library_sub">내 재생목록, 기록, 저장한 동영상</string>
     <string name="liked_videos">좋아요 표시한 동영상</string>
     <string name="history">기록</string>
     <string name="view_all">모두 보기</string>

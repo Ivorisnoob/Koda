@@ -924,11 +924,13 @@
 
     <!-- Video library -->
     <string name="vl_watch_history">Watch History</string>
-    <string name="vl_library_sub">Your playlists, history and saved videos</string>
-    <string name="liked_videos">Liked Videos</string>
+    <string name="vl_downloads">Downloads</string>
+    <string name="vl_no_playlist_called">No playlist called “%1$s”</string>
+    <string name="vl_no_playlist_called_hint">Try fewer letters, or another word from its name.</string>
+    <string name="liked_videos">Liked videos</string>
     <string name="history">History</string>
     <string name="view_all">View all</string>
-    <string name="your_playlists">Your Playlists</string>
+    <string name="your_playlists">Your playlists</string>
     <string name="action_new">New</string>
     <string name="vl_no_playlists_hint">No playlists yet. Tap New to make one.</string>
     <string name="vl_target_youtube">YouTube</string>
@@ -2233,7 +2235,11 @@
     <string name="searching_albums">Searching Albums...</string>
     <string name="searching_playlists">Searching Playlists...</string>
     <string name="searching_videos">Searching Videos...</string>
-    <string name="trending_now">Trending now</string>
+    <string name="vs_suggested">Suggested videos</string>
+    <string name="vs_uploaded">Upload date</string>
+    <string name="vs_sort_by">Sort by</string>
+    <string name="vs_voice_prompt">What do you want to watch?</string>
+    <string name="search_voice_prompt">What do you want to listen to?</string>
     <string name="search_video_idle_hint">Search for videos, channels and playlists</string>
     <string name="browse_your_library">Browse Your Library</string>
     <string name="section_channels">Channels</string>

@@ -299,7 +299,6 @@
     <string name="vh_no_videos_found">Nenalezena žádná videa</string>
     <string name="vh_downloaded_hint">Stažená videa se zobrazí zde</string>
     <string name="vl_watch_history">Historie sledování</string>
-    <string name="vl_library_sub">Vaše playlisty, historie a uložená videa</string>
     <string name="liked_videos">Oblíbená videa</string>
     <string name="history">Historie</string>
     <string name="view_all">Zobrazit vše</string>

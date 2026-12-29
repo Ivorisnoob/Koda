@@ -808,7 +808,6 @@
 
     <!-- Video library -->
     <string name="vl_watch_history">再生履歴</string>
-    <string name="vl_library_sub">あなたのプレイリスト、履歴、保存した動画</string>
     <string name="liked_videos">高評価した動画</string>
     <string name="history">履歴</string>
     <string name="view_all">すべて表示</string>
@@ -1674,7 +1673,6 @@
     <string name="searching_albums">アルバムを検索中...</string>
     <string name="searching_playlists">プレイリストを検索中...</string>
     <string name="searching_videos">動画を検索中...</string>
-    <string name="trending_now">急上昇中</string>
     <string name="search_video_idle_hint">動画、チャンネル、プレイリストを検索</string>
     <string name="browse_your_library">ライブラリを見る</string>
     <string name="section_channels">チャンネル</string>

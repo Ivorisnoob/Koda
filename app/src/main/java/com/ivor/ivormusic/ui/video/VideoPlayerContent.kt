@@ -748,6 +748,11 @@ fun VideoPlayerContent(
     // the download sheet it hands off to, and the channel page sheet (tap on
     // the channel row)
     var saveTargetVideo by remember { mutableStateOf<VideoItem?>(null) }
+    // Up Next opens the whole menu; Save and Share under the video open their own page of it.
+    var optionsPane by remember { mutableStateOf(OptionsPane.ACTIONS) }
+    var showMoreSheet by remember { mutableStateOf(false) }
+    val canSendToDevice = com.ivor.ivormusic.ui.cloud.rememberCanSendToDevice()
+    val canSendToFriend = com.ivor.ivormusic.ui.friends.rememberSendToFriend() != null
     var downloadTargetVideo by remember { mutableStateOf<VideoItem?>(null) }
 
     // Gate authenticated actions behind login
@@ -1307,8 +1312,6 @@ fun VideoPlayerContent(
                     engagement = engagement,
                     isSubscribed = isSubscribedToChannel,
                     onLikeClick = { requireLogin { viewModel.toggleLike() } },
-                    onDislikeClick = { requireLogin { viewModel.toggleDislike() } },
-                    dislikeCount = dislikeCount,
                     onSubscribeClick = { requireSubscribeLogin { viewModel.toggleSubscribe() } },
                     onBellChosen = { channelId, level ->
                         viewModel.setChannelBell(channelId, level, currentVideo.channelName)
@@ -1324,8 +1327,20 @@ fun VideoPlayerContent(
                         // valid target, so only the account's half waits on a
                         // session.
                         if (isLoggedIn) viewModel.loadVideoPlaylists()
+                        optionsPane = OptionsPane.PLAYLISTS
                         saveTargetVideo = currentVideo
                     },
+                    onShareClick = {
+                        // Nowhere inside Koda to send it: straight to the
+                        // phone's own share sheet, not a page with one row.
+                        if ((canSendToDevice && !isLive) || (canSendToFriend && currentVideo.canTravel)) {
+                            optionsPane = OptionsPane.SHARE
+                            saveTargetVideo = currentVideo
+                        } else {
+                            shareVideoLink(context, currentVideo)
+                        }
+                    },
+                    onMoreClick = { showMoreSheet = true },
                     onDownloadClick = { downloadTargetVideo = currentVideo },
                     onChannelClick = {
                         val channelId = engagement?.channelId ?: currentVideo.channelId
@@ -1336,6 +1351,7 @@ fun VideoPlayerContent(
                     isOffline = isLocalPlayback,
                     onRelatedLongPress = { related ->
                         if (isLoggedIn) viewModel.loadVideoPlaylists()
+                        optionsPane = OptionsPane.ACTIONS
                         saveTargetVideo = related
                     },
                     queue = queue,
@@ -1343,8 +1359,6 @@ fun VideoPlayerContent(
                     isLive = isLive,
                     liveViewerCount = liveViewerCount,
                     onLiveChatClick = { showLiveChat = true },
-                    showListenAsMusic = showListenAsMusic,
-                    onListenAsMusic = onListenAsMusic,
                     part = part
                 )
             }
@@ -1619,6 +1633,7 @@ fun VideoPlayerContent(
         }
         VideoOptionsSheet(
             video = target,
+            startPane = optionsPane,
             playlists = videoPlaylists,
             isLoading = isVideoPlaylistsLoading,
             onSave = { playlistId, onResult ->
@@ -1668,6 +1683,16 @@ fun VideoPlayerContent(
             }
         )
     }
+
+    if (showMoreSheet) VideoMoreSheet(
+        video = currentVideo,
+        engagement = engagement,
+        dislikeCount = dislikeCount,
+        onDislike = { requireLogin { viewModel.toggleDislike() } },
+        onListenAsMusic = onListenAsMusic.takeIf { showListenAsMusic },
+        onBlockChannel = { viewModel.blockChannelFor(currentVideo) },
+        onDismiss = { showMoreSheet = false },
+    )
 
     downloadTargetVideo?.let { target ->
         VideoDownloadSheet(

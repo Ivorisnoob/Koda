@@ -3487,8 +3487,6 @@ fun VideoInfoSection(
      */
     isSubscribed: Boolean = false,
     onLikeClick: () -> Unit = {},
-    onDislikeClick: () -> Unit = {},
-    dislikeCount: String?,
     onSubscribeClick: () -> Unit = {},
     /**
      * The account bell beside Subscribe: a level picked for a channel id, and
@@ -3501,15 +3499,11 @@ fun VideoInfoSection(
     /** The first comment, once the thread has been read; null before that. */
     topComment: com.ivor.ivormusic.data.CommentItem?,
     onSaveClick: () -> Unit = {},
+    onShareClick: () -> Unit,
     onDownloadClick: () -> Unit = {},
+    /** Everything the action bar has no button for. */
+    onMoreClick: () -> Unit,
     onChannelClick: () -> Unit = {},
-    /**
-     * Listen-as-music entry in the action dock, beside Save. Gated by the
-     * caller (live, device and external items have no audio path in
-     * MusicService), defaulting to absent.
-     */
-    showListenAsMusic: Boolean = false,
-    onListenAsMusic: () -> Unit = {},
     /**
      * Open a named channel, for the collaborators sheet. Distinct from
      * [onChannelClick], which opens *the* channel: a collab video has no single
@@ -3732,27 +3726,22 @@ fun VideoInfoSection(
                 )
             }
 
-            // The action dock: the foot of the title's card, a separate item only so
-            // it can be sticky: the actions survive the first swipe instead of scrolling
-            // away. Order is Like, Save, Listen as music, Share, Download. Its
-            // row still scrolls internally so the buttons never squash on narrow
-            // screens.
+            // The foot of the title's card, a separate item only so it can be sticky:
+            // the actions survive the first swipe instead of scrolling away.
             if (!isOffline) stickyHeader(key = "action_dock") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surface)
                 ) {
-                    ActionDock(
+                    VideoActionBar(
                         engagement = engagement,
                         video = video,
                         onLikeClick = onLikeClick,
-                        onDislikeClick = onDislikeClick,
-                        dislikeCount = dislikeCount,
                         onSaveClick = onSaveClick,
+                        onShareClick = onShareClick,
                         onDownloadClick = onDownloadClick,
-                        showListenAsMusic = showListenAsMusic,
-                        onListenAsMusic = onListenAsMusic
+                        onMoreClick = onMoreClick,
                     )
                 }
             }
@@ -4076,321 +4065,6 @@ private fun PlayingFromPlaylistCard(
                 contentDescription = stringResource(R.string.vp_open_queue),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-    }
-}
-
-/**
- * Labeled tonal button for the action dock. Labels stay on every control -
- * an icon-only dock reads cleaner until the first time someone has to guess
- * what the third glyph does.
- */
-@Composable
-private fun DockActionButton(
-    icon: ImageVector,
-    label: String,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FilledTonalButton(
-        onClick = onClick,
-        modifier = modifier.height(48.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp)
-    ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-/**
- * Save entry in the dock: opens the save-to-playlist sheet with Watch Later
- * pinned on top. Behavior unchanged, only the container changed.
- */
-@Composable
-private fun DockSaveButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    DockActionButton(
-        icon = Icons.Rounded.WatchLater,
-        label = stringResource(R.string.action_save),
-        contentDescription = stringResource(R.string.video_options_watch_later),
-        onClick = onClick,
-        modifier = modifier
-    )
-}
-
-/**
- * Listen-as-music entry in the dock, beside Save: the same migration the
- * playback settings offer, for the thumb that never opens settings.
- */
-@Composable
-private fun DockListenAsMusicButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    DockActionButton(
-        icon = Icons.Rounded.MusicNote,
-        label = stringResource(R.string.action_listen_as_music),
-        contentDescription = stringResource(R.string.vpc_listen_as_music),
-        onClick = onClick,
-        modifier = modifier
-    )
-}
-/** Watch together and Send to a friend; absent where there are no friends to have. */
-@Composable
-private fun DockFriendsButtons(video: VideoItem) {
-    val send = com.ivor.ivormusic.ui.friends.rememberSendToFriend() ?: return
-    val host = com.ivor.ivormusic.ui.friends.LocalFriendsHost.current ?: return
-    // In a room already, its strip above says so and opens it.
-    if (com.ivor.ivormusic.ui.friends.rememberRoomOf(video = true) == null) DockActionButton(
-        icon = Icons.Rounded.Groups,
-        label = stringResource(R.string.friends_room_row_video),
-        contentDescription = null,
-        onClick = { host.startRoom(null) }
-    )
-    DockActionButton(
-        icon = Icons.Rounded.Group,
-        label = stringResource(R.string.friends_send_row),
-        contentDescription = null,
-        onClick = { send(video.toSendItem()) }
-    )
-}
-
-/**
- * Share entry in the dock. Fires the system share sheet with the video's
- * watch URL, same as before - only the container changed.
- */
-@Composable
-private fun DockShareButton(video: VideoItem, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    DockActionButton(
-        icon = Icons.Rounded.Share,
-        label = stringResource(R.string.video_options_share),
-        contentDescription = stringResource(R.string.video_options_share),
-        onClick = {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, "https://youtube.com/watch?v=${video.videoId}")
-            }
-            context.startActivity(Intent.createChooser(send, context.getString(R.string.video_options_share_chooser)))
-        },
-        modifier = modifier
-    )
-}
-
-/**
- * Download entry in the dock, last in the action order. A new download opens
- * the quality-and-size sheet; an active or completed one retains its
- * cancel/delete behavior. This keeps the convenient status control without
- * bypassing the user's quality choice.
- */
-@Composable
-private fun DockDownloadButton(
-    video: VideoItem,
-    onDownloadClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val repository = remember(context) {
-        com.ivor.ivormusic.data.DownloadRepository.getInstance(context)
-    }
-    val downloadedVideos by repository.downloadedVideos.collectAsState()
-    val progressMap by repository.downloadProgress.collectAsState()
-
-    val downloaded = downloadedVideos.any { it.id == video.videoId }
-    val progress = progressMap[video.videoId]
-    val inFlight = progress != null &&
-        (progress.status == com.ivor.ivormusic.data.DownloadStatus.DOWNLOADING ||
-            progress.status == com.ivor.ivormusic.data.DownloadStatus.QUEUED)
-
-    FilledTonalButton(
-        onClick = {
-            when {
-                downloaded -> repository.deleteVideoDownload(video.videoId)
-                inFlight -> repository.cancelDownload(video.videoId)
-                else -> onDownloadClick()
-            }
-        },
-        modifier = modifier.height(48.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp)
-    ) {
-        Icon(
-            imageVector = when {
-                downloaded -> Icons.Rounded.CheckCircle
-                inFlight -> Icons.Rounded.Close
-                else -> Icons.Rounded.Download
-            },
-            contentDescription = stringResource(R.string.song_options_download),
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = when {
-                downloaded -> stringResource(R.string.song_options_downloaded)
-                inFlight -> "${((progress?.progress ?: 0f) * 100).toInt()}%"
-                else -> stringResource(R.string.song_options_download)
-            },
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-/**
- * Like/dislike as an M3E connected button group: the active side fills with
- * primary and shape-morphs on select. Disabled until engagement loads. First
- * in the dock order, ahead of Save.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ExpressiveLikeDislikeGroup(
-    engagement: VideoEngagement?,
-    onLikeClick: () -> Unit,
-    onDislikeClick: () -> Unit,
-    dislikeCount: String?,
-    modifier: Modifier = Modifier
-) {
-    val likeStatus = engagement?.likeStatus ?: LikeStatus.INDIFFERENT
-    val enabled = engagement != null
-    val groupColors = ToggleButtonDefaults.colors(
-        // The tone the dock's other buttons wear: grey here read as disabled.
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        checkedContainerColor = MaterialTheme.colorScheme.primary,
-        checkedContentColor = MaterialTheme.colorScheme.onPrimary
-    )
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        modifier = modifier
-    ) {
-        // Like segment
-        ToggleButton(
-            checked = likeStatus == LikeStatus.LIKE,
-            onCheckedChange = { onLikeClick() },
-            enabled = enabled,
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            colors = groupColors,
-            modifier = Modifier.height(48.dp)
-        ) {
-            Icon(
-                imageVector = if (likeStatus == LikeStatus.LIKE) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                contentDescription = if (likeStatus == LikeStatus.LIKE) stringResource(R.string.vp_remove_like) else stringResource(R.string.like),
-                modifier = Modifier.size(18.dp)
-            )
-            val likeCount = engagement?.likeCount
-            if (!likeCount.isNullOrBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = likeCount,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        // Dislike segment
-        ToggleButton(
-            checked = likeStatus == LikeStatus.DISLIKE,
-            onCheckedChange = { onDislikeClick() },
-            enabled = enabled,
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            colors = groupColors,
-            modifier = Modifier.height(48.dp)
-        ) {
-            Icon(
-                imageVector = if (likeStatus == LikeStatus.DISLIKE) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown,
-                contentDescription = if (likeStatus == LikeStatus.DISLIKE) stringResource(R.string.vp_remove_dislike) else stringResource(R.string.cd_dislike),
-                modifier = Modifier.size(18.dp)
-            )
-            if (!dislikeCount.isNullOrBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = dislikeCount,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-}
-
-/**
- * The watch page's single action bar, in the user's order: Like, Save,
- * Listen as music, Share, Download. It is the foot of the title's card: the
- * same tone, rounded only below, so the two items read as one. The row fades
- * at an end it can still scroll towards instead of cutting a button in half.
- */
-@Composable
-private fun ActionDock(
-    engagement: VideoEngagement?,
-    video: VideoItem,
-    onLikeClick: () -> Unit,
-    onDislikeClick: () -> Unit,
-    dislikeCount: String?,
-    onSaveClick: () -> Unit,
-    onDownloadClick: () -> Unit,
-    /**
-     * Show the Listen-as-music entry beside Save. False where the migration
-     * has no audio path (live, device and external items) - the row is
-     * absent rather than disabled.
-     */
-    showListenAsMusic: Boolean = false,
-    onListenAsMusic: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val scroll = rememberScrollState()
-    Surface(
-        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    val fade = 32.dp.toPx()
-                    // Both ends work in a right-to-left layout too: the scroll
-                    // value counts from the start edge, wherever that is.
-                    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                    val left = if (rtl) scroll.canScrollForward else scroll.canScrollBackward
-                    val right = if (rtl) scroll.canScrollBackward else scroll.canScrollForward
-                    if (left) drawRect(
-                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = fade),
-                        blendMode = BlendMode.DstIn
-                    )
-                    if (right) drawRect(
-                        Brush.horizontalGradient(
-                            listOf(Color.Black, Color.Transparent),
-                            startX = size.width - fade, endX = size.width
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                }
-                .horizontalScroll(scroll)
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
-        ) {
-            ExpressiveLikeDislikeGroup(
-                engagement = engagement,
-                onLikeClick = onLikeClick,
-                onDislikeClick = onDislikeClick,
-                dislikeCount = dislikeCount
-            )
-            DockSaveButton(onClick = onSaveClick)
-            if (showListenAsMusic) {
-                DockListenAsMusicButton(onClick = onListenAsMusic)
-            }
-            if (video.canTravel) DockFriendsButtons(video)
-            DockShareButton(video = video)
-            DockDownloadButton(video = video, onDownloadClick = onDownloadClick)
         }
     }
 }
