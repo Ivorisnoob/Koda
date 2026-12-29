@@ -1456,9 +1456,28 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         resetSubscriptionFeedPaging()
         subscriptionFeedTokenUnknown = true
         _subscriptionFeedError.value = null
+        subscriptionFeedShownKey = snapshot.key
         _subscriptionFeedUpdatedAt.value = snapshot.fetchedAtMs
         subscriptionFeedAttempted = true
         return true
+    }
+
+    /** What the list on the page was fetched for, see [subscriptionFeedKey]. */
+    private var subscriptionFeedShownKey: String? = null
+
+    /**
+     * Nothing could be fetched and nothing is showing: bring back the last list
+     * saved, however old. The page says when it is from.
+     */
+    private fun restoreAnySubscriptionFeed() {
+        if (_subscriptionFeed.value.isNotEmpty()) return
+        val snapshot = subscriptionFeedCache.read(_selectedGroupId.value) ?: return
+        if (snapshot.key != subscriptionFeedKey() || snapshot.videos.isEmpty()) return
+        _subscriptionFeed.value = snapshot.videos.withoutBlockedShorts()
+        subscriptionFeedContinuation = null
+        subscriptionFeedTokenUnknown = true
+        subscriptionFeedShownKey = snapshot.key
+        _subscriptionFeedUpdatedAt.value = snapshot.fetchedAtMs
     }
 
     private val _selectedChannelFeed = MutableStateFlow<List<VideoItem>>(emptyList())
@@ -1952,6 +1971,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         // say so instead, and leave whatever is already on screen alone.
         if (com.ivor.ivormusic.data.YouTubeRateLimit.isHeld()) {
             _subscriptionFeedError.value = rateLimitMessage()
+            restoreAnySubscriptionFeed()
             return
         }
         // Claim the refresh before launching so two callers in the same main-
@@ -1994,7 +2014,31 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     ) { done, total -> _subscriptionFeedProgress.value = done to total }
                 } else emptyList()
 
-                _subscriptionFeed.value = mergeFeeds(accountFeed, localFeed).withoutBlockedShorts()
+                val merged = mergeFeeds(accountFeed, localFeed).withoutBlockedShorts()
+                if (merged.isEmpty() && (useAccount || channels.isNotEmpty()) && !hasNetworkConnection()) {
+                    // [scar December 2026] This used to put the empty answer in
+                    // place of the list, so a refresh with no signal wiped the
+                    // videos already on the page.
+                    restoreAnySubscriptionFeed()
+                    _subscriptionFeedError.value = app.getString(R.string.hvm_subs_feed_error)
+                    return@launch
+                }
+                val feedKey = subscriptionFeedKey()
+                // The account request answers a failure with an empty page. An
+                // account that follows people never truly has one, and a list
+                // that was full a minute ago has not emptied either.
+                if (merged.isEmpty() && (
+                        (useAccount && _accountChannels.value.isNotEmpty()) ||
+                            (_subscriptionFeed.value.isNotEmpty() && feedKey == subscriptionFeedShownKey)
+                        )
+                ) {
+                    if (feedKey != subscriptionFeedShownKey) _subscriptionFeed.value = emptyList()
+                    restoreAnySubscriptionFeed()
+                    _subscriptionFeedError.value = app.getString(R.string.hvm_subs_feed_error)
+                    return@launch
+                }
+                _subscriptionFeed.value = merged
+                subscriptionFeedShownKey = feedKey
                 subscriptionFeedContinuation = accountPage.continuation
                 subscriptionFeedTokenUnknown = false
                 if (_subscriptionFeed.value.isNotEmpty()) {
@@ -2019,12 +2063,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 KLog.w("HomeViewModel", "Subscription feed refresh rate limited", e)
                 rateLimited = true
                 _subscriptionFeedError.value = rateLimitMessage()
+                restoreAnySubscriptionFeed()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 KLog.e("HomeViewModel", "Subscription feed refresh failed", e)
                 _subscriptionFeedError.value =
                     app.getString(R.string.hvm_subs_feed_error)
+                restoreAnySubscriptionFeed()
             } finally {
                 if (!rateLimited) subscriptionFeedAttempted = true
                 _subscriptionFeedProgress.value = null
@@ -2742,6 +2788,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         // group never fetched yet has to go out. A load already running was for
         // the last group, so it queues one for this one rather than racing it.
         if (_isSubscriptionFeedLoading.value || !restoreCachedSubscriptionFeed()) {
+            // The last group's videos must not stand under this one's name
+            // while it loads, or stay there when it cannot.
+            _subscriptionFeed.value = emptyList()
             loadSubscriptionFeed(force = true)
         }
     }

@@ -1838,7 +1838,8 @@ fun HomeScreen(
                                 onOpenChannel = onOpenChannel,
                                 onManageSubscriptions = onNavigateToSubscriptions,
                                 contentPadding = listContentPadding,
-                                feedListState = subscriptionsScrollState
+                                feedListState = subscriptionsScrollState,
+                                onDownloadsClick = onNavigateToDownloads
                             )
                         } else {
                             LibraryContent(
