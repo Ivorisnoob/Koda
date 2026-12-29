@@ -3,6 +3,7 @@ package com.ivor.ivormusic.data
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlin.math.pow
@@ -61,6 +62,10 @@ class RecommendationEngine(
 
         /** Flat score bonus for songs the user explicitly liked. */
         private const val LIKED_BONUS = 3.0
+
+        /** Songs a playlist's radio grows from; each costs one request. */
+        private const val PLAYLIST_RADIO_SEEDS = 5
+        private const val PLAYLIST_RADIO_LIMIT = 60
 
         private const val MAX_ARTISTS = 8
         private const val MAX_TOP_SONGS = 10
@@ -309,6 +314,29 @@ class RecommendationEngine(
             .filter { it.isNotEmpty() }
 
         interleave(buckets).distinctBy { it.id }.take(limit)
+    }
+
+    /**
+     * A radio for a whole playlist: a few of its songs, picked at random from
+     * across the list, each with its own radio, taken in turn. Every radio opens
+     * on the song it came from, so the queue starts inside the playlist and
+     * spreads out from there. Empty when no radio could be fetched.
+     *
+     * YouTube has a playlist radio of its own (`RDAMPL` plus the playlist id).
+     * It is not used because it fails without saying so: signed out, asked for
+     * Liked Music, it answers 200 with today's hits [verified December 2026],
+     * and it knows nothing of likes and playlists that are only on the device.
+     */
+    suspend fun getPlaylistRadio(songs: List<Song>): List<Song> = coroutineScope {
+        val playable = songs.filter { it.source == SongSource.YOUTUBE }.distinctBy { it.id }
+        if (playable.isEmpty()) return@coroutineScope emptyList()
+        val stretch = (playable.size + PLAYLIST_RADIO_SEEDS - 1) / PLAYLIST_RADIO_SEEDS
+        val radios = playable.chunked(stretch) { it.random() }.shuffled()
+            .map { seed -> async { seed to youTubeRepository.getRelatedSongs(seed.id) } }
+            .awaitAll()
+        if (radios.all { (_, radio) -> radio.isEmpty() }) return@coroutineScope emptyList()
+        interleaveBy(radios.map { (seed, radio) -> listOf(seed) + radio }) { it.id }
+            .take(PLAYLIST_RADIO_LIMIT)
     }
 
     /**

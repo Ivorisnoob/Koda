@@ -4079,6 +4079,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** A radio grown from songs across a whole playlist, not only its first. */
+    suspend fun getPlaylistRadio(songs: List<Song>): List<Song> =
+        recommendationEngine.getPlaylistRadio(songs)
+
     /** Related-songs radio seeded from a YouTube video id (works logged out). */
     suspend fun getRadioSongs(videoId: String): List<Song> {
         return try {
