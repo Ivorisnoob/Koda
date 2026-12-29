@@ -181,6 +181,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -216,6 +217,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -370,7 +374,7 @@ internal fun CaptionOverlay(
 
 @kotlin.OptIn(UnstableApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun FullscreenPlayerContent(
+internal fun FullscreenPlayerContent(
     exoPlayer: ExoPlayer,
     videoId: String,
     showControls: Boolean,
@@ -451,6 +455,12 @@ fun FullscreenPlayerContent(
     speedLabel: String = "",
     onPipClick: () -> Unit = {},
     onSpeedClick: () -> Unit = {},
+    /** The rest of what the player can do, behind the menu button. */
+    menu: List<PlayerMenuEntry> = emptyList(),
+    /** True while the menu is open, when the controls must not hide themselves. */
+    onMenuOpenChange: (Boolean) -> Unit = {},
+    /** The finished screen ([VideoEndingOverlay]), drawn instead of the controls. */
+    ending: (@Composable () -> Unit)? = null,
     isLive: Boolean = false,
     /**
      * Distance behind the newest media the player deliberately holds - the
@@ -501,74 +511,40 @@ fun FullscreenPlayerContent(
     videoAspectRatio: Float?,
     onRetry: (() -> Unit)? = null
 ) {
-    // Stable shapes to prevent "square flash"
-    val stableShapes = IconButtonDefaults.shapes()
-
-    // The top-bar actions, defined once and placed either beside the title or
-    // on a line of their own. Only immediate viewing controls live over the
-    // moving frame; everything secondary is in Playback settings.
-    val topBarActions: @Composable RowScope.() -> Unit = {
-        if (showCaptionsButton) {
-            FilledTonalIconButton(
-                onClick = onCaptionsClick,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (captionsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                    contentColor = if (captionsActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onMediaScrim
-                ),
-                shapes = stableShapes
-            ) {
-                Icon(
-                    if (captionsActive) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                    contentDescription = stringResource(R.string.vp_captions)
-                )
-            }
-        }
-
-        if (showSpeedButton) {
-            PlayerSpeedButton(label = speedLabel, onClick = onSpeedClick, shapes = stableShapes)
-        }
-
-        if (showLockButton) {
-            FilledTonalIconButton(
-                onClick = { onScreenLockChange(true) },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                    contentColor = MaterialTheme.colorScheme.onMediaScrim
-                ),
-                shapes = stableShapes
-            ) {
-                Icon(Icons.Rounded.Lock, stringResource(R.string.vp_lock_screen))
-            }
-        }
-
-        FilledIconButton(
-            onClick = onSettings,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                contentColor = MaterialTheme.colorScheme.onMediaScrim
+    val lockLabel = stringResource(R.string.vp_lock_screen)
+    // The actions, defined once and placed either beside the title or, upright,
+    // in the bottom band. Lock has room beside a landscape title; upright it is
+    // the first thing in the menu.
+    val playerActions: @Composable () -> Unit = {
+        PlayerButtonGroup(
+            buttons = playerActionButtons(
+                showCaptions = showCaptionsButton,
+                captionsActive = captionsActive,
+                onCaptionsClick = onCaptionsClick,
+                showSpeed = showSpeedButton,
+                speedLabel = speedLabel,
+                onSpeedClick = onSpeedClick,
+                showPip = showPipButton,
+                onPipClick = onPipClick,
+                lock = if (showLockButton && !compactChrome) {
+                    PlayerButton(lockLabel, Icons.Rounded.Lock) { onScreenLockChange(true) }
+                } else {
+                    null
+                },
+                onSettings = onSettings,
             ),
-            shapes = stableShapes
-        ) {
-            Icon(Icons.Rounded.Settings, "Playback settings")
-        }
-
-        if (showPipButton) {
-            PlayerPipButton(onClick = onPipClick, shapes = stableShapes)
-        }
-
-        if (showFullscreenButton) {
-            FilledIconButton(
-                onClick = onFullscreenToggle,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                    contentColor = MaterialTheme.colorScheme.onMediaScrim
-                ),
-                shapes = stableShapes
-            ) {
-                Icon(Icons.Rounded.FullscreenExit, "Exit Fullscreen")
-            }
-        }
+            menu = if (showLockButton && compactChrome) {
+                listOf(PlayerMenuEntry(lockLabel, Icons.Rounded.Lock) { onScreenLockChange(true) }) + menu
+            } else {
+                menu
+            },
+            onMenuOpenChange = onMenuOpenChange,
+        )
     }
+    // While the timeline is dragged everything but it steps aside.
+    var scrubbing by remember(videoId) { mutableStateOf(false) }
+    val aside = rememberStepAside(scrubbing)
+    val stepAside = Modifier.graphicsLayer { alpha = aside.value }
 
     // The requested mode only takes while the crop stays acceptable. A late
     // aspect arrival (or a docked chat column narrowing the window) can revoke
@@ -660,7 +636,7 @@ fun FullscreenPlayerContent(
     // auto-hide on a timer, so a lock that left its own button tappable for the
     // three seconds that took would not be locked; the host clears the flag
     // when the lock is pressed, and this keeps the drawing honest either way.
-    val chromeVisible = showControls && !screenLocked
+    val chromeVisible = showControls && !screenLocked && ending == null
     val captionLift = animateDpAsState(
         // Portrait's bottom bar is a line taller and sits further off the edge,
         // so the clearance the landscape band needs is not enough here.
@@ -743,7 +719,8 @@ fun FullscreenPlayerContent(
                 .padding(end = chatInsetAnimated)
         )
 
-        CaptionOverlay(
+        // A finished video has no line to show, and its screen draws here.
+        if (ending == null) CaptionOverlay(
             cues = captionCues,
             embeddedCueText = embeddedCueText,
             player = exoPlayer,
@@ -757,7 +734,7 @@ fun FullscreenPlayerContent(
         // Overlays
         if (hasError) {
             ErrorOverlay(errorMessage, connectionAdvice, onRetry)
-        } else if (isLoading || (isBuffering && !showControls)) {
+        } else if ((isLoading || isBuffering) && !chromeVisible) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ContainedLoadingIndicator()
             }
@@ -765,7 +742,7 @@ fun FullscreenPlayerContent(
         
         // Controls
         AnimatedVisibility(
-            visible = showControls && !screenLocked,
+            visible = chromeVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -773,13 +750,14 @@ fun FullscreenPlayerContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.22f))
+                    .drawBehind { drawRect(Color.Black, alpha = 0.22f * aside.value) }
             ) {
                 // Top Bar
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .then(stepAside)
                         .background(Brush.verticalGradient(colors = listOf(Color.Black.copy(0.7f), Color.Transparent)))
                         // The video runs into the camera cutout (the window
                         // draws there on every edge), so the scrim does too,
@@ -807,16 +785,15 @@ fun FullscreenPlayerContent(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            FilledIconButton(
-                                onClick = onBack,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                                    contentColor = MaterialTheme.colorScheme.onMediaScrim
-                                ),
-                                shapes = stableShapes
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
-                            }
+                            PlayerButtonGroup(
+                                listOf(
+                                    PlayerButton(
+                                        stringResource(R.string.cd_back),
+                                        Icons.AutoMirrored.Rounded.ArrowBack,
+                                        onClick = onBack,
+                                    )
+                                )
+                            )
                             Text(
                                 text = videoTitle,
                                 style = MaterialTheme.typography.titleMedium,
@@ -831,7 +808,7 @@ fun FullscreenPlayerContent(
 
                         // Landscape keeps the single row it always had. In
                         // portrait these move to the bottom bar - see below.
-                        if (!compactChrome) topBarActions()
+                        if (!compactChrome) playerActions()
                     }
                     // Watching together: who with, and the reactions.
                     com.ivor.ivormusic.ui.friends.rememberRoomOf(video = true)?.let { room ->
@@ -839,29 +816,28 @@ fun FullscreenPlayerContent(
                     }
                 }
                 
-                // Familiar transport stays at the visual centre of the video.
-                // Expressiveness belongs to the primary control's motion, not
-                // to a large permanent container covering the frame.
-                PlayerCentreTransport(
-                    centre = centreButtons,
-                    showSkipInSkipMode = showSkipInSkipMode,
-                    queueActive = showQueueControls,
-                    hasPrevious = hasPreviousInQueue,
-                    hasNext = hasNextInQueue,
-                    skipSeconds = skipSeconds,
-                    onPrevious = onPreviousInQueue,
-                    onNext = onNextInQueue,
-                    onSeekBackward = onSeekBackward,
-                    onSeekForward = onSeekForward,
-                    endButtonSize = 54.dp,
-                    spacing = if (centreButtons == com.ivor.ivormusic.data.VideoCentreButtons.BOTH) 12.dp else 28.dp,
-                    modifier = Modifier.align(Alignment.Center),
+                // The transport stays at the visual centre of the video. Not over
+                // an error, whose own card has the button that matters.
+                if (!hasError) BoxWithConstraints(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize().then(stepAside).padding(horizontal = 16.dp),
                 ) {
-                    ExpressivePlayPauseButton(
+                    PlayerCentreTransport(
+                        centre = centreButtons,
+                        showSkipInSkipMode = showSkipInSkipMode,
+                        queueActive = showQueueControls,
+                        hasPrevious = hasPreviousInQueue,
+                        hasNext = hasNextInQueue,
+                        skipSeconds = skipSeconds,
                         isPlaying = isPlaying,
-                        isBuffering = isBuffering,
-                        onClick = onPlayPause,
-                        size = 74.dp,
+                        isBuffering = isBuffering || isLoading,
+                        onPlayPause = onPlayPause,
+                        onPrevious = onPreviousInQueue,
+                        onNext = onNextInQueue,
+                        onSeekBackward = onSeekBackward,
+                        onSeekForward = onSeekForward,
+                        tall = if (maxHeight >= 380.dp && maxWidth >= 480.dp) 72.dp else 60.dp,
+                        modifier = Modifier,
                     )
                 }
 
@@ -900,146 +876,52 @@ fun FullscreenPlayerContent(
                 ) {
                     if (compactChrome) {
                         // Portrait puts the viewing controls down here rather
-                        // than on a second line under the title.
-                        //
-                        // Landscape has width for them beside the title and is
-                        // left alone. Portrait does not: they were pushed onto
-                        // a row of their own, which left a stray right-aligned
-                        // cluster hanging under the title and put every control
-                        // on this screen at the far end of a tall window, out of
-                        // reach of the hand holding it. The bottom band is where
-                        // the thumb already is, and where the seek bar this
-                        // shares a gutter with already sits.
+                        // than beside the title: the short edge has no width
+                        // for both, and the bottom band is where the thumb
+                        // already is.
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(
-                                space = 8.dp,
-                                alignment = Alignment.End
-                            ),
-                            content = topBarActions
-                        )
-
-                        // Portrait: the readout takes a line of its own so the
-                        // seek bar can have the full width. Flanking labels cost
-                        // it roughly two fifths of a phone's short edge, which
-                        // left the bar too short to scrub accurately and pushed
-                        // the total hard against the end of the track.
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (!isLive) {
-                                Text(
-                                    text = videoElapsedReadout(
-                                        currentPosition, duration,
-                                        timeDisplay == com.ivor.ivormusic.data.VideoTimeDisplay.ELAPSED_REMAINING,
-                                        combined = true
-                                    ),
-                                    color = MaterialTheme.colorScheme.onMediaScrim,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            if (chapters.isNotEmpty()) {
-                                ChapterTitleChip(
-                                    chapters = chapters,
-                                    currentPositionMs = currentPosition,
-                                    onClick = onOpenChapters,
-                                    onJump = onChapterJump
-                                )
-                            }
-                            if (isLive) {
-                                LiveEdgeChip(
-                                    behindLiveMs = liveWindowOffsetMs(
-                                        duration, currentPosition, liveTargetOffsetMs
-                                    ),
-                                    onClick = onSeekToLive
-                                )
-                            }
-                        }
-
-                        PlayerSeekBar(
-                            mediaId = videoId,
-                            progress = progress,
-                            bufferedProgress = bufferedProgress,
-                            onSeek = onSeek,
-                            modifier = Modifier.fillMaxWidth(),
-                            chapters = chapters,
-                            sponsorSegments = sponsorSegments,
-                            durationMs = duration,
-                            seekPreview = seekPreview,
-                            showSeekPreview = !isLive,
-                            onScrubbingChanged = onScrubbingChanged,
-                        )
-                    } else {
-                        if (chapters.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ChapterTitleChip(
-                                    chapters = chapters,
-                                    currentPositionMs = currentPosition,
-                                    onClick = onOpenChapters,
-                                    onJump = onChapterJump
-                                )
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            // A live stream's position is an offset into the DVR
-                            // window, not a place in a video, so the elapsed
-                            // readout means nothing to the viewer.
-                            if (!isLive) {
-                                Text(
-                                    formatDuration(currentPosition),
-                                    color = MaterialTheme.colorScheme.onMediaScrim,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-
-                            PlayerSeekBar(
-                                mediaId = videoId,
-                                progress = progress,
-                                bufferedProgress = bufferedProgress,
-                                onSeek = onSeek,
-                                modifier = Modifier.weight(1f),
-                                chapters = chapters,
-                                sponsorSegments = sponsorSegments,
-                                durationMs = duration,
-                                seekPreview = seekPreview,
-                                showSeekPreview = !isLive,
-                                onScrubbingChanged = onScrubbingChanged,
-                            )
-
-                            if (isLive) {
-                                LiveEdgeChip(
-                                    // Unknown windows omit the offset until the timeline arrives.
-                                    behindLiveMs = liveWindowOffsetMs(
-                                        duration, currentPosition, liveTargetOffsetMs
-                                    ),
-                                    onClick = onSeekToLive
-                                )
-                            } else {
-                                Text(
-                                    videoEndText(currentPosition, duration, timeDisplay, playbackSpeed),
-                                    color = MaterialTheme.colorScheme.onMediaScrim,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                        }
+                            modifier = Modifier.fillMaxWidth().then(stepAside),
+                            horizontalArrangement = Arrangement.End,
+                        ) { playerActions() }
                     }
+                    PlayerTimelineBand(
+                        videoId = videoId,
+                        currentPosition = currentPosition,
+                        duration = duration,
+                        progress = progress,
+                        bufferedProgress = bufferedProgress,
+                        seekPreview = seekPreview,
+                        timeDisplay = timeDisplay,
+                        playbackSpeed = playbackSpeed,
+                        chapters = chapters,
+                        sponsorSegments = sponsorSegments,
+                        onOpenChapters = onOpenChapters,
+                        onChapterJump = onChapterJump,
+                        isLive = isLive,
+                        liveTargetOffsetMs = liveTargetOffsetMs,
+                        onSeekToLive = onSeekToLive,
+                        onSeek = onSeek,
+                        scrubbing = scrubbing,
+                        onScrubbingChanged = {
+                            scrubbing = it
+                            onScrubbingChanged(it)
+                        },
+                        stepAside = stepAside,
+                        fullscreenButton = if (showFullscreenButton) {
+                            PlayerButton(
+                                stringResource(R.string.vp_exit_fullscreen),
+                                Icons.Rounded.FullscreenExit,
+                                onClick = onFullscreenToggle,
+                            )
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
         }
+
+        ending?.invoke()
 
         // What the others in the room throw over the picture, controls or not.
         com.ivor.ivormusic.ui.friends.RoomReactions(Modifier.fillMaxSize())
@@ -1137,7 +1019,7 @@ fun FullscreenPlayerContent(
 
 @kotlin.OptIn(UnstableApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PortraitPlayerContent(
+internal fun PortraitPlayerContent(
     exoPlayer: ExoPlayer,
     videoId: String,
     showControls: Boolean,
@@ -1216,6 +1098,12 @@ fun PortraitPlayerContent(
     speedLabel: String = "",
     onPipClick: () -> Unit = {},
     onSpeedClick: () -> Unit = {},
+    /** The rest of what the player can do, behind the menu button. */
+    menu: List<PlayerMenuEntry> = emptyList(),
+    /** True while the menu is open, when the controls must not hide themselves. */
+    onMenuOpenChange: (Boolean) -> Unit = {},
+    /** The finished screen ([VideoEndingOverlay]), drawn instead of the controls. */
+    ending: (@Composable () -> Unit)? = null,
     minimizeDragEnabled: Boolean = false,
     onMinimizeDragDelta: (Float) -> Unit = {},
     onMinimizeDragRelease: (Float) -> Unit = {},
@@ -1234,15 +1122,18 @@ fun PortraitPlayerContent(
     holdsVideoSurface: () -> Boolean = { true },
     onRetry: (() -> Unit)? = null
 ) {
-    // Stable shapes
-    val stableShapes = IconButtonDefaults.shapes()
+    // While the timeline is dragged everything but it steps aside.
+    var scrubbing by remember(videoId) { mutableStateOf(false) }
+    val aside = rememberStepAside(scrubbing)
+    val stepAside = Modifier.graphicsLayer { alpha = aside.value }
+    val chromeVisible = showControls && ending == null
 
     // Speed captured when a hold-to-2x begins, restored when the finger lifts
     var speedBeforeBoost by remember { mutableFloatStateOf(1f) }
 
     // Same caption lift as fullscreen, scaled to the smaller inline video box
     val captionLift = animateDpAsState(
-        targetValue = if (showControls) 64.dp else 12.dp,
+        targetValue = if (chromeVisible) 64.dp else 12.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "captionLift"
     )
@@ -1301,7 +1192,8 @@ fun PortraitPlayerContent(
             )
         }
 
-        CaptionOverlay(
+        // A finished video has no line to show, and its screen draws here.
+        if (ending == null) CaptionOverlay(
             cues = captionCues,
             embeddedCueText = embeddedCueText,
             player = exoPlayer,
@@ -1314,12 +1206,12 @@ fun PortraitPlayerContent(
 
         com.ivor.ivormusic.ui.friends.RoomReactions(Modifier.fillMaxSize())
         if (hasError) ErrorOverlay(errorMessage, connectionAdvice, onRetry)
-        if (isLoading || (isBuffering && !showControls)) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if ((isLoading || isBuffering) && !chromeVisible && !hasError) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ContainedLoadingIndicator()
         }
         
         AnimatedVisibility(
-            visible = showControls,
+            visible = chromeVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -1327,81 +1219,8 @@ fun PortraitPlayerContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.32f))
+                    .drawBehind { drawRect(Color.Black, alpha = 0.32f * aside.value) }
             ) {
-                // Top
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    FilledIconButton(
-                        onClick = onBack,
-                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                            contentColor = MaterialTheme.colorScheme.onMediaScrim
-                        ),
-                        shapes = stableShapes
-                    ) {
-                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
-                    }
-                    
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showCaptionsButton) {
-                            FilledTonalIconButton(
-                                onClick = onCaptionsClick,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = if (captionsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                                    contentColor = if (captionsActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onMediaScrim
-                                ),
-                                shapes = stableShapes
-                            ) {
-                                Icon(
-                                    if (captionsActive) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                                    contentDescription = stringResource(R.string.vp_captions)
-                                )
-                            }
-                        }
-                        if (showSpeedButton) {
-                            PlayerSpeedButton(label = speedLabel, onClick = onSpeedClick, shapes = stableShapes)
-                        }
-                        FilledIconButton(
-                            onClick = onSettings,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                                contentColor = MaterialTheme.colorScheme.onMediaScrim
-                            ),
-                            shapes = stableShapes
-                        ) {
-                            Icon(Icons.Rounded.Settings, "Playback settings")
-                        }
-                        if (showPipButton) {
-                            PlayerPipButton(onClick = onPipClick, shapes = stableShapes)
-                        }
-                        if (showFullscreenButton) {
-                            FilledIconButton(
-                                onClick = onFullscreenToggle,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-                                    contentColor = MaterialTheme.colorScheme.onMediaScrim
-                                ),
-                                shapes = stableShapes
-                            ) {
-                                Icon(Icons.Rounded.Fullscreen, "Fullscreen")
-                            }
-                        }
-                    }
-                }
-                
                 // The bottom scrim, under the transport: drawn over it, it
                 // darkened the lower half of the play button.
                 Box(
@@ -1412,89 +1231,220 @@ fun PortraitPlayerContent(
                         .background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(0.8f))))
                 )
 
-                // Center
-                PlayerCentreTransport(
-                    centre = centreButtons,
-                    showSkipInSkipMode = showSkipInSkipMode,
-                    queueActive = showQueueControls,
-                    hasPrevious = hasPreviousInQueue,
-                    hasNext = hasNextInQueue,
-                    skipSeconds = skipSeconds,
-                    onPrevious = onPreviousInQueue,
-                    onNext = onNextInQueue,
-                    onSeekBackward = onSeekBackward,
-                    onSeekForward = onSeekForward,
-                    endButtonSize = 48.dp,
-                    spacing = if (centreButtons == com.ivor.ivormusic.data.VideoCentreButtons.BOTH) 12.dp else 24.dp,
-                    modifier = Modifier.align(Alignment.Center),
-                ) {
-                    ExpressivePlayPauseButton(
-                        isPlaying = isPlaying,
-                        isBuffering = isBuffering,
-                        onClick = onPlayPause
-                    )
-                }
-                
-                // Bottom
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        // The seek bar's own touch height is the room below it.
-                        .padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
-                ) {
-                    // The times and the chapter share a line, so the bar under
-                    // them has the whole width - see portrait fullscreen.
+                // Three bands rather than three overlays: the frame is about
+                // 200dp tall, and the transport takes what the other two leave.
+                Column(Modifier.fillMaxSize()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(stepAside)
+                            .statusBarsPadding()
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        if (!isLive) {
-                            Text(
-                                text = formatDuration(currentPosition) + " / " +
-                                    videoEndText(currentPosition, duration, timeDisplay, playbackSpeed),
-                                color = MaterialTheme.colorScheme.onMediaScrim,
-                                style = MaterialTheme.typography.labelLarge
+                        PlayerButtonGroup(
+                            listOf(
+                                PlayerButton(
+                                    stringResource(R.string.cd_back),
+                                    Icons.AutoMirrored.Rounded.ArrowBack,
+                                    onClick = onBack,
+                                )
                             )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        if (chapters.isNotEmpty()) {
-                            ChapterTitleChip(
-                                chapters = chapters,
-                                currentPositionMs = currentPosition,
-                                onClick = onOpenChapters,
-                                onJump = onChapterJump
-                            )
-                        }
-                        if (isLive) {
-                            LiveEdgeChip(
-                                // Unknown windows omit the offset until the timeline arrives.
-                                behindLiveMs = liveWindowOffsetMs(
-                                    duration, currentPosition, liveTargetOffsetMs
-                                ),
-                                onClick = onSeekToLive
-                            )
-                        }
+                        )
+                        PlayerButtonGroup(
+                            buttons = playerActionButtons(
+                                showCaptions = showCaptionsButton,
+                                captionsActive = captionsActive,
+                                onCaptionsClick = onCaptionsClick,
+                                showSpeed = showSpeedButton,
+                                speedLabel = speedLabel,
+                                onSpeedClick = onSpeedClick,
+                                showPip = showPipButton,
+                                onPipClick = onPipClick,
+                                lock = null,
+                                onSettings = onSettings,
+                            ),
+                            menu = menu,
+                            onMenuOpenChange = onMenuOpenChange,
+                        )
                     }
-                    PlayerSeekBar(
-                        mediaId = videoId,
-                        progress = progress,
-                        bufferedProgress = bufferedProgress,
-                        onSeek = onSeek,
-                        modifier = Modifier.fillMaxWidth(),
-                        chapters = chapters,
-                        sponsorSegments = sponsorSegments,
-                        durationMs = duration,
-                        seekPreview = seekPreview,
-                        showSeekPreview = !isLive,
-                        onScrubbingChanged = onScrubbingChanged,
-                    )
+
+                    BoxWithConstraints(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .then(stepAside)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        // Not over an error, whose own card has the button that matters.
+                        if (!hasError) PlayerCentreTransport(
+                            centre = centreButtons,
+                            showSkipInSkipMode = showSkipInSkipMode,
+                            queueActive = showQueueControls,
+                            hasPrevious = hasPreviousInQueue,
+                            hasNext = hasNextInQueue,
+                            skipSeconds = skipSeconds,
+                            isPlaying = isPlaying,
+                            isBuffering = isBuffering || isLoading,
+                            onPlayPause = onPlayPause,
+                            onPrevious = onPreviousInQueue,
+                            onNext = onNextInQueue,
+                            onSeekBackward = onSeekBackward,
+                            onSeekForward = onSeekForward,
+                            tall = (maxHeight - 8.dp).coerceIn(44.dp, 56.dp),
+                            modifier = Modifier,
+                        )
+                    }
+
+                    // Bottom
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 4.dp)
+                    ) {
+                        PlayerTimelineBand(
+                            videoId = videoId,
+                            currentPosition = currentPosition,
+                            duration = duration,
+                            progress = progress,
+                            bufferedProgress = bufferedProgress,
+                            seekPreview = seekPreview,
+                            timeDisplay = timeDisplay,
+                            playbackSpeed = playbackSpeed,
+                            chapters = chapters,
+                            sponsorSegments = sponsorSegments,
+                            onOpenChapters = onOpenChapters,
+                            onChapterJump = onChapterJump,
+                            isLive = isLive,
+                            liveTargetOffsetMs = liveTargetOffsetMs,
+                            onSeekToLive = onSeekToLive,
+                            onSeek = onSeek,
+                            scrubbing = scrubbing,
+                            onScrubbingChanged = {
+                                scrubbing = it
+                                onScrubbingChanged(it)
+                            },
+                            stepAside = stepAside,
+                            fullscreenButton = if (showFullscreenButton) {
+                                PlayerButton(
+                                    stringResource(R.string.vp_enter_fullscreen),
+                                    Icons.Rounded.Fullscreen,
+                                    onClick = onFullscreenToggle,
+                                )
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             }
         }
+
+        ending?.invoke()
     }
 }
+
+/**
+ * The bottom of the player: the time, the chapter and fullscreen on one line,
+ * and the timeline close under it across the whole width.
+ *
+ * The seek bar takes touches 48dp tall but its line is a few dp, so it reserves
+ * only [SEEK_BAR_RESERVED] here and reaches up under the line above. That line
+ * is drawn over it, so the buttons keep their own touches, except during a
+ * drag, when the preview has to come out on top.
+ */
+@Composable
+private fun PlayerTimelineBand(
+    videoId: String,
+    currentPosition: Long,
+    duration: Long,
+    progress: Float,
+    bufferedProgress: Float,
+    seekPreview: VideoSeekPreview?,
+    timeDisplay: com.ivor.ivormusic.data.VideoTimeDisplay,
+    playbackSpeed: Float,
+    chapters: List<VideoChapter>,
+    sponsorSegments: List<SponsorSegment>,
+    onOpenChapters: () -> Unit,
+    onChapterJump: (VideoChapter) -> Unit,
+    isLive: Boolean,
+    liveTargetOffsetMs: Long,
+    onSeekToLive: () -> Unit,
+    onSeek: (Float) -> Unit,
+    scrubbing: Boolean,
+    onScrubbingChanged: (Boolean) -> Unit,
+    stepAside: Modifier,
+    fullscreenButton: PlayerButton?,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .zIndex(if (scrubbing) 0f else 1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // A live stream's position is an offset into the DVR window, not a
+            // place in a video, so it gets its distance from live instead.
+            if (isLive) {
+                LiveEdgeChip(
+                    // Unknown windows omit the offset until the timeline arrives.
+                    behindLiveMs = liveWindowOffsetMs(duration, currentPosition, liveTargetOffsetMs),
+                    onClick = onSeekToLive
+                )
+            } else {
+                Text(
+                    text = formatDuration(currentPosition) + " / " +
+                        videoEndText(currentPosition, duration, timeDisplay, playbackSpeed),
+                    color = MaterialTheme.colorScheme.onMediaScrim,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
+            }
+            // Beside the time it belongs to; a long title gives way, not the button.
+            Box(Modifier.weight(1f).then(stepAside)) {
+                if (chapters.isNotEmpty()) {
+                    ChapterTitleChip(
+                        chapters = chapters,
+                        currentPositionMs = currentPosition,
+                        onClick = onOpenChapters,
+                        onJump = onChapterJump
+                    )
+                }
+            }
+            if (fullscreenButton != null) {
+                PlayerButtonGroup(listOf(fullscreenButton), stepAside)
+            }
+        }
+        PlayerSeekBar(
+            mediaId = videoId,
+            progress = progress,
+            bufferedProgress = bufferedProgress,
+            onSeek = onSeek,
+            modifier = Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val bar = measurable.measure(constraints)
+                    layout(bar.width, SEEK_BAR_RESERVED.roundToPx()) {
+                        // The line itself lands SEEK_BAR_LINE_DROP below the row above.
+                        bar.place(0, SEEK_BAR_LINE_DROP.roundToPx() - bar.height / 2)
+                    }
+                },
+            chapters = chapters,
+            sponsorSegments = sponsorSegments,
+            durationMs = duration,
+            seekPreview = seekPreview,
+            showSeekPreview = !isLive,
+            onScrubbingChanged = onScrubbingChanged,
+        )
+    }
+}
+
+/** Height the timeline takes in the band, and how far down it the line sits. */
+private val SEEK_BAR_RESERVED = 20.dp
+private val SEEK_BAR_LINE_DROP = 10.dp
 
 /** Time distance close enough to confirm that the position poll observed a seek. */
 private const val SEEK_CONFIRM_TOLERANCE_MS = 1_000f
@@ -2244,7 +2194,7 @@ internal fun PlayerView.disableBuiltInSubtitles() {
  * icon-button row (48dp plus the 4dp gutter) taller than it was when the
  * controls still sat under the title.
  */
-internal val FULLSCREEN_COMPACT_BOTTOM_BAR = 192.dp
+internal val FULLSCREEN_COMPACT_BOTTOM_BAR = 160.dp
 
 /**
  * How long a press has to be held before playback boosts to 2x.
@@ -3498,6 +3448,7 @@ private fun SeekFeedbackBadge(
                     seconds = stepSeconds,
                     forward = forward,
                     modifier = Modifier.size(40.dp),
+                    tint = MaterialTheme.colorScheme.onMediaScrim,
                     announce = false,
                 )
                 Text(
@@ -3536,8 +3487,6 @@ fun VideoInfoSection(
      */
     isSubscribed: Boolean = false,
     onLikeClick: () -> Unit = {},
-    onDislikeClick: () -> Unit = {},
-    dislikeCount: String?,
     onSubscribeClick: () -> Unit = {},
     /**
      * The account bell beside Subscribe: a level picked for a channel id, and
@@ -3550,15 +3499,11 @@ fun VideoInfoSection(
     /** The first comment, once the thread has been read; null before that. */
     topComment: com.ivor.ivormusic.data.CommentItem?,
     onSaveClick: () -> Unit = {},
+    onShareClick: () -> Unit,
     onDownloadClick: () -> Unit = {},
+    /** Everything the action bar has no button for. */
+    onMoreClick: () -> Unit,
     onChannelClick: () -> Unit = {},
-    /**
-     * Listen-as-music entry in the action dock, beside Save. Gated by the
-     * caller (live, device and external items have no audio path in
-     * MusicService), defaulting to absent.
-     */
-    showListenAsMusic: Boolean = false,
-    onListenAsMusic: () -> Unit = {},
     /**
      * Open a named channel, for the collaborators sheet. Distinct from
      * [onChannelClick], which opens *the* channel: a collab video has no single
@@ -3781,27 +3726,22 @@ fun VideoInfoSection(
                 )
             }
 
-            // The action dock: the foot of the title's card, a separate item only so
-            // it can be sticky: the actions survive the first swipe instead of scrolling
-            // away. Order is Like, Save, Listen as music, Share, Download. Its
-            // row still scrolls internally so the buttons never squash on narrow
-            // screens.
+            // The foot of the title's card, a separate item only so it can be sticky:
+            // the actions survive the first swipe instead of scrolling away.
             if (!isOffline) stickyHeader(key = "action_dock") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surface)
                 ) {
-                    ActionDock(
+                    VideoActionBar(
                         engagement = engagement,
                         video = video,
                         onLikeClick = onLikeClick,
-                        onDislikeClick = onDislikeClick,
-                        dislikeCount = dislikeCount,
                         onSaveClick = onSaveClick,
+                        onShareClick = onShareClick,
                         onDownloadClick = onDownloadClick,
-                        showListenAsMusic = showListenAsMusic,
-                        onListenAsMusic = onListenAsMusic
+                        onMoreClick = onMoreClick,
                     )
                 }
             }
@@ -3990,102 +3930,38 @@ private fun CommentsDoor(
     }
 }
 
-/**
- * Play and pause, with whatever the centre-button setting asks to put beside it.
- *
- * Skip with no playlist keeps the old split: fullscreen shows the skip buttons,
- * the watch page and a vertical live stream show play and pause alone. A
- * playlist in that mode still replaces the skips with previous and next.
- * Previous/next, and both, draw on every layout. A button with nowhere to go
- * stays put and dims, so the row does not shuffle under a finger.
- */
+/** The player's top buttons, in one order for every layout. */
 @Composable
-internal fun PlayerCentreTransport(
-    centre: com.ivor.ivormusic.data.VideoCentreButtons,
-    showSkipInSkipMode: Boolean,
-    queueActive: Boolean,
-    hasPrevious: Boolean,
-    hasNext: Boolean,
-    skipSeconds: Int,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onSeekBackward: () -> Unit,
-    onSeekForward: () -> Unit,
-    endButtonSize: Dp,
-    spacing: Dp,
-    modifier: Modifier = Modifier,
-    playPause: @Composable () -> Unit,
-) {
-    val showEnds = centre != com.ivor.ivormusic.data.VideoCentreButtons.SKIP || queueActive
-    val showSkip = centre == com.ivor.ivormusic.data.VideoCentreButtons.BOTH ||
-        (centre == com.ivor.ivormusic.data.VideoCentreButtons.SKIP && showSkipInSkipMode && !queueActive)
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        // Make room for all five controls before making the row scroll.
-        val compact = showEnds && showSkip && maxWidth < 344.dp
-        val sideSize = if (compact) 48.dp else endButtonSize
-        val gap = if (compact) 4.dp else spacing
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
-        ) {
-            if (showEnds) {
-                QueueSkipButton(
-                    icon = Icons.Rounded.SkipPrevious,
-                    contentDescription = stringResource(R.string.cd_previous),
-                    enabled = hasPrevious,
-                    onClick = onPrevious,
-                    size = sideSize,
-                )
-            }
-            if (showSkip) {
-                SkipStepButton(
-                    seconds = skipSeconds,
-                    forward = false,
-                    onClick = onSeekBackward,
-                    size = if (showEnds) sideSize else null,
-                )
-            }
-            playPause()
-            if (showSkip) {
-                SkipStepButton(
-                    seconds = skipSeconds,
-                    forward = true,
-                    onClick = onSeekForward,
-                    size = if (showEnds) sideSize else null,
-                )
-            }
-            if (showEnds) {
-                QueueSkipButton(
-                    icon = Icons.Rounded.SkipNext,
-                    contentDescription = stringResource(R.string.cd_next),
-                    enabled = hasNext,
-                    onClick = onNext,
-                    size = sideSize,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SkipStepButton(
-    seconds: Int,
-    forward: Boolean,
-    onClick: () -> Unit,
-    size: Dp?,
-) {
-    FilledIconButton(
-        onClick = onClick,
-        modifier = if (size != null) Modifier.size(size) else Modifier,
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-            contentColor = MaterialTheme.colorScheme.onMediaScrim
+private fun playerActionButtons(
+    showCaptions: Boolean,
+    captionsActive: Boolean,
+    onCaptionsClick: () -> Unit,
+    showSpeed: Boolean,
+    speedLabel: String,
+    onSpeedClick: () -> Unit,
+    showPip: Boolean,
+    onPipClick: () -> Unit,
+    lock: PlayerButton?,
+    onSettings: () -> Unit,
+): List<PlayerButton> {
+    val captions = stringResource(R.string.vp_captions)
+    val speedText = stringResource(R.string.vp_speed_short, speedLabel)
+    val speed = stringResource(R.string.vp_playback_speed, speedText)
+    val pip = stringResource(R.string.vp_pip)
+    val settings = stringResource(R.string.vpc_playback_settings)
+    return buildList {
+        if (showCaptions) add(
+            PlayerButton(
+                label = captions,
+                icon = if (captionsActive) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                lit = captionsActive,
+                onClick = onCaptionsClick,
+            )
         )
-    ) {
-        SkipStepIcon(seconds = seconds, forward = forward)
+        if (showSpeed) add(PlayerButton(label = speed, text = speedText, onClick = onSpeedClick))
+        if (showPip) add(PlayerButton(pip, Icons.Rounded.PictureInPictureAlt, onClick = onPipClick))
+        lock?.let(::add)
+        add(PlayerButton(settings, Icons.Rounded.Settings, onClick = onSettings))
     }
 }
 
@@ -4094,7 +3970,7 @@ internal fun SkipStepIcon(
     seconds: Int,
     forward: Boolean,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onMediaScrim,
+    tint: Color = LocalContentColor.current,
     /** False for the double-tap badge, which already writes the number beside the icon. */
     announce: Boolean = true,
 ) {
@@ -4126,53 +4002,6 @@ internal fun SkipStepIcon(
     }
 }
 
-@Composable
-private fun PlayerSpeedButton(
-    label: String,
-    onClick: () -> Unit,
-    shapes: androidx.compose.material3.IconButtonShapes,
-) {
-    val description = stringResource(
-        R.string.vp_playback_speed,
-        stringResource(R.string.vp_speed_short, label)
-    )
-    FilledIconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .semantics { contentDescription = description },
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-            contentColor = MaterialTheme.colorScheme.onMediaScrim
-        ),
-        shapes = shapes,
-    ) {
-        Text(
-            text = stringResource(R.string.vp_speed_short, label),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
-private fun PlayerPipButton(
-    onClick: () -> Unit,
-    shapes: androidx.compose.material3.IconButtonShapes,
-) {
-    FilledIconButton(
-        onClick = onClick,
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-            contentColor = MaterialTheme.colorScheme.onMediaScrim
-        ),
-        shapes = shapes,
-    ) {
-        Icon(Icons.Rounded.PictureInPictureAlt, stringResource(R.string.vp_pip))
-    }
-}
-
 /** The rate painted on the speed shortcut, without a trailing zero. */
 internal fun playbackSpeedButtonLabel(speed: Float): String =
     if (speed == speed.toInt().toFloat()) {
@@ -4180,47 +4009,6 @@ internal fun playbackSpeedButtonLabel(speed: Float): String =
     } else {
         String.format(Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')
     }
-
-/**
- * Previous / next within the playlist, flanking play/pause.
- *
- * Only composed while a queue is running: on a one-off video both buttons would
- * be permanently dead, which is the same reason the media session withdraws the
- * transport commands (see VideoPlaybackService). Disabled rather than hidden at
- * the ends of the playlist, so the pair does not shuffle sideways under a finger
- * that is already reaching for it.
- */
-@Composable
-private fun QueueSkipButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    size: Dp = 48.dp,
-    onTonalSurface: Boolean = false
-) {
-    FilledTonalIconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(size),
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = if (onTonalSurface) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.scrim.copy(alpha = 0.64f),
-            contentColor = if (onTonalSurface) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onMediaScrim,
-            disabledContainerColor = if (onTonalSurface) {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-            } else MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f),
-            disabledContentColor = if (onTonalSurface) {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-            } else MaterialTheme.colorScheme.onMediaScrim.copy(0.35f)
-        ),
-        // Same "square flash" guard the rest of the control chrome uses.
-        shapes = IconButtonDefaults.shapes()
-    ) {
-        Icon(icon, contentDescription = contentDescription)
-    }
-}
 
 /**
  * "Playing from <playlist>", with what comes next and the way into the queue.
@@ -4281,388 +4069,7 @@ private fun PlayingFromPlaylistCard(
     }
 }
 
-/**
- * Labeled tonal button for the action dock. Labels stay on every control -
- * an icon-only dock reads cleaner until the first time someone has to guess
- * what the third glyph does.
- */
-@Composable
-private fun DockActionButton(
-    icon: ImageVector,
-    label: String,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FilledTonalButton(
-        onClick = onClick,
-        modifier = modifier.height(48.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp)
-    ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-/**
- * Save entry in the dock: opens the save-to-playlist sheet with Watch Later
- * pinned on top. Behavior unchanged, only the container changed.
- */
-@Composable
-private fun DockSaveButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    DockActionButton(
-        icon = Icons.Rounded.WatchLater,
-        label = stringResource(R.string.action_save),
-        contentDescription = stringResource(R.string.video_options_watch_later),
-        onClick = onClick,
-        modifier = modifier
-    )
-}
-
-/**
- * Listen-as-music entry in the dock, beside Save: the same migration the
- * playback settings offer, for the thumb that never opens settings.
- */
-@Composable
-private fun DockListenAsMusicButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    DockActionButton(
-        icon = Icons.Rounded.MusicNote,
-        label = stringResource(R.string.action_listen_as_music),
-        contentDescription = stringResource(R.string.vpc_listen_as_music),
-        onClick = onClick,
-        modifier = modifier
-    )
-}
-/** Watch together and Send to a friend; absent where there are no friends to have. */
-@Composable
-private fun DockFriendsButtons(video: VideoItem) {
-    val send = com.ivor.ivormusic.ui.friends.rememberSendToFriend() ?: return
-    val host = com.ivor.ivormusic.ui.friends.LocalFriendsHost.current ?: return
-    // In a room already, its strip above says so and opens it.
-    if (com.ivor.ivormusic.ui.friends.rememberRoomOf(video = true) == null) DockActionButton(
-        icon = Icons.Rounded.Groups,
-        label = stringResource(R.string.friends_room_row_video),
-        contentDescription = null,
-        onClick = { host.startRoom(null) }
-    )
-    DockActionButton(
-        icon = Icons.Rounded.Group,
-        label = stringResource(R.string.friends_send_row),
-        contentDescription = null,
-        onClick = { send(video.toSendItem()) }
-    )
-}
-
-/**
- * Share entry in the dock. Fires the system share sheet with the video's
- * watch URL, same as before - only the container changed.
- */
-@Composable
-private fun DockShareButton(video: VideoItem, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    DockActionButton(
-        icon = Icons.Rounded.Share,
-        label = stringResource(R.string.video_options_share),
-        contentDescription = stringResource(R.string.video_options_share),
-        onClick = {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, "https://youtube.com/watch?v=${video.videoId}")
-            }
-            context.startActivity(Intent.createChooser(send, context.getString(R.string.video_options_share_chooser)))
-        },
-        modifier = modifier
-    )
-}
-
-/**
- * Download entry in the dock, last in the action order. A new download opens
- * the quality-and-size sheet; an active or completed one retains its
- * cancel/delete behavior. This keeps the convenient status control without
- * bypassing the user's quality choice.
- */
-@Composable
-private fun DockDownloadButton(
-    video: VideoItem,
-    onDownloadClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val repository = remember(context) {
-        com.ivor.ivormusic.data.DownloadRepository.getInstance(context)
-    }
-    val downloadedVideos by repository.downloadedVideos.collectAsState()
-    val progressMap by repository.downloadProgress.collectAsState()
-
-    val downloaded = downloadedVideos.any { it.id == video.videoId }
-    val progress = progressMap[video.videoId]
-    val inFlight = progress != null &&
-        (progress.status == com.ivor.ivormusic.data.DownloadStatus.DOWNLOADING ||
-            progress.status == com.ivor.ivormusic.data.DownloadStatus.QUEUED)
-
-    FilledTonalButton(
-        onClick = {
-            when {
-                downloaded -> repository.deleteVideoDownload(video.videoId)
-                inFlight -> repository.cancelDownload(video.videoId)
-                else -> onDownloadClick()
-            }
-        },
-        modifier = modifier.height(48.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp)
-    ) {
-        Icon(
-            imageVector = when {
-                downloaded -> Icons.Rounded.CheckCircle
-                inFlight -> Icons.Rounded.Close
-                else -> Icons.Rounded.Download
-            },
-            contentDescription = stringResource(R.string.song_options_download),
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = when {
-                downloaded -> stringResource(R.string.song_options_downloaded)
-                inFlight -> "${((progress?.progress ?: 0f) * 100).toInt()}%"
-                else -> stringResource(R.string.song_options_download)
-            },
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-/**
- * Like/dislike as an M3E connected button group: the active side fills with
- * primary and shape-morphs on select. Disabled until engagement loads. First
- * in the dock order, ahead of Save.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ExpressiveLikeDislikeGroup(
-    engagement: VideoEngagement?,
-    onLikeClick: () -> Unit,
-    onDislikeClick: () -> Unit,
-    dislikeCount: String?,
-    modifier: Modifier = Modifier
-) {
-    val likeStatus = engagement?.likeStatus ?: LikeStatus.INDIFFERENT
-    val enabled = engagement != null
-    val groupColors = ToggleButtonDefaults.colors(
-        // The tone the dock's other buttons wear: grey here read as disabled.
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        checkedContainerColor = MaterialTheme.colorScheme.primary,
-        checkedContentColor = MaterialTheme.colorScheme.onPrimary
-    )
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        modifier = modifier
-    ) {
-        // Like segment
-        ToggleButton(
-            checked = likeStatus == LikeStatus.LIKE,
-            onCheckedChange = { onLikeClick() },
-            enabled = enabled,
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            colors = groupColors,
-            modifier = Modifier.height(48.dp)
-        ) {
-            Icon(
-                imageVector = if (likeStatus == LikeStatus.LIKE) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                contentDescription = if (likeStatus == LikeStatus.LIKE) stringResource(R.string.vp_remove_like) else stringResource(R.string.like),
-                modifier = Modifier.size(18.dp)
-            )
-            val likeCount = engagement?.likeCount
-            if (!likeCount.isNullOrBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = likeCount,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        // Dislike segment
-        ToggleButton(
-            checked = likeStatus == LikeStatus.DISLIKE,
-            onCheckedChange = { onDislikeClick() },
-            enabled = enabled,
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            colors = groupColors,
-            modifier = Modifier.height(48.dp)
-        ) {
-            Icon(
-                imageVector = if (likeStatus == LikeStatus.DISLIKE) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown,
-                contentDescription = if (likeStatus == LikeStatus.DISLIKE) stringResource(R.string.vp_remove_dislike) else stringResource(R.string.cd_dislike),
-                modifier = Modifier.size(18.dp)
-            )
-            if (!dislikeCount.isNullOrBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = dislikeCount,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-}
-
-/**
- * The watch page's single action bar, in the user's order: Like, Save,
- * Listen as music, Share, Download. It is the foot of the title's card: the
- * same tone, rounded only below, so the two items read as one. The row fades
- * at an end it can still scroll towards instead of cutting a button in half.
- */
-@Composable
-private fun ActionDock(
-    engagement: VideoEngagement?,
-    video: VideoItem,
-    onLikeClick: () -> Unit,
-    onDislikeClick: () -> Unit,
-    dislikeCount: String?,
-    onSaveClick: () -> Unit,
-    onDownloadClick: () -> Unit,
-    /**
-     * Show the Listen-as-music entry beside Save. False where the migration
-     * has no audio path (live, device and external items) - the row is
-     * absent rather than disabled.
-     */
-    showListenAsMusic: Boolean = false,
-    onListenAsMusic: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val scroll = rememberScrollState()
-    Surface(
-        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    val fade = 32.dp.toPx()
-                    // Both ends work in a right-to-left layout too: the scroll
-                    // value counts from the start edge, wherever that is.
-                    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                    val left = if (rtl) scroll.canScrollForward else scroll.canScrollBackward
-                    val right = if (rtl) scroll.canScrollBackward else scroll.canScrollForward
-                    if (left) drawRect(
-                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = fade),
-                        blendMode = BlendMode.DstIn
-                    )
-                    if (right) drawRect(
-                        Brush.horizontalGradient(
-                            listOf(Color.Black, Color.Transparent),
-                            startX = size.width - fade, endX = size.width
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                }
-                .horizontalScroll(scroll)
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
-        ) {
-            ExpressiveLikeDislikeGroup(
-                engagement = engagement,
-                onLikeClick = onLikeClick,
-                onDislikeClick = onDislikeClick,
-                dislikeCount = dislikeCount
-            )
-            DockSaveButton(onClick = onSaveClick)
-            if (showListenAsMusic) {
-                DockListenAsMusicButton(onClick = onListenAsMusic)
-            }
-            if (video.canTravel) DockFriendsButtons(video)
-            DockShareButton(video = video)
-            DockDownloadButton(video = video, onDownloadClick = onDownloadClick)
-        }
-    }
-}
-
 // ---------------- Helpers ----------------
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun ExpressivePlayPauseButton(
-    isPlaying: Boolean,
-    isBuffering: Boolean = false,
-    onClick: () -> Unit,
-    size: androidx.compose.ui.unit.Dp = 72.dp,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    
-    // Expressive Spring Animation for Scale
-    val scale by animateDpAsState(
-        targetValue = if (isPressed) size * 0.95f else size,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = 600f
-        ),
-        label = "ButtonScale"
-    )
-    
-    // Shape Morphing
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed) size / 3 else size / 2, // Morph from circle to squircle
-        animationSpec = spring(
-            dampingRatio = 0.5f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "ButtonShape"
-    )
-
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(scale),
-        shape = RoundedCornerShape(cornerRadius),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        interactionSource = interactionSource,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        shadowElevation = 6.dp
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (isBuffering && !isPlaying) {
-                // Expressive Loading Indicator
-                 LoadingIndicator(
-                    modifier = Modifier.size(size * 0.5f),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    polygons = listOf(
-                        MaterialShapes.SoftBurst,
-                        MaterialShapes.Cookie9Sided,
-                        MaterialShapes.Pill,
-                        MaterialShapes.Sunny
-                    )
-                )
-            } else {
-                // Animated Icon with Scale/Rotate transition potential (kept simple for now)
-                val iconSize = size * 0.45f
-                Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
-                    modifier = Modifier.size(iconSize)
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun ErrorOverlay(
@@ -4716,17 +4123,6 @@ fun ErrorOverlay(
             }
         }
     }
-}
-
-/** Elapsed, or "elapsed / total" (or remaining) when [combined] is set. */
-private fun videoElapsedReadout(
-    positionMs: Long,
-    durationMs: Long,
-    remaining: Boolean,
-    combined: Boolean,
-): String {
-    if (!combined || durationMs <= 0L) return formatDuration(positionMs)
-    return "${formatDuration(positionMs)} / ${videoEndReadout(positionMs, durationMs, remaining)}"
 }
 
 /**

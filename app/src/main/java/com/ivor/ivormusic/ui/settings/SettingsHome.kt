@@ -212,7 +212,6 @@ internal enum class SettingsGroup(
         SettingsPage.GROUP_APP, R.string.st_group_app, R.string.st_group_app_sub, Icons.Rounded.Info,
         listOf(
             SettingsGroupSection(null, listOf(SettingsPage.NOTIFICATIONS, SettingsPage.PROXY), listOf(SettingsExtra.TIME_LIMIT)),
-            SettingsGroupSection(R.string.beta_section, listOf(SettingsPage.BETA)),
             SettingsGroupSection(R.string.st_section_running, emptyList(), listOf(SettingsExtra.BATTERY, SettingsExtra.ANDROID_AUTO)),
             SettingsGroupSection(R.string.st_section_help, emptyList(), listOf(SettingsExtra.REPORT_BUG, SettingsExtra.ABOUT))
         )

@@ -30,4 +30,10 @@ data class VideoFeedCustomization(
      * search and channel pages (#379). Off: they show, badged.
      */
     val hideRestricted: Boolean = false,
+    /** The faces of the people followed, on Home. */
+    val showPeople: Boolean = true,
+    /** "How long have you got?" on Home. */
+    val showTimePicker: Boolean = true,
+    /** The row for a video left part way on YouTube, away from Koda. Off, it is not looked for. */
+    val showWatchedElsewhere: Boolean = true,
 )

@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Home
@@ -69,7 +72,7 @@ internal fun VideoFeedSettingsPage(
         }
 
         item {
-            SettingsSection(title = stringResource(R.string.cz_feed_section_mixed_in)) {
+            SettingsSection(title = stringResource(R.string.cz_feed_section_top)) {
                 SettingsCard {
                     SettingsToggleRow(
                         icon = Icons.Rounded.Explore,
@@ -78,6 +81,34 @@ internal fun VideoFeedSettingsPage(
                         enabled = feed.showExplore,
                         onToggle = { prefs.setVideoFeed(feed.copy(showExplore = it)) }
                     )
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.People,
+                        title = stringResource(R.string.cz_feed_people),
+                        subtitle = stringResource(R.string.cz_feed_people_sub),
+                        enabled = feed.showPeople,
+                        onToggle = { prefs.setVideoFeed(feed.copy(showPeople = it)) }
+                    )
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Schedule,
+                        title = stringResource(R.string.cz_feed_time),
+                        subtitle = stringResource(R.string.cz_feed_time_sub),
+                        enabled = feed.showTimePicker,
+                        onToggle = { prefs.setVideoFeed(feed.copy(showTimePicker = it)) }
+                    )
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Devices,
+                        title = stringResource(R.string.cz_feed_elsewhere),
+                        subtitle = stringResource(R.string.cz_feed_elsewhere_sub),
+                        enabled = feed.showWatchedElsewhere,
+                        onToggle = { prefs.setVideoFeed(feed.copy(showWatchedElsewhere = it)) }
+                    )
+                }
+            }
+        }
+
+        item {
+            SettingsSection(title = stringResource(R.string.cz_feed_section_mixed_in)) {
+                SettingsCard {
                     SettingsToggleRow(
                         icon = Icons.Rounded.Forum,
                         title = stringResource(R.string.cz_feed_posts),
@@ -160,6 +191,9 @@ internal fun videoFeedSummary(): String {
     val hidden = listOf(
         !feed.showPosts,
         !feed.showExplore,
+        !feed.showPeople,
+        !feed.showTimePicker,
+        !feed.showWatchedElsewhere,
         feed.hideRestricted,
         !shortsShelf,
         !feed.showLive,

@@ -293,7 +293,6 @@
     <string name="vh_no_videos_found">Video bulunamadı</string>
     <string name="vh_downloaded_hint">İndirilen videolar burada görünür</string>
     <string name="vl_watch_history">İzleme geçmişi</string>
-    <string name="vl_library_sub">Listelerin, geçmişin ve kaydedilen videoların</string>
     <string name="liked_videos">Beğenilen videolar</string>
     <string name="history">Geçmiş</string>
     <string name="view_all">Tümünü görüntüle</string>

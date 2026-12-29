@@ -691,7 +691,9 @@ data class CaptionTrack(
  */
 data class VideoFeedPage(
     val videos: List<VideoItem>,
-    val continuation: String? = null
+    val continuation: String? = null,
+    /** History pages only: where each unfinished video was stopped, by id. */
+    val startSeconds: Map<String, Long> = emptyMap()
 )
 
 /**

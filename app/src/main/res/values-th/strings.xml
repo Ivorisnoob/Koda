@@ -290,7 +290,6 @@
     <string name="vh_no_videos_found">ไม่พบวิดีโอ</string>
     <string name="vh_downloaded_hint">วิดีโอที่ดาวน์โหลดจะแสดงที่นี่</string>
     <string name="vl_watch_history">ประวัติการดู</string>
-    <string name="vl_library_sub">เพลย์ลิสต์ ประวัติ และวิดีโอที่บันทึกของคุณ</string>
     <string name="liked_videos">วิดีโอที่ถูกใจ</string>
     <string name="history">ประวัติ</string>
     <string name="view_all">ดูทั้งหมด</string>

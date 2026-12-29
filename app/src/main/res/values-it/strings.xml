@@ -292,7 +292,6 @@
     <string name="vh_no_videos_found">Nessun video trovato</string>
     <string name="vh_downloaded_hint">I video scaricati appariranno qui</string>
     <string name="vl_watch_history">Cronologia visualizzazioni</string>
-    <string name="vl_library_sub">Le tue playlist, la cronologia e i video salvati</string>
     <string name="liked_videos">Video che ti piacciono</string>
     <string name="history">Cronologia</string>
     <string name="view_all">Mostra tutto</string>

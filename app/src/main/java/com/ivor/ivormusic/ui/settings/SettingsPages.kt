@@ -404,6 +404,17 @@ internal fun NavigationSettingsPage(
                         onSelect = { onNonExpressiveNavigationBarToggle(it == 1) },
                         explanation = stringResource(R.string.si_nav_bar)
                     ) { index -> if (index == 0) NavFloatingPreview() else NavStandardPreview() }
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Dashboard,
+                        title = stringResource(R.string.beta_liquid_nav),
+                        subtitle = stringResource(
+                            if (nonExpressiveNavigationBar) R.string.beta_liquid_nav_unavailable
+                            else R.string.beta_liquid_nav_sub
+                        ),
+                        enabled = navigation.joinsMiniPlayer && !nonExpressiveNavigationBar,
+                        onToggle = { prefs.setHomeNavigation(navigation.copy(joinsMiniPlayer = it)) },
+                        available = !nonExpressiveNavigationBar
+                    )
                     val labelChoices = com.ivor.ivormusic.data.NavTabLabels.entries
                     SettingsChoiceRow(
                         icon = Icons.Rounded.TextFields,

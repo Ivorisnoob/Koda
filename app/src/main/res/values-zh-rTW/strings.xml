@@ -289,7 +289,6 @@
     <string name="vh_no_videos_found">找不到影片</string>
     <string name="vh_downloaded_hint">下載的影片會顯示在這裡</string>
     <string name="vl_watch_history">觀看紀錄</string>
-    <string name="vl_library_sub">你的播放清單、紀錄和儲存的影片</string>
     <string name="liked_videos">喜歡的影片</string>
     <string name="history">紀錄</string>
     <string name="view_all">查看全部</string>

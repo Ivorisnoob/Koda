@@ -294,7 +294,6 @@
     <string name="vh_no_videos_found">No se encontraron vídeos</string>
     <string name="vh_downloaded_hint">Los vídeos descargados aparecerán aquí</string>
     <string name="vl_watch_history">Historial de reproducción</string>
-    <string name="vl_library_sub">Tus playlists, historial y vídeos guardados</string>
     <string name="liked_videos">Vídeos que te gustan</string>
     <string name="history">Historial</string>
     <string name="view_all">Ver todo</string>
@@ -1708,7 +1707,6 @@
     <string name="searching_albums">Buscando álbumes...</string>
     <string name="searching_playlists">Buscando playlists...</string>
     <string name="searching_videos">Buscando vídeos...</string>
-    <string name="trending_now">Tendencias</string>
     <string name="search_video_idle_hint">Busca vídeos, canales y playlists</string>
     <string name="browse_your_library">Explora tu biblioteca</string>
     <string name="section_channels">Canales</string>

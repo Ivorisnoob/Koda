@@ -672,6 +672,11 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
     fun setInPipMode(inPip: Boolean) {
         _isInPipMode = inPip
+        // The countdown is not drawn in PiP. A playlist goes on at once and a
+        // related video does not start there at all, as if it had ended in PiP.
+        if (inPip && _ending.value?.countdown != null) {
+            if (_queue.value?.hasNext == true) playUpNext() else cancelUpNext()
+        }
     }
 
     // End-of-video behavior sticks across videos and app restarts. Autoplay is
@@ -680,6 +685,82 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     private val _isAutoplayEnabled =
         MutableStateFlow(themePreferences.isVideoAutoplayEnabled())
     val isAutoplayEnabled: StateFlow<Boolean> = _isAutoplayEnabled.asStateFlow()
+
+    private val _ending = MutableStateFlow<VideoEnding?>(null)
+
+    /** Set while a finished video is on screen; null as soon as anything plays or moves. */
+    val ending: StateFlow<VideoEnding?> = _ending.asStateFlow()
+
+    private var countdownJob: kotlinx.coroutines.Job? = null
+
+    private fun startCountdown() {
+        // Longer for someone whose accessibility settings ask for more time.
+        val lengthMs = if (android.os.Build.VERSION.SDK_INT >= 29) {
+            (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager)
+                .getRecommendedTimeoutMillis(
+                    VideoEnding.COUNTDOWN_MS.toInt(),
+                    android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS or
+                        android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT
+                ).toLong()
+                // "Until dismissed" arrives as a very large number.
+                .coerceIn(VideoEnding.COUNTDOWN_MS, 120_000L)
+        } else {
+            VideoEnding.COUNTDOWN_MS
+        }
+        _ending.value = VideoEnding(
+            VideoEnding.Countdown(SystemClock.elapsedRealtime() + lengthMs, lengthMs)
+        )
+        countdownJob?.cancel()
+        countdownJob = viewModelScope.launch {
+            delay(lengthMs)
+            // Starting a video clears the ending, which cancels this job.
+            countdownJob = null
+            playUpNext()
+        }
+    }
+
+    /** Stop the countdown and leave the finished video up. False when none was running. */
+    private fun stopCountdown(): Boolean {
+        countdownJob?.cancel()
+        countdownJob = null
+        if (_ending.value?.countdown == null) return false
+        _ending.value = VideoEnding()
+        return true
+    }
+
+    private fun clearEnding() {
+        countdownJob?.cancel()
+        countdownJob = null
+        _ending.value = null
+    }
+
+    /** Cancel on the countdown: the next video does not start by itself. */
+    fun cancelUpNext() {
+        if (!stopCountdown()) return
+        _exoPlayer?.pause()
+        CacheManager.setVideoPlaybackActive(VIDEO_CACHE_OWNER, false)
+    }
+
+    /** Put the finished screen away and show the video's last frame. */
+    fun dismissEnding() {
+        if (_ending.value?.countdown == null) clearEnding()
+    }
+
+    /**
+     * What follows a finished video: the queue's next, or else the first
+     * related one. The filtered list: autoplaying something the viewer marked
+     * not interested is worse than stopping. Neither opens or collapses the
+     * player.
+     */
+    fun playUpNext() {
+        if (_exoPlayer == null) return
+        val active = _queue.value
+        if (active?.hasNext == true) {
+            playQueueIndex(active.index + 1, expand = _isExpanded.value)
+            return
+        }
+        relatedVideos.value.firstOrNull()?.let { playVideo(it, expand = _isExpanded.value) }
+    }
 
     private val _isLooping = MutableStateFlow(
         _isAutoplayEnabled.value && themePreferences.isVideoRepeatEnabled()
@@ -1257,6 +1338,9 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Paused during the countdown, by a call, the sleep timer,
+                // unplugged headphones or the notification: nothing may start.
+                if (!playWhenReady) stopCountdown()
                 // Opening a video sets this as it goes; that is nobody's button.
                 if (_isLoading.value) return
                 CloudRoom.playWhenReadyChanged(
@@ -1339,6 +1423,8 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 _isBuffering.value = playbackState == Player.STATE_BUFFERING
+                // A replay, a seek back or another video: no longer finished.
+                if (playbackState != Player.STATE_ENDED) clearEnding()
                 if (playbackState == Player.STATE_READY) {
                     recovery.onReady()
                 }
@@ -1374,6 +1460,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
             _sleepTimerEndOfVideo.value = false
             _exoPlayer?.pause()
             CacheManager.setVideoPlaybackActive(VIDEO_CACHE_OWNER, false)
+            if (!_isLive.value) _ending.value = VideoEnding()
             return
         }
         // In a friend's room the next video is the host's word away.
@@ -1394,20 +1481,17 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
                 // notification all agree it stopped.
                 _exoPlayer?.pause()
                 CacheManager.setVideoPlaybackActive(VIDEO_CACHE_OWNER, false)
+                if (!_isLive.value) _ending.value = VideoEnding()
             }
 
-            VideoEndAction.NEXT_IN_QUEUE -> {
-                if (activeQueue != null && _exoPlayer != null) {
-                    playQueueIndex(activeQueue.index + 1)
-                }
-            }
-
-            VideoEndAction.NEXT_RELATED -> {
-                // Use the filtered list: autoplaying something the viewer
-                // marked not interested is worse than stopping.
-                if (nextRelated != null && _exoPlayer != null) {
-                    playVideo(nextRelated)
-                }
+            VideoEndAction.NEXT_IN_QUEUE, VideoEndAction.NEXT_RELATED -> {
+                val waits = VideoEnding.waitsForCountdown(
+                    isExpanded = _isExpanded.value,
+                    isInPipMode = _isInPipMode,
+                    isInBackground = isVideoSuspended,
+                    isLive = _isLive.value,
+                )
+                if (waits) startCountdown() else playUpNext()
             }
         }
     }
@@ -1591,6 +1675,8 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
         saveCurrentVideoResumePosition()
         if (isVideoSuspended || _currentVideo.value == null) return
         isVideoSuspended = true
+        // Nobody can see the countdown now, and the phone may sleep through it.
+        if (_ending.value?.countdown != null) playUpNext()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
             .build()
@@ -1906,7 +1992,10 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     fun setAutoplayEnabled(enabled: Boolean) {
         _isAutoplayEnabled.value = enabled
         themePreferences.setVideoAutoplayEnabled(enabled)
-        if (!enabled) setLooping(false)
+        if (!enabled) {
+            setLooping(false)
+            cancelUpNext()
+        }
     }
 
     fun toggleLooping() {
@@ -1920,6 +2009,8 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     }
 
     private fun setLooping(enabled: Boolean) {
+        // Looping this video and counting down to the next contradict each other.
+        if (enabled) cancelUpNext()
         _isLooping.value = enabled
         _exoPlayer?.repeatMode = if (enabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         themePreferences.setVideoRepeatEnabled(enabled)
@@ -2946,6 +3037,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
 
     /** Nothing of the previous video may survive into this one. */
     private fun clearPreviousVideo(video: VideoItem) {
+        clearEnding()
         // Zero the progress for the new video rather than letting the previous
         // one's position sit in the seek bar until the first poll lands.
         resetProgress()
@@ -3748,6 +3840,7 @@ class VideoPlayerViewModel(application: android.app.Application) : AndroidViewMo
     fun closePlayer() {
         // Put away, not left: the room waits until they join in again.
         if (CloudRoom.isFollowing(video = true)) CloudRoom.putAway()
+        clearEnding()
         watchTracker.close()
         cancelSleepTimer()
         saveCurrentVideoResumePosition()

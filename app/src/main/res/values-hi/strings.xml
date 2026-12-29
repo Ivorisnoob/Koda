@@ -293,7 +293,6 @@
     <string name="vh_no_videos_found">कोई वीडियो नहीं मिला</string>
     <string name="vh_downloaded_hint">डाउनलोड किए वीडियो यहाँ दिखेंगे</string>
     <string name="vl_watch_history">वॉच हिस्ट्री</string>
-    <string name="vl_library_sub">आपकी प्लेलिस्ट, हिस्ट्री और सहेजे वीडियो</string>
     <string name="liked_videos">पसंद किए वीडियो</string>
     <string name="history">हिस्ट्री</string>
     <string name="view_all">सभी देखें</string>
@@ -1692,7 +1691,6 @@
     <string name="searching_albums">एल्बम खोजे जा रहे हैं...</string>
     <string name="searching_playlists">प्लेलिस्ट खोजी जा रही हैं...</string>
     <string name="searching_videos">वीडियो खोजे जा रहे हैं...</string>
-    <string name="trending_now">अभी ट्रेंडिंग</string>
     <string name="search_video_idle_hint">वीडियो, चैनल और प्लेलिस्ट खोजें</string>
     <string name="browse_your_library">अपनी लाइब्रेरी देखें</string>
     <string name="section_channels">चैनल</string>

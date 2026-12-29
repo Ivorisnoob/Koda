@@ -1,6 +1,5 @@
 package com.ivor.ivormusic.ui.video
 import com.ivor.ivormusic.ui.components.DismissibleSnackbarHost
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
@@ -15,7 +14,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -42,13 +39,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.BookmarkRemove
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -57,11 +50,19 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.WatchLater
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import com.ivor.ivormusic.data.LocalSearchMatcher
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
+import com.ivor.ivormusic.ui.components.SEARCH_FIELD_MIN_ITEMS
+import com.ivor.ivormusic.ui.components.SearchEmptyState
+import com.ivor.ivormusic.ui.components.SearchField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -69,11 +70,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
@@ -94,18 +93,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.ivor.ivormusic.ui.components.VideoThumbnail
 import com.ivor.ivormusic.ui.components.VideoThumbnailBadge
 import com.ivor.ivormusic.data.LocalVideoPlaylistsRepository
@@ -117,7 +110,6 @@ import com.ivor.ivormusic.ui.components.ExpressivePullToRefresh
 import com.ivor.ivormusic.ui.components.PlaylistRowSkeleton
 import com.ivor.ivormusic.ui.components.SkeletonList
 import com.ivor.ivormusic.ui.components.PredictiveBackStack
-import com.ivor.ivormusic.ui.downloads.VideoPlaylistDownloadAction
 import com.ivor.ivormusic.ui.home.HomeViewModel
 
 /**
@@ -510,6 +502,20 @@ private fun LibraryRoot(
         )
     }
 
+    var finding by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // Saved ones lead: not the user's own, but deliberately kept, and the half
+    // that is still there signed out.
+    val savedIds = remember(savedPlaylists) { savedPlaylists.mapTo(HashSet()) { it.playlistId } }
+    val everyPlaylist = remember(savedPlaylists, playlists) { (savedPlaylists + playlists).distinctBy { it.playlistId } }
+    val canFind = everyPlaylist.size + fromMusicMode.size >= SEARCH_FIELD_MIN_ITEMS
+    val terms = remember(finding, canFind) { LocalSearchMatcher.terms(if (canFind) finding else "") }
+    val shown = remember(everyPlaylist, terms) {
+        everyPlaylist.filter { LocalSearchMatcher.matches(terms, it.title, it.subtitle) }
+    }
+    val shownFromMusic = remember(fromMusicMode, terms) {
+        fromMusicMode.filter { LocalSearchMatcher.matches(terms, it.title, it.subtitle) }
+    }
+
     ExpressivePullToRefresh(
         // The pull spinner only represents a refresh over existing playlists;
         // the empty first load is the skeleton's job below.
@@ -517,260 +523,164 @@ private fun LibraryRoot(
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize()
     ) {
+        // No spacing of its own: the playlists are segmented groups, and a
+        // list's spacing would pull them apart.
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = contentPadding
         ) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 16.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.tab_library),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.vl_library_sub),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            item(key = "title") {
+                SubscriptionsHeadline(title = stringResource(R.string.tab_library), subtitle = null)
             }
 
-            // Four big doors: Watch Later, Liked, History and the device, plus
-            // downloads as a slim row under them. No fetching, no entrance
-            // animation - just there.
-            if (isLoggedIn) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        BigNavButton(
-                            title = stringResource(R.string.video_options_watch_later),
-                            subtitle = null,
-                            icon = Icons.Rounded.WatchLater,
-                            tileColor = MaterialTheme.colorScheme.primaryContainer,
-                            onTileColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onClick = {
-                                onOpenPlaylist(VideoPlaylist("WL", "Watch Later"))
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        BigNavButton(
-                            title = stringResource(R.string.liked_videos),
-                            subtitle = null,
-                            icon = Icons.Rounded.ThumbUp,
-                            tileColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            onTileColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            onClick = {
-                                onOpenPlaylist(VideoPlaylist("LL", "Liked Videos"))
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    BigNavButton(
-                        title = stringResource(R.string.history),
-                        subtitle = null,
-                        icon = Icons.Rounded.History,
-                        tileColor = MaterialTheme.colorScheme.secondaryContainer,
-                        onTileColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = onOpenHistory,
-                        modifier = Modifier.weight(1f)
-                    )
-                    BigNavButton(
-                        title = stringResource(R.string.dv_on_this_device),
-                        subtitle = null,
-                        icon = Icons.Rounded.PhoneAndroid,
-                        tileColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        onTileColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        onClick = onOpenDeviceVideos,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            item {
-                Column {
-                    SlimDoorRow(
-                        icon = Icons.Rounded.DownloadDone,
-                        title = stringResource(R.string.vl_downloaded_content),
-                        subtitle = stringResource(R.string.vl_downloaded_content_sub),
-                        onClick = onOpenDownloads,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    PlaylistRowDivider()
-                }
-            }
-
-            // History preview
+            // What was being watched comes first: going back to it is what
+            // this page is opened for most.
             if (historyVideos.isNotEmpty()) {
-                item {
-                    ChapterHeader(
-                        number = "01",
-                        title = stringResource(R.string.history),
-                        actionLabel = stringResource(R.string.view_all),
-                        onAction = onOpenHistory
-                    )
-                }
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(historyVideos.take(12)) { video ->
-                            HistoryPreviewCard(
-                                video = video,
-                                onClick = { onVideoClick(video) },
-                                onLongClick = { onVideoLongPress(video) }
-                            )
+                item(key = "history") {
+                    Column(Modifier.padding(top = 12.dp)) {
+                        SectionHeading(stringResource(R.string.history)) {
+                            TextButton(onClick = onOpenHistory) { Text(stringResource(R.string.action_see_all)) }
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(historyVideos.take(12).distinctBy { it.videoId }, key = { it.videoId }) { video ->
+                                HistoryPreviewCard(
+                                    video = video,
+                                    onClick = { onVideoClick(video) },
+                                    onLongClick = { onVideoLongPress(video) }
+                                )
+                            }
                         }
                     }
                 }
-            } else {
-                item {
-                    ChapterHeader(number = "01", title = stringResource(R.string.history), actionLabel = stringResource(R.string.view_all), onAction = onOpenHistory)
-                }
             }
 
-            // Playlists. Creating one no longer needs a session: signed out it
-            // goes on the device, which is the whole point of the local store.
-            item {
-                ChapterHeader(
-                    number = "02",
-                    title = stringResource(R.string.your_playlists),
-                    actionLabel = stringResource(R.string.action_new),
-                    actionIcon = Icons.Rounded.Add,
-                    onAction = { showCreateDialog = true }
+            item(key = "places") {
+                val watchLater = stringResource(R.string.video_options_watch_later)
+                val liked = stringResource(R.string.liked_videos)
+                LibraryPlaces(
+                    buildList {
+                        if (isLoggedIn) {
+                            add(LibraryPlace(Icons.Rounded.WatchLater, watchLater) {
+                                onOpenPlaylist(VideoPlaylist("WL", watchLater))
+                            })
+                            add(LibraryPlace(Icons.Rounded.ThumbUp, liked) {
+                                onOpenPlaylist(VideoPlaylist("LL", liked))
+                            })
+                        }
+                        add(LibraryPlace(Icons.Rounded.DownloadDone, stringResource(R.string.vl_downloads), onOpenDownloads))
+                        add(LibraryPlace(Icons.Rounded.PhoneAndroid, stringResource(R.string.dv_on_this_device), onOpenDeviceVideos))
+                        // Its shelf is the way in once there is something on it.
+                        if (historyVideos.isEmpty()) {
+                            add(LibraryPlace(Icons.Rounded.History, stringResource(R.string.history), onOpenHistory))
+                        }
+                    }
                 )
             }
-            // m3u/m3u8 and NewPipe or PipePipe backups in, as local video
-            // playlists; the same button music's Library has.
-            item(key = "playlist_import") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.End
-                ) { importAction() }
-            }
-            // Saved ones lead, the way they do in the music Library grid: not
-            // the user's own, but deliberately kept, so they belong above the
-            // account's list rather than lost at the end of it. They are also
-            // the half that survives being signed out.
-            items(savedPlaylists, key = { "saved_${it.playlistId}" }) { playlist ->
-                Column {
-                    PlaylistRow(
-                        playlist = playlist,
-                        onClick = { onOpenPlaylist(playlist) },
-                        isSaved = true,
-                        onRemoveSaved = { onRemoveSavedPlaylist(playlist) },
-                        modeAction = modeAction(playlist),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    PlaylistRowDivider()
-                }
-            }
 
-            when {
-                // The skeleton stands in for the account fetch only. Signed out
-                // there is nothing in flight, so an empty list is the answer
-                // rather than a wait.
-                isLoggedIn && isPlaylistsLoading && playlists.isEmpty() -> item {
-                    SkeletonList(
-                        count = 4,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        spacing = 8.dp
-                    ) { alpha -> PlaylistRowSkeleton(alpha = alpha) }
-                }
-
-                playlists.isEmpty() && savedPlaylists.isEmpty() -> item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
+            // Creating one needs no session: signed out it goes on the device.
+            item(key = "playlists") {
+                SectionHeading(stringResource(R.string.your_playlists), Modifier.padding(top = 20.dp, bottom = 4.dp)) {
+                    // m3u/m3u8 and NewPipe or PipePipe backups in, as local
+                    // video playlists; the same button music's Library has.
+                    importAction()
+                    FilledTonalButton(
+                        onClick = { showCreateDialog = true },
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+                        modifier = Modifier.height(36.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.vl_no_playlists_hint),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_new))
                     }
                 }
+            }
+            if (canFind) item(key = "find") {
+                SearchField(
+                    query = finding,
+                    onQueryChange = { finding = it },
+                    placeholder = stringResource(R.string.search_playlists_placeholder),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                )
+            }
 
-                else -> items(playlists, key = { it.playlistId }) { playlist ->
-                    val isLocal = LocalVideoPlaylistsRepository.isLocal(playlist.playlistId)
-                    Column {
-                        PlaylistRow(
-                            playlist = playlist,
-                            onClick = { onOpenPlaylist(playlist) },
-                            onDelete = { onDeletePlaylist(playlist) },
-                            isLocal = isLocal,
-                            onRename = if (isLocal) {
-                                { name -> onRenamePlaylist(playlist, name) }
-                            } else null,
-                            modeAction = modeAction(playlist),
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                        PlaylistRowDivider()
-                    }
+            itemsIndexed(shown, key = { _, it -> "playlist_${it.playlistId}" }) { index, playlist ->
+                val isSaved = playlist.playlistId in savedIds
+                val isLocal = LocalVideoPlaylistsRepository.isLocal(playlist.playlistId)
+                PlaylistRow(
+                    playlist = playlist,
+                    index = index,
+                    count = shown.size,
+                    onClick = { onOpenPlaylist(playlist) },
+                    isSaved = isSaved,
+                    onRemoveSaved = if (isSaved) ({ onRemoveSavedPlaylist(playlist) }) else null,
+                    onDelete = if (isSaved) null else ({ onDeletePlaylist(playlist) }),
+                    isLocal = isLocal,
+                    onRename = if (isLocal && !isSaved) ({ name -> onRenamePlaylist(playlist, name) }) else null,
+                    modeAction = modeAction(playlist),
+                    modifier = Modifier.segmentedLine(index)
+                )
+            }
+
+            // The skeleton stands in for the account fetch only. Signed out
+            // there is nothing in flight, so an empty list is the answer.
+            if (isLoggedIn && isPlaylistsLoading && playlists.isEmpty()) item(key = "loading") {
+                SkeletonList(
+                    count = 4,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    spacing = 2.dp
+                ) { alpha -> PlaylistRowSkeleton(alpha = alpha) }
+            } else if (everyPlaylist.isEmpty()) item(key = "none") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    KodaCat(CatMood.Sleeping, height = 112.dp)
+                    Text(
+                        text = stringResource(R.string.vl_no_playlists_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
+            } else if (shown.isEmpty() && shownFromMusic.isEmpty()) item(key = "not_found") {
+                SearchEmptyState(
+                    title = stringResource(R.string.vl_no_playlist_called, finding.trim()),
+                    hint = stringResource(R.string.vl_no_playlist_called_hint)
+                )
             }
 
             // Music mode's device playlists, playable here as videos. Read-only
             // in this mode (no delete or rename): they are edited where they
             // live. See HomeViewModel.musicPlaylistsForVideo.
-            if (fromMusicMode.isNotEmpty()) {
+            if (shownFromMusic.isNotEmpty()) {
                 item(key = "from_music_header") {
-                    Text(
-                        text = stringResource(R.string.vl_from_music_mode),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)
+                    SectionHeading(stringResource(R.string.vl_from_music_mode), Modifier.padding(top = 20.dp))
+                }
+                itemsIndexed(shownFromMusic, key = { _, it -> "from_music_${it.playlistId}" }) { index, playlist ->
+                    PlaylistRow(
+                        playlist = playlist,
+                        index = index,
+                        count = shownFromMusic.size,
+                        onClick = { onOpenPlaylist(playlist) },
+                        modeAction = modeAction(playlist),
+                        modifier = Modifier.segmentedLine(index)
                     )
                 }
-                items(fromMusicMode, key = { "from_music_${it.playlistId}" }) { playlist ->
-                    Column {
-                        PlaylistRow(
-                            playlist = playlist,
-                            onClick = { onOpenPlaylist(playlist) },
-                            modeAction = modeAction(playlist),
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                        PlaylistRowDivider()
-                    }
-                }
             }
 
-            // Signed out only the account half is unreachable. Device playlists
-            // and saved rows are above, so the invitation goes underneath what
-            // the user already has instead of replacing it.
-            if (!isLoggedIn) {
-                item { LibraryLoginCard(onLoginClick = onLoginClick) }
-            }
+            // Signed out only the account half is unreachable, so the
+            // invitation goes under what is already here.
+            if (!isLoggedIn) item(key = "sign_in") { LibraryLoginCard(onLoginClick = onLoginClick) }
 
-            item { Spacer(modifier = Modifier.height(32.dp)) }
+            item(key = "end") { Spacer(modifier = Modifier.height(32.dp)) }
         }
     }
 }
@@ -822,47 +732,6 @@ private fun ClearHistoryDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         }
     )
-}
-
-@Composable
-private fun ChapterHeader(
-    number: String,
-    title: String,
-    actionLabel: String? = null,
-    actionIcon: ImageVector = Icons.Rounded.ChevronRight,
-    onAction: (() -> Unit)? = null
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        Text(
-            text = number,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f)
-        )
-        if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) {
-                Text(actionLabel)
-                Icon(
-                    imageVector = actionIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-    }
 }
 
 /**
@@ -1011,134 +880,40 @@ private fun RenamePlaylistDialog(
     )
 }
 
-/**
- * One of the four big doors: Watch Later, Liked, History, the device.
- * Colored container, icon and label with an optional count line - safe
- * rounded corners throughout, nothing to clip, no entrance animation.
- */
+private class LibraryPlace(val icon: ImageVector, val name: String, val onClick: () -> Unit)
+
+/** The fixed places, all one size: two to a row on a phone, all in one where there is room. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun BigNavButton(
-    title: String,
-    subtitle: String?,
-    icon: ImageVector,
-    tileColor: Color,
-    onTileColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = tileColor,
-        contentColor = onTileColor,
-        modifier = modifier.height(120.dp)
+private fun LibraryPlaces(places: List<LibraryPlace>) {
+    val wide = com.ivor.ivormusic.ui.theme.windowDpSize().width >= 600.dp
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(28.dp)
-            )
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = onTileColor.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        places.chunked(if (wide) places.size else 2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { place ->
+                    FilledTonalButton(
+                        onClick = place.onClick,
+                        shapes = ButtonDefaults.shapes(RoundedCornerShape(20.dp), RoundedCornerShape(12.dp)),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier.weight(1f).height(64.dp)
+                    ) {
+                        Icon(place.icon, contentDescription = null, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = place.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
     }
-}
-
-/**
- * A destination that stays a destination: liked videos, the device,
- * downloads. Divider-separated slim row with a tonal icon box - deliberately
- * quieter than the inbox above it.
- */
-@Composable
-private fun SlimDoorRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        Icon(
-            Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-/**
- * Inset rule under a container-less playlist row. Editorial rows carry no
- * surface, so the divider does the separating.
- */
-@Composable
-private fun PlaylistRowDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
 }
 
 @Composable
@@ -1149,19 +924,19 @@ private fun HistoryPreviewCard(
 ) {
     Column(
         modifier = Modifier
-            .width(160.dp)
+            .width(216.dp)
+            .clip(RoundedCornerShape(24.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(4.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clip(RoundedCornerShape(20.dp))
         ) {
-            // The item overload rather than the URL one: a device video
-            // carries no thumbnail URL and has its frame read off the file
-            // instead, which only this form knows how to do.
+            // The item overload rather than the URL one: it draws how far the
+            // video was watched, and a device video's frame off its file.
             VideoThumbnail(
                 video = video,
                 modifier = Modifier.fillMaxSize(),
@@ -1171,30 +946,34 @@ private fun HistoryPreviewCard(
                 video = video,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp)
+                    .padding(8.dp)
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = video.title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = video.channelName,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 8.dp)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = video.channelName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
 @Composable
 private fun PlaylistRow(
     playlist: VideoPlaylist,
+    index: Int,
+    count: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null,
@@ -1259,95 +1038,38 @@ private fun PlaylistRow(
         )
     }
 
-    Surface(
-        // Clip before the click handler so the ripple follows the row's corners.
-        // Editorial rows carry no surface of their own - the divider below
-        // does the separating - so this stays transparent.
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(120.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center
+    val hasMenu = (isSaved && onRemoveSaved != null) || onDelete != null || modeAction != null
+    VideoPlaylistLine(
+        playlist = playlist,
+        index = index,
+        count = count,
+        onClick = onClick,
+        onLongClick = if (hasMenu) ({ showMenu = true }) else null,
+        modifier = modifier,
+        supporting = if (!isSaved && playlist.subtitle.isNullOrBlank()) null else ({
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (!playlist.thumbnailUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = playlist.thumbnailUrl,
-                        contentDescription = playlist.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
+                // A fact about the row, not a status worth shouting: the
+                // author beside it is what tells it from one of your own.
+                if (isSaved) Icon(
+                    imageVector = Icons.Rounded.Bookmark,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp)
+                )
                 Text(
-                    text = playlist.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 2,
+                    text = listOfNotNull(
+                        if (isSaved) stringResource(R.string.cd_saved) else null,
+                        playlist.subtitle?.takeIf { it.isNotBlank() }
+                    ).joinToString(" • "),
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                // Saved is marked in the subtitle's own tone rather than with a
-                // badge on the artwork: it is a fact about the row, not a
-                // status worth shouting, and the author beside it is what
-                // actually tells a kept playlist from one of your own.
-                if (isSaved) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bookmark,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = listOfNotNull(
-                                stringResource(R.string.cd_saved),
-                                playlist.subtitle?.takeIf { it.isNotBlank() }
-                            ).joinToString(" • "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else if (playlist.subtitle != null) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = playlist.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
+        }),
+        trailing = if (!hasMenu) null else ({
             val removesSaved = isSaved && onRemoveSaved != null
-            if (removesSaved || onDelete != null || modeAction != null) {
                 Box {
                     IconButton(onClick = { showMenu = true }) {
                         Icon(
@@ -1404,15 +1126,8 @@ private fun PlaylistRow(
                         }
                     }
                 }
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
+        })
+    )
 }
 
 @Composable
@@ -1420,36 +1135,20 @@ private fun LibraryLoginCard(onLoginClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 1.dp
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.VideoLibrary,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.vl_login_wall),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = onLoginClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
+            Button(onClick = onLoginClick) {
                 Icon(Icons.Rounded.Login, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.log_in_youtube))
@@ -1458,38 +1157,22 @@ private fun LibraryLoginCard(onLoginClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SubPageTopBar(
     title: String,
     onBack: () -> Unit,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(
-            onClick = onBack,
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onBackground
-            )
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        actions()
-    }
+    TopAppBar(
+        title = { Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = {
+            IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+            }
+        },
+        actions = actions,
+        windowInsets = WindowInsets.statusBars,
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+    )
 }

@@ -289,7 +289,6 @@
     <string name="vh_no_videos_found">未找到视频</string>
     <string name="vh_downloaded_hint">下载的视频会显示在这里</string>
     <string name="vl_watch_history">观看历史</string>
-    <string name="vl_library_sub">你的歌单、历史和保存的视频</string>
     <string name="liked_videos">喜欢的视频</string>
     <string name="history">历史</string>
     <string name="view_all">查看全部</string>

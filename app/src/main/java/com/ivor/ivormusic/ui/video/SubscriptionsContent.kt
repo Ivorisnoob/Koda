@@ -3,13 +3,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import com.ivor.ivormusic.R
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +21,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,28 +30,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.PersonRemove
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Subscriptions
-import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
@@ -88,10 +73,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Tune
+import com.ivor.ivormusic.data.caughtUpWith
+import com.ivor.ivormusic.data.personKey
+import androidx.compose.runtime.mutableIntStateOf
+import com.ivor.ivormusic.ui.components.CatMood
+import com.ivor.ivormusic.ui.components.KodaCat
+import com.ivor.ivormusic.ui.settings.SettingsCard
+import com.ivor.ivormusic.ui.settings.SettingsChipsRow
+import com.ivor.ivormusic.ui.settings.SettingsToggleRow
+import kotlinx.coroutines.flow.collectLatest
 import coil3.compose.AsyncImage
 import com.ivor.ivormusic.data.SubscribedChannel
 import com.ivor.ivormusic.data.VideoItem
-import com.ivor.ivormusic.data.SubscriptionGroup
 import com.ivor.ivormusic.ui.components.ChannelRowSkeleton
 import com.ivor.ivormusic.ui.components.ExpressivePullToRefresh
 import com.ivor.ivormusic.ui.components.PredictiveBackStack
@@ -176,8 +175,11 @@ fun SubscriptionsContent(
      * the tab button scrolling the feed underneath it would act on a list the
      * user cannot see.
      */
-    feedListState: LazyListState = rememberLazyListState()
+    feedListState: LazyListState = rememberLazyListState(),
+    /** Offered while there is no internet: what is on the phone still plays. */
+    onDownloadsClick: (() -> Unit)? = null
 ) {
+    val isOnline by viewModel.isOnline.collectAsState()
     val feed by viewModel.subscriptionFeed.collectAsState()
     val isFeedLoading by viewModel.isSubscriptionFeedLoading.collectAsState()
     val feedProgress by viewModel.subscriptionFeedProgress.collectAsState()
@@ -224,8 +226,8 @@ fun SubscriptionsContent(
     val feedOrder = remember(feedOrderName) {
         SubscriptionFeedOrder.entries.firstOrNull { it.name == feedOrderName } ?: SubscriptionFeedOrder.NEWEST
     }
-    var showKindMenu by remember { mutableStateOf(false) }
-    var showOrderMenu by remember { mutableStateOf(false) }
+    var showOptions by remember { mutableStateOf(false) }
+    val personColours by themePreferences.playerArtworkColors.collectAsState()
 
     val visibleFeed = remember(
         feed,
@@ -260,6 +262,89 @@ fun SubscriptionsContent(
             .let { sortFeedByTime(it, feedOrder, now) }
     }
 
+    // What is new since this person last got to the end. The mark is held for as
+    // long as the page is up, so the cards do not vanish the moment they are
+    // counted as seen; a pull to refresh, or the next visit, starts from the new one.
+    val catchUpStore = remember(context) { com.ivor.ivormusic.data.SubscriptionCatchUpStore(context) }
+    var catchUpMark by rememberSaveable(stateSaver = CatchUpMarkSaver) { mutableStateOf(catchUpStore.load()) }
+    // As it was on arrival: a video watched just now keeps its place on the page.
+    val watchedOnArrival = remember { watchedIds }
+    val showsNew = selectedChannelId == null && feedOrder == SubscriptionFeedOrder.NEWEST
+    val catchUp = remember(visibleFeed, catchUpMark, showsNew) {
+        if (!showsNew) null
+        else com.ivor.ivormusic.data.splitAtCatchUp(
+            visibleFeed, catchUpMark, watchedOnArrival, System.currentTimeMillis()
+        )
+    }
+    // Kept while one person is open, so the counts on the faces do not blink
+    // off and the row does not move under the finger.
+    val lastNewByPerson = remember { arrayOf(emptyMap<String, Int>()) }
+    val newByPerson = remember(catchUp) {
+        if (catchUp != null) lastNewByPerson[0] = newCounts(catchUp)
+        lastNewByPerson[0]
+    }
+    // A card each only for the people watched most. Somebody following hundreds
+    // has a hundred with something new, and an end that far down is no end; the
+    // rest are short rows. Counted once on arrival, so watching one video does
+    // not reshuffle the page. No history yet: whoever is newest.
+    val watchesOnArrival = remember {
+        val here = watchHistory.groupingBy { it.personKey() }.eachCount()
+        val account = viewModel.channelWatchCounts.value
+        (here.keys + account.keys).associateWith { maxOf(here[it] ?: 0, account[it] ?: 0) }
+    }
+    val cardPeople = remember(catchUp) {
+        val people = catchUp?.people.orEmpty()
+        if (people.size <= PEOPLE_CARDS + 2) people
+        else {
+            val most = people.sortedByDescending { watchesOnArrival[it.key] ?: 0 }.take(PEOPLE_CARDS)
+                .mapTo(HashSet()) { it.key }
+            people.filter { it.key in most }
+        }
+    }
+    val everyoneElse = remember(catchUp, cardPeople) {
+        val carded = cardPeople.mapTo(HashSet()) { it.key }
+        val ids = catchUp?.people.orEmpty().filter { it.key !in carded }
+            .flatMapTo(HashSet()) { person -> person.videos.map { it.videoId } }
+        // From the feed rather than from the people, so they stay newest first.
+        visibleFeed.filter { it.videoId in ids }
+    }
+    val olderGroups = remember(catchUp) { groupByDay(catchUp?.older.orEmpty(), System.currentTimeMillis()) }
+    val peopleColumns = com.ivor.ivormusic.ui.theme.currentWindowLayout().let { window ->
+        if (window.usesNavigationRail) window.columns(window.width - 80.dp, minCell = 380.dp, max = 3) else 1
+    }
+    val currentFeed by rememberUpdatedState(feed)
+    // Only the whole list counts: getting through one group or one day of it
+    // says nothing about the rest.
+    val countsAsAll = selectedGroupId == null && feedPeriod == SubscriptionFeedPeriod.ALL
+    fun markCaughtUp() {
+        val now = System.currentTimeMillis()
+        catchUpStore.save(
+            catchUpStore.load(now).caughtUpWith(sortFeedByTime(currentFeed, SubscriptionFeedOrder.NEWEST, now), now)
+        )
+    }
+    LaunchedEffect(feedListState, countsAsAll) {
+        if (!countsAsAll) return@LaunchedEffect
+        snapshotFlow { feedListState.layoutInfo.visibleItemsInfo.any { it.key == CAUGHT_UP_KEY } }
+            .collectLatest { atEnd ->
+                if (atEnd) {
+                    // Long enough to have been looked at, not flung past.
+                    kotlinx.coroutines.delay(1_500)
+                    markCaughtUp()
+                }
+            }
+    }
+
+    // Back online with nothing new on the page: it fills in by itself.
+    var wasOffline by remember { mutableStateOf(!isOnline) }
+    LaunchedEffect(isOnline) {
+        if (isOnline && wasOffline) {
+            viewModel.loadSubscriptionFeed(force = true)
+            viewModel.loadSubscriptions(force = true)
+            channels.firstOrNull { it.channelId == selectedChannelId }?.let(viewModel::loadSelectedChannelFeed)
+        }
+        wasOffline = !isOnline
+    }
+
     // Endless feed: ask for the account feed's next page when the last
     // visible row is within five of the end, as Home does. Not while one
     // creator is selected (that list is theirs, not the feed), not in
@@ -288,6 +373,18 @@ fun SubscriptionsContent(
             if (currentCanPageFeed && totalCount > 0 && lastVisible >= totalCount - 5) {
                 viewModel.loadMoreSubscriptionFeed()
             }
+        }
+    }
+
+    // The account feed comes in pages, and a count of the first one is not the
+    // count: "92 new" turned into 189 on the way down. So pages are asked for
+    // until the list goes back past the last visit, up to a sane number.
+    val countUnfinished = catchUp?.reachedOlder == false && canPageFeed && isOnline && !isFeedLoading
+    var countPages by remember(feedUpdatedAt, selectedGroupId) { mutableIntStateOf(0) }
+    LaunchedEffect(countUnfinished, feed.size) {
+        if (countUnfinished && countPages < COUNT_PAGES) {
+            countPages++
+            viewModel.loadMoreSubscriptionFeed()
         }
     }
 
@@ -347,6 +444,14 @@ fun SubscriptionsContent(
         postsAsked = true
     }
     val postsScope = rememberCoroutineScope()
+    val onSeenEverything: (() -> Unit)? = if (countsAsAll && (catchUp?.newCount ?: 0) > 0) {
+        {
+            markCaughtUp()
+            catchUpMark = catchUpStore.load()
+            showOptions = false
+            postsScope.launch { feedListState.scrollToItem(0) }
+        }
+    } else null
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
 
     LaunchedEffect(channels, selectedChannelId) {
@@ -360,93 +465,18 @@ fun SubscriptionsContent(
     }
 
     // Persist the rail preference independently of this tab's composition.
-    val railPreferences = remember(context) { context.getSharedPreferences("subscription_channel_rail", 0) }
+    val railPreferences = remember(context) { context.getSharedPreferences(PEOPLE_ROW_PREFS, 0) }
     var channelSort by remember(railPreferences) {
         mutableStateOf(railPreferences.getString("sort_mode", "RECENT") ?: "RECENT")
     }
     val channelWatchCounts by viewModel.channelWatchCounts.collectAsState()
     val pinnedChannelPositions = remember(context) {
-        androidx.compose.runtime.mutableStateMapOf<String, Int>().apply {
-            runCatching {
-                val json = org.json.JSONObject(railPreferences.getString("pinned_positions", "{}") ?: "{}")
-                val keys = json.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val position = json.optInt(key, 0)
-                    if (position > 0) put(key, position)
-                }
-            }
-        }
+        androidx.compose.runtime.mutableStateMapOf<String, Int>().apply { putAll(readPinnedPeople(railPreferences)) }
     }
     var channelToPosition by remember { mutableStateOf<SubscribedChannel?>(null) }
     var channelPositionInput by rememberSaveable { mutableStateOf("1") }
-    var showChannelSortMenu by remember { mutableStateOf(false) }
     val recentlyUploadingChannels = remember(channels, feed, channelSort, channelWatchCounts, pinnedChannelPositions.toMap()) {
-        val newestUploadById = mutableMapOf<String, Long>()
-        val newestUploadByName = mutableMapOf<String, Long>()
-        val now = System.currentTimeMillis()
-        feed.forEachIndexed { index, video ->
-            val uploadedAt = video.publishedAtMs
-                ?: VideoItem.parseRelativeTime(video.uploadedDate, now)
-                ?: (now - index)
-            video.channelId?.takeIf { it.isNotBlank() }?.let { id ->
-                newestUploadById[id] = maxOf(newestUploadById[id] ?: Long.MIN_VALUE, uploadedAt)
-            }
-            val normalizedName = video.channelName.trim().lowercase()
-            if (normalizedName.isNotEmpty()) {
-                newestUploadByName[normalizedName] = maxOf(
-                    newestUploadByName[normalizedName] ?: Long.MIN_VALUE, uploadedAt
-                )
-            }
-        }
-        val byRecent = compareByDescending<SubscribedChannel> { channel ->
-            newestUploadById[channel.channelId]
-                ?: newestUploadByName[channel.name.trim().lowercase()]
-                ?: Long.MIN_VALUE
-        }.thenBy { it.name.lowercase() }
-        val sortedAll = when (channelSort) {
-            "MOST_WATCHED" -> channels.sortedWith(
-                compareByDescending<SubscribedChannel> {
-                    channelWatchCounts[it.channelId] ?: channelWatchCounts["name:" + it.name.trim().lowercase()] ?: 0
-                }.thenBy { it.name.lowercase() }
-            )
-            "NAME" -> channels.sortedBy { it.name.lowercase() }
-            "OLDEST" -> channels.sortedWith(
-                compareBy<SubscribedChannel> { channel ->
-                    newestUploadById[channel.channelId]
-                        ?: newestUploadByName[channel.name.trim().lowercase()]
-                        ?: Long.MIN_VALUE
-                }.thenBy { it.name.lowercase() }
-            )
-            // Official keeps YouTube's source subscription order. Recent is
-            // explicitly ranked by the newest upload found in the loaded feed.
-            "OFFICIAL" -> channels
-            "RECENT" -> channels.sortedWith(byRecent)
-            else -> channels.sortedWith(byRecent)
-        }
-        // Fixed channels occupy absolute 1-based positions; the selected sort
-        // fills all remaining slots.
-        val ordered = MutableList<SubscribedChannel?>(channels.size) { null }
-        val channelById = channels.associateBy { it.channelId }
-        pinnedChannelPositions.entries
-            .mapNotNull { (id, position) -> channelById[id]?.let { it to position } }
-            .sortedWith(compareBy<Pair<SubscribedChannel, Int>> { it.second }.thenBy { it.first.name.lowercase() })
-            .forEach { (channel, requestedPosition) ->
-                if (ordered.isNotEmpty()) {
-                    val target = (requestedPosition - 1).coerceIn(0, ordered.lastIndex)
-                    var slot = target
-                    while (slot < ordered.size && ordered[slot] != null) slot++
-                    if (slot >= ordered.size) {
-                        slot = target
-                        while (slot >= 0 && ordered[slot] != null) slot--
-                    }
-                    if (slot >= 0) ordered[slot] = channel
-                }
-            }
-        val fixedIds = pinnedChannelPositions.keys
-        val remaining = sortedAll.filter { it.channelId !in fixedIds }.iterator()
-        ordered.indices.forEach { index -> if (ordered[index] == null && remaining.hasNext()) ordered[index] = remaining.next() }
-        ordered.filterNotNull()
+        orderPeople(channels, feed, channelSort, channelWatchCounts, pinnedChannelPositions)
     }
 
     // Confirmation before dropping a channel, because the gesture that opens
@@ -504,6 +534,10 @@ fun SubscriptionsContent(
         }
     }
 
+    // Until the first request is out, an empty list means "not asked yet" and
+    // the page must not flash that there is nothing here.
+    var feedAsked by remember { mutableStateOf(false) }
+
     // Re-runs when the account connects or the local list changes size, so
     // subscribing to a first channel while signed out fills the tab straight
     // away instead of leaving the empty state up until a manual refresh. The
@@ -513,6 +547,7 @@ fun SubscriptionsContent(
     LaunchedEffect(isYouTubeConnected, localSubscriptions.size) {
         viewModel.loadSubscriptionFeed()
         viewModel.loadSubscriptions()
+        feedAsked = true
     }
 
     // Back unwinds: a running query, then the channel list. The query step is
@@ -524,12 +559,18 @@ fun SubscriptionsContent(
             else -> showChannelList = false
         }
     }
+    // With one person open, Back goes to everyone rather than out of the tab.
+    androidx.activity.compose.BackHandler(enabled = selectedChannelId != null && !showChannelList) {
+        selectedChannelId = null
+        viewModel.clearSelectedChannelFeed()
+    }
     val subscriptionsChildOpen = showChannelList
     val subscriptionsPreviewable = showChannelList && channelQuery.isBlank()
 
-    // Animation state
-    var isVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { isVisible = true }
+    var facesArrive by rememberSaveable { mutableStateOf(true) }
+    val channelsByKey = remember(channels) {
+        channels.associateBy { it.name.trim().lowercase() } + channels.associateBy { it.channelId }
+    }
 
     // Nothing followed anywhere is the only case that still blocks the tab -
     // and it offers importing as well as signing in.
@@ -560,6 +601,29 @@ fun SubscriptionsContent(
             // tap away in the same tab.
             allowBlockChannel = false,
             onOpenChannel = onOpenChannel
+        )
+    }
+
+    if (showOptions) {
+        SubscriptionsOptionsSheet(
+            period = feedPeriod,
+            onPeriod = { themePreferences.setSubscriptionFeedPeriod(it.name) },
+            order = feedOrder,
+            onOrder = { themePreferences.setSubscriptionFeedOrder(it.name) },
+            hideWatched = hideWatched,
+            onHideWatched = themePreferences::setHideWatchedInFeed,
+            peopleOrder = channelSort,
+            onPeopleOrder = { key ->
+                channelSort = key
+                railPreferences.edit().putString("sort_mode", key).apply()
+                if (key == "MOST_WATCHED") viewModel.loadChannelWatchCounts()
+            },
+            onMarkSeen = onSeenEverything,
+            onManage = {
+                showOptions = false
+                onManageSubscriptions()
+            },
+            onDismiss = { showOptions = false }
         )
     }
 
@@ -656,6 +720,7 @@ fun SubscriptionsContent(
                     } else if (selected != null) {
                         viewModel.loadSelectedChannelFeed(selected)
                     } else {
+                        catchUpMark = catchUpStore.load()
                         viewModel.refreshFeedPosts()
                         viewModel.loadSubscriptionFeed(force = true)
                         viewModel.loadSubscriptions(force = true)
@@ -671,52 +736,134 @@ fun SubscriptionsContent(
                     contentPadding = contentPadding,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    item {
-                        AnimatedVisibility(
-                            visible = isVisible,
-                            enter = fadeIn() + slideInVertically(
-                                initialOffsetY = { -40 },
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+                    val selectedChannel = channels.firstOrNull { it.channelId == selectedChannelId }
+                    val firstLoad = feed.isEmpty() && isOnline &&
+                        (isFeedLoading || (!feedAsked && feedError == null))
+                    val newCount = catchUp?.newCount ?: 0
+
+                    // Something went wrong, but there are still videos here: a
+                    // line about it, never an error in their place.
+                    val notice = when {
+                        showPostsTab || feed.isEmpty() -> null
+                        !isOnline -> R.string.subs_notice_offline
+                        feedError == null -> null
+                        com.ivor.ivormusic.data.YouTubeRateLimit.isHeld() -> R.string.subs_notice_busy
+                        else -> R.string.subs_notice_failed
+                    }
+
+                    item(key = "headline") {
+                        val takingLong = rememberTakingLong(firstLoad)
+                        when {
+                            showPostsTab -> SubscriptionsHeadline(
+                                title = stringResource(R.string.sc_tab_posts),
+                                subtitle = stringResource(R.string.subs_posts_sub)
                             )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, end = 8.dp)
-                                    .padding(top = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.settings_subscriptions),
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = subscriptionsSubtitle(
-                                            channelCount = channels.size,
-                                            localCount = localSubscriptions.size,
-                                            isConnected = isYouTubeConnected
-                                        ),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = onManageSubscriptions) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Settings,
-                                        contentDescription = stringResource(R.string.sp_manage_subscriptions),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                            firstLoad -> SubscriptionsHeadline(
+                                title = stringResource(R.string.subs_checking),
+                                subtitle = feedProgress?.takeIf { it.second > 0 && !takingLong }?.let { (done, total) ->
+                                    stringResource(R.string.subs_checking_progress, done, total)
+                                } ?: stringResource(if (takingLong) R.string.subs_checking_long else R.string.subs_checking_sub),
+                                checking = true,
+                                progress = feedProgress
+                            )
+                            selectedChannel != null -> SubscriptionsHeadline(
+                                title = stringResource(R.string.settings_subscriptions),
+                                subtitle = stringResource(
+                                    if (isSelectedChannelFeedLoading) R.string.subs_getting_person
+                                    else R.string.subs_only_person,
+                                    selectedChannel.name
+                                )
+                            )
+                            // Refreshing over videos already here: they stay,
+                            // and the line under the title says what is going on.
+                            isFeedLoading && feed.isNotEmpty() -> SubscriptionsHeadline(
+                                title = if (newCount > 0) {
+                                    pluralStringResource(R.plurals.subs_new_videos, newCount, newCount)
+                                } else stringResource(R.string.settings_subscriptions),
+                                subtitle = feedProgress?.takeIf { it.second > 0 }?.let { (done, total) ->
+                                    stringResource(R.string.subs_checking_progress, done, total)
+                                } ?: stringResource(R.string.subs_checking_more)
+                            )
+                            catchUp != null && newCount > 0 -> SubscriptionsHeadline(
+                                title = pluralStringResource(R.plurals.subs_new_videos, newCount, newCount),
+                                subtitle = if (countUnfinished && isFeedLoadingMore) {
+                                    stringResource(R.string.subs_still_counting)
+                                } else newFromText(catchUp.people.map { it.videos.first().channelName })
+                            )
+                            // Never claimed when the check did not go through.
+                            notice == null && catchUp != null && visibleFeed.isNotEmpty() -> SubscriptionsHeadline(
+                                title = stringResource(R.string.subs_caught_up),
+                                subtitle = feedUpdatedAt?.let { at ->
+                                    stringResource(R.string.subs_last_checked, relativeTime(at))
+                                } ?: stringResource(R.string.subs_caught_up_sub)
+                            )
+                            else -> SubscriptionsHeadline(
+                                title = stringResource(R.string.settings_subscriptions),
+                                subtitle = subscriptionsSubtitle(
+                                    channelCount = channels.size,
+                                    localCount = localSubscriptions.size,
+                                    isConnected = isYouTubeConnected
+                                )
+                            )
+                        }
+                    }
+
+                    if (notice != null) item(key = "notice") {
+                        SubscriptionsNotice(
+                            text = feedUpdatedAt?.takeIf { notice != R.string.subs_notice_busy }?.let { at ->
+                                stringResource(notice) + " " + stringResource(R.string.subs_notice_from, relativeTime(at))
+                            } ?: stringResource(notice),
+                            offline = !isOnline,
+                            // Offline it comes back by itself, and while YouTube
+                            // is refusing, asking again would only be refused.
+                            onRetry = if (notice == R.string.subs_notice_failed) {
+                                { viewModel.loadSubscriptionFeed(force = true) }
+                            } else null
+                        )
+                    }
+
+                    if (channels.isNotEmpty()) {
+                        item(key = "people") {
+                            PeopleRow(
+                                channels = recentlyUploadingChannels,
+                                newCount = { newByPerson.countFor(it) },
+                                selectedId = selectedChannelId,
+                                onSelect = { channel ->
+                                    haptics.subtle()
+                                    if (selectedChannelId == channel.channelId) {
+                                        selectedChannelId = null
+                                        viewModel.clearSelectedChannelFeed()
+                                    } else {
+                                        selectedChannelId = channel.channelId
+                                        viewModel.loadSelectedChannelFeed(channel)
+                                    }
+                                },
+                                onLongPress = { channel ->
+                                    channelPositionInput = (pinnedChannelPositions[channel.channelId]
+                                        ?: (recentlyUploadingChannels.indexOfFirst { it.channelId == channel.channelId } + 1).coerceAtLeast(1)).toString()
+                                    channelToPosition = channel
+                                },
+                                onSeeAll = { showChannelList = true },
+                                arrive = facesArrive
+                            )
+                            LaunchedEffect(Unit) { facesArrive = false }
+                        }
+                        if (selectedChannel != null) item(key = "person") {
+                            PersonColours(selectedChannel.avatarUrl, personColours) {
+                                PersonStage(
+                                    channel = selectedChannel,
+                                    onOpenChannel = onOpenChannel?.let { open -> { open(selectedChannel.channelId) } },
+                                    onEveryone = {
+                                        selectedChannelId = null
+                                        viewModel.clearSelectedChannelFeed()
+                                    }
+                                )
                             }
                         }
                     }
 
-                    // Videos or Posts. Item 1, so a switch made deep in the
-                    // list can bring the switch itself to the top.
+                    // Videos or Posts, and the one button for everything else
+                    // that used to stand here as chips.
                     item(key = "feed-kind") {
                         SubscriptionsKindSwitch(
                             showPosts = showPostsTab,
@@ -724,53 +871,36 @@ fun SubscriptionsContent(
                                 if (posts != showPostsTab) {
                                     haptics.subtle()
                                     viewModel.setSubscriptionPostsTab(posts)
-                                    postsScope.launch {
-                                        if (feedListState.firstVisibleItemIndex > 1) {
-                                            feedListState.scrollToItem(1)
-                                        }
+                                    // A switch made with the row scrolled off
+                                    // starts the other list at its top.
+                                    if (feedListState.layoutInfo.visibleItemsInfo.none { it.key == "feed-kind" }) {
+                                        postsScope.launch { feedListState.scrollToItem(0) }
                                     }
                                 }
                             },
                             trailing = {
-                                if (channels.isNotEmpty()) {
-                                Box {
-                                    IconButton(onClick = { showChannelSortMenu = true }) {
-                                        Icon(
-                                            Icons.AutoMirrored.Rounded.Sort,
-                                            contentDescription = stringResource(R.string.subscription_channel_sort)
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = showChannelSortMenu,
-                                        onDismissRequest = { showChannelSortMenu = false }
-                                    ) {
-                                        listOf(
-                                            "OFFICIAL" to R.string.subscription_sort_official,
-                                            "MOST_WATCHED" to R.string.subscription_sort_most_watched,
-                                            "RECENT" to R.string.subscription_sort_recent,
-                                            "NAME" to R.string.subscription_sort_name,
-                                            "OLDEST" to R.string.subscription_sort_oldest
-                                        ).forEach { (key, label) ->
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(label)) },
-                                                onClick = {
-                                                    channelSort = key
-                                                    railPreferences.edit().putString("sort_mode", key).apply()
-                                                    if (key == "MOST_WATCHED") viewModel.loadChannelWatchCounts()
-                                                    showChannelSortMenu = false
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
+                                val changed = feedPeriod != SubscriptionFeedPeriod.ALL || hideWatched ||
+                                    feedOrder != SubscriptionFeedOrder.NEWEST
+                                val scheme = MaterialTheme.colorScheme
+                                Button(
+                                    onClick = { showOptions = true },
+                                    modifier = Modifier.height(40.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (changed) scheme.primary else scheme.secondaryContainer,
+                                        contentColor = if (changed) scheme.onPrimary else scheme.onSecondaryContainer
+                                    )
+                                ) {
+                                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.subs_options_button), maxLines = 1)
                                 }
                             }
                         )
                     }
 
-                    // Group filter. Only shown once groups exist, so a user who
-                    // has never made one never sees a row of chrome that does
-                    // nothing.
+                    // Only shown once groups exist, so somebody who has never
+                    // made one never sees a row that does nothing.
                     if (groups.isNotEmpty()) {
                         item(key = "group-filter") {
                             LazyRow(
@@ -801,192 +931,6 @@ fun SubscriptionsContent(
                         }
                     }
 
-                    // "42 of 130 channels" during a device-local refresh. That
-                    // refresh is one request per channel, so on a large list an
-                    // indeterminate spinner reads as a hang.
-                    feedProgress?.takeIf { !showPostsTab }?.let { (done, total) ->
-                        item(key = "feed-progress") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp)
-                            ) {
-                                Text(
-                                    text = "Checking $done of $total channels",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                LinearWavyProgressIndicator(
-                                    progress = { if (total > 0) done.toFloat() / total else 0f },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-                    }
-
-                    // Creator rail: selection filters the feed in place instead
-                    // of navigating away from the uploads the user came to see.
-                    if (channels.isNotEmpty()) {
-                        item(key = "channel-filter") {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                item(key = "all-channels") {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable {
-                                                selectedChannelId = null
-                                                viewModel.clearSelectedChannelFeed()
-                                            }
-                                            .padding(4.dp)
-                                            .width(64.dp)
-                                    ) {
-                                        Surface(
-                                            modifier = Modifier.size(56.dp),
-                                            shape = CircleShape,
-                                            color = if (selectedChannelId == null) MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            border = if (selectedChannelId == null) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                            else null
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    Icons.Rounded.Subscriptions,
-                                                    contentDescription = stringResource(R.string.cd_all_channels),
-                                                    tint = if (selectedChannelId == null) MaterialTheme.colorScheme.onPrimaryContainer
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = stringResource(R.string.filter_all),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (selectedChannelId == null) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                items(recentlyUploadingChannels, key = { it.channelId }) { channel ->
-                                    val selected = selectedChannelId == channel.channelId
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .combinedClickable(
-                                                onClick = {
-                                                    if (selected) {
-                                                        selectedChannelId = null
-                                                        viewModel.clearSelectedChannelFeed()
-                                                    } else {
-                                                        selectedChannelId = channel.channelId
-                                                        viewModel.loadSelectedChannelFeed(channel)
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    channelPositionInput = (pinnedChannelPositions[channel.channelId]
-                                                        ?: (recentlyUploadingChannels.indexOfFirst { it.channelId == channel.channelId } + 1).coerceAtLeast(1)).toString()
-                                                    channelToPosition = channel
-                                                }
-                                            )
-                                            .padding(4.dp)
-                                            .width(64.dp)
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
-                                            color = MaterialTheme.colorScheme.surface,
-                                            modifier = Modifier.size(56.dp)
-                                        ) {
-                                            ChannelAvatar(channel = channel, size = 56.dp)
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = channel.name,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (selected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (!showPostsTab) item(key = "feed-controls") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box {
-                                    FilterChip(
-                                        selected = feedPeriod != SubscriptionFeedPeriod.ALL,
-                                        onClick = { showKindMenu = true },
-                                        leadingIcon = { Icon(Icons.Rounded.FilterList, null, Modifier.size(18.dp)) },
-                                        label = { Text(feedPeriodLabel(feedPeriod)) }
-                                    )
-                                    DropdownMenu(expanded = showKindMenu, onDismissRequest = { showKindMenu = false }) {
-                                        SubscriptionFeedPeriod.entries.forEach { period ->
-                                            DropdownMenuItem(
-                                                text = { Text(feedPeriodLabel(period)) },
-                                                onClick = {
-                                                    themePreferences.setSubscriptionFeedPeriod(period.name)
-                                                    showKindMenu = false
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                                // A chip rather than a menu entry, because it
-                                // is a switch with two states and its own state
-                                // is the answer to "where did those videos go".
-                                FilterChip(
-                                    selected = hideWatched,
-                                    onClick = { themePreferences.setHideWatchedInFeed(!hideWatched) },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (hideWatched) {
-                                                Icons.Rounded.VisibilityOff
-                                            } else {
-                                                Icons.Rounded.Visibility
-                                            },
-                                            null,
-                                            Modifier.size(18.dp)
-                                        )
-                                    },
-                                    label = { Text(stringResource(R.string.sc_hide_watched)) }
-                                )
-                                Box {
-                                    FilterChip(
-                                        selected = feedOrder != SubscriptionFeedOrder.NEWEST,
-                                        onClick = { showOrderMenu = true },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, null, Modifier.size(18.dp)) },
-                                        label = { Text(feedOrderLabel(feedOrder)) }
-                                    )
-                                    DropdownMenu(expanded = showOrderMenu, onDismissRequest = { showOrderMenu = false }) {
-                                        SubscriptionFeedOrder.entries.forEach { order ->
-                                            DropdownMenuItem(
-                                                text = { Text(feedOrderLabel(order)) },
-                                                onClick = {
-                                                    themePreferences.setSubscriptionFeedOrder(order.name)
-                                                    showOrderMenu = false
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     if (showPostsTab) {
                         val selectedName = channels.firstOrNull { it.channelId == selectedChannelId }?.name
                         if (shownPosts.isEmpty() && (shownPostsLoading || !postsAsked)) {
@@ -996,6 +940,8 @@ fun SubscriptionsContent(
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 ) { alpha -> VideoCardSkeleton(alpha = alpha) }
                             }
+                        } else if (shownPosts.isEmpty() && !isOnline) {
+                            item(key = "posts-offline") { OfflineMessage(onDownloadsClick) }
                         } else if (shownPosts.isEmpty()) {
                             item(key = "posts-empty") {
                                 PostsEmptyState(
@@ -1072,74 +1018,177 @@ fun SubscriptionsContent(
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             ) { alpha -> VideoCardSkeleton(alpha = alpha) }
                         }
-                    } else if (isFeedLoading && feed.isEmpty()) {
-                        item {
+                    } else if (selectedChannelId != null && selectedChannelFeed.isEmpty()) {
+                        item(key = "person-empty") {
+                            val name = selectedChannel?.name.orEmpty()
+                            when {
+                                !isOnline -> OfflineMessage(onDownloadsClick)
+                                else -> SubscriptionsMessage(
+                                    mood = CatMood.Puzzled,
+                                    title = stringResource(R.string.subs_person_failed, name),
+                                    body = stringResource(R.string.subs_failed_body),
+                                    action = stringResource(R.string.action_try_again) to {
+                                        selectedChannel?.let(viewModel::loadSelectedChannelFeed)
+                                        Unit
+                                    }
+                                )
+                            }
+                        }
+                    } else if (selectedChannelId == null && firstLoad) {
+                        item(key = "first-load") {
                             SkeletonList(
                                 count = 3,
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             ) { alpha -> VideoCardSkeleton(alpha = alpha) }
                         }
-                    } else if (feed.isEmpty()) {
-                        item {
-                            FeedEmptyState(
-                                error = feedError,
-                                hasChannels = channels.isNotEmpty(),
-                                isGroupFiltered = selectedGroupId != null,
-                                onRetry = { viewModel.loadSubscriptionFeed(force = true) },
-                                onClearGroup = { viewModel.selectSubscriptionGroup(null) },
-                                onManage = onManageSubscriptions
-                            )
-                        }
-                    } else if (visibleFeed.isEmpty()) {
-                        item(key = "filtered-feed-empty") {
-                            FeedEmptyState(
-                                error = selectedChannelFeedError ?: stringResource(R.string.sc_no_uploads_match),
-                                hasChannels = true,
-                                isGroupFiltered = selectedGroupId != null,
-                                onRetry = {
-                                    val selected = channels.firstOrNull { it.channelId == selectedChannelId }
-                                    if (selected != null && selectedChannelFeedError != null) {
-                                        viewModel.loadSelectedChannelFeed(selected)
-                                    } else {
-                                        selectedChannelId = null
-                                        themePreferences.setSubscriptionFeedPeriod(
-                                            SubscriptionFeedPeriod.ALL.name
-                                        )
-                                        viewModel.clearSelectedChannelFeed()
+                    } else if (selectedChannelId == null && feed.isEmpty()) {
+                        item(key = "nothing") {
+                            val quiet = feedError == null || feedError == stringResource(R.string.hvm_subs_feed_empty)
+                            when {
+                                !isOnline -> OfflineMessage(onDownloadsClick)
+                                com.ivor.ivormusic.data.YouTubeRateLimit.isHeld() -> SubscriptionsMessage(
+                                    mood = CatMood.Sleeping,
+                                    title = stringResource(R.string.subs_busy),
+                                    body = stringResource(R.string.subs_busy_body),
+                                    action = onDownloadsClick?.let { stringResource(R.string.subs_see_downloads) to it }
+                                )
+                                !quiet -> SubscriptionsMessage(
+                                    mood = CatMood.Puzzled,
+                                    title = stringResource(R.string.subs_failed),
+                                    body = stringResource(R.string.subs_failed_body),
+                                    action = stringResource(R.string.action_try_again) to {
+                                        viewModel.loadSubscriptionFeed(force = true)
                                     }
-                                },
-                                onClearGroup = { viewModel.selectSubscriptionGroup(null) },
-                                onManage = onManageSubscriptions
-                            )
-                        }
-                    } else {
-                        feedUpdatedAt?.let { at ->
-                            item(key = "feed_updated") {
-                                Text(
-                                    text = stringResource(
-                                        R.string.subs_feed_updated,
-                                        android.text.format.DateUtils.getRelativeTimeSpanString(
-                                            at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
-                                        ).toString()
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                                )
+                                selectedGroupId != null -> SubscriptionsMessage(
+                                    mood = CatMood.Sleeping,
+                                    title = stringResource(R.string.subs_quiet),
+                                    body = stringResource(R.string.sc_group_empty),
+                                    action = stringResource(R.string.subs_show_everyone) to {
+                                        viewModel.selectSubscriptionGroup(null)
+                                    }
+                                )
+                                channels.isEmpty() && !isChannelsLoading -> SubscriptionsMessage(
+                                    mood = CatMood.Sleeping,
+                                    title = stringResource(R.string.subs_nobody),
+                                    body = stringResource(R.string.subs_nobody_body),
+                                    action = stringResource(R.string.import_subscriptions) to onManageSubscriptions
+                                )
+                                else -> SubscriptionsMessage(
+                                    mood = CatMood.Sleeping,
+                                    title = stringResource(R.string.subs_quiet),
+                                    body = stringResource(R.string.subs_quiet_body),
+                                    action = stringResource(R.string.subs_check_again) to {
+                                        viewModel.loadSubscriptionFeed(force = true)
+                                    }
                                 )
                             }
                         }
-                        videoListItems(
-                            videos = visibleFeed,
-                            layout = listLayout,
-                            columns = videoGridColumns
-                        ) { video, cell ->
-                            VideoCard(
-                                video = video,
-                                onClick = { onVideoClick(video) },
-                                onLongClick = { onVideoLongPress(video) },
-                                onOpenChannel = onOpenChannel,
-                                modifier = cell
+                    } else if (visibleFeed.isEmpty()) {
+                        item(key = "filtered-feed-empty") {
+                            SubscriptionsMessage(
+                                mood = CatMood.Puzzled,
+                                title = stringResource(R.string.subs_filtered),
+                                body = stringResource(R.string.subs_filtered_body),
+                                action = stringResource(R.string.subs_show_everything) to {
+                                    themePreferences.setSubscriptionFeedPeriod(SubscriptionFeedPeriod.ALL.name)
+                                    themePreferences.setHideWatchedInFeed(false)
+                                }
                             )
+                        }
+                    } else {
+                        if (catchUp == null) {
+                            videoListItems(
+                                videos = visibleFeed,
+                                layout = listLayout,
+                                columns = videoGridColumns
+                            ) { video, cell ->
+                                VideoCard(
+                                    video = video,
+                                    onClick = { onVideoClick(video) },
+                                    onLongClick = { onVideoLongPress(video) },
+                                    onOpenChannel = onOpenChannel,
+                                    modifier = cell
+                                )
+                            }
+                        } else {
+                            items(
+                                cardPeople.chunked(peopleColumns),
+                                key = { row -> "new_" + row.first().key },
+                                contentType = { "person" }
+                            ) { row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .then(if (peopleColumns > 1) Modifier.height(IntrinsicSize.Max) else Modifier),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    row.forEach { person ->
+                                        val first = person.videos.first()
+                                        val avatar = channelsByKey[person.key]?.avatarUrl
+                                            ?: channelsByKey[first.channelName.trim().lowercase()]?.avatarUrl
+                                            ?: first.channelIconUrl
+                                        Box(Modifier.weight(1f)) {
+                                            PersonColours(avatar, personColours) {
+                                                PersonCard(
+                                                    uploads = person,
+                                                    avatarUrl = avatar,
+                                                    onVideoClick = onVideoClick,
+                                                    onVideoLongPress = ::onVideoLongPress,
+                                                    onOpenChannel = first.channelId?.let { id ->
+                                                        onOpenChannel?.let { open -> { open(id) } }
+                                                    },
+                                                    modifier = if (peopleColumns > 1) Modifier.fillMaxHeight() else Modifier
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(peopleColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                            if (everyoneElse.isNotEmpty()) {
+                                item(key = "everyone-else") {
+                                    EveryoneElseHeading(everyoneElse.size, onSeenEverything)
+                                }
+                                videoListItems(
+                                    videos = everyoneElse,
+                                    layout = com.ivor.ivormusic.data.ThemePreferences.VIDEO_LAYOUT_COMPACT,
+                                    keyPrefix = "else_",
+                                    columns = peopleColumns
+                                ) { video, cell ->
+                                    VideoCard(
+                                        video = video,
+                                        onClick = { onVideoClick(video) },
+                                        onLongClick = { onVideoLongPress(video) },
+                                        onOpenChannel = onOpenChannel,
+                                        compact = true,
+                                        modifier = cell
+                                    )
+                                }
+                            }
+                            // The end is only the end once the list goes back
+                            // past the last visit, or there is no more of it.
+                            if (newCount > 0 && (catchUp.reachedOlder || !isFeedLoadingMore)) {
+                                item(key = CAUGHT_UP_KEY) { CaughtUpCard(hasOlder = olderGroups.isNotEmpty()) }
+                            }
+                            olderGroups.forEach { (heading, videos) ->
+                                item(key = "heading_$heading") { OlderHeading(stringResource(heading)) }
+                                videoListItems(
+                                    videos = videos,
+                                    layout = listLayout,
+                                    keyPrefix = "older_",
+                                    columns = videoGridColumns
+                                ) { video, cell ->
+                                    VideoCard(
+                                        video = video,
+                                        onClick = { onVideoClick(video) },
+                                        onLongClick = { onVideoLongPress(video) },
+                                        onOpenChannel = onOpenChannel,
+                                        modifier = cell
+                                    )
+                                }
+                            }
                         }
                         if (isFeedLoadingMore) {
                             item(key = "feed-loading-more") {
@@ -1327,22 +1376,17 @@ private fun SubscriptionsEmptyWall(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(32.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Subscriptions,
-                contentDescription = null,
-                modifier = Modifier.size(80.dp),
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            )
+            KodaCat(CatMood.Sleeping)
             Spacer(modifier = Modifier.height(24.dp))
             Text(
-                text = stringResource(R.string.settings_subscriptions),
+                text = stringResource(R.string.subs_nobody),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.sc_empty_body),
+                text = stringResource(R.string.subs_nobody_body),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -1445,87 +1489,170 @@ private fun PostsEmptyState(
     moreToCheck: Boolean,
     onRetry: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 40.dp)
-    ) {
-        Icon(
-            Icons.AutoMirrored.Rounded.Article,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(40.dp)
+    val again = stringResource(R.string.action_try_again) to onRetry
+    when {
+        issue == SubscriptionPostsIssue.LOCAL_ONLY -> SubscriptionsMessage(
+            mood = CatMood.Sleeping,
+            title = stringResource(R.string.sc_posts_local_only),
+            body = null
         )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = when {
-                issue == SubscriptionPostsIssue.LOCAL_ONLY -> stringResource(R.string.sc_posts_local_only)
-                issue == SubscriptionPostsIssue.RATE_LIMITED -> stringResource(R.string.sc_posts_rate_limited)
-                issue == SubscriptionPostsIssue.FAILED -> stringResource(R.string.sc_posts_failed)
+        issue == SubscriptionPostsIssue.RATE_LIMITED -> SubscriptionsMessage(
+            mood = CatMood.Sleeping,
+            title = stringResource(R.string.subs_busy),
+            body = stringResource(R.string.subs_busy_body),
+            action = again
+        )
+        issue == SubscriptionPostsIssue.FAILED -> SubscriptionsMessage(
+            mood = CatMood.Puzzled,
+            title = stringResource(R.string.subs_failed),
+            body = stringResource(R.string.subs_failed_body),
+            action = again
+        )
+        else -> SubscriptionsMessage(
+            mood = CatMood.Sleeping,
+            title = when {
                 channelName != null -> stringResource(R.string.sc_posts_empty_channel, channelName)
-                !hasChannels -> stringResource(R.string.sc_not_following)
+                !hasChannels -> stringResource(R.string.subs_nobody)
                 moreToCheck -> stringResource(R.string.sc_posts_none_yet)
                 else -> stringResource(R.string.sc_posts_empty)
             },
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        if (hasChannels && issue != SubscriptionPostsIssue.LOCAL_ONLY) {
-            Spacer(Modifier.height(20.dp))
-            OutlinedButton(onClick = onRetry) {
-                Text(
-                    stringResource(
-                        if (moreToCheck && issue == SubscriptionPostsIssue.NONE) {
-                            R.string.sc_posts_check_more
-                        } else {
-                            R.string.action_try_again
-                        }
-                    )
-                )
+            body = null,
+            action = when {
+                !hasChannels -> null
+                moreToCheck -> stringResource(R.string.sc_posts_check_more) to onRetry
+                else -> again
             }
-        }
+        )
     }
 }
 
-/**
- * What an empty feed actually means, which is never just "nothing here":
- * a failed refresh, a group that filters everything out, and channels that
- * genuinely have no recent uploads are three different problems with three
- * different fixes.
- */
+/** No internet and nothing saved to show. It says what to check, and that nobody has to come back and press anything. */
 @Composable
-private fun FeedEmptyState(
-    error: String?,
-    hasChannels: Boolean,
-    isGroupFiltered: Boolean,
-    onRetry: () -> Unit,
-    onClearGroup: () -> Unit,
-    onManage: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 40.dp)
-    ) {
-        Text(
-            text = when {
-                error != null -> error
-                isGroupFiltered -> stringResource(R.string.sc_group_empty)
-                !hasChannels -> stringResource(R.string.sc_not_following)
-                else -> stringResource(R.string.sc_no_uploads)
-            },
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(20.dp))
+private fun OfflineMessage(onDownloadsClick: (() -> Unit)?) = SubscriptionsMessage(
+    mood = CatMood.Unplugged,
+    title = stringResource(R.string.subs_offline),
+    body = stringResource(R.string.subs_offline_body),
+    action = onDownloadsClick?.let { stringResource(R.string.subs_see_downloads) to it }
+)
+
+@Composable
+private fun relativeTime(at: Long): String = android.text.format.DateUtils.getRelativeTimeSpanString(
+    at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
+).toString()
+
+private const val CAUGHT_UP_KEY = "caught-up"
+
+/** How many people get a card of their own when a lot of them have something new. */
+private const val PEOPLE_CARDS = 8
+
+/** The most pages read just to count what is new, for somebody who was away a long time. */
+private const val COUNT_PAGES = 8
+
+private val CatchUpMarkSaver = androidx.compose.runtime.saveable.listSaver<com.ivor.ivormusic.data.CatchUpMark, Any>(
+    save = { listOf<Any>(it.at) + it.ids },
+    restore = { saved ->
+        com.ivor.ivormusic.data.CatchUpMark(saved[0] as Long, saved.drop(1).mapTo(LinkedHashSet()) { it as String })
+    }
+)
+
+/** Newest-first videos under the heading each belongs to; a heading with none is left out. */
+private fun groupByDay(videos: List<VideoItem>, now: Long): List<Pair<Int, List<VideoItem>>> {
+    val zone = java.time.ZoneId.systemDefault()
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return videos.groupBy { video ->
+        val time = video.publishedAtMs ?: VideoItem.parseRelativeTime(video.uploadedDate, now)
+        val days = time?.let {
+            java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate(), today)
+        }
         when {
-            error != null -> OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.action_try_again)) }
-            isGroupFiltered -> OutlinedButton(onClick = onClearGroup) { Text(stringResource(R.string.show_all_channels)) }
-            !hasChannels -> Button(onClick = onManage) { Text(stringResource(R.string.import_subscriptions)) }
+            days == null || days >= 7 -> R.string.subs_older
+            days <= 0 -> R.string.sc_today
+            days == 1L -> R.string.subs_yesterday
+            else -> R.string.sc_this_week
+        }
+    }.toList()
+}
+
+/** Everything that changes what the page shows, in one place and in words. */
+@Composable
+private fun SubscriptionsOptionsSheet(
+    period: SubscriptionFeedPeriod,
+    onPeriod: (SubscriptionFeedPeriod) -> Unit,
+    order: SubscriptionFeedOrder,
+    onOrder: (SubscriptionFeedOrder) -> Unit,
+    hideWatched: Boolean,
+    onHideWatched: (Boolean) -> Unit,
+    peopleOrder: String,
+    onPeopleOrder: (String) -> Unit,
+    onMarkSeen: (() -> Unit)?,
+    onManage: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    com.ivor.ivormusic.ui.components.AdaptiveModalSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.subs_options),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+            SettingsCard {
+                val periods = SubscriptionFeedPeriod.entries
+                SettingsChipsRow(
+                    icon = Icons.Rounded.CalendarToday,
+                    title = stringResource(R.string.subs_opt_period),
+                    subtitle = stringResource(R.string.subs_opt_period_sub),
+                    labels = periods.map { feedPeriodLabel(it) },
+                    isSelected = { periods[it] == period },
+                    onClick = { onPeriod(periods[it]) }
+                )
+                val orders = SubscriptionFeedOrder.entries
+                SettingsChipsRow(
+                    icon = Icons.AutoMirrored.Rounded.Sort,
+                    title = stringResource(R.string.subs_opt_order),
+                    subtitle = stringResource(R.string.subs_opt_order_sub),
+                    labels = orders.map { feedOrderLabel(it) },
+                    isSelected = { orders[it] == order },
+                    onClick = { onOrder(orders[it]) }
+                )
+                SettingsToggleRow(
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = stringResource(R.string.sc_hide_watched),
+                    subtitle = stringResource(R.string.subs_opt_hide_watched_sub),
+                    enabled = hideWatched,
+                    onToggle = onHideWatched
+                )
+                val sorts = listOf(
+                    "RECENT" to R.string.subs_people_recent,
+                    "MOST_WATCHED" to R.string.subs_people_watched,
+                    "NAME" to R.string.subs_people_name,
+                    "OFFICIAL" to R.string.subs_people_youtube,
+                    "OLDEST" to R.string.subs_people_oldest
+                )
+                SettingsChipsRow(
+                    icon = Icons.Rounded.Person,
+                    title = stringResource(R.string.subs_opt_people),
+                    subtitle = stringResource(R.string.subs_opt_people_sub),
+                    labels = sorts.map { stringResource(it.second) },
+                    isSelected = { sorts[it].first == peopleOrder },
+                    onClick = { onPeopleOrder(sorts[it].first) }
+                )
+            }
+            if (onMarkSeen != null) {
+                Button(onClick = onMarkSeen, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text(stringResource(R.string.subs_mark_seen))
+                }
+            }
+            androidx.compose.material3.FilledTonalButton(
+                onClick = onManage,
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) { Text(stringResource(R.string.sp_manage_subscriptions)) }
         }
     }
 }

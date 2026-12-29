@@ -3,14 +3,11 @@ import androidx.compose.ui.res.stringResource
 import com.ivor.ivormusic.R
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,16 +36,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.NotInterested
-import androidx.compose.material.icons.rounded.Subscriptions
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -85,7 +75,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material3.MaterialShapes
@@ -98,7 +87,6 @@ import com.ivor.ivormusic.ui.components.VideoThumbnailBadge
 import com.ivor.ivormusic.data.DownloadedVideo
 import com.ivor.ivormusic.data.ShortsItem
 import com.ivor.ivormusic.data.VideoItem
-import com.ivor.ivormusic.ui.components.MusicVideoToggle
 import com.ivor.ivormusic.ui.components.MusicVideoToggleState
 import com.ivor.ivormusic.ui.components.rememberMusicVideoToggleState
 import com.ivor.ivormusic.ui.home.HomeViewModel
@@ -152,6 +140,10 @@ fun VideoHomeContent(
      * thought about it gets the feed that does not move on its own.
      */
     inlinePreviews: Boolean = false,
+    /** Everybody followed, from "See all" over the faces. */
+    onSeeAllPeople: () -> Unit = {},
+    /** Open a video at a place in it, in milliseconds. */
+    onVideoClickAt: (VideoItem, Long) -> Unit = { video, _ -> onVideoClick(video) },
 ) {
     // Null when the setting is off, and then the cards read a null local and
     // draw exactly what they drew before this existed.
@@ -303,6 +295,95 @@ fun VideoHomeContent(
     val showExploreRow = feedFilter.showExplore && !showOfflineDownloads && !isOffline
     val exploreFeed = exploreState.takeIf { showExploreRow }
 
+    // What stands above the feed: the people followed and how much time there
+    // is, shown at once while the feed is still on its way.
+    val context = LocalContext.current
+    val isOnline by viewModel.isOnline.collectAsState()
+    val historyRepository = remember(context) { com.ivor.ivormusic.data.VideoHistoryRepository(context) }
+    val watchHistory by historyRepository.history.collectAsState()
+    // Each part of the top can be hidden: Settings, Video feed.
+    val homeOptions by remember(context) { com.ivor.ivormusic.data.ThemePreferences(context) }.videoFeed.collectAsState()
+    val incognito by com.ivor.ivormusic.data.IncognitoMode.enabled(context).collectAsState()
+    // Left part way on YouTube itself: a computer, the TV, another phone.
+    // Never what was played here. Looked for on every way back to the app.
+    val elsewhere by viewModel.watchedElsewhere.collectAsState()
+    androidx.lifecycle.compose.LifecycleResumeEffect(isYouTubeConnected, isOnline, homeOptions.showWatchedElsewhere) {
+        if (homeOptions.showWatchedElsewhere && isYouTubeConnected && isOnline) viewModel.checkWatchedElsewhere()
+        onPauseOrDispose { }
+    }
+    val playingVideoId = com.ivor.ivormusic.ui.components.LocalNowPlaying.current.videoId
+    val pickUp = elsewhere?.takeIf { homeOptions.showWatchedElsewhere && !incognito && isOnline && it.video.videoId != playingVideoId }
+
+    // The account's channels were only read by the Subscriptions tab. Free when
+    // they are already here.
+    LaunchedEffect(isYouTubeConnected, isOnline, homeOptions.showPeople) {
+        if (isOnline && homeOptions.showPeople) viewModel.loadSubscriptions()
+    }
+    val isPeopleLoading by viewModel.isSubscriptionsLoading.collectAsState()
+    val subscriptionFeed by viewModel.subscriptionFeed.collectAsState()
+    val watchCounts by viewModel.channelWatchCounts.collectAsState()
+    val people = remember(subscribedChannels, subscriptionFeed, watchCounts) {
+        val rail = context.getSharedPreferences(PEOPLE_ROW_PREFS, 0)
+        orderPeople(
+            subscribedChannels, subscriptionFeed, rail.getString("sort_mode", "RECENT") ?: "RECENT",
+            watchCounts, readPinnedPeople(rail)
+        ).take(HOME_PEOPLE)
+    }
+    val newByPerson = remember(subscriptionFeed, watchHistory) {
+        newCounts(
+            com.ivor.ivormusic.data.splitAtCatchUp(
+                subscriptionFeed,
+                com.ivor.ivormusic.data.SubscriptionCatchUpStore(context).load(),
+                watchHistory.mapTo(HashSet()) { it.videoId },
+                System.currentTimeMillis()
+            )
+        )
+    }
+    var facesArrive by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+
+    var pickedTime by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(com.ivor.ivormusic.data.VideoTimeSlot.ANY)
+    }
+    // Hidden in settings, a length picked before that must not go on filtering.
+    val timeSlot = if (homeOptions.showTimePicker) pickedTime else com.ivor.ivormusic.data.VideoTimeSlot.ANY
+    val picksTime = timeSlot != com.ivor.ivormusic.data.VideoTimeSlot.ANY
+    val feedVideos = remember(videos, feedFilter, timeSlot, pickUp?.video?.videoId) {
+        feedFilter.apply(videos).filter { it.videoId != pickUp?.video?.videoId && timeSlot.fits(it) }
+    }
+    // A length throws most of a page away, so a few more pages are read to
+    // have something to show. Not without end: some lengths are simply rare.
+    val recommendationsLoadingMore by viewModel.isVideoLoadingMore.collectAsState()
+    val mixLoadingMore by viewModel.isSubscriptionMixLoadingMore.collectAsState()
+    val feedLoadingMore = if (recommendationsEnabled) recommendationsLoadingMore else mixLoadingMore
+    var timePages by remember(timeSlot) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val wantsMoreForTime = picksTime && exploreFeed == null && isOnline && videos.isNotEmpty() &&
+        feedVideos.size < TIME_ENOUGH && timePages < TIME_PAGES && !isLoading && !feedLoadingMore
+    LaunchedEffect(wantsMoreForTime, videos.size) {
+        if (wantsMoreForTime) {
+            timePages++
+            if (recommendationsEnabled) viewModel.loadMoreTrendingVideos() else viewModel.loadMoreSubscriptionMix()
+        }
+    }
+
+    // An empty feed says nothing until the first request has had its chance,
+    // or the page would open on "didn't load" for a blink.
+    var feedSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(isLoading) {
+        if (!isLoading) {
+            kotlinx.coroutines.delay(800)
+            feedSettled = true
+        }
+    }
+    val feedOnItsWay = videos.isEmpty() && isOnline && (isLoading || !feedSettled)
+    val feedSlow = rememberTakingLong(feedOnItsWay)
+
+    // Back online with nothing here: it fills in by itself.
+    var wasOffline by remember { mutableStateOf(!isOnline) }
+    LaunchedEffect(isOnline) {
+        if (isOnline && wasOffline) onRefresh()
+        wasOffline = !isOnline
+    }
+
     ExpressivePullToRefresh(
         // Only let the pull-to-refresh spinner represent a refresh over existing
         // content. The empty-feed case shows its own centered indicator below, and
@@ -322,20 +403,8 @@ fun VideoHomeContent(
         },
         modifier = Modifier.fillMaxSize()
     ) {
-        if (exploreFeed == null && isLoading && videos.isEmpty() && !showOfflineDownloads) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                LoadingIndicator(
-                    modifier = Modifier.size(48.dp),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        } else {
-            val isRecommendationsLoadingMore by viewModel.isVideoLoadingMore.collectAsState()
-            val isMixLoadingMore by viewModel.isSubscriptionMixLoadingMore.collectAsState()
-            val isLoadingMore = if (recommendationsEnabled) isRecommendationsLoadingMore else isMixLoadingMore
+        run {
+            val isLoadingMore = feedLoadingMore
             // Read through updated state: the effect below is keyed on the list
             // alone and outlives a change of this setting.
             val currentRecommendationsEnabled by rememberUpdatedState(recommendationsEnabled)
@@ -417,40 +486,77 @@ fun VideoHomeContent(
                 verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
             ) {
                 // Room for the floating top bar.
-                item(key = "topbar_space") { Spacer(Modifier.height(barHeight)) }
+                item(key = "topbar_space") {
+                    // The tabs bring their own room underneath, and the list adds its own.
+                    Spacer(Modifier.height(if (showExploreRow) barHeight - 8.dp else barHeight))
+                }
 
                 // Friends listening now, invitations and what was sent; nothing otherwise.
                 if (hasFriendsNews) item(key = "friends") { com.ivor.ivormusic.ui.friends.HomeFriendsStrip() }
 
-                // Section title - changes based on whether user is logged in
-                // or recommendations are disabled (in which case subscriptions are shown).
-                // Under the tabs the feed needs no title: "For you" already says it.
-                if (exploreFeed == null &&
-                    (showOfflineDownloads || !showExploreRow || !recommendationsEnabled) &&
-                    (showOfflineDownloads || recommendationsEnabled || videos.isNotEmpty())
-                ) item {
-                    AnimatedVisibility(
-                        visible = isVisible,
-                        enter = fadeIn() + slideInVertically(
-                            initialOffsetY = { it / 2 },
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                        )
-                    ) {
-                        Text(
-                            text = when {
-                                showOfflineDownloads -> stringResource(R.string.vh_available_offline)
-                                !recommendationsEnabled -> stringResource(R.string.vh_subscription_mix)
-                                isYouTubeConnected -> stringResource(R.string.vh_recommended_for_you)
-                                else -> stringResource(R.string.vh_trending_videos)
+                if (exploreFeed == null) {
+                    if (pickUp != null && !showOfflineDownloads) item(key = "elsewhere") {
+                        WatchedElsewhereRow(
+                            left = pickUp,
+                            onClick = {
+                                previewController?.release()
+                                onVideoClickAt(pickUp.video, pickUp.positionSeconds * 1000L)
                             },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                            onLongClick = { onVideoLongPress(pickUp.video) },
+                            onDismiss = { viewModel.dismissWatchedElsewhere(pickUp.video.videoId) },
+                            modifier = Modifier.animateItem()
                         )
                     }
+                    if (homeOptions.showPeople && people.isNotEmpty() && isOnline) item(key = "people") {
+                        PeopleRow(
+                            channels = people,
+                            newCount = { newByPerson.countFor(it) },
+                            selectedId = null,
+                            onSelect = { person -> onOpenChannel?.invoke(person.channelId) },
+                            onLongPress = null,
+                            onSeeAll = onSeeAllPeople,
+                            arrive = facesArrive
+                        )
+                        LaunchedEffect(Unit) { facesArrive = false }
+                    }
+                    // Their place is kept, so the page does not move under a finger.
+                    if (homeOptions.showPeople && people.isEmpty() && isPeopleLoading && isOnline) item(key = "people") { PeopleRowLoading() }
+                    if (homeOptions.showTimePicker && videos.isNotEmpty() && !showOfflineDownloads) item(key = "time") {
+                        TimePicker(selected = timeSlot, onSelect = { pickedTime = it })
+                    }
+                    if (!isOnline && (showOfflineDownloads || videos.isNotEmpty())) item(key = "offline_note") {
+                        SubscriptionsNotice(
+                            text = stringResource(R.string.subs_notice_offline) + " " + stringResource(
+                                if (showOfflineDownloads) R.string.home_offline_saved else R.string.home_offline_feed
+                            ),
+                            offline = true,
+                            onRetry = null
+                        )
+                    }
+                    if (showOfflineDownloads || feedOnItsWay || videos.isNotEmpty()) item(key = "feed_title") {
+                        Column(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
+                            Text(
+                                text = when {
+                                    showOfflineDownloads -> stringResource(R.string.vh_available_offline)
+                                    feedOnItsWay -> stringResource(R.string.home_finding)
+                                    picksTime -> stringResource(R.string.home_fits)
+                                    !recommendationsEnabled -> stringResource(R.string.vh_subscription_mix)
+                                    isYouTubeConnected -> stringResource(R.string.vh_recommended_for_you)
+                                    else -> stringResource(R.string.vh_trending_videos)
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
+                            )
+                            if (feedSlow) Text(
+                                text = stringResource(R.string.subs_checking_long),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
-                
+
                 if (showOfflineDownloads) {
                     // The same window-derived column count the online feed
                     // uses, so offline downloads are not a single stretched
@@ -504,16 +610,18 @@ fun VideoHomeContent(
                 } else {
                     // Video cards, with the Shorts shelf slotted in after the
                     // first two like the YouTube home feed.
-                    val feedVideos = feedFilter.apply(videos)
+                    // With a length picked it is only videos of that length.
+                    val showShorts = shortsEnabled && !picksTime
+                    val posts = if (picksTime) emptyList() else feedPosts
                     // Two on a phone; one whole row where more sit across,
                     // so the shelf is not under a row with holes in it.
                     val aboveShorts = maxOf(2, videoGridColumns)
-                    val leadingVideos = if (!shortsEnabled) {
+                    val leadingVideos = if (!showShorts) {
                         feedVideos
                     } else {
                         feedVideos.take(aboveShorts)
                     }
-                    val trailingVideos = if (!shortsEnabled) {
+                    val trailingVideos = if (!showShorts) {
                         emptyList()
                     } else {
                         feedVideos.drop(aboveShorts)
@@ -524,7 +632,7 @@ fun VideoHomeContent(
                     // two videos above it.
                     videoListItemsWithPosts(
                         videos = leadingVideos,
-                        posts = if (shortsEnabled) emptyList() else feedPosts,
+                        posts = if (showShorts) emptyList() else posts,
                         layout = listLayout,
                         keyPrefix = "lead_",
                         columns = videoGridColumns,
@@ -539,7 +647,7 @@ fun VideoHomeContent(
                         )
                     }
 
-                    if (shortsEnabled) {
+                    if (showShorts) {
                         item(key = "shorts_shelf") {
                             ShortsShelf(
                                 shorts = shorts,
@@ -553,7 +661,7 @@ fun VideoHomeContent(
 
                     videoListItemsWithPosts(
                         videos = trailingVideos,
-                        posts = feedPosts,
+                        posts = posts,
                         layout = listLayout,
                         keyPrefix = "trail_",
                         columns = videoGridColumns,
@@ -569,65 +677,65 @@ fun VideoHomeContent(
                     }
                 }
                 
-                // Empty state
-                if (exploreFeed == null && videos.isEmpty() &&
-                    !isLoading && !showOfflineDownloads && shorts.isEmpty()
-                ) {
-                    val hasSubscriptions = isYouTubeConnected || subscribedChannels.isNotEmpty() || localSubscriptions.isNotEmpty()
+                if (exploreFeed == null && feedOnItsWay) item(key = "feed_loading") {
+                    com.ivor.ivormusic.ui.components.SkeletonList(
+                        count = 3,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) { alpha -> com.ivor.ivormusic.ui.components.VideoCardSkeleton(alpha = alpha) }
+                }
 
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(200.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = if (recommendationsEnabled) {
-                                        Icons.Rounded.VideoLibrary
-                                    } else {
-                                        Icons.Rounded.Subscriptions
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(64.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    text = when {
-                                        !recommendationsEnabled ->
-                                            if (hasSubscriptions) {
-                                                stringResource(R.string.vh_subscription_mix_empty)
-                                            } else {
-                                                stringResource(R.string.vh_no_subscriptions)
-                                            }
-                                        isOffline -> stringResource(R.string.vh_youre_offline)
-                                        else -> stringResource(R.string.vh_no_videos_found)
-                                    },
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (!recommendationsEnabled && !hasSubscriptions) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = stringResource(R.string.vh_no_subscriptions_sub),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                } else if (isOffline) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = stringResource(R.string.vh_downloaded_hint),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                // A length was picked and nothing here is that long.
+                if (exploreFeed == null && picksTime && videos.isNotEmpty() &&
+                    feedVideos.isEmpty() && !showOfflineDownloads
+                ) item(key = "time_empty") {
+                    if (isLoadingMore || wantsMoreForTime) {
+                        com.ivor.ivormusic.ui.components.SkeletonList(
+                            count = 2,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        ) { alpha -> com.ivor.ivormusic.ui.components.VideoCardSkeleton(alpha = alpha) }
+                    } else SubscriptionsMessage(
+                        mood = com.ivor.ivormusic.ui.components.CatMood.Puzzled,
+                        title = stringResource(R.string.home_time_none),
+                        body = stringResource(R.string.home_time_none_body),
+                        action = stringResource(R.string.home_any_length) to {
+                            pickedTime = com.ivor.ivormusic.data.VideoTimeSlot.ANY
+                        }
+                    )
+                }
+
+                // Nothing to show, and why.
+                if (exploreFeed == null && videos.isEmpty() && !feedOnItsWay && !showOfflineDownloads) {
+                    val hasSubscriptions = isYouTubeConnected || subscribedChannels.isNotEmpty() || localSubscriptions.isNotEmpty()
+                    item(key = "feed_nothing") {
+                        val again = stringResource(R.string.action_try_again) to onRefresh
+                        when {
+                            !isOnline -> SubscriptionsMessage(
+                                mood = com.ivor.ivormusic.ui.components.CatMood.Unplugged,
+                                title = stringResource(R.string.subs_offline),
+                                body = stringResource(R.string.subs_offline_body),
+                                action = stringResource(R.string.subs_see_downloads) to onDownloadsClick
+                            )
+                            com.ivor.ivormusic.data.YouTubeRateLimit.isHeld() -> SubscriptionsMessage(
+                                mood = com.ivor.ivormusic.ui.components.CatMood.Sleeping,
+                                title = stringResource(R.string.subs_busy),
+                                body = stringResource(R.string.subs_busy_body),
+                                action = stringResource(R.string.subs_see_downloads) to onDownloadsClick
+                            )
+                            !recommendationsEnabled && !hasSubscriptions -> SubscriptionsMessage(
+                                mood = com.ivor.ivormusic.ui.components.CatMood.Sleeping,
+                                title = stringResource(R.string.vh_no_subscriptions),
+                                body = stringResource(R.string.vh_no_subscriptions_sub)
+                            )
+                            else -> SubscriptionsMessage(
+                                mood = com.ivor.ivormusic.ui.components.CatMood.Puzzled,
+                                title = stringResource(R.string.subs_failed),
+                                body = stringResource(R.string.subs_failed_body),
+                                action = again
+                            )
                         }
                     }
                 }
-                
+
                 // Load-more footer
                 if (isLoadingMore) {
                     item {
@@ -652,6 +760,13 @@ fun VideoHomeContent(
         }
     }
 }
+
+/** Faces on Home; "See all" has the rest. */
+private const val HOME_PEOPLE = 20
+
+/** With a length picked: how many videos are enough, and the most pages read to get there. */
+private const val TIME_ENOUGH = 10
+private const val TIME_PAGES = 6
 
 private fun DownloadedVideo.asOfflineVideoItem() = VideoItem(
     videoId = id,

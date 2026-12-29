@@ -292,7 +292,6 @@
     <string name="vh_no_videos_found">Keine Videos gefunden</string>
     <string name="vh_downloaded_hint">Heruntergeladene Videos erscheinen hier</string>
     <string name="vl_watch_history">Wiedergabeverlauf</string>
-    <string name="vl_library_sub">Deine Playlists, Verlauf und gespeicherte Videos</string>
     <string name="liked_videos">Videos mit „Gefällt mir“</string>
     <string name="history">Verlauf</string>
     <string name="view_all">Alle ansehen</string>
@@ -1691,7 +1690,6 @@
     <string name="searching_albums">Alben werden gesucht...</string>
     <string name="searching_playlists">Playlists werden gesucht...</string>
     <string name="searching_videos">Videos werden gesucht...</string>
-    <string name="trending_now">Gerade angesagt</string>
     <string name="search_video_idle_hint">Nach Videos, Kanälen und Playlists suchen</string>
     <string name="browse_your_library">Mediathek durchsuchen</string>
     <string name="section_channels">Kanäle</string>

@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -48,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -58,6 +60,9 @@ enum class CatMood {
 
     /** Sitting up with its head on one side: something was looked for and not found. */
     Puzzled,
+
+    /** Caught with the plug in its mouth: there is no internet. */
+    Unplugged,
 }
 
 /**
@@ -67,7 +72,8 @@ enum class CatMood {
  * is in: its coat is the theme's fixed primary roles, which hold one tone in
  * light and dark, so it is the same cat in both. It breathes, blinks, looks
  * about and flicks its tail, and a tap gets an answer: the sleeping one opens
- * an eye to see who that was, the puzzled one is delighted.
+ * an eye to see who that was, the puzzled one is delighted, and the one with
+ * the plug cannot look at you.
  *
  * Decoration only. The words beside it say everything, so it has no content
  * description, and with animations removed it simply sits still.
@@ -143,6 +149,7 @@ fun KodaCat(
             when (mood) {
                 CatMood.Sleeping -> translate(0f, 14f) { pen.sleeping(time, answer.value.coerceIn(0f, 1f)) }
                 CatMood.Puzzled -> translate(0f, 8f) { pen.puzzled(time, answer.value, time - tappedAt) }
+                CatMood.Unplugged -> translate(0f, 8f) { pen.unplugged(time, answer.value.coerceIn(0f, 1f)) }
             }
         }
     }
@@ -310,6 +317,8 @@ private object CatShapes {
     val frontToes = outline("M128 185 L128.4 180.5 M135 185 L135 180.5")
     val collar = outline("M94 101 C102 113 138 113 146 101")
 
+    val spark = outline("M0 -8 L0 -3 M7 -4 L3 -1.5 M-7 -4 L-3 -1.5")
+
     val zed = outline("M-6 -7 L6 -7 L-6 7 L6 7")
     val noteStem = outline("M0.2 6.4 L0.2 -9 C3 -5 8 -5 7.4 0")
     val question = outline("M-8 -8 C-8 -20 10 -20 9.5 -8 C9 -1 1 -1 1 7")
@@ -431,8 +440,110 @@ private class CatPen(private val scope: DrawScope, private val coat: CatCoat, pr
         val breath = (sin(t * TAU / 3f) + 1f) / 2f
         val glad = answer > 0.4f
         val sway = sin(t * TAU / 2.8f)
-        val swayTip = sin(t * TAU / 2.8f - 1f)
+        sittingBody(breath, sway, sin(t * TAU / 2.8f - 1f))
 
+        // The head goes over to one side, stays there thinking, then the other.
+        val side = if (t % 7f < 3.5f) 1f else -1f
+        val turn = ((t % 3.5f) * 2.6f).coerceAtMost(1f)
+        val tilt = side * (turn * turn * (3f - 2f * turn) * 2f - 1f) * 9f
+        val blinkAt = t % 3.9f
+        val open = if (blinkAt < 0.2f) abs(blinkAt - 0.1f) / 0.1f else 1f
+        translate(120f, 68f - breath * 1.2f) {
+            rotate(tilt, pivot = Offset(0f, 34f)) {
+                head(
+                    CatFace(
+                        leftOpen = open, rightOpen = open, glad = glad,
+                        gazeX = tilt / 10f, gazeY = -0.35f,
+                        leftEar = 1f - tilt * 0.45f, rightEar = 1f + tilt * 0.45f,
+                        whiskers = sin(t * 3f) * 0.8f,
+                    )
+                )
+            }
+        }
+
+        val asking = (1f - answer).coerceIn(0f, 1f)
+        if (asking > 0f) {
+            questionMark(188f, 34f, 1f, t, 0f, asking)
+            questionMark(38f, 44f, 0.6f, t, 2f, asking)
+        }
+        for (i in 0..4) {
+            val p = (sinceTap - i * 0.14f) / 1.3f
+            if (p !in 0f..1f) continue
+            val grown = 0.6f + p * 0.7f
+            translate(48f + i * 36f + sin(p * 6f + i) * 5f, 46f - p * 38f) {
+                scale(grown, grown, pivot = Offset.Zero) {
+                    fill(CatShapes.heart, coat.heart.copy(alpha = min(1f, (1f - p) * 2.5f)))
+                }
+            }
+        }
+    }
+
+    // ---- sitting up, and it was not me
+
+    fun unplugged(t: Float, answer: Float) = with(scope) {
+        val breath = (sin(t * TAU / 3f) + 1f) / 2f
+        val sway = sin(t * TAU / 4f) * 0.5f
+
+        sittingBody(breath, sway, sin(t * TAU / 4f - 1f) * 0.5f)
+
+        // It looks at you, then away, and away for longer once tapped.
+        val away = maxOf(answer, if (t % 5f > 2.4f) 1f else 0f)
+        val blinkAt = t % 3.1f
+        val open = if (blinkAt < 0.2f) abs(blinkAt - 0.1f) / 0.1f else 1f
+        val headY = 69f - breath * 1.2f
+        val turn = -3f - answer * 6f
+        translate(120f, headY) {
+            rotate(turn, pivot = Offset(0f, 34f)) {
+                head(
+                    CatFace(
+                        leftOpen = open * 0.86f, rightOpen = open * 0.86f, glad = false,
+                        gazeX = 0.1f + away, gazeY = 0.2f - away * 0.7f,
+                        // Out to the sides, as ears go when a cat knows.
+                        leftEar = -20f - answer * 8f, rightEar = -20f - answer * 8f,
+                        whiskers = -1f,
+                    )
+                )
+            }
+        }
+
+        // The lead: out of the plug, down past its chest and away over the
+        // floor. Its top end follows the head round.
+        val angle = turn * PI.toFloat() / 180f
+        val fromX = 120f - 13f * cos(angle) + 11f * sin(angle)
+        val fromY = headY + 34f - 13f * sin(angle) - 11f * cos(angle)
+        scratch.rewind()
+        scratch.moveTo(fromX, fromY)
+        scratch.cubicTo(fromX - 34f, fromY + 2f, 50f, 112f, 58f, 142f)
+        scratch.cubicTo(66f, 172f, 62f, 190f, 36f, 186f)
+        scratch.cubicTo(18f, 183f, 8f, 170f, -2f, 176f)
+        line(scratch, coat.gear, 8f)
+        line(scratch, coat.irisHigh, 4.2f)
+
+        translate(120f, headY) {
+            rotate(turn, pivot = Offset(0f, 34f)) {
+                for (y in PRONGS) {
+                    drawLine(coat.gear, Offset(12f, y), Offset(25f, y), strokeWidth = 6f, cap = StrokeCap.Round)
+                    drawLine(coat.shine, Offset(12f, y), Offset(25f, y), strokeWidth = 2.6f, cap = StrokeCap.Round)
+                }
+                drawRoundRect(coat.gear, Offset(-15f, 13.5f), Size(30f, 19f), CornerRadius(7f))
+                drawRoundRect(coat.irisHigh, Offset(-13f, 15.5f), Size(26f, 15f), CornerRadius(5f))
+                // Two teeth over the edge of it.
+                both { drawLine(coat.shine, Offset(4.5f, 14.5f), Offset(4.5f, 18.5f), strokeWidth = 3.4f, cap = StrokeCap.Round) }
+
+                // A spark off the prongs now and then.
+                val sparkAt = t % 2.6f
+                if (sparkAt < 0.5f) {
+                    val lit = sin(sparkAt / 0.5f * PI.toFloat())
+                    translate(35f + lit * 3f, 23f) {
+                        rotate(90f, pivot = Offset.Zero) { line(CatShapes.spark, coat.accent.copy(alpha = lit), 2.6f) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Everything under the head of a cat that is sitting up. */
+    private fun DrawScope.sittingBody(breath: Float, sway: Float, swayTip: Float) {
         oval(124f, 184f, 66f, 7f, coat.ink.copy(alpha = 0.16f))
         tail(
             floatArrayOf(150f, 184f, 206f, 200f, 196f, 186f + sway * 8f, 200f + swayTip * 14f),
@@ -469,41 +580,6 @@ private class CatPen(private val scope: DrawScope, private val coat: CatCoat, pr
             oval(117.6f, 114.4f, 2.2f, 1.8f, coat.shine.copy(alpha = 0.8f))
             drawLine(coat.gear, Offset(114f, 118f), Offset(126f, 118f), strokeWidth = 1.5f, cap = StrokeCap.Round)
             oval(120f, 121f, 1.5f, 1.5f, coat.gear)
-        }
-
-        // The head goes over to one side, stays there thinking, then the other.
-        val side = if (t % 7f < 3.5f) 1f else -1f
-        val turn = ((t % 3.5f) * 2.6f).coerceAtMost(1f)
-        val tilt = side * (turn * turn * (3f - 2f * turn) * 2f - 1f) * 9f
-        val blinkAt = t % 3.9f
-        val open = if (blinkAt < 0.2f) abs(blinkAt - 0.1f) / 0.1f else 1f
-        translate(120f, 68f - breath * 1.2f) {
-            rotate(tilt, pivot = Offset(0f, 34f)) {
-                head(
-                    CatFace(
-                        leftOpen = open, rightOpen = open, glad = glad,
-                        gazeX = tilt / 10f, gazeY = -0.35f,
-                        leftEar = 1f - tilt * 0.45f, rightEar = 1f + tilt * 0.45f,
-                        whiskers = sin(t * 3f) * 0.8f,
-                    )
-                )
-            }
-        }
-
-        val asking = (1f - answer).coerceIn(0f, 1f)
-        if (asking > 0f) {
-            questionMark(188f, 34f, 1f, t, 0f, asking)
-            questionMark(38f, 44f, 0.6f, t, 2f, asking)
-        }
-        for (i in 0..4) {
-            val p = (sinceTap - i * 0.14f) / 1.3f
-            if (p !in 0f..1f) continue
-            val grown = 0.6f + p * 0.7f
-            translate(48f + i * 36f + sin(p * 6f + i) * 5f, 46f - p * 38f) {
-                scale(grown, grown, pivot = Offset.Zero) {
-                    fill(CatShapes.heart, coat.heart.copy(alpha = min(1f, (1f - p) * 2.5f)))
-                }
-            }
         }
     }
 
@@ -639,5 +715,6 @@ private class CatPen(private val scope: DrawScope, private val coat: CatCoat, pr
 
     private companion object {
         const val TAIL_BEADS = 96
+        val PRONGS = floatArrayOf(18.8f, 27.2f)
     }
 }

@@ -290,7 +290,6 @@
     <string name="vh_no_videos_found">Không tìm thấy video</string>
     <string name="vh_downloaded_hint">Video đã tải sẽ hiện ở đây</string>
     <string name="vl_watch_history">Lịch sử xem</string>
-    <string name="vl_library_sub">Danh sách phát, lịch sử và video đã lưu của bạn</string>
     <string name="liked_videos">Video đã thích</string>
     <string name="history">Lịch sử</string>
     <string name="view_all">Xem tất cả</string>

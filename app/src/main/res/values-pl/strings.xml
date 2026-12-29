@@ -299,7 +299,6 @@
     <string name="vh_no_videos_found">Nie znaleziono filmów</string>
     <string name="vh_downloaded_hint">Pobrane filmy pojawią się tutaj</string>
     <string name="vl_watch_history">Historia oglądania</string>
-    <string name="vl_library_sub">Twoje playlisty, historia i zapisane filmy</string>
     <string name="liked_videos">Polubione filmy</string>
     <string name="history">Historia</string>
     <string name="view_all">Wyświetl wszystko</string>

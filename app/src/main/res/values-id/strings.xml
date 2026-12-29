@@ -289,7 +289,6 @@
     <string name="vh_no_videos_found">Tidak ada video ditemukan</string>
     <string name="vh_downloaded_hint">Video yang didownload akan muncul di sini</string>
     <string name="vl_watch_history">Riwayat Tonton</string>
-    <string name="vl_library_sub">Playlist, riwayat, dan video tersimpanmu</string>
     <string name="liked_videos">Video yang Disukai</string>
     <string name="history">Riwayat</string>
     <string name="view_all">Lihat semua</string>
