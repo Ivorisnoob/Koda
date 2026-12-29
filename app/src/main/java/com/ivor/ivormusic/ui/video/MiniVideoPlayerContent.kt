@@ -30,9 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -125,7 +125,6 @@ fun MiniVideoPlayerContent(
     val isBuffering by viewModel.isBuffering.collectAsState()
     val progress by viewModel.progress.collectAsState()
     val isLive by viewModel.isLive.collectAsState()
-    val isPortrait by viewModel.isPortraitVideo.collectAsState()
     val queue by viewModel.queue.collectAsState()
     val relatedVideos by viewModel.relatedVideos.collectAsState()
 
@@ -163,7 +162,6 @@ fun MiniVideoPlayerContent(
         MiniVideoSurface(
             viewModel = viewModel,
             isBuffering = isBuffering,
-            isPortrait = isPortrait,
             isLive = isLive,
             progress = progress,
             holdsSurface = holdsSurface,
@@ -267,34 +265,31 @@ private fun MiniFloatingTitle(title: String, line: String, accent: Boolean) {
  * transition clips and fades it on its way into this bar; fullscreen and HDR
  * keep their SurfaceView.
  *
- * **Fit, not zoom, for a portrait source.** The frame is 16:9 and a vertical
- * video cropped to it loses its top and bottom, which is exactly where a
- * vertical upload puts faces and captions - the same reason the watch page
- * letterboxes past its crop limit rather than filling. A landscape video still
- * fills, since cropping a 16:9 source into a 16:9 frame removes nothing.
+ * **Fit, whatever the video's shape**, as on the watch page. A 16:9 video fills
+ * the frame either way; anything else cropped to it loses picture. Zoom used to
+ * be kept for every video that was not upright, and it grows the content frame
+ * past the view: Compose does not clip a hosted view, so a square song's
+ * picture ran on over the title and the buttons [scar December 2026]. The clip
+ * below holds the picture to its frame even if a size arrives late.
  */
 @OptIn(UnstableApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MiniVideoSurface(
     viewModel: VideoPlayerViewModel,
     isBuffering: Boolean,
-    isPortrait: Boolean,
     isLive: Boolean,
     progress: Float,
     holdsSurface: () -> Boolean,
     frameModifier: Modifier
 ) {
-    val resizeMode = remember(isPortrait) {
-        if (isPortrait) AspectRatioFrameLayout.RESIZE_MODE_FIT
-        else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-    }
-    // Zoom needs the frame to know the video's shape, which the player does
-    // not report while Smooth motion's graph is installed (keepKnownAspectRatio).
+    // The player does not report the video's shape while Smooth motion's graph
+    // is installed, so the frame is given it (keepKnownAspectRatio).
     val videoAspectRatio by viewModel.videoAspectRatio.collectAsState()
 
     Box(
         modifier = frameModifier
             .aspectRatio(16f / 9f)
+            .clipToBounds()
             // PiP entry from the collapsed player must animate from the video
             // thumbnail, never from a stale expanded-player rectangle or the
             // whole activity. Window coordinates are what Android expects.
@@ -321,7 +316,7 @@ private fun MiniVideoSurface(
                     .inflate(R.layout.mini_video_surface, null) as PlayerView
             },
             update = { pv ->
-                pv.resizeMode = resizeMode
+                pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 // Re-bound on every update rather than only at construction:
                 // error recovery can hand the ViewModel a new ExoPlayer, and a
                 // view still holding the old one shows a frozen last frame.
