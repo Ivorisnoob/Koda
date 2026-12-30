@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.ivor.ivormusic.data.WaveformAnalyzer
 import com.ivor.ivormusic.data.WaveformStore
+import com.ivor.ivormusic.work.WaveformWorker
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -40,6 +41,7 @@ internal class WaveformSampler(
                 WaveformAnalyzer.reset()
                 return@collectLatest
             }
+            WaveformWorker.enqueue(context)
             coroutineScope {
                 launch { analyzeSongs() }
                 sampleLive()
@@ -100,31 +102,43 @@ internal class WaveformSampler(
      * this one plays and its bar is there on the first frame. Only with the
      * music cache on, where those bytes are the ones the next song then plays
      * from; with it off that would be a whole song fetched and thrown away per
-     * track. The analyzer runs one pass at a time and a request for the playing
-     * song replaces any other, so looking ahead can never delay the bar on
-     * screen.
+     * track. A song on the device has nothing to fetch, so it is measured
+     * either way. The analyzer runs one pass at a time and a request for the
+     * playing song replaces any other, so looking ahead can never delay the
+     * bar on screen.
+     *
+     * **A song has to stay for one look before it is measured.** Skipping
+     * through a queue started and threw away a decode per song, and the first
+     * moment of a song is when the player is opening.
      */
     private suspend fun analyzeSongs() {
+        var seenId: String? = null
         while (currentCoroutineContext().isActive) {
             delay(ANALYSIS_POLL_MS)
             val current = player()
             val item = current.currentMediaItem ?: continue
             val currentId = item.mediaId.takeIf { it.isNotBlank() } ?: continue
-            if (!WaveformStore.isComplete(context, currentId)) {
-                request(item, current.duration.takeIf { it != C.TIME_UNSET && it > 0L })
+            if (currentId != seenId) {
+                seenId = currentId
                 continue
             }
-            if (!cacheEnabled()) continue
+            if (!WaveformStore.isComplete(context, currentId)) {
+                val duration = current.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+                request(item, ahead = false, durationMs = duration)
+                continue
+            }
             val nextIndex = current.nextMediaItemIndex
             if (nextIndex == C.INDEX_UNSET || nextIndex >= current.mediaItemCount) continue
             val next = current.getMediaItemAt(nextIndex)
             if (next.mediaId.isBlank() || next.mediaId == currentId) continue
+            val onDevice = next.localConfiguration?.uri?.let(WaveformAnalyzer::isOnDevice) == true
+            if (!onDevice && !cacheEnabled()) continue
             if (WaveformStore.isComplete(context, next.mediaId)) continue
-            request(next, durationMs = null)
+            request(next, ahead = true, durationMs = null)
         }
     }
 
-    private fun request(item: MediaItem, durationMs: Long?) {
+    private fun request(item: MediaItem, ahead: Boolean, durationMs: Long?) {
         val uri = item.localConfiguration?.uri ?: return
         if (uri.toString().startsWith(MusicStreamResolver.PLACEHOLDER_PREFIX) || uri.scheme == "error") return
         // The whole-song pass reads through the music cache under the song id
@@ -136,6 +150,7 @@ internal class WaveformSampler(
             uri = uri,
             durationMs = durationMs,
             musicCacheEnabled = cacheEnabled(),
+            ahead = ahead,
         )
     }
 

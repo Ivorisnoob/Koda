@@ -1300,6 +1300,7 @@ class DownloadRepository private constructor(private val context: Context) {
                     }
                     _downloadedSongs.value = _downloadedSongs.value + downloaded
                     saveMetadata()
+                    prepareWaveform(downloaded)
                 }
 
                 finishSuccess(request)
@@ -1324,6 +1325,13 @@ class DownloadRepository private constructor(private val context: Context) {
                 activeDownloadCalls.remove(request.id)
             }
         }
+
+    /** So a downloaded song's seek bar is ready before it is first played. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun prepareWaveform(song: Song) {
+        val uri = song.uri ?: return
+        if (ThemePreferences.isWaveformSeekBar(context)) WaveformAnalyzer.prepareLater(context, song.id, uri)
+    }
 
     /** The YouTube audio this request saves when the lossless server is not the source. */
     private suspend fun youtubeAudioUrl(request: DownloadRequest): String =

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.roundToInt
 
 /**
  * The playing song's measured envelope, or null when the waveform seek bar is off.
@@ -244,13 +246,25 @@ internal fun ExpressiveScrubber(
         onTick = haptics::tick,
     )
 
+    // The position moves every frame, but over a whole song it crosses only a few pixels a
+    // second, and each change draws every bar again. A quarter of a pixel is finer than the
+    // eye, so the waveform follows in steps of that and most frames have nothing to draw. The
+    // wavy bar keeps every frame, because its wave is moving anyway.
+    val stepped = remember(progress, trackWidthPx) {
+        derivedStateOf {
+            val steps = trackWidthPx * STEPS_PER_PIXEL
+            if (steps <= 0) progress() else (progress() * steps).roundToInt() / steps.toFloat()
+        }
+    }
+    val drawn: () -> Float = if (waveform != null) ({ stepped.value }) else progress
+
     Box(
         modifier = modifier.onSizeChanged { trackWidthPx = it.width },
         contentAlignment = Alignment.Center,
     ) {
         if (waveform != null) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                drawWaveform(waveform, progress(), bloom, reveal.value, color, trackColor)
+                drawWaveform(waveform, drawn(), bloom, reveal.value, color, trackColor)
             }
         } else {
             LinearWavyProgressIndicator(
@@ -265,7 +279,7 @@ internal fun ExpressiveScrubber(
         }
         Canvas(modifier = Modifier.matchParentSize()) {
             drawScrubReturnMarker(returnPoint.markerOrigin, returnMarker, color, trackColor)
-            drawThumb(progress(), bloom, color)
+            drawThumb(drawn(), bloom, color)
         }
     }
 }
@@ -376,31 +390,21 @@ private fun DrawScope.drawWaveform(
             (barWidth + (target - barWidth) * risen).coerceIn(barWidth, size.height)
         }
         val played = (playedBars - index).coerceIn(0f, 1f)
-        drawBar(left, centre, barWidth, height, radius, trackColor, 0f, 1f)
-        if (played > 0f) drawBar(left, centre, barWidth, height, radius, color, 0f, played)
-    }
-}
-
-private fun DrawScope.drawBar(
-    left: Float,
-    centre: Float,
-    width: Float,
-    height: Float,
-    radius: CornerRadius,
-    color: Color,
-    from: Float,
-    to: Float,
-) {
-    if (to <= from) return
-    // Narrow the drawn slice rather than shortening the bar: the rounded cap belongs to the
-    // bar, not to the playhead crossing it.
-    clipRect(left + from * width, 0f, left + to * width, size.height) {
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(left, centre - height / 2f),
-            size = Size(width, height),
-            cornerRadius = radius,
-        )
+        val topLeft = Offset(left, centre - height / 2f)
+        val bar = Size(barWidth, height)
+        drawRoundRect(trackColor, topLeft, bar, radius)
+        // Only the bar under the playhead is clipped. Clipping all of them, each to its own
+        // full width, was two hundred clips a frame that changed nothing on screen and kept
+        // the renderer from drawing the bars together.
+        if (played >= 1f) {
+            drawRoundRect(color, topLeft, bar, radius)
+        } else if (played > 0f) {
+            // Narrow the drawn slice rather than shortening the bar: the rounded cap belongs
+            // to the bar, not to the playhead crossing it.
+            clipRect(left, 0f, left + played * barWidth, size.height) {
+                drawRoundRect(color, topLeft, bar, radius)
+            }
+        }
     }
 }
 
@@ -418,6 +422,9 @@ private fun DrawScope.drawThumb(progress: Float, bloom: Float, color: Color) {
         cornerRadius = CornerRadius(width / 2f, width / 2f),
     )
 }
+
+/** How finely the waveform follows the song. See the note where it is used. */
+private const val STEPS_PER_PIXEL = 4
 
 /** Wide enough to read as a waveform, narrow enough that a phone-width bar shows real detail. */
 private val BAR_WIDTH = 2.dp

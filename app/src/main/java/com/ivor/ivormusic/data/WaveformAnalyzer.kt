@@ -8,6 +8,8 @@ import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Process
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -22,9 +24,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
 import kotlin.math.sqrt
 
@@ -51,6 +55,15 @@ import kotlin.math.sqrt
  * switch is what asks for it, and only Local Only refuses a stream ([canAnalyze]). A refusal is
  * not a failure - the song simply keeps the plain wavy bar and gains its shape from listening -
  * but a pass that broke is one, and is tried again ([retryLater]).
+ *
+ * **It must not be felt.** [scar December 2026] A stream arrives no faster than the connection
+ * brings it, but a file on the device decodes as fast as the processor can go, and that ran at
+ * full priority on the moment a downloaded song started, with the next song's straight after:
+ * the phone was busiest exactly while the player was opening. So every pass runs below the
+ * interface, anything measured ahead of time also rests between bursts of work ([Pace]) and
+ * gives way to the playing song, a long recording is sampled rather than decoded whole
+ * ([BURST_US]), and a download is measured when it lands ([prepareLater]) rather than when it
+ * is first played.
  *
  * Every network read goes through the ordinary playback data source, so invariant 3's bounded
  * ranged requests and [YouTubeRepository.uaForPlaybackUri]'s per-client User-Agent both hold
@@ -88,12 +101,41 @@ object WaveformAnalyzer {
      */
     private const val MAX_STALLED_TURNS = 200
 
+    /**
+     * Above this much audio to a bucket (about eight and a half minutes of song) only the first
+     * [BURST_US] of each is decoded. An hour-long mix has seven seconds to a bucket and a drawn
+     * bar covers several, so what is skipped cannot be seen, and decoding all of it costs
+     * fifteen songs' worth of work for one bar.
+     */
+    private const val SAMPLED_FROM_BUCKET_US = 1_000_000L
+    private const val BURST_US = 600_000L
+
+    /** Below the interface, but short of the background group some phones all but stop. */
+    private const val PLAYING_PRIORITY = 5
+
+    /** How long a pass that gave way to the playing song waits before it looks again. */
+    private const val GIVE_WAY_MS = 1_000L
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** One decode at a time: this is a whole track through a codec, not a background trickle. */
     private val gate = Mutex()
 
+    /**
+     * Lines up the passes nobody is waiting for, so at most one of them stands at [gate]. It is
+     * first come, first served: a playlist's worth of downloads queued there directly would
+     * have to finish before the playing song got its turn.
+     */
+    private val prepareGate = Mutex()
+
+    /** Playback's passes that want [gate] now. A prepared one stops for them. */
+    private val playbackWaiting = AtomicInteger(0)
+
     private var running: Job? = null
+
+    /** The request for the song on now, which is the one that does not rest. */
+    @Volatile
+    private var playingKey: String? = null
 
     @Volatile
     private var lastRequest: String? = null
@@ -121,6 +163,10 @@ object WaveformAnalyzer {
      * Keyed on the URI as well as the id because a song reaches a real stream URL only after
      * resolution replaces its placeholder, and that arrives as a second look at the same song.
      * Safe to call from the player's own thread: nothing here blocks the caller.
+     *
+     * [ahead] is for a song that is not on yet: nobody can see its bar, so its pass rests as it
+     * goes. If the song starts before the pass is done, asking again without [ahead] is enough
+     * for the same pass to stop resting.
      */
     fun request(
         context: Context,
@@ -128,22 +174,25 @@ object WaveformAnalyzer {
         uri: Uri,
         durationMs: Long?,
         musicCacheEnabled: Boolean,
+        ahead: Boolean = false,
     ) {
         if (songId.isBlank()) return
         val key = "$songId@$uri"
+        playingKey = if (ahead) null else key
         if (key == lastRequest) return
         lastRequest = key
         val app = context.applicationContext
         running?.cancel()
         running = scope.launch {
-            val failed = gate.withLock {
-                if (WaveformStore.isComplete(app, songId)) return@withLock false
-                if (!canAnalyze(app, uri, songId)) return@withLock false
+            val failed = withPlaybackTurn {
+                if (WaveformStore.isComplete(app, songId)) return@withPlaybackTurn false
+                if (!canAnalyze(app, uri, songId)) return@withPlaybackTurn false
                 val job = coroutineContext[Job]
                 val levels = try {
-                    measure(app, songId, uri, durationMs, musicCacheEnabled) {
-                        job?.isActive != false
-                    }
+                    measure(
+                        app, songId, uri, durationMs, musicCacheEnabled,
+                        pace = Pace { playingKey != key },
+                    ) { job?.isActive != false }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -151,14 +200,111 @@ object WaveformAnalyzer {
                     null
                 }
                 // Abandoned for another song, which is not a failure of this one.
-                if (job?.isActive == false) return@withLock false
+                if (job?.isActive == false) return@withPlaybackTurn false
                 val envelope = levels?.let { WaveformEnvelope.measured(it) }
-                    ?: return@withLock true
+                    ?: return@withPlaybackTurn true
                 WaveformStore.publish(app, songId, envelope)
                 KLog.d(TAG, "Measured whole song $songId")
                 false
             }
             if (failed) retryLater(key, songId)
+        }
+    }
+
+    /** [block] holding [gate], with any prepared pass asked to get out of the way. */
+    private suspend fun <T> withPlaybackTurn(block: suspend () -> T): T {
+        playbackWaiting.incrementAndGet()
+        try {
+            gate.lock()
+        } finally {
+            playbackWaiting.decrementAndGet()
+        }
+        try {
+            return block()
+        } finally {
+            gate.unlock()
+        }
+    }
+
+    /** [prepare] without waiting for it. */
+    fun prepareLater(context: Context, songId: String, uri: Uri) {
+        val app = context.applicationContext
+        scope.launch { prepare(app, songId, uri) }
+    }
+
+    /**
+     * Measure a file on the device before anybody plays it, so its bar is simply there.
+     *
+     * One at a time, resting as it goes, and out of the way whenever playback wants a song
+     * measured: it starts over afterwards, which is cheaper than being noticed. Not for a
+     * stream, whose bytes would be fetched for a song that may never be played.
+     */
+    suspend fun prepare(context: Context, songId: String, uri: Uri): Unit = withContext(Dispatchers.IO) {
+        if (songId.isBlank() || !isOnDevice(uri)) return@withContext
+        val app = context.applicationContext
+        prepareGate.withLock {
+            var gaveWay = true
+            while (gaveWay) {
+                gaveWay = gate.withLock {
+                    if (WaveformStore.isComplete(app, songId)) return@withLock false
+                    val job = coroutineContext[Job]
+                    var stopped = false
+                    val levels = try {
+                        measure(app, songId, uri, null, musicCacheEnabled = false, pace = Pace { true }) {
+                            if (playbackWaiting.get() > 0) stopped = true
+                            !stopped && job?.isActive != false
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Left for playback to try, which says so if it fails as well.
+                        KLog.w(TAG, "Could not prepare $songId", e)
+                        null
+                    }
+                    if (!stopped && job?.isActive != false) {
+                        levels?.let { WaveformEnvelope.measured(it) }
+                            ?.let { WaveformStore.publish(app, songId, it) }
+                    }
+                    stopped
+                }
+                // Also what ends this once the pass itself has been cancelled.
+                if (gaveWay) delay(GIVE_WAY_MS)
+            }
+        }
+    }
+
+    /** Whether [uri] is a file here, which costs no network to measure. */
+    fun isOnDevice(uri: Uri): Boolean = when (uri.scheme?.lowercase()) {
+        null, "content", "file" -> true
+        else -> false
+    }
+
+    /**
+     * Keeps a pass to about a third of the time while [resting], by stopping after every short
+     * burst of work. The decoder runs in a process of its own, where this thread's priority
+     * says nothing; handing it less to do is what slows it down.
+     */
+    private class Pace(private val resting: () -> Boolean) {
+        private var workingSince = 0L
+        private var priority = Int.MIN_VALUE
+
+        /** Called once a turn, from the thread doing the work. */
+        fun rest() {
+            if (SystemClock.elapsedRealtime() - workingSince < WORK_MS) return
+            val resting = resting()
+            // Low for the song on now, lowest for any other; one can become the other.
+            val wanted = if (resting) Process.THREAD_PRIORITY_BACKGROUND else PLAYING_PRIORITY
+            if (wanted != priority) {
+                Process.setThreadPriority(wanted)
+                priority = wanted
+            }
+            if (resting) Thread.sleep(REST_MS)
+            workingSince = SystemClock.elapsedRealtime()
+        }
+
+        private companion object {
+            const val WORK_MS = 40L
+            const val REST_MS = 80L
         }
     }
 
@@ -190,6 +336,7 @@ object WaveformAnalyzer {
     /** Forget the last request, so the next one is taken even if it names the same song. */
     fun reset() {
         lastRequest = null
+        playingKey = null
         running?.cancel()
         synchronized(failureLock) {
             failedKey = null
@@ -215,8 +362,8 @@ object WaveformAnalyzer {
      * from anyone mostly on mobile data.
      */
     private fun canAnalyze(context: Context, uri: Uri, songId: String): Boolean {
+        if (isOnDevice(uri)) return true
         return when (uri.scheme?.lowercase()) {
-            null, "content", "file" -> true
             "http", "https" ->
                 CacheManager.isFullyCached(songId) || !ThemePreferences.isLocalOnly(context)
             else -> false
@@ -238,12 +385,17 @@ object WaveformAnalyzer {
         uri: Uri,
         hintedDurationMs: Long?,
         musicCacheEnabled: Boolean,
+        pace: Pace,
         isActive: () -> Boolean,
     ): FloatArray? {
+        // The thread is a shared one, so it gets its own priority back afterwards.
+        val thread = Process.myTid()
+        val usualPriority = Process.getThreadPriority(thread)
         val extractor = MediaExtractor()
         var networkSource: Media3MediaDataSource? = null
         var codec: MediaCodec? = null
         try {
+            pace.rest()
             when (uri.scheme?.lowercase()) {
                 "http", "https" -> {
                     // With the music cache off this still reads whatever is stored but writes
@@ -280,11 +432,13 @@ object WaveformAnalyzer {
             }
             if (durationUs <= 0L) return null
 
+            // Not for playback, so the platform may put any other decoder first.
+            input.setInteger(MediaFormat.KEY_PRIORITY, 1)
             codec = MediaCodec.createDecoderByType(mime)
             codec.configure(input, null, null as MediaCrypto?, 0)
             codec.start()
 
-            val levels = decode(codec, extractor, input, durationUs, isActive)
+            val levels = decode(codec, extractor, input, durationUs, pace, isActive)
             // [scar] A read that fails reaches the extractor as the end of the stream, so the
             // decode finishes cleanly on half a song. Publishing that stored a waveform with a
             // flat, invented tail as complete, and a complete envelope is never measured again.
@@ -302,6 +456,7 @@ object WaveformAnalyzer {
             codec?.release()
             extractor.release()
             networkSource?.close()
+            Process.setThreadPriority(usualPriority)
         }
     }
 
@@ -310,16 +465,19 @@ object WaveformAnalyzer {
         extractor: MediaExtractor,
         inputFormat: MediaFormat,
         durationUs: Long,
+        pace: Pace,
         isActive: () -> Boolean,
     ): FloatArray? {
         val buckets = WaveformEnvelope.BUCKETS
+        val bucketUs = durationUs / buckets
+        val sampled = bucketUs > SAMPLED_FROM_BUCKET_US
         val peaks = FloatArray(buckets) { Float.NaN }
 
         var sampleRate = inputFormat.optInt(MediaFormat.KEY_SAMPLE_RATE, 44_100)
         var channels = inputFormat.optInt(MediaFormat.KEY_CHANNEL_COUNT, 2)
         var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
 
-        var scratch = FloatArray(0)
+        val pcm = Pcm()
         var windowEnergy = 0.0
         var windowFrames = 0
         var windowStartUs = 0L
@@ -333,6 +491,7 @@ object WaveformAnalyzer {
 
         while (!outputDone) {
             if (!isActive()) return null
+            pace.rest()
             if (stalledTurns > MAX_STALLED_TURNS) {
                 KLog.w(TAG, "Decoder stopped producing before the end of the stream")
                 break
@@ -351,6 +510,7 @@ object WaveformAnalyzer {
                     } else {
                         codec.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
                         extractor.advance()
+                        if (sampled) skipToBurst(extractor, bucketUs, isActive)
                     }
                 }
             }
@@ -373,10 +533,17 @@ object WaveformAnalyzer {
                             if (buffer != null) {
                                 buffer.limit(info.offset + info.size)
                                 buffer.position(info.offset)
-                                val samples = readSamples(buffer, pcmEncoding, scratch)
-                                    ?: return null
-                                scratch = samples.first
-                                val count = samples.second
+                                val count = pcm.read(buffer, pcmEncoding)
+                                if (count < 0) return null
+                                val scratch = pcm.samples
+                                // A window left half full by the last burst would be counted
+                                // where that one was, with this one's sound in it.
+                                if (sampled && windowFrames > 0 &&
+                                    info.presentationTimeUs - windowStartUs > WINDOW_MS * 2_000L
+                                ) {
+                                    windowEnergy = 0.0
+                                    windowFrames = 0
+                                }
                                 var cursor = 0
                                 while (cursor < count) {
                                     if (windowFrames == 0) {
@@ -418,6 +585,15 @@ object WaveformAnalyzer {
         return peaks.takeIf { measured }
     }
 
+    /** Pass over what lies between here and the start of the next bucket's burst. */
+    private fun skipToBurst(extractor: MediaExtractor, bucketUs: Long, isActive: () -> Boolean) {
+        while (isActive()) {
+            val at = extractor.sampleTime
+            if (at < 0L || at % bucketUs < BURST_US) return
+            if (!extractor.advance()) return
+        }
+    }
+
     private fun framesPerWindow(sampleRate: Int): Int =
         (sampleRate.toLong() * WINDOW_MS / 1000L).toInt().coerceAtLeast(1)
 
@@ -438,36 +614,41 @@ object WaveformAnalyzer {
     }
 
     /**
-     * Copy one output buffer into a reusable float scratch, growing it as needed.
+     * One output buffer as floats, in arrays that are kept and grown as needed.
      *
      * In bulk rather than sample by sample: this runs over every frame of the track, and
      * [ByteBuffer.getShort] per sample is several million virtual calls where one array copy and
      * a primitive loop will do.
      */
-    private fun readSamples(
-        buffer: ByteBuffer,
-        pcmEncoding: Int,
-        scratch: FloatArray,
-    ): Pair<FloatArray, Int>? {
-        val ordered = buffer.order(ByteOrder.nativeOrder())
-        return when (pcmEncoding) {
-            AudioFormat.ENCODING_PCM_FLOAT -> {
-                val floats = ordered.asFloatBuffer()
-                val count = floats.remaining()
-                val out = if (scratch.size >= count) scratch else FloatArray(count)
-                floats.get(out, 0, count)
-                out to count
+    private class Pcm {
+        var samples = FloatArray(0)
+            private set
+        private var shorts = ShortArray(0)
+
+        /** How many of [samples] this buffer filled, or -1 for an encoding this cannot read. */
+        fun read(buffer: ByteBuffer, pcmEncoding: Int): Int {
+            val ordered = buffer.order(ByteOrder.nativeOrder())
+            return when (pcmEncoding) {
+                AudioFormat.ENCODING_PCM_FLOAT -> {
+                    val floats = ordered.asFloatBuffer()
+                    val count = floats.remaining()
+                    if (samples.size < count) samples = FloatArray(count)
+                    floats.get(samples, 0, count)
+                    count
+                }
+                AudioFormat.ENCODING_PCM_16BIT -> {
+                    val source = ordered.asShortBuffer()
+                    val count = source.remaining()
+                    if (samples.size < count) samples = FloatArray(count)
+                    if (shorts.size < count) shorts = ShortArray(count)
+                    source.get(shorts, 0, count)
+                    for (i in 0 until count) samples[i] = shorts[i] / 32_768f
+                    count
+                }
+                // 8-bit and 24/32-bit output exist in the platform but no decoder Koda plays
+                // produces them. Measuring them wrongly would be worse than not measuring them.
+                else -> -1
             }
-            AudioFormat.ENCODING_PCM_16BIT -> {
-                val shorts = ordered.asShortBuffer()
-                val count = shorts.remaining()
-                val out = if (scratch.size >= count) scratch else FloatArray(count)
-                for (i in 0 until count) out[i] = shorts.get(i) / 32_768f
-                out to count
-            }
-            // 8-bit and 24/32-bit output exist in the platform but no decoder Koda plays
-            // produces them. Measuring them wrongly would be worse than not measuring them.
-            else -> null
         }
     }
 

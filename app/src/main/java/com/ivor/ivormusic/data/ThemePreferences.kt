@@ -1394,6 +1394,11 @@ class ThemePreferences(context: Context) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_VIDEO_MODE, false)
 
+        /** Fresh read for code that measures songs outside playback. */
+        fun isWaveformSeekBar(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_WAVEFORM_SEEK_BAR, false)
+
         /**
          * Static fresh read of the local-only preference for network layers
          * that only hold a Context (OkHttp interceptors, repositories) — no
