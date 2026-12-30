@@ -29,6 +29,10 @@ enum class DownloadMediaType(
 
     val relativePath: String
         get() = "${Environment.DIRECTORY_DOWNLOADS}/Koda/$folderName"
+
+    /** The same folder as a file path, which is how a scan of the device sees it. */
+    val sharedFolder: String
+        get() = File(Environment.getExternalStorageDirectory(), relativePath).path
 }
 
 /**

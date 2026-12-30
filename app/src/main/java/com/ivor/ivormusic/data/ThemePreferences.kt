@@ -598,7 +598,7 @@ class ThemePreferences(context: Context) {
             KEY_SUBSCRIBE_TARGET -> _subscribeTarget.value = getSubscribeTargetPreference()
             KEY_FAST_SUBSCRIPTION_FEED -> _fastSubscriptionFeed.value = getFastSubscriptionFeedPreference()
             KEY_SUBS_REFRESH_MINUTES -> _subscriptionRefresh.value = prefs.getInt(KEY_SUBS_REFRESH_MINUTES, SUBS_REFRESH_ON_OPEN)
-            KEY_EXCLUDED_FOLDERS -> _excludedFolders.value = getExcludedFoldersPreference()
+            KEY_EXCLUDED_FOLDERS, KEY_SCAN_KODA_MUSIC_FOLDER -> _excludedFolders.value = getExcludedFoldersPreference()
             KEY_CACHE_ENABLED -> _cacheEnabled.value = getCacheEnabledPreference()
             KEY_VIDEO_CACHE_ENABLED -> _videoCacheEnabled.value = getVideoCacheEnabledPreference()
             KEY_SHORTS_CACHE_ENABLED -> _shortsCacheEnabled.value = getShortsCacheEnabledPreference()
@@ -1197,6 +1197,7 @@ class ThemePreferences(context: Context) {
         const val VIDEO_BRIGHTNESS_UNSET = -1f
 
         private const val KEY_EXCLUDED_FOLDERS = "excluded_folders"
+        private const val KEY_SCAN_KODA_MUSIC_FOLDER = "scan_koda_music_folder"
         internal const val KEY_CACHE_ENABLED = "cache_enabled"
         private const val KEY_VIDEO_CACHE_ENABLED = "video_cache_enabled"
         private const val KEY_SHORTS_CACHE_ENABLED = "shorts_cache_enabled"
@@ -2732,17 +2733,29 @@ class ThemePreferences(context: Context) {
     }
 
     /**
-     * Get the stored excluded folders preference. Defaults to empty set.
+     * The folders left out of the device library.
+     *
+     * Koda's own music folder is one of them until the listener brings it back: its songs are
+     * in the library as downloads already, and a scan finds the same files again under ids of
+     * their own, so each was listed twice. Kept as a switch rather than written into the
+     * stored set, so it also holds for somebody who chose folders before it existed, and for a
+     * backup from then.
      */
     private fun getExcludedFoldersPreference(): Set<String> {
-        return prefs.getStringSet(KEY_EXCLUDED_FOLDERS, emptySet()) ?: emptySet()
+        val chosen = prefs.getStringSet(KEY_EXCLUDED_FOLDERS, emptySet()) ?: emptySet()
+        return if (prefs.getBoolean(KEY_SCAN_KODA_MUSIC_FOLDER, false)) chosen
+        else chosen + DownloadMediaType.MUSIC.sharedFolder
     }
     
     /**
      * Save excluded folders preference and update the flow.
      */
     fun setExcludedFolders(folders: Set<String>) {
-        prefs.edit().putStringSet(KEY_EXCLUDED_FOLDERS, folders).apply()
+        val own = DownloadMediaType.MUSIC.sharedFolder
+        prefs.edit()
+            .putStringSet(KEY_EXCLUDED_FOLDERS, folders - own)
+            .putBoolean(KEY_SCAN_KODA_MUSIC_FOLDER, own !in folders)
+            .apply()
         _excludedFolders.value = folders
     }
     

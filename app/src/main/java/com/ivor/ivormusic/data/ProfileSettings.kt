@@ -147,7 +147,7 @@ internal object ProfileSettings {
         "video_mode", "playback_shuffle", "playback_repeat_mode", "playback_speed",
         "playback_pitch_semitones", "video_repeat", "video_brightness", "video_playback_speed",
         // The device: its files, storage, launcher and background work.
-        "load_local_songs", "excluded_folders", "manual_scan_enabled", "oem_fix_enabled",
+        "load_local_songs", "excluded_folders", "scan_koda_music_folder", "manual_scan_enabled", "oem_fix_enabled",
         "private_downloads", "video_cache_enabled", "shorts_cache_enabled", "max_cache_size_mb",
         "playback_preload_enabled", "app_icon", "icon_before_christmas", "icon_style_before_christmas",
         "upload_notifications_enabled", "report_verbose_logs",
