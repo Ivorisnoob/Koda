@@ -511,6 +511,8 @@ class MusicService : MediaLibraryService() {
         // Channel settings are immutable once created.
         MusicProgressLiveUpdate.ensureChannel(this)
         LiveUpdateMediaNotificationProvider.deleteLegacyMediaChannel(this)
+        // Whatever is showing was left by a process that died: its session is gone.
+        cancelPlaybackNotifications()
         setMediaNotificationProvider(LiveUpdateMediaNotificationProvider(this))
         if (android.os.Build.VERSION.SDK_INT >= 36) {
             musicProgressLiveUpdate = MusicProgressLiveUpdate(this)
@@ -609,12 +611,12 @@ class MusicService : MediaLibraryService() {
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         sessionCheckpoints.checkpoint()
-        val current = player
-        val meantToPlay = current.playWhenReady &&
-            current.mediaItemCount > 0 &&
-            current.playbackState != Player.STATE_ENDED &&
-            current.playbackState != Player.STATE_IDLE
-        if (!meantToPlay || themePreferences.isStopWhenCleared()) pauseAllPlayersAndStopSelf()
+        if (!player.isMeantToPlay() || themePreferences.isStopWhenCleared()) pauseAllPlayersAndStopSelf()
+    }
+
+    private fun cancelPlaybackNotifications() {
+        LiveUpdateMediaNotificationProvider.cancel(this)
+        MusicProgressLiveUpdate.cancel(this)
     }
 
     override fun onDestroy() {
@@ -654,6 +656,9 @@ class MusicService : MediaLibraryService() {
             release()
             mediaLibrarySession = null
         }
+        // Media3 takes its notification down in a message posted by the release
+        // above. After a swipe the process may be killed before that is read.
+        cancelPlaybackNotifications()
         com.ivor.ivormusic.data.proxy.KodaProxy.removeRouteListener(proxyRouteListener)
         streamResolver.clear()
         playbackRecovery.clear()
@@ -676,15 +681,15 @@ class MusicService : MediaLibraryService() {
      * and each one re-sends the cover to every app watching notifications
      * (see [com.ivor.ivormusic.service.core.MediaNotificationGate]). A request
      * to start in the foreground always goes through: skipping one would let
-     * the system stop the service mid-song.
+     * the system stop the service mid-song. Nothing is posted until playback is
+     * first asked for: Media3 acts on this only once `super` has been called.
      */
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         val state = notificationState(session.player)
-        if (!startInForegroundRequired && !notificationGate.shouldPost(state)) {
+        if (!notificationGate.shouldPost(state, foreground = startInForegroundRequired)) {
             notificationPostsSkipped++
             return
         }
-        if (startInForegroundRequired) notificationGate.shouldPost(state)
         KLog.d(TAG, "Notification: posted (skipped $notificationPostsSkipped unchanged since the last)")
         notificationPostsSkipped = 0
         super.onUpdateNotification(session, startInForegroundRequired)
@@ -2212,6 +2217,16 @@ class MusicService : MediaLibraryService() {
     }
 
 }
+
+/**
+ * Playing, or about to: play-when-ready with something left to play. A song
+ * still buffering counts, which `isPlaying` would get wrong.
+ */
+internal fun Player.isMeantToPlay(): Boolean =
+    playWhenReady &&
+        mediaItemCount > 0 &&
+        playbackState != Player.STATE_ENDED &&
+        playbackState != Player.STATE_IDLE
 
 /** Manual buttons always step through the queue, never into the loop deck. */
 internal fun Player.manualSkipTarget(forward: Boolean, restartCurrentOnPrevious: Boolean): Int? {
