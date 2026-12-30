@@ -25,6 +25,11 @@ import java.util.LinkedHashMap
  * the thinly-tagged rips these are usually paired with. Only then do the
  * enabled providers run concurrently; user order and timing preference select the result.
  *
+ * A download counts as a device file however it was reached. Home, radio and
+ * the queue hand over the streamed row of a song, which plays from the
+ * downloaded file but carries none of its lyrics, so the download is looked up
+ * by id first - the same rule `MusicStreamResolver` finds its audio by.
+ *
  * Local-only mode turns off the providers, not the local read - see
  * [fetchLyrics]'s `allowRemote`.
  */
@@ -35,6 +40,7 @@ class LyricsRepository internal constructor(
     private val fallbackProviders: List<RemoteLyricsProvider> = defaultFallbackLyricsProviders(http),
     private val localLyricsSource: LocalLyricsSource =
         context?.let(LocalLyricsSource::forContext) ?: LocalLyricsSource(),
+    private val downloadedSongs: () -> List<Song> = { emptyList() },
     private val configurationSource: () -> LyricsConfiguration =
         context?.let { ctx ->
             val preferences = ThemePreferences(ctx)
@@ -57,7 +63,8 @@ class LyricsRepository internal constructor(
     )
 
     suspend fun fetchLyrics(song: Song, allowRemote: Boolean = true): LyricsResult = withContext(Dispatchers.IO) {
-        localLyricsSource.find(song)?.let { return@withContext it }
+        val onDevice = downloadedSongs().firstOrNull { it.id == song.id } ?: song
+        localLyricsSource.find(onDevice)?.let { return@withContext it }
         val configuration = configurationSource().normalized()
         if (!allowRemote || !configuration.remoteEnabled || song.title.isBlank()) return@withContext LyricsResult.NotFound
 
