@@ -48,6 +48,7 @@ import com.ivor.ivormusic.cloud.CloudFriends
 import com.ivor.ivormusic.cloud.CloudLive
 import com.ivor.ivormusic.cloud.FriendsState
 import com.ivor.ivormusic.ui.components.segmentedRowShape
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /** What the friends screens need of the app around them; provided once above the navigation host. */
@@ -57,6 +58,10 @@ class FriendsHost(
     val back: () -> Unit,
     /** Plays songs from [start] on, or watches a video, on this phone. */
     val play: (items: List<CloudLive.SendItem>, start: Int) -> Unit,
+    /** The id of the song or video sounding on this phone, null while nothing is. */
+    val playingId: Flow<String?>,
+    /** Pauses the item, or goes on with it where it was paused; false when it isn't what the player has. */
+    val toggle: (CloudLive.SendItem) -> Boolean,
     /** Opens an album's, playlist's or artist's page. */
     val open: (CloudLive.SendItem) -> Unit,
     /** Koda Cloud's settings, where an account is made. */
@@ -72,6 +77,11 @@ class FriendsHost(
 ) {
     /** Plays what can be played and opens what has a page. */
     fun playOrOpen(item: CloudLive.SendItem) = if (item.isSong) play(listOf(item), 0) else open(item)
+
+    /** What a button does that shows pause while its own item plays. */
+    fun playOrPause(item: CloudLive.SendItem) {
+        if (!item.isSong || !toggle(item)) playOrOpen(item)
+    }
 }
 
 val LocalFriendsHost = compositionLocalOf<FriendsHost?> { null }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ fun ReceivedScreen(onBack: () -> Unit) {
     val friends = state.friends
     val host = LocalFriendsHost.current ?: return
     val runner = rememberFriendsRunner()
+    val playingId by host.playingId.collectAsStateWithLifecycle(null)
     val shownHere = remember { mutableStateSetOf<String>() }
     val unseen by rememberUpdatedState(friends.unseen.map { it.letterId })
     LeaveWithoutFriends(state, onBack)
@@ -76,11 +78,17 @@ fun ReceivedScreen(onBack: () -> Unit) {
                 shownHere += letter.letterId
                 onDispose {}
             }
+            val markSeen = { if (!letter.isSeen) CloudFriends.send("seen_item", "letter_id" to letter.letterId) }
             LetterCard(
                 letter, friends.friend(letter.from), Modifier.animateItem(),
+                isPlaying = letter.item.isSong && letter.item.youtubeId == playingId,
                 onOpen = {
-                    if (!letter.isSeen) CloudFriends.send("seen_item", "letter_id" to letter.letterId)
+                    markSeen()
                     host.playOrOpen(letter.item)
+                },
+                onPlayPause = {
+                    markSeen()
+                    host.playOrPause(letter.item)
                 },
                 onFriend = { host.go(com.ivor.ivormusic.cloud.FriendsRoutes.friend(letter.from)) },
                 onRemove = { runner.run("remove_item", "letter_id" to letter.letterId, key = letter.letterId) },
@@ -94,7 +102,9 @@ private fun LetterCard(
     letter: FriendsState.Received,
     from: FriendsState.Friend?,
     modifier: Modifier = Modifier,
+    isPlaying: Boolean,
     onOpen: () -> Unit,
+    onPlayPause: () -> Unit,
     onFriend: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -134,8 +144,9 @@ private fun LetterCard(
                     Text(kindLine(letter.item.kind, letter.item.artist), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
-                FilledIconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) {
-                    Icon(
+                FilledIconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
+                    if (isPlaying) Icon(Icons.Rounded.Pause, stringResource(R.string.cd_pause))
+                    else Icon(
                         if (letter.item.isSong) Icons.Rounded.PlayArrow else Icons.AutoMirrored.Rounded.OpenInNew,
                         stringResource(if (letter.item.isSong) R.string.friends_play_item else R.string.friends_open_item, letter.item.title),
                     )

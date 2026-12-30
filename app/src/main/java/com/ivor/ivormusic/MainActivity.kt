@@ -1546,6 +1546,24 @@ fun MusicApp(
                 }
             }
         },
+        playingId = kotlinx.coroutines.flow.combine(
+            playerViewModel.currentSong, playerViewModel.isPlaying,
+            videoPlayerViewModel.currentVideo, videoPlayerViewModel.isPlaying,
+        ) { song, isSongOn, video, isVideoOn ->
+            if (isSongOn) song?.id else if (isVideoOn) video?.videoId else null
+        },
+        toggle = { item ->
+            val hasSong = playerViewModel.currentSong.value?.id == item.youtubeId
+            val hasVideo = videoPlayerViewModel.currentVideo.value?.videoId == item.youtubeId
+            // A finished song doesn't start again on play alone, so it is played anew.
+            val isPartway = playerViewModel.progress.value < playerViewModel.duration.value - 1_000L
+            when {
+                hasSong && playerViewModel.isPlaying.value -> { playerViewModel.togglePlayPause(); true }
+                hasVideo && (item.kind == "video" || videoPlayerViewModel.isPlaying.value) -> { videoPlayerViewModel.togglePlayPause(); true }
+                hasSong && item.kind == "song" && isPartway -> { playerViewModel.togglePlayPause(); true }
+                else -> false
+            }
+        },
         open = { item ->
             com.ivor.ivormusic.ui.cloud.openSentPage(item, homeViewModel, { currentGoHome() }, { currentOpenChannel(it) })
         },
