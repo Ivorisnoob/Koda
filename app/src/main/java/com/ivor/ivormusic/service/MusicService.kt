@@ -433,6 +433,9 @@ class MusicService : MediaLibraryService() {
         const val CMD_SKIP_PREVIOUS = "com.ivor.ivormusic.SKIP_PREVIOUS"
         const val CMD_SKIP_TO_INDEX = "com.ivor.ivormusic.SKIP_TO_INDEX"
         const val CMD_RESTORE_PLAYBACK = "com.ivor.ivormusic.RESTORE_PLAYBACK"
+
+        /** Play the queue waiting in [QueueHandover]. */
+        const val CMD_PLAY_HANDED_QUEUE = "com.ivor.ivormusic.PLAY_HANDED_QUEUE"
         const val ARG_SKIP_INDEX = "skip_index"
 
         /**
@@ -1651,6 +1654,7 @@ class MusicService : MediaLibraryService() {
                     .add(SessionCommand(CMD_SKIP_PREVIOUS, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SKIP_TO_INDEX, Bundle.EMPTY))
                     .add(SessionCommand(CMD_RESTORE_PLAYBACK, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_PLAY_HANDED_QUEUE, Bundle.EMPTY))
                     .add(SessionCommand(CMD_ADOPT_HANDOFF_ORDER, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SET_PLAYBACK_SPEED, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SET_PLAYBACK_PITCH, Bundle.EMPTY))
@@ -1766,6 +1770,17 @@ class MusicService : MediaLibraryService() {
                 val order = args.getStringArrayList(ARG_HANDOFF_ORDER)
                 adoptingHandoff = shuffled
                 pendingRestoredOrder = if (shuffled) order?.toList() else null
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            CMD_PLAY_HANDED_QUEUE -> {
+                // Still one setMediaItems, so the queue is replaced in one
+                // step and everything listening for that sees what it always
+                // has; only the way the rows got here differs.
+                QueueHandover.take()?.let { rows ->
+                    session.player.setMediaItems(rows.items, rows.startIndex, rows.startPositionMs)
+                    session.player.prepare()
+                    if (rows.play) session.player.play()
+                }
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             CMD_RESTORE_PLAYBACK -> serviceScope.future {

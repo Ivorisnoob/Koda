@@ -30,6 +30,7 @@ import com.ivor.ivormusic.service.MusicService
 import com.ivor.ivormusic.service.EXTRA_QUEUE_ITEM_ID
 import com.ivor.ivormusic.service.queueItemId
 import com.ivor.ivormusic.service.toMusicQueueItem
+import com.ivor.ivormusic.service.QueueHandover
 import com.ivor.ivormusic.service.toPlaybackMediaItem
 import com.ivor.ivormusic.service.toQueueSong
 import kotlinx.coroutines.delay
@@ -80,6 +81,12 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
     )
 
     private var pendingPlayRequest: PendingPlayRequest? = null
+
+    /** A long queue being built for the service; see [handOverQueue]. */
+    private var queueHandover: kotlinx.coroutines.Job? = null
+
+    /** Whether that queue plays once it lands. A pause asked for meanwhile wins. */
+    private var handoverPlays = true
 
     /** A song MusicService could not play, and what it did about it. */
     data class PlaybackFailure(val title: String?, val outcome: Outcome) {
@@ -373,7 +380,9 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         )
         ctrl.shuffleModeEnabled = handed.shuffled
         ctrl.repeatMode = handed.repeatMode
-        playQueueItems(handed.items, handed.startIndex, handed.positionMs)
+        // Directly: the order just handed to the service is for the next queue
+        // edit it sees, and that has to be this queue.
+        playQueueItems(handed.items, handed.startIndex, handed.positionMs, direct = true)
         return true
     }
 
@@ -972,7 +981,12 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         )
     }
 
-    private fun playQueueItems(queue: List<MusicQueueItem>, startIndex: Int, startPositionMs: Long = 0L) {
+    private fun playQueueItems(
+        queue: List<MusicQueueItem>,
+        startIndex: Int,
+        startPositionMs: Long = 0L,
+        direct: Boolean = false,
+    ) {
         if (queue.isEmpty()) return
 
         val playbackQueue = queue
@@ -1003,12 +1017,20 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         updateCurrentSongLikedStatus()
         fetchLyrics(currentSong)
         
+        // The newest tap wins over a long queue still on its way.
+        queueHandover?.cancel()
         val player = controller
         if (player == null) {
             pendingPlayRequest = PendingPlayRequest(playbackQueue, safeStartIndex, startPositionMs)
             return
         }
         pendingPlayRequest = null
+        // A room edits the queue from the service as well, so there it keeps
+        // to the direct way.
+        if (!direct && playbackQueue.size >= LONG_QUEUE && !CloudRoom.isInRoom) {
+            handOverQueue(playbackQueue, currentItem.id, startPositionMs)
+            return
+        }
         player.let {
             // Replace the queue as one Media3 command. Building it through one
             // set followed by multiple adds exposes intermediate timelines to
@@ -1025,6 +1047,47 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         }
     }
     
+    /**
+     * Play a long queue without holding up the screen: its rows are built off
+     * the main thread and left for the service to collect ([QueueHandover]).
+     * Handed to the controller, a playlist of two thousand songs was built,
+     * packed and unpacked on the main thread before the player could open.
+     *
+     * The queue can be edited while its rows are being built. The edit is in
+     * [_currentQueue], so the rows are built again from there rather than the
+     * edit being lost under the queue it was made to.
+     */
+    private fun handOverQueue(queue: List<MusicQueueItem>, startItemId: String, startPositionMs: Long) {
+        handoverPlays = true
+        // Until it lands the controller still describes the song before.
+        _progress.value = startPositionMs
+        queueHandover = viewModelScope.launch {
+            var building = queue
+            var rows: List<MediaItem>
+            while (true) {
+                val source = building
+                rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    source.map(::createMediaItem)
+                }
+                building = _currentQueue.value
+                if (building === source) break
+            }
+            val player = controller ?: return@launch
+            QueueHandover.leave(
+                QueueHandover.Rows(
+                    items = rows,
+                    startIndex = building.indexOfFirst { it.id == startItemId }.coerceAtLeast(0),
+                    startPositionMs = startPositionMs,
+                    play = handoverPlays,
+                )
+            )
+            player.sendCustomCommand(
+                androidx.media3.session.SessionCommand(MusicService.CMD_PLAY_HANDED_QUEUE, android.os.Bundle.EMPTY),
+                android.os.Bundle.EMPTY,
+            )
+        }
+    }
+
     /**
      * In a friend's room, playing something is a request to the host, or a
      * reason to leave the room first (see [CloudRoom.takes]).
@@ -1501,6 +1564,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
             CloudRoom.pauseHere()
             return
         }
+        handoverPlays = false
         controller?.pause()
     }
 
@@ -2156,6 +2220,7 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         val inRoom = CloudRoom.isFollowing(video = false)
         if (inRoom) CloudRoom.putAway()
         pendingPlayRequest = null
+        queueHandover?.cancel()
 
         // A radio or auto-queue fetch still in flight would otherwise land
         // after the clear and put songs back into the emptied player: the
@@ -2214,6 +2279,9 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
         themePreferences.setCrossfadeDuration(durationMs)
     }
 }
+
+/** From this many songs a new queue is built off the main thread; a shorter one is quicker sent directly. */
+private const val LONG_QUEUE = 150
 
 /** How far back "Skip songs you just heard" looks: a day of plays. */
 private const val RECENTLY_HEARD_WINDOW_MS = 24L * 60 * 60 * 1000

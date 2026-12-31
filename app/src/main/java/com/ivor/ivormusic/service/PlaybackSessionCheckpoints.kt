@@ -1,5 +1,6 @@
 package com.ivor.ivormusic.service
 
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.ivor.ivormusic.data.MusicQueueItem
 import com.ivor.ivormusic.data.PlaybackSessionRepository
@@ -46,7 +47,8 @@ internal class PlaybackSessionCheckpoints(
         class Queue(
             override val seq: Long,
             val fingerprint: Long,
-            val queue: List<MusicQueueItem>,
+            /** The player's own rows, read into songs by the writer: a long queue is too much for the main thread. */
+            val rows: List<MediaItem>,
             val index: Int,
             val positionMs: Long,
             val order: IntArray?,
@@ -145,7 +147,9 @@ internal class PlaybackSessionCheckpoints(
             val repository = repository()
             when (write) {
                 is SessionWrite.Queue -> {
-                    repository.saveQueue(write.queue, write.index, write.positionMs, write.order)
+                    val queue = ArrayList<MusicQueueItem>(write.rows.size)
+                    for (row in write.rows) queue += row.toMusicQueueItem() ?: return
+                    repository.saveQueue(queue, write.index, write.positionMs, write.order)
                     writtenFingerprint = write.fingerprint
                 }
                 is SessionWrite.Position ->
@@ -203,11 +207,8 @@ internal class PlaybackSessionCheckpoints(
             return SessionWrite.Position(++seq, current.currentMediaItem?.queueItemId, index, positionMs)
         }
         val rowOf = HashMap<String, Int>(count).also { map -> timeline.forEachIndexed { at, key -> map[key] = at } }
-        val queue = ArrayList<MusicQueueItem>(count)
-        for (key in saved) {
-            queue += current.getMediaItemAt(rowOf.getValue(key)).toMusicQueueItem() ?: return null
-        }
-        return SessionWrite.Queue(++seq, fingerprint, queue, index, positionMs, order)
+        val rows = saved.map { key -> current.getMediaItemAt(rowOf.getValue(key)) }
+        return SessionWrite.Queue(++seq, fingerprint, rows, index, positionMs, order)
     }
 
     private companion object {
