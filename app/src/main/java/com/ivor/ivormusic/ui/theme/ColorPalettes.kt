@@ -98,9 +98,14 @@ private data class PaletteRoles(
 )
 
 /**
- * Preserve Black/White identity in their large container fills. HCT monochrome
- * generation alone would give both seeds the same roles. Accent ink stays
- * mode-adaptive; each container's on-color follows its fill, not the app mode.
+ * Black and White apart from each other by their large container fills, which
+ * HCT monochrome generation alone would give the same roles: Black's are the
+ * deeper greys, White's the paler ones.
+ *
+ * Every fill stays on the page's own side of light and dark, as it does in
+ * every coloured palette. Screens put `onSurface`, `onSurfaceVariant` and
+ * `primary` on containers as well as their paired ink; near-black fills on a
+ * light page, or white ones on a black page, made all of that unreadable.
  */
 private fun monochromeRoles(dark: Boolean, leanDark: Boolean): PaletteRoles {
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF141414)
@@ -108,12 +113,13 @@ private fun monochromeRoles(dark: Boolean, leanDark: Boolean): PaletteRoles {
     val containers = if (leanDark) {
         // Never pure black in dark mode - the app's own dark surfaces sit
         // near black too, and a container identical to its background is an
-        // invisible one.
+        // invisible one. Off AMOLED the pages are lighter still, and
+        // [withLivelySurfaces] lifts these over them.
         if (dark) listOf(Color(0xFF2B2B2B), Color(0xFF363636), Color(0xFF414141))
-        else listOf(Color(0xFF1E1E1E), Color(0xFF292929), Color(0xFF343434))
+        else listOf(Color(0xFFBABABA), Color(0xFFC0C0C0), Color(0xFFC6C6C6))
     } else {
-        if (dark) listOf(Color(0xFFE8E8E8), Color(0xFFD8D8D8), Color(0xFFC8C8C8))
-        else listOf(Color(0xFFECECEC), Color(0xFFE2E2E2), Color(0xFFD6D6D6))
+        if (dark) listOf(Color(0xFF474747), Color(0xFF4C4C4C), Color(0xFF525252))
+        else listOf(Color(0xFFCECECE), Color(0xFFD2D2D2), Color(0xFFD6D6D6))
     }
     val (primaryContainer, secondaryContainer, tertiaryContainer) = containers
     return PaletteRoles(
@@ -147,8 +153,12 @@ fun buildPaletteColorScheme(
     if (!monochrome) return scheme
 
     // Black and White retain their distinct container fills in every style.
-    val r = monochromeRoles(dark, leanDark = palette.id == "black")
-    return scheme.copy(
+    return scheme.withMonochromeRoles(dark, leanDark = palette.id == "black")
+}
+
+private fun ColorScheme.withMonochromeRoles(dark: Boolean, leanDark: Boolean): ColorScheme {
+    val r = monochromeRoles(dark, leanDark)
+    return copy(
         primary = r.primary, onPrimary = r.onPrimary,
         primaryContainer = r.primaryContainer, onPrimaryContainer = r.onPrimaryContainer,
         secondary = r.secondary, onSecondary = r.onSecondary,
@@ -158,6 +168,24 @@ fun buildPaletteColorScheme(
         surfaceTint = r.primary,
     )
 }
+
+/**
+ * A colourless scheme with its container fills turned the right way round.
+ *
+ * Material's monochrome scheme, which Android also makes from the wallpaper
+ * when its own style is monochrome, turns them inside out: near-black on a
+ * light page, pale on a dark one. Any scheme with colour, or already on the
+ * page's side, is returned as it is.
+ */
+internal fun ColorScheme.withContainersOnPageSide(dark: Boolean): ColorScheme =
+    if (hasInvertedContainers(dark)) {
+        val r = monochromeRoles(dark, leanDark = false)
+        copy(
+            primaryContainer = r.primaryContainer, onPrimaryContainer = r.onPrimaryContainer,
+            secondaryContainer = r.secondaryContainer, onSecondaryContainer = r.onSecondaryContainer,
+            tertiaryContainer = r.tertiaryContainer, onTertiaryContainer = r.onTertiaryContainer,
+        )
+    } else this
 
 /**
  * A legible ink color (near-black or white) to lay over a flat [background],

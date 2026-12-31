@@ -151,7 +151,8 @@ fun kodaColorScheme(
     // scheme; this base is only the fallback for Android 11 or unknown ids.
     val baseColorScheme = when {
         useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            (if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+                .withContainersOnPageSide(darkTheme)
         darkTheme -> DarkColorScheme
         else -> expressiveLightColorScheme()
     }

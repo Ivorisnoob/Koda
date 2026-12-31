@@ -1792,11 +1792,6 @@ private fun SearchHeroHeader(
                                 onClick = { launchVoiceSearch() },
                                 shape = MaterialShapes.Cookie4Sided.toShape(),
                                 color = primaryColor,
-                                // onPrimaryContainer, not primary: monochrome
-                                // palettes fix their containers per palette while
-                                // the ink follows the app mode, so primary can
-                                // coincide with its container (black on black,
-                                // white on light grey) and the icon vanishes.
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(40.dp)
                             ) {

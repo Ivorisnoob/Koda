@@ -99,7 +99,13 @@ internal fun buildSeedColorScheme(seed: Color, dark: Boolean, style: PaletteStyl
         tertiaryFixedDim = roles.tertiaryFixedDim().color(),
         onTertiaryFixed = roles.onTertiaryFixed().color(),
         onTertiaryFixedVariant = roles.onTertiaryFixedVariant().color(),
-    )
+    ).withContainersOnPageSide(dark)
+}
+
+/** A colourless scheme whose large fill is dark on a light page, or pale on a dark one. */
+internal fun ColorScheme.hasInvertedContainers(dark: Boolean): Boolean {
+    val fill = Hct.fromInt(primaryContainer.toArgb())
+    return fill.chroma < COLOURLESS && (fill.tone > 50.0) == dark
 }
 
 /** This colour at another [chroma] and [tone]. HCT gives up chroma the screen can't show and never the tone. */
@@ -142,11 +148,24 @@ private fun pageChroma(fill: Double, dark: Boolean): Double = if (dark) (fill * 
  * never harder to read than it was. In the light the fills go from tone 90 to
  * 87, because so near white there is no colour to be had; every ink on them stays
  * over 4.5 to 1 (`PaletteColorSchemeTest`). A palette without colour (Black,
- * White, Monochrome) is left exactly as it is, and AMOLED never comes here.
+ * White, Monochrome) keeps its greys, except that in the dark a fill is never
+ * deeper than tone 30: the cards here are at 24, and Black's fills, made for a
+ * black page, sank into them. AMOLED never comes here.
  */
 internal fun ColorScheme.withLivelySurfaces(dark: Boolean): ColorScheme {
     val fill = Hct.fromInt(primaryContainer.toArgb())
-    if (fill.chroma < COLOURLESS) return this
+    if (fill.chroma < COLOURLESS) {
+        if (!dark) return this
+        fun Color.overCards(): Color {
+            val now = Hct.fromInt(toArgb())
+            return if (now.tone >= 30.0) this else recoloured(now.hue, now.chroma, 30.0)
+        }
+        return copy(
+            primaryContainer = primaryContainer.overCards(),
+            secondaryContainer = secondaryContainer.overCards(),
+            tertiaryContainer = tertiaryContainer.overCards(),
+        )
+    }
     val own = Hct.fromInt(background.toArgb())
     // Next to grey a hue is noise; the palette's fill has a real one.
     val hue = if (own.chroma >= 4.0) own.hue else fill.hue

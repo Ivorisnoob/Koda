@@ -78,9 +78,37 @@ class PaletteColorSchemeTest {
                 scheme.tertiaryContainer to scheme.onTertiaryContainer,
             )) assertTrue("${palette.id}/$style dark=$dark container", contrast(fill, ink) >= 4.5)
             if (palette.id == "black" || palette.id == "white" || style == PaletteStyle.MONOCHROME) {
-                assertEquals(plain.primaryContainer, scheme.primaryContainer)
+                if (!dark) assertEquals(plain.primaryContainer, scheme.primaryContainer)
                 assertEquals(plain.surfaceContainer, scheme.background)
             }
+        }
+    }
+
+    /** Screens put the page's own inks on a container, not only its paired one. */
+    @Test fun colourlessContainersCarryThePagesInksAndStandOffIt() {
+        for (palette in APP_PALETTES) for (style in PaletteStyle.entries) for (dark in listOf(false, true)) {
+            if (palette.id != "black" && palette.id != "white" && style != PaletteStyle.MONOCHROME) continue
+            val plain = buildPaletteColorScheme(palette, dark, style)
+            assertFalse(plain.hasInvertedContainers(dark))
+            for (scheme in listOfNotNull(plain.withTintedPages(dark), if (dark) plain.toAmoled() else null)) {
+                for (fill in listOf(scheme.primaryContainer, scheme.secondaryContainer, scheme.tertiaryContainer)) {
+                    val name = "${palette.id}/$style dark=$dark"
+                    for (ink in listOf(scheme.onSurface, scheme.onSurfaceVariant, scheme.primary, scheme.tertiary)) {
+                        assertTrue("$name ink ${contrast(fill, ink)}", contrast(fill, ink) >= 4.5)
+                    }
+                    for (ground in listOf(scheme.background, scheme.surfaceContainer)) {
+                        assertTrue("$name ground ${contrast(fill, ground)}", contrast(fill, ground) >= 1.2)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun palettesWithColourKeepTheirContainersAsGenerated() {
+        for (palette in APP_PALETTES) for (style in PaletteStyle.entries) for (dark in listOf(false, true)) {
+            if (palette.id == "black" || palette.id == "white" || style == PaletteStyle.MONOCHROME) continue
+            val scheme = buildPaletteColorScheme(palette, dark, style)
+            assertSame(scheme, scheme.withContainersOnPageSide(dark))
         }
     }
 
