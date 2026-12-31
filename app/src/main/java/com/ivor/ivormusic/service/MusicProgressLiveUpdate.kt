@@ -69,6 +69,11 @@ class MusicProgressLiveUpdate(private val context: Context) {
         /** How far the countdown may drift before a post corrects it (seeks, speed). */
         private const val END_TIME_SLACK_MS = 2_000L
 
+        /** Take the chip down whoever posted it, a process that has since died included. */
+        fun cancel(context: Context) {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        }
+
         /**
          * Create the shared playback channel. Called unconditionally from
          * MusicService.onCreate - not from this class's init - because the

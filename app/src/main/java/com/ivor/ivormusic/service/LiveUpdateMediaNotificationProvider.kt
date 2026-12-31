@@ -6,10 +6,14 @@ import android.app.Notification
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
+import com.google.common.collect.ImmutableList
 import com.ivor.ivormusic.data.ThemePreferences
 
 /**
@@ -34,18 +38,50 @@ class LiveUpdateMediaNotificationProvider(
     // DefaultMediaNotificationProvider creates its own "Now playing" channel,
     // and the system notification settings screen lists two identical-looking
     // entries for one feature.
-    private val defaultProvider = DefaultMediaNotificationProvider.Builder(context)
-        .setChannelId(MusicProgressLiveUpdate.CHANNEL_ID)
-        .setChannelName(com.ivor.ivormusic.R.string.now_playing_channel_name)
-        .build()
+    private val defaultProvider = object : DefaultMediaNotificationProvider(
+        context,
+        NotificationIdProvider { NOTIFICATION_ID },
+        MusicProgressLiveUpdate.CHANNEL_ID,
+        com.ivor.ivormusic.R.string.now_playing_channel_name,
+    ) {
+        /** The one hook Media3 gives to its builder; the actions are its own. */
+        override fun addNotificationActions(
+            mediaSession: MediaSession,
+            mediaButtons: ImmutableList<CommandButton>,
+            builder: NotificationCompat.Builder,
+            actionFactory: MediaNotification.ActionFactory,
+        ): IntArray {
+            // Ten minutes into a pause the service leaves the foreground, and
+            // from then on a swipe from recents kills Koda with nothing told,
+            // so nothing of ours can take the notification down. The system
+            // does it instead. It never times out one that is in the
+            // foreground, so music that plays keeps its controls.
+            if (!mediaSession.player.isMeantToPlay()) builder.setTimeoutAfter(PAUSED_TIMEOUT_MS)
+            return super.addNotificationActions(mediaSession, mediaButtons, builder, actionFactory)
+        }
+    }
         // Media3's own is a plain note; this is the icon the system's media player shows.
         .apply { setSmallIcon(com.ivor.ivormusic.R.drawable.ic_playback_notification) }
     
     companion object {
         private const val TAG = "LiveUpdateMediaNotificationProvider"
 
+        /** Media3's own default, named so a leftover can be cancelled. Video uses another. */
+        private const val NOTIFICATION_ID = DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID
+
+        /**
+         * How long a paused notification stays. Long enough to come back from a
+         * call or a meal and press play. [judgement]
+         */
+        private const val PAUSED_TIMEOUT_MS = 60L * 60 * 1000
+
         /** What NotificationCompat.setRequestPromotedOngoing writes. */
         private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+
+        /** Take the media notification down whoever posted it, a process that has since died included. */
+        fun cancel(context: Context) {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        }
 
         /**
          * Remove the channel Media3 created for itself before we started
@@ -61,7 +97,7 @@ class LiveUpdateMediaNotificationProvider(
                 MusicProgressLiveUpdate.CHANNEL_ID
             ) return
             runCatching {
-                androidx.core.app.NotificationManagerCompat.from(context)
+                NotificationManagerCompat.from(context)
                     .deleteNotificationChannel(
                         DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
                     )
@@ -71,7 +107,7 @@ class LiveUpdateMediaNotificationProvider(
     
     override fun createNotification(
         mediaSession: MediaSession,
-        customLayout: com.google.common.collect.ImmutableList<androidx.media3.session.CommandButton>,
+        customLayout: ImmutableList<CommandButton>,
         actionFactory: MediaNotification.ActionFactory,
         onNotificationChangedCallback: MediaNotification.Provider.Callback
     ): MediaNotification {

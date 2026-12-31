@@ -63,6 +63,33 @@ class MediaNotificationGateTest {
     }
 
     @Test
+    fun aQueueRestoredPausedPostsNothing() {
+        // Koda opened: the last queue comes back, prepares, and nobody has pressed play.
+        val restored = playing.copy(playWhenReady = false, isPlaying = false, playbackState = 2)
+        assertFalse(gate.shouldPost(restored))
+        assertFalse(gate.shouldPost(restored.copy(playbackState = 3)))
+        assertFalse(gate.shouldPost(restored.copy(mediaId = "v2", queueItemId = "q2")))
+        assertTrue(gate.shouldPost(playing))
+    }
+
+    @Test
+    fun aPauseAfterPlayingStillPosts() {
+        gate.shouldPost(playing)
+        val paused = playing.copy(playWhenReady = false, isPlaying = false)
+        assertTrue(gate.shouldPost(paused))
+        assertTrue(gate.shouldPost(paused.copy(mediaId = "v2", queueItemId = "q2")))
+    }
+
+    @Test
+    fun aRequestForTheForegroundAlwaysPosts() {
+        // Android 12 asks for it before the player hears the play.
+        val restored = playing.copy(playWhenReady = false, isPlaying = false)
+        assertTrue(gate.shouldPost(restored, foreground = true))
+        assertTrue(gate.shouldPost(restored, foreground = true))
+        assertFalse(gate.shouldPost(restored))
+    }
+
+    @Test
     fun resetLetsTheSameStatePostAgain() {
         gate.shouldPost(playing)
         gate.reset()
