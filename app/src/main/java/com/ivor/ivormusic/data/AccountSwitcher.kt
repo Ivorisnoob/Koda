@@ -1,8 +1,11 @@
 package com.ivor.ivormusic.data
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
@@ -196,8 +199,25 @@ class AccountSwitcher(context: Context) {
      * account does not throw away device-local work that never needed one.
      */
     fun signOut(profileId: String) {
-        profileManager.replaceWithFreshLocal(profileId)
-        if (profileManager.activeProfileId.value == profileId) invalidateForProfileChange()
+        disconnect(profileId, keepName = false)
+    }
+
+    /**
+     * Take the Google account off [profileId] so it can use Koda Cloud: a
+     * profile has one or the other ([AccountChoice]). It stays the same
+     * profile, with its name and everything kept on the device, whatever else
+     * is in the roster. What only the account held goes with it.
+     */
+    fun giveUpGoogle(profileId: String) {
+        if (profileManager.get(profileId)?.isLocal != false) return
+        disconnect(profileId, keepName = true)
+    }
+
+    private fun disconnect(profileId: String, keepName: Boolean) {
+        profileManager.replaceWithFreshLocal(profileId, keepName)
+        if (profileManager.activeProfileId.value != profileId) return
+        invalidateForProfileChange()
+        announceSignedOutInPlace()
     }
 
     /** Remove a profile. Returns false when it is the only one left. */
@@ -214,6 +234,19 @@ class AccountSwitcher(context: Context) {
 
     companion object {
         private val sharedSwitching = MutableStateFlow(false)
+
+        private val sharedSignedOut = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+        /**
+         * The active profile lost its Google account and is still the active
+         * profile, so [activeProfileId] says nothing. Whatever resets itself
+         * on a switch resets itself on this too.
+         */
+        val signedOutInPlace: SharedFlow<Unit> = sharedSignedOut.asSharedFlow()
+
+        internal fun announceSignedOutInPlace() {
+            sharedSignedOut.tryEmit(Unit)
+        }
 
         /**
          * Re-point everything process-wide at the profile now stored as

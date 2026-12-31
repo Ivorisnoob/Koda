@@ -57,6 +57,8 @@ class IvorMusicApplication : Application(), SingletonImageLoader.Factory {
         com.ivor.ivormusic.cloud.CloudLive.start(this)
         // Friends, on a server and with a client that have them; nothing otherwise.
         com.ivor.ivormusic.cloud.CloudFriends.start(this)
+        // The Koda profile's face and name as the card friends see.
+        com.ivor.ivormusic.cloud.CloudCard.start(this)
         // Videos kept for a quick replay when Koda was last closed.
         com.ivor.ivormusic.data.CacheManager.tidyAtStart(this)
         // A new proxy is a new address to YouTube: stream addresses resolved

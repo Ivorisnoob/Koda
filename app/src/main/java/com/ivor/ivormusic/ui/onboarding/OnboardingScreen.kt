@@ -1,17 +1,4 @@
 package com.ivor.ivormusic.ui.onboarding
-import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.animation.animateColorAsState
-import androidx.activity.compose.BackHandler
-import androidx.compose.ui.res.stringResource
-import com.ivor.ivormusic.R
 
 import android.Manifest
 import android.content.Intent
@@ -19,1151 +6,472 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.ToggleOn
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.RoundedPolygon
-import androidx.graphics.shapes.toPath
-import com.ivor.ivormusic.data.PlayerStyle
-import com.ivor.ivormusic.ui.components.rememberPermissionState
-import com.ivor.ivormusic.ui.home.HomeStylePicker
-import com.ivor.ivormusic.ui.player.PlayerStylePicker
+import androidx.compose.ui.unit.em
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ivor.ivormusic.R
+import com.ivor.ivormusic.cloud.KodaCloud
+import com.ivor.ivormusic.data.KodaAvatar
+import com.ivor.ivormusic.data.KodaAvatarColors
+import com.ivor.ivormusic.data.KodaProfileCard
+import com.ivor.ivormusic.data.KodaProfileStore
+import com.ivor.ivormusic.data.Profile
+import com.ivor.ivormusic.data.ProfileManager
 import com.ivor.ivormusic.data.SessionManager
 import com.ivor.ivormusic.ui.auth.YouTubeAuthDialog
-import com.ivor.ivormusic.ui.theme.ThemeMode
-import kotlin.math.absoluteValue
-import kotlinx.coroutines.launch
+import com.ivor.ivormusic.ui.components.PermissionState
+import com.ivor.ivormusic.ui.components.rememberPermissionState
+import com.ivor.ivormusic.ui.profile.ProfileAvatar
+import com.ivor.ivormusic.ui.profile.hasKodaFace
+import com.ivor.ivormusic.ui.settings.CloudSetupLayer
+import com.ivor.ivormusic.ui.settings.rememberCloudSetup
+import com.ivor.ivormusic.ui.theme.SeededTheme
+import com.ivor.ivormusic.util.rememberKodaHaptics
+import kotlinx.coroutines.delay
 
-private const val ONBOARDING_PAGE_COUNT = 7
+/** The steps of the setup, in order. HELLO and HEY are the two big moments, with nothing to decide. */
+private enum class Step { HELLO, YOU, CLOUD, WANT, LOOK, PLAYER, SOUND, HEY }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Koda's welcome. The listener makes a face, and the pages are the colour of that face until they
+ * pick a palette of their own on LOOK. A page asks one thing, and a row is there only when an
+ * earlier answer makes it matter. How it should look: `m3-expressive` in Harsh's notes.
+ */
 @Composable
-fun OnboardingScreen(
-    currentThemeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    loadLocalSongs: Boolean,
-    onLoadLocalSongsToggle: (Boolean) -> Unit,
-    ambientBackground: Boolean,
-    onAmbientBackgroundToggle: (Boolean) -> Unit,
-    videoMode: Boolean,
-    onVideoModeToggle: (Boolean) -> Unit,
-    homeModeToggleEnabled: Boolean = true,
-    onHomeModeToggleEnabledChange: (Boolean) -> Unit = {},
-    shortsEnabled: Boolean = false,
-    onShortsEnabledToggle: (Boolean) -> Unit = {},
-    spotlightHome: Boolean = false,
-    onSpotlightHomeChange: (Boolean) -> Unit = {},
-    playerStyle: PlayerStyle,
-    onPlayerStyleChange: (PlayerStyle) -> Unit,
-    crossfadeEnabled: Boolean,
-    onCrossfadeEnabledToggle: (Boolean) -> Unit,
-    manualScanEnabled: Boolean,
-    onManualScanEnabledToggle: (Boolean) -> Unit,
-    onFinish: () -> Unit
-) {
+fun OnboardingScreen(settings: OnboardingSettings, onFinish: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { ONBOARDING_PAGE_COUNT })
-    val sessionManager = remember { SessionManager(context) }
-    var isLoggedIn by remember { mutableStateOf(sessionManager.isLoggedIn()) }
-    var showAuthDialog by remember { mutableStateOf(false) }
+    // Signing in to Google can make another profile, so the active one is followed.
+    val profileManager = remember { ProfileManager(context) }
+    val profiles by profileManager.profiles.collectAsStateWithLifecycle()
+    val activeProfileId by profileManager.activeProfileId.collectAsStateWithLifecycle()
+    val profile = profiles.firstOrNull { it.id == activeProfileId } ?: profileManager.active()
+    val store = remember { KodaProfileStore(context) }
+    val cards by store.cards.collectAsStateWithLifecycle()
+    val card = cards[profile.id] ?: KodaProfileCard()
+    val cloud by KodaCloud.state.collectAsStateWithLifecycle()
 
-    val storagePermissionState = rememberPermissionState(
-        permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
+    // A Google profile has its name and picture from Google, and a build without Koda Cloud has nothing to offer there.
+    val steps = remember(profile.isLocal, cloud.isAvailable) {
+        Step.entries.filter { (it != Step.YOU || profile.isLocal) && (it != Step.CLOUD || cloud.isAvailable) }
+    }
+    var step by rememberSaveable { mutableStateOf(Step.HELLO) }
+    // By order and not by position: the step being shown can itself drop out of the list.
+    val previous = steps.lastOrNull { it < step }
+    val next = steps.firstOrNull { it > step }
+
+    val sessionManager = remember { SessionManager(context) }
+    var signIns by remember { mutableIntStateOf(0) }
+    val isLoggedIn = remember(profile.id, profile.isLocal, signIns) { sessionManager.isLoggedIn() }
+    val cloudSetup = rememberCloudSetup()
+    var showAuthDialog by remember { mutableStateOf(false) }
+    val songAccess = rememberPermissionState(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+    )
+    val notifyAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
+    } else null
+    // Read here: the state object stays the same one, so a page holding only that would not redraw.
+    val canReadSongs = songAccess.isGranted
+    val canNotify = notifyAccess?.isGranted ?: true
+    val askForSongs = rememberAsk(songAccess)
+    val askToNotify = notifyAccess?.let { rememberAsk(it) } ?: {}
+    // The deep scan reads folders itself, which Android 11 and up ask for on a page of their own.
+    val withScanAccess = settings.copy(onDeepScan = { on ->
+        if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+            )
+        }
+        settings.onDeepScan(on)
+    })
+
+    if (showAuthDialog) YouTubeAuthDialog(
+        onDismiss = { showAuthDialog = false },
+        onAuthSuccess = {
+            signIns++
+            showAuthDialog = false
         }
     )
-    val notificationPermissionState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
-    } else {
-        null
-    }
-
-    if (showAuthDialog) {
-        YouTubeAuthDialog(
-            onDismiss = { showAuthDialog = false },
-            onAuthSuccess = {
-                isLoggedIn = true
-                showAuthDialog = false
-            }
-        )
-    }
-
-    val isLastPage = pagerState.currentPage == ONBOARDING_PAGE_COUNT - 1
-    fun goTo(page: Int) {
-        scope.launch { pagerState.animateScrollToPage(page) }
-    }
+    CloudSetupLayer(cloudSetup)
 
     // Back is the previous step; from the first one it leaves, as it always did.
-    BackHandler(enabled = pagerState.currentPage > 0) { goTo(pagerState.currentPage - 1) }
+    BackHandler(enabled = previous != null) { previous?.let { step = it } }
 
-    val pages: @Composable (Modifier) -> Unit = { pagerModifier ->
-        HorizontalPager(
-            state = pagerState,
-            modifier = pagerModifier,
-            pageSpacing = 24.dp,
-            beyondViewportPageCount = 1,
-            verticalAlignment = Alignment.Top
-        ) { page ->
-            val pageOffset =
-                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    val fraction = 1f - pageOffset.absoluteValue.coerceIn(0f, 1f)
-                    alpha = 0.3f + 0.7f * fraction
-                    val scale = 0.94f + 0.06f * fraction
-                    scaleX = scale
-                    scaleY = scale
-                }
-            ) {
-                when (page) {
-                    0 -> WelcomePage()
-                    1 -> LibraryPage(
-                        loadLocalSongs = loadLocalSongs,
-                        onLoadLocalSongsToggle = onLoadLocalSongsToggle,
-                        storagePermissionGranted = storagePermissionState.isGranted,
-                        onRequestStoragePermission = { storagePermissionState.launchPermissionRequest() }
-                    )
-                    2 -> YouTubePage(
-                        isLoggedIn = isLoggedIn,
-                        onConnectYouTube = { showAuthDialog = true }
-                    )
-                    3 -> VideoModePage(
-                        videoMode = videoMode,
-                        shortsEnabled = shortsEnabled,
-                        onShortsEnabledToggle = onShortsEnabledToggle,
-                        onVideoModeToggle = onVideoModeToggle,
-                        homeModeToggleEnabled = homeModeToggleEnabled,
-                        onHomeModeToggleEnabledChange = onHomeModeToggleEnabledChange
-                    )
-                    4 -> LookAndFeelPage(
-                        currentThemeMode = currentThemeMode,
-                        onThemeModeChange = onThemeModeChange,
-                        ambientBackground = ambientBackground,
-                        onAmbientBackgroundToggle = onAmbientBackgroundToggle,
-                        spotlightHome = spotlightHome,
-                        onSpotlightHomeChange = onSpotlightHomeChange,
-                        playerStyle = playerStyle,
-                        onPlayerStyleChange = onPlayerStyleChange
-                    )
-                    5 -> FinalTouchesPage(
-                        crossfadeEnabled = crossfadeEnabled,
-                        onCrossfadeEnabledToggle = onCrossfadeEnabledToggle,
-                        notificationPermissionGranted = notificationPermissionState?.isGranted ?: true,
-                        onRequestNotificationPermission = { notificationPermissionState?.launchPermissionRequest() },
-                        manualScanEnabled = manualScanEnabled,
-                        onManualScanEnabledToggle = { enabled ->
-                            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                                    data = Uri.parse("package:${context.packageName}")
+    val face = card.avatar ?: KodaAvatar.forSeed(profile.id)
+    val seed = if (step < Step.LOOK && hasKodaFace(profile, card)) {
+        Color(KodaAvatarColors[Math.floorMod(face.color, KodaAvatarColors.size)].blush)
+    } else null
+
+    SeededTheme(seed, settings.palette) {
+        val motion = MaterialTheme.motionScheme
+        val scheme = MaterialTheme.colorScheme
+        val tone = scheme.tone(second = step.ordinal % 2 == 1)
+        val page by animateColorAsState(tone.page, motion.defaultEffectsSpec(), label = "page")
+        CompositionLocalProvider(LocalTone provides tone, LocalContentColor provides tone.onPage) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(page)) {
+                // Measured outside the insets, so the keyboard doesn't change the layout under a finger.
+                val room = Room(width = maxWidth, height = maxHeight)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp, bottom = 16.dp)
+                ) {
+                    TopBar(at = steps.count { it <= step }, count = steps.size - 1, showing = step != Step.HEY, onSkip = onFinish)
+                    val slide = motion.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                    val fade = motion.defaultEffectsSpec<Float>()
+                    AnimatedContent(
+                        step, label = "step",
+                        transitionSpec = {
+                            val way = if (targetState > initialState) 1 else -1
+                            (slideInHorizontally(slide) { it / 3 * way } + fadeIn(fade)) togetherWith
+                                (slideOutHorizontally(slide) { -it / 3 * way } + fadeOut(fade))
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) { shown ->
+                        // Its own colours, so the page on its way out keeps them.
+                        val own = scheme.tone(second = shown.ordinal % 2 == 1)
+                        CompositionLocalProvider(LocalTone provides own, LocalContentColor provides own.onPage) {
+                            when (shown) {
+                                Step.HELLO -> Moment(
+                                    room, stringResource(R.string.ob_hello), stringResource(R.string.ob_hello_line)
+                                ) { size -> Cast(MaterialShapes.Cookie9Sided, size) { cast, _ -> AppMark(cast * 0.36f) } }
+
+                                Step.YOU -> Page(
+                                    room, stringResource(R.string.ob_you_title), null,
+                                    hero = { YouHero(profile, card, it) }
+                                ) { YouPage(profile, card, store, profileManager) }
+
+                                Step.CLOUD -> Page(
+                                    room, stringResource(R.string.ob_cloud_title),
+                                    stringResource(if (cloud.hasAccount) R.string.ob_hint_friends_see else R.string.ob_cloud_line),
+                                    hero = { CloudHero(profile, card, cloud.hasAccount, it) }
+                                ) { CloudPage(isLoggedIn, cloudSetup) { showAuthDialog = true } }
+
+                                Step.WANT -> Page(room, stringResource(R.string.ob_want_title), null) {
+                                    WantPage(withScanAccess, canReadSongs, askForSongs)
                                 }
-                                context.startActivity(intent)
+
+                                Step.LOOK -> Page(room, stringResource(R.string.ob_look_title), null) { LookPage(settings) }
+
+                                Step.PLAYER -> Page(
+                                    room, stringResource(R.string.ob_player_title), stringResource(R.string.ob_player_line), wide = true
+                                ) {
+                                    val spare = room.height - if (room.beside) 260.dp else 440.dp
+                                    PlayerCarousel(settings.playerStyle, spare.coerceIn(200.dp, 460.dp), settings.onPlayerStyle)
+                                }
+
+                                Step.SOUND -> Page(room, stringResource(R.string.ob_sound_title), null) {
+                                    SoundPage(settings, cloud.hasAccount, canNotify, askToNotify)
+                                }
+
+                                Step.HEY -> Hey(room, profile, card, onFinish)
                             }
-                            onManualScanEnabledToggle(enabled)
                         }
-                    )
-                    else -> AppTimeLimitPage()
-                }
-            }
-        }
-    }
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) {
-        // A tablet, or a phone on its side: the shape stands beside the page
-        // instead of taking the height the page needs.
-        val beside = maxWidth >= 700.dp
-        val short = maxHeight < 640.dp
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp)
-                .padding(top = 8.dp, bottom = 16.dp)
-        ) {
-            OnboardingTopBar(
-                pagerState = pagerState,
-                showSkip = !isLastPage,
-                onBack = { goTo(pagerState.currentPage - 1) },
-                onSkip = onFinish
-            )
-            if (beside) {
-                Row(
-                    modifier = Modifier.weight(1f).padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp)
-                ) {
-                    Box(Modifier.weight(0.38f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        OnboardingHero(pagerState, firstSize = 200.dp, size = 200.dp)
                     }
-                    pages(Modifier.weight(0.62f).fillMaxHeight())
-                }
-            } else {
-                Spacer(Modifier.height(if (short) 8.dp else 20.dp))
-                OnboardingHero(
-                    pagerState = pagerState,
-                    firstSize = if (short) 96.dp else 168.dp,
-                    size = if (short) 64.dp else 96.dp
-                )
-                Spacer(Modifier.height(if (short) 12.dp else 20.dp))
-                pages(Modifier.weight(1f).fillMaxWidth())
-            }
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = { if (isLastPage) onFinish() else goTo(pagerState.currentPage + 1) },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .height(60.dp)
-            ) {
-                Text(
-                    text = if (isLastPage) stringResource(R.string.ob_start_listening) else stringResource(R.string.ob_continue),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = if (isLastPage) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = null
-                )
-            }
-        }
-    }
-}
-
-/** Back, how far along you are, and the way out. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun OnboardingTopBar(
-    pagerState: PagerState,
-    showSkip: Boolean,
-    onBack: () -> Unit,
-    onSkip: () -> Unit
-) {
-    val step = stringResource(R.string.ob_step, pagerState.currentPage + 1, ONBOARDING_PAGE_COUNT)
-    Row(
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        AnimatedVisibility(visible = pagerState.currentPage > 0) {
-            FilledTonalIconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-            }
-        }
-        Row(
-            modifier = Modifier.weight(1f).semantics { contentDescription = step },
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            repeat(ONBOARDING_PAGE_COUNT) { index ->
-                val current = index == pagerState.currentPage
-                val weight by animateFloatAsState(
-                    targetValue = if (current) 2.4f else 1f,
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                    label = "stepWidth"
-                )
-                val color by animateColorAsState(
-                    targetValue = if (index <= pagerState.currentPage) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                    label = "stepColor"
-                )
-                // The spring overshoots, and a weight may not reach zero.
-                Box(
-                    Modifier
-                        .weight(weight.coerceAtLeast(0.5f))
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(color)
-                )
-            }
-        }
-        AnimatedVisibility(visible = showSkip) {
-            TextButton(onClick = onSkip) { Text(stringResource(R.string.ob_skip)) }
-        }
-    }
-}
-
-/** What stands for each page: the shape and the icon it settles into. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val PAGE_MARKS: List<Pair<RoundedPolygon, ImageVector>> = listOf(
-    MaterialShapes.Cookie9Sided to Icons.Rounded.MusicNote,
-    MaterialShapes.Circle to Icons.Rounded.Folder,
-    MaterialShapes.Flower to Icons.Rounded.CloudSync,
-    MaterialShapes.Arch to Icons.Rounded.Videocam,
-    MaterialShapes.Diamond to Icons.Rounded.Palette,
-    MaterialShapes.Pill to Icons.Rounded.Tune,
-    MaterialShapes.SoftBurst to Icons.Rounded.Bedtime,
-)
-
-/**
- * One shape for the whole setup, morphing from each page's into the next under
- * the finger. It moves only when the pages do, so nothing animates while
- * someone is reading. [firstSize] is its size on the welcome page.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun OnboardingHero(pagerState: PagerState, firstSize: Dp, size: Dp) {
-    val position = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-        .coerceIn(0f, PAGE_MARKS.lastIndex.toFloat())
-    val from = position.toInt().coerceAtMost(PAGE_MARKS.lastIndex - 1)
-    val fraction = position - from
-    val morph = remember(from) { Morph(PAGE_MARKS[from].first, PAGE_MARKS[from + 1].first) }
-    val shown = lerp(firstSize, size, position.coerceIn(0f, 1f))
-    Box(modifier = Modifier.size(shown), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clip(MorphShape(morph, fraction))
-                .background(MaterialTheme.colorScheme.primaryContainer)
-        )
-        Icon(
-            imageVector = PAGE_MARKS[if (fraction < 0.5f) from else from + 1].second,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier
-                .size(shown * 0.4f)
-                // Gone at the half way point, where one icon becomes the next.
-                .graphicsLayer { alpha = (fraction - 0.5f).absoluteValue * 2f }
-        )
-    }
-}
-
-// ---------------- Pages ----------------
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun WelcomePage() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = stringResource(R.string.ob_welcome_title),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.ob_welcome_body),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                FeatureRow(
-                    icon = Icons.Rounded.CloudSync,
-                    shape = MaterialShapes.Flower,
-                    title = stringResource(R.string.ob_feat_stream_title),
-                    subtitle = stringResource(R.string.ob_feat_stream_sub)
-                )
-                FeatureRow(
-                    icon = Icons.Rounded.Folder,
-                    shape = MaterialShapes.Circle,
-                    title = stringResource(R.string.ob_feat_local_title),
-                    subtitle = stringResource(R.string.ob_feat_local_sub)
-                )
-                FeatureRow(
-                    icon = Icons.Rounded.Palette,
-                    shape = MaterialShapes.SoftBurst,
-                    title = stringResource(R.string.ob_feat_custom_title),
-                    subtitle = stringResource(R.string.ob_feat_custom_sub)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibraryPage(
-    loadLocalSongs: Boolean,
-    onLoadLocalSongsToggle: (Boolean) -> Unit,
-    storagePermissionGranted: Boolean,
-    onRequestStoragePermission: () -> Unit
-) {
-    OnboardingPageScaffold(
-        title = stringResource(R.string.ob_page_your_music),
-        body = stringResource(R.string.ob_page_your_music_body)
-    ) {
-        SettingSwitchRow(
-            icon = Icons.Rounded.Folder,
-            title = stringResource(R.string.ob_scan_device_audio),
-            subtitle = stringResource(R.string.ob_scan_device_audio_sub),
-            checked = loadLocalSongs,
-            onCheckedChange = onLoadLocalSongsToggle
-        )
-
-        AnimatedVisibility(visible = loadLocalSongs) {
-            PermissionRow(
-                icon = Icons.Rounded.Album,
-                title = stringResource(R.string.ob_music_access),
-                subtitle = if (storagePermissionGranted) {
-                    stringResource(R.string.ob_audio_access_allowed)
-                } else {
-                    stringResource(R.string.ob_audio_access_needed)
-                },
-                granted = storagePermissionGranted,
-                actionLabel = stringResource(R.string.ob_allow),
-                onAction = onRequestStoragePermission
-            )
-        }
-
-        HintText(stringResource(R.string.ob_hint_only_audio))
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun YouTubePage(
-    isLoggedIn: Boolean,
-    onConnectYouTube: () -> Unit
-) {
-    OnboardingPageScaffold(
-        title = stringResource(R.string.settings_section_youtube_music),
-        body = stringResource(R.string.ob_page_ytmusic_body)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (isLoggedIn) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.secondaryContainer
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isLoggedIn) Icons.Rounded.Check else Icons.Rounded.CloudSync,
-                            contentDescription = null,
-                            tint = if (isLoggedIn) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = if (isLoggedIn) stringResource(R.string.ob_account_connected) else stringResource(R.string.ob_not_connected),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = if (isLoggedIn) {
-                                stringResource(R.string.ob_recs_ready)
-                            } else {
-                                stringResource(R.string.ob_optional_sign_in_later)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                if (!isLoggedIn) {
-                    Button(
-                        onClick = onConnectYouTube,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                    ) {
-                        Text(stringResource(R.string.sp_connect_youtube_music))
-                    }
-                }
-            }
-        }
-
-        HintText(stringResource(R.string.ob_hint_session_secure))
-    }
-}
-
-@Composable
-private fun VideoModePage(
-    videoMode: Boolean,
-    onVideoModeToggle: (Boolean) -> Unit,
-    homeModeToggleEnabled: Boolean,
-    onHomeModeToggleEnabledChange: (Boolean) -> Unit,
-    shortsEnabled: Boolean,
-    onShortsEnabledToggle: (Boolean) -> Unit
-) {
-    OnboardingPageScaffold(
-        title = stringResource(R.string.ob_page_video_mode),
-        body = stringResource(R.string.ob_page_video_mode_body)
-    ) {
-        SettingSwitchRow(
-            icon = Icons.Rounded.Videocam,
-            title = stringResource(R.string.ob_enable_video_mode),
-            subtitle = stringResource(R.string.ob_enable_video_mode_sub),
-            checked = videoMode,
-            onCheckedChange = onVideoModeToggle
-        )
-
-        SettingSwitchRow(
-            icon = Icons.Rounded.ToggleOn,
-            title = stringResource(R.string.ob_home_switch),
-            subtitle = stringResource(R.string.ob_home_switch_sub),
-            checked = homeModeToggleEnabled,
-            onCheckedChange = onHomeModeToggleEnabledChange
-        )
-
-        SettingSwitchRow(
-            icon = Icons.Rounded.Bolt,
-            title = stringResource(R.string.sp_shorts),
-            subtitle = stringResource(R.string.ob_shorts_sub),
-            checked = shortsEnabled,
-            onCheckedChange = onShortsEnabledToggle
-        )
-
-        ShortsWarningCard()
-
-        HintText(stringResource(R.string.ob_off_hint))
-    }
-}
-
-/**
- * Deliberate friction before enabling the Shorts swipe player: endless
- * short-form feeds are engineered to be compulsive, so Koda ships it off and
- * warns before the user opts in.
- */
-@Composable
-private fun ShortsWarningCard() {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.WarningAmber,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = stringResource(R.string.ob_shorts_warning),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun LookAndFeelPage(
-    currentThemeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    ambientBackground: Boolean,
-    onAmbientBackgroundToggle: (Boolean) -> Unit,
-    spotlightHome: Boolean,
-    onSpotlightHomeChange: (Boolean) -> Unit,
-    playerStyle: PlayerStyle,
-    onPlayerStyleChange: (PlayerStyle) -> Unit
-) {
-    OnboardingPageScaffold(
-        title = stringResource(R.string.ob_page_look_and_feel),
-        body = stringResource(R.string.ob_look_and_feel_body)
-    ) {
-        val systemLabel = stringResource(R.string.theme_system)
-        val darkLabel = stringResource(R.string.theme_dark)
-        val lightLabel = stringResource(R.string.theme_light)
-        ChoiceCard(title = stringResource(R.string.sp_theme)) {
-            ConnectedChoiceGroup(
-                options = listOf(
-                    ThemeMode.SYSTEM to systemLabel,
-                    ThemeMode.DARK to darkLabel,
-                    ThemeMode.LIGHT to lightLabel
-                ),
-                selected = currentThemeMode,
-                onSelect = onThemeModeChange
-            )
-        }
-
-        SettingSwitchRow(
-            icon = Icons.Rounded.Wallpaper,
-            title = stringResource(R.string.ob_ambient_artwork),
-            subtitle = stringResource(R.string.ob_ambient_artwork_sub),
-            checked = ambientBackground,
-            onCheckedChange = onAmbientBackgroundToggle
-        )
-
-        ChoiceCard(title = stringResource(R.string.ob_home_screen_card)) {
-            Text(
-                text = stringResource(R.string.ob_home_screen_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            HomeStylePicker(
-                spotlightHome = spotlightHome,
-                onSpotlightHomeChange = onSpotlightHomeChange
-            )
-        }
-
-        ChoiceCard(title = stringResource(R.string.ob_player_style_card)) {
-            Text(
-                text = stringResource(R.string.ob_player_style_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            PlayerStylePicker(
-                currentStyle = playerStyle,
-                onStyleSelected = onPlayerStyleChange
-            )
-        }
-    }
-}
-
-@Composable
-private fun FinalTouchesPage(
-    crossfadeEnabled: Boolean,
-    onCrossfadeEnabledToggle: (Boolean) -> Unit,
-    notificationPermissionGranted: Boolean,
-    onRequestNotificationPermission: () -> Unit,
-    manualScanEnabled: Boolean,
-    onManualScanEnabledToggle: (Boolean) -> Unit
-) {
-    OnboardingPageScaffold(
-        title = stringResource(R.string.ob_page_final_touches),
-        body = stringResource(R.string.ob_page_final_touches_body)
-    ) {
-        SettingSwitchRow(
-            icon = Icons.Rounded.GraphicEq,
-            title = stringResource(R.string.ob_crossfade),
-            subtitle = stringResource(R.string.ob_crossfade_sub),
-            checked = crossfadeEnabled,
-            onCheckedChange = onCrossfadeEnabledToggle
-        )
-
-        PermissionRow(
-            icon = Icons.Rounded.NotificationsActive,
-            title = stringResource(R.string.ob_playback_notifications),
-            subtitle = if (notificationPermissionGranted) {
-                stringResource(R.string.ob_notif_ready)
-            } else {
-                stringResource(R.string.ob_notif_enable)
-            },
-            granted = notificationPermissionGranted,
-            actionLabel = stringResource(R.string.ob_enable),
-            onAction = onRequestNotificationPermission
-        )
-
-        SettingSwitchRow(
-            icon = Icons.Rounded.PhoneAndroid,
-            title = stringResource(R.string.ob_high_compat_scan),
-            subtitle = stringResource(R.string.ob_high_compat_scan_sub),
-            checked = manualScanEnabled,
-            onCheckedChange = onManualScanEnabledToggle
-        )
-    }
-}
-
-/**
- * The last onboarding page: the optional daily time limit. Off by default;
- * enabling it here applies one budget to every weekday, and the per-day
- * editor lives in Settings > Advanced for anyone who wants finer control.
- *
- * Owns its [ThemePreferences] directly, like this screen already does for
- * SessionManager - nothing else needs to react to the choice while the page
- * is up.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AppTimeLimitPage() {
-    val context = LocalContext.current
-    val prefs = remember { com.ivor.ivormusic.data.ThemePreferences(context) }
-    var enabled by remember { mutableStateOf(prefs.isTimeLimitEnabled()) }
-    var dailyMinutes by remember {
-        val budgets =
-            com.ivor.ivormusic.data.AppTimeLimit.parseBudgets(prefs.getTimeLimitBudgets())
-        val uniform = budgets.values.distinct().singleOrNull()
-        mutableStateOf(uniform ?: com.ivor.ivormusic.data.AppTimeLimit.DEFAULT_DAILY_MINUTES)
-    }
-
-    fun applyPreset(minutes: Int) {
-        dailyMinutes = minutes
-        prefs.setAllTimeLimitBudgets(minutes)
-        if (!enabled) {
-            enabled = true
-            prefs.setTimeLimitEnabled(true)
-        }
-    }
-
-    OnboardingPageScaffold(
-        title = stringResource(R.string.ob_page_daily_limit),
-        body = stringResource(R.string.ob_page_daily_limit_body)
-    ) {
-        SettingSwitchRow(
-            icon = Icons.Rounded.Bedtime,
-            title = stringResource(R.string.ob_limit_my_listening),
-            subtitle = stringResource(R.string.ob_limit_my_listening_sub),
-            checked = enabled,
-            onCheckedChange = { on ->
-                enabled = on
-                prefs.setTimeLimitEnabled(on)
-                if (on) prefs.setAllTimeLimitBudgets(dailyMinutes)
-            }
-        )
-
-        AnimatedVisibility(visible = enabled) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = stringResource(R.string.ob_every_day),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(60, 120, 180, 300, 480).forEach { minutes ->
-                        FilterChip(
-                            selected = dailyMinutes == minutes,
-                            onClick = { applyPreset(minutes) },
-                            label = {
-                                Text(
-                                    com.ivor.ivormusic.data.AppTimeLimit.formatBudget(minutes)
-                                )
+                    if (step != Step.HEY) BottomButtons(
+                        big = step == Step.HELLO && !room.short,
+                        short = room.short,
+                        label = stringResource(
+                            when {
+                                step == Step.HELLO -> R.string.ob_lets_go
+                                step == Step.CLOUD && !cloud.hasAccount && !isLoggedIn -> R.string.ob_not_now
+                                step == Step.SOUND -> R.string.ob_done
+                                else -> R.string.ob_continue
                             }
-                        )
-                    }
+                        ),
+                        // Going on without Koda Cloud is fine, and is not the button to look at there.
+                        quiet = step == Step.CLOUD && !cloud.hasAccount && !isLoggedIn,
+                        onBack = previous?.let { { step = it } },
+                        onNext = { next?.let { step = it } }
+                    )
                 }
-                Text(
-                    text = stringResource(R.string.ob_hint_weekday_hours),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
 }
 
-// ---------------- Building blocks ----------------
-
+/** Asks for [access]. Refused for good, Android ignores the question, so the way there is Koda's page in the phone's settings. */
 @Composable
-private fun OnboardingPageScaffold(
-    title: String,
-    body: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        content()
+private fun rememberAsk(access: PermissionState): () -> Unit {
+    val context = LocalContext.current
+    var asked by rememberSaveable(access.permission) { mutableStateOf(false) }
+    return {
+        if (asked && !access.shouldShowRationale) context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        ) else access.launchPermissionRequest()
+        asked = true
     }
 }
 
+/** The window the setup has. A tablet, or a phone on its side, puts the picture beside the choices. */
+internal class Room(val width: Dp, val height: Dp) {
+    val beside = width >= 700.dp
+    val short = height < 640.dp
+}
+
 @Composable
-private fun FeatureRow(
-    icon: ImageVector,
-    shape: RoundedPolygon,
-    title: String,
-    subtitle: String
-) {
+private fun TopBar(at: Int, count: Int, showing: Boolean, onSkip: () -> Unit) {
+    val tone = LocalTone.current
+    val motion = MaterialTheme.motionScheme
+    val step = stringResource(R.string.ob_step, at.coerceAtMost(count), count)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 28.dp, end = 12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(PolygonShape(shape))
-                .background(MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(22.dp)
-            )
+        if (!showing) return@Row
+        Row(Modifier.weight(1f).semantics { contentDescription = step }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(count) { index ->
+                val here = index == at - 1
+                val width by animateDpAsState(if (here) 32.dp else 10.dp, motion.fastSpatialSpec(), label = "dot")
+                val color by animateColorAsState(
+                    if (here) tone.main else tone.onPage.copy(alpha = if (index < at) 0.6f else 0.22f),
+                    motion.fastEffectsSpec(), label = "dotColor"
+                )
+                // The spring dips under its target, and a size may not go below zero.
+                Box(Modifier.size(width = width.coerceAtLeast(6.dp), height = 10.dp).background(color, CircleShape))
+            }
         }
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        TextButton(onClick = onSkip, colors = ButtonDefaults.textButtonColors(contentColor = tone.onPage)) {
+            Text(stringResource(R.string.ob_skip), style = MaterialTheme.typography.titleSmallEmphasized)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Google's own welcome arrangement: one very large button, a narrow tall one beside it, squeezing each other when pressed. */
 @Composable
-private fun SettingSwitchRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    val tile by animateColorAsState(
-        targetValue = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "switchTile"
+private fun BottomButtons(big: Boolean, short: Boolean, label: String, quiet: Boolean, onBack: (() -> Unit)?, onNext: () -> Unit) {
+    val tone = LocalTone.current
+    val haptics = rememberKodaHaptics()
+    val motion = MaterialTheme.motionScheme
+    val height by animateDpAsState(
+        if (big) ButtonDefaults.LargeContainerHeight else if (short) ButtonDefaults.MediumContainerHeight else 76.dp,
+        motion.defaultSpatialSpec(), label = "buttonHeight"
     )
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-        onClick = { onCheckedChange(!checked) }
+    val fill by animateColorAsState(if (quiet) cardColor else tone.main, motion.fastEffectsSpec(), label = "button")
+    val ink by animateColorAsState(
+        if (quiet) MaterialTheme.colorScheme.onSurface else tone.onMain, motion.fastEffectsSpec(), label = "buttonInk"
+    )
+    val backTouch = remember { MutableInteractionSource() }
+    val nextTouch = remember { MutableInteractionSource() }
+    val shapes = ButtonDefaults.shapesFor(ButtonDefaults.LargeContainerHeight)
+    ButtonGroup(
+        overflowIndicator = {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = 24.dp).padding(top = 12.dp).widthIn(max = 560.dp).fillMaxWidth()
+            .height(height.coerceAtLeast(48.dp))
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(tile),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (checked) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange
-            )
-        }
-    }
-}
-
-@Composable
-private fun PermissionRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    granted: Boolean,
-    actionLabel: String,
-    onAction: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        if (granted) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (granted) Icons.Rounded.Check else icon,
-                    contentDescription = null,
-                    tint = if (granted) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            if (granted) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = stringResource(R.string.cd_granted),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            } else {
-                FilledTonalButton(onClick = onAction) {
-                    Text(actionLabel)
+        if (onBack != null) customItem(
+            buttonGroupContent = {
+                Button(
+                    onClick = {
+                        haptics.subtle()
+                        onBack()
+                    },
+                    shapes = shapes,
+                    colors = ButtonDefaults.buttonColors(containerColor = tone.popSoft, contentColor = tone.onPopSoft),
+                    contentPadding = PaddingValues(0.dp),
+                    interactionSource = backTouch,
+                    modifier = Modifier.weight(0.27f).fillMaxHeight().animateWidth(backTouch)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back),
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
-            }
-        }
+            },
+            menuContent = {}
+        )
+        customItem(
+            buttonGroupContent = {
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        onNext()
+                    },
+                    shapes = shapes,
+                    colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    interactionSource = nextTouch,
+                    modifier = Modifier.weight(1f).fillMaxHeight().animateWidth(nextTouch)
+                ) {
+                    Text(
+                        label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Black,
+                        style = if (big) MaterialTheme.typography.headlineMediumEmphasized else MaterialTheme.typography.titleLargeEmphasized
+                    )
+                }
+            },
+            menuContent = {}
+        )
     }
 }
 
 @Composable
-private fun ChoiceCard(
+private fun Title(text: String, style: TextStyle) {
+    Text(
+        text, style = style, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().semantics { heading() }
+    )
+}
+
+/** A page of choices: what it is about large at the top, or beside them where there is the width. */
+@Composable
+private fun Page(
+    room: Room,
     title: String,
+    line: String?,
+    wide: Boolean = false,
+    hero: (@Composable (size: Dp) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-            content()
+    val head: @Composable ColumnScope.() -> Unit = {
+        hero?.invoke(if (room.beside) (room.height * 0.42f).coerceIn(140.dp, 320.dp) else if (room.short) 150.dp else 212.dp)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp)
+        ) {
+            Title(title, if (room.short) MaterialTheme.typography.headlineLargeEmphasized else MaterialTheme.typography.displaySmallEmphasized)
+            if (line != null) Line(line)
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun <T> ConnectedChoiceGroup(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-    ) {
-        options.forEachIndexed { index, (value, label) ->
-            val shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-            ToggleButton(
-                checked = selected == value,
-                onCheckedChange = { onSelect(value) },
-                modifier = Modifier.weight(1f),
-                shapes = shapes,
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    checkedContainerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    checkedContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(
-                    text = label,
-                    fontWeight = if (selected == value) FontWeight.Bold else FontWeight.Medium
-                )
+    // The player's row of covers runs to the edges; everything else keeps the margin.
+    val body = Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (wide) Modifier else Modifier.padding(horizontal = 24.dp))
+    // What scrolls goes out under the button softly instead of being cut in a line.
+    val page = LocalTone.current.page
+    val fade = Modifier.drawWithContent {
+        drawContent()
+        val top = size.height - 28.dp.toPx()
+        drawRect(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page), startY = top), Offset(0f, top))
+    }
+    if (room.beside) Row(fade.fillMaxSize().semantics { paneTitle = title }, verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(0.44f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, content = head
+        )
+        Box(Modifier.weight(0.56f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(body.padding(bottom = 28.dp), content = content)
             }
         }
+    } else Column(
+        fade.fillMaxSize().verticalScroll(rememberScrollState()).semantics { paneTitle = title },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        head()
+        Column(body.padding(bottom = 28.dp), content = content)
     }
 }
 
+/** One of the two big moments: a picture filling the page and a few very large words. */
 @Composable
-private fun HintText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp)
-    )
-}
-
-// ---------------- Shapes ----------------
-
-private class PolygonShape(private val polygon: RoundedPolygon) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val path = polygon.toPath().asComposePath()
-        val matrix = Matrix()
-        val bounds = polygon.calculateBounds()
-        val boundsWidth = bounds[2] - bounds[0]
-        val boundsHeight = bounds[3] - bounds[1]
-
-        matrix.scale(size.width / boundsWidth, size.height / boundsHeight)
-        matrix.translate(-bounds[0], -bounds[1])
-        path.transform(matrix)
-        return Outline.Generic(path)
+private fun Moment(room: Room, title: String, line: String?, picture: @Composable (size: Dp) -> Unit) {
+    val words: @Composable () -> Unit = {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
+        ) {
+            val type = MaterialTheme.typography
+            Title(title, (if (room.short) type.displaySmallEmphasized else type.displayMediumEmphasized).copy(lineHeight = 1.05.em))
+            if (line != null) Line(line)
+        }
+    }
+    val pane = Modifier.fillMaxSize().semantics { paneTitle = title }
+    if (room.beside) Row(pane, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { picture(520.dp) }
+        Box(Modifier.weight(1f)) { words() }
+    } else Column(pane) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { picture(460.dp) }
+        words()
     }
 }
 
-private class MorphShape(
-    private val morph: Morph,
-    private val progress: Float
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val path = morph.toPath(progress).asComposePath()
-        val matrix = Matrix()
-        val bounds = morph.calculateBounds()
-        val boundsWidth = bounds[2] - bounds[0]
-        val boundsHeight = bounds[3] - bounds[1]
-
-        matrix.scale(size.width / boundsWidth, size.height / boundsHeight)
-        matrix.translate(-bounds[0], -bounds[1])
-        path.transform(matrix)
-        return Outline.Generic(path)
+/** They are in: their own face with everyone round it, and Koda opens by itself. */
+@Composable
+private fun Hey(room: Room, profile: Profile, card: KodaProfileCard, onFinish: () -> Unit) {
+    val finish by rememberUpdatedState(onFinish)
+    val haptics = rememberKodaHaptics()
+    LaunchedEffect(Unit) {
+        haptics.confirm()
+        delay(1700)
+        finish()
+    }
+    val name = profile.name.takeIf { it.isNotBlank() && it != ProfileManager.DEFAULT_LOCAL_NAME }
+    val title = if (name != null) stringResource(R.string.ob_hey, name) else stringResource(R.string.ob_hey_plain)
+    Moment(room, title, null) { size ->
+        Cast(MaterialShapes.Sunny, size) { cast, onPoke ->
+            Pokeable(cast * 0.42f, onPoke = onPoke) { modifier, life ->
+                ProfileAvatar(profile = profile, card = card, modifier = modifier, life = life)
+            }
+        }
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,14 +68,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.cloud.CloudCard
 import com.ivor.ivormusic.cloud.CloudCore
 import com.ivor.ivormusic.cloud.CloudFriends
 import com.ivor.ivormusic.cloud.CloudLive
+import com.ivor.ivormusic.data.KodaProfileCard
+import com.ivor.ivormusic.data.KodaProfileStore
+import com.ivor.ivormusic.data.ProfileManager
 import com.ivor.ivormusic.data.SongSource
 import com.ivor.ivormusic.data.StatsRepository
 import com.ivor.ivormusic.data.YouTubeRepository
 import com.ivor.ivormusic.ui.components.AdaptiveModalSheet
 import com.ivor.ivormusic.ui.components.SearchField
+import com.ivor.ivormusic.ui.profile.ProfileEditSheet
 import com.ivor.ivormusic.ui.settings.CloudConfirm
 import com.ivor.ivormusic.ui.settings.CloudNote
 import com.ivor.ivormusic.ui.settings.SettingsDetailScaffold
@@ -132,6 +138,14 @@ fun MyCardScreen(onBack: () -> Unit) {
     val haptics = rememberKodaHaptics()
     val runner = rememberFriendsRunner()
     LeaveWithoutFriends(state, onBack)
+    // The Koda profile is what friends see (CloudCard): its face is changed here as on the profile page.
+    val profileManager = remember { ProfileManager(context) }
+    val profileStore = remember { KodaProfileStore(context) }
+    val profiles by profileManager.profiles.collectAsStateWithLifecycle()
+    val cards by profileStore.cards.collectAsStateWithLifecycle()
+    val profile = profiles.firstOrNull { it.id == CloudFriends.profileId }
+    val isPhoto = remember(me.picture) { me.picture != null && CloudCard.faceIn(me.picture) == null }
+    var editingFace by remember { mutableStateOf(false) }
 
     // What was typed, or null where nothing was: a change from another device still shows then.
     var name by rememberSaveable { mutableStateOf<String?>(null) }
@@ -164,7 +178,9 @@ fun MyCardScreen(onBack: () -> Unit) {
                     Box(
                         Modifier.clip(RoundedCornerShape(40.dp))
                             .clickable(enabled = !pictureBusy, role = Role.Button) {
-                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                if (isPhoto || profile == null) {
+                                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                } else editingFace = true
                             }
                             .semantics { contentDescription = change },
                     ) {
@@ -175,7 +191,7 @@ fun MyCardScreen(onBack: () -> Unit) {
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 if (pictureBusy) LoadingIndicator(Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
-                                else Icon(Icons.Rounded.CameraAlt, null, Modifier.size(20.dp))
+                                else Icon(if (isPhoto) Icons.Rounded.CameraAlt else Icons.Rounded.Edit, null, Modifier.size(20.dp))
                             }
                         }
                     }
@@ -188,6 +204,20 @@ fun MyCardScreen(onBack: () -> Unit) {
                         stringResource(R.string.friends_picture_failed), color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
                     )
+                    if (isPhoto || me.picture == null) TextButton(
+                        onClick = {
+                            scope.launch {
+                                pictureBusy = true
+                                pictureFailed = CloudCard.useFace().let { it == null || it is CloudFriends.Outcome.Refused }
+                                pictureBusy = false
+                            }
+                        },
+                        enabled = !pictureBusy,
+                    ) { Text(stringResource(R.string.friends_picture_face)) }
+                    if (!isPhoto) TextButton(
+                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        enabled = !pictureBusy,
+                    ) { Text(stringResource(R.string.kp_photo_choose)) }
                     if (me.picture != null) TextButton(onClick = { runner.run("set_profile", "picture" to null, key = "picture") }, enabled = !pictureBusy) {
                         Text(stringResource(R.string.friends_picture_remove))
                     }
@@ -209,8 +239,10 @@ fun MyCardScreen(onBack: () -> Unit) {
                 )
                 Button(
                     onClick = {
-                        runner.run("set_profile", "name" to (name ?: me.name).trim(), "bio" to (bio ?: me.bio).trim()) {
+                        val called = (name ?: me.name).trim()
+                        runner.run("set_profile", "name" to called, "bio" to (bio ?: me.bio).trim()) {
                             haptics.confirm()
+                            if (name != null && profile != null) profileManager.updateIdentity(profile.id, name = called)
                             name = null
                             bio = null
                         }
@@ -238,6 +270,10 @@ fun MyCardScreen(onBack: () -> Unit) {
         }
     }
 
+    if (editingFace && profile != null) ProfileEditSheet(
+        profile = profile, card = cards[profile.id] ?: KodaProfileCard(), store = profileStore, profileManager = profileManager,
+        photos = false, onDismiss = { editingFace = false },
+    )
     if (picking) FavouriteSheet(
         onPick = {
             picking = false
@@ -250,7 +286,7 @@ fun MyCardScreen(onBack: () -> Unit) {
 /** The @name: checked as it is typed, taken with one tap, given up with a warning. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun UsernameCard(current: String?) {
+internal fun UsernameCard(current: String?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberKodaHaptics()

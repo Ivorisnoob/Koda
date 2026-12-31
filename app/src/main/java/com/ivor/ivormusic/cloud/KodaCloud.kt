@@ -3,6 +3,8 @@ package com.ivor.ivormusic.cloud
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import com.ivor.ivormusic.data.AccountChoice
+import com.ivor.ivormusic.data.AccountSwitcher
 import com.ivor.ivormusic.data.HistorySync
 import com.ivor.ivormusic.data.LikedSongsRepository
 import com.ivor.ivormusic.data.OfflineKeeper
@@ -27,10 +29,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -143,6 +148,12 @@ object KodaCloud {
         val isRemoved: Boolean = false,
         /** Set once this device recovers an account, until the person has looked at its devices. */
         val justRecovered: Boolean = false,
+        /**
+         * The profile that has a Google account as well as this one. The Koda
+         * Cloud account stays closed until the listener has chosen
+         * ([com.ivor.ivormusic.data.AccountChoice]); null when there is nothing to choose.
+         */
+        val needsChoice: String? = null,
         /** The client's handle of the account open now, so the live connection follows a profile switch. */
         val account: Long? = null,
         /** The account's plan as the server last said, kept in `plan.json`; null until the first answer. */
@@ -208,7 +219,7 @@ object KodaCloud {
             // A switch opens the other profile's account soon after, once it
             // has settled: changing mode can be a switch too (ModeAccounts).
             launch {
-                ProfileManager(app).activeProfileId.drop(1).debounce(2_000).collect {
+                merge(ProfileManager(app).activeProfileId.drop(1), AccountSwitcher.signedOutInPlace).debounce(2_000).collect {
                     withContext(confined) { settleOnActiveProfile() }
                 }
             }
@@ -253,7 +264,9 @@ object KodaCloud {
     /** Takes the active profile's account, if it has one, when the profile changed (or on start). */
     internal fun openActiveProfile() {
         val active = ProfileManager.activeProfileId(app)
-        if (active.isEmpty() || active == profile) return
+        if (active.isEmpty()) return
+        val hasBoth = AccountChoice.usesCloud(app, active) && AccountChoice.usesGoogle(app, active)
+        if (active == profile && hasBoth == (_state.value.needsChoice != null)) return
         // A sync under way finishes with the account it began with, or half of
         // one account's changes would be put into the other's library. The
         // next one, asked for here, opens the new profile.
@@ -261,6 +274,10 @@ object KodaCloud {
         save()
         close()
         profile = active
+        if (hasBoth) {
+            _state.update { it.copy(needsChoice = active) }
+            return
+        }
         val keys = keyStore?.read() ?: return
         val saved = stateFile?.takeIf { it.exists() }?.readText().orEmpty()
         try {
@@ -321,6 +338,12 @@ object KodaCloud {
         syncSoon(100)
     }
 
+    /** [leave], for the account of [profileId] and no other. */
+    suspend fun leave(profileId: String) = withContext(confined) {
+        settleOnActiveProfile()
+        if (profile == profileId) leave()
+    }
+
     /** Forgets the account on this device. The account and the other devices carry on. */
     suspend fun leave() = withContext(confined) {
         scheduled?.cancel()
@@ -374,6 +397,13 @@ object KodaCloud {
 
     // MARK: Making an account
 
+    /** A profile has a Google account or a Koda Cloud one ([AccountChoice]). Screens ask first; this is what holds. */
+    internal fun requireNoGoogle() {
+        if (profile?.let { AccountChoice.usesGoogle(app, it) } == true) {
+            throw CloudCore.Failure("google", app.getString(com.ivor.ivormusic.R.string.choice_cloud_refused))
+        }
+    }
+
     /** The canonical origin of what was typed, or a reason it isn't one. */
     fun origin(text: String): String {
         var typed = text.trim()
@@ -391,6 +421,7 @@ object KodaCloud {
     /** Creates an account with this device as its first. Returns the 24 recovery words, shown once. */
     suspend fun createAccount(server: String): String = withContext(confined) {
         settleOnActiveProfile()
+        requireNoGoogle()
         val origin = origin(server)
         val created = CloudCore.call(
             "account.create", "origin" to origin, "now_ms" to CloudCore.nowMs,
@@ -544,6 +575,19 @@ object KodaCloud {
     /** Sync now, from Settings. */
     fun syncNow() {
         if (started) scope.launch { sync() }
+    }
+
+    /**
+     * Sync now and wait for it, for a pull to refresh: [limitMs] at most, and
+     * the sync itself goes on after that. Nothing to wait for without an account.
+     */
+    suspend fun syncAndWait(limitMs: Long) {
+        if (!started || !_state.value.hasAccount) return
+        val syncing = scope.launch { sync() }
+        withTimeoutOrNull(limitMs) {
+            syncing.join()
+            state.first { !it.isSyncing }
+        }
     }
 
     private suspend fun sync() {
@@ -1294,6 +1338,7 @@ object KodaCloud {
      */
     suspend fun recover(server: String, words: String) = withContext(confined) {
         settleOnActiveProfile()
+        requireNoGoogle()
         val origin = origin(server)
         val http = CloudHttp(origin)
         val started = CloudCore.call("recovery.start", "origin" to origin, "words" to words)

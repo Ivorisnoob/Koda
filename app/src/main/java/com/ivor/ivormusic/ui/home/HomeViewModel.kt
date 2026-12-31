@@ -1812,6 +1812,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 .distinctUntilChanged()
                 .collect { resetForProfileChange() }
         }
+        // The same profile without its Google account: everything the account
+        // filled is stale, and its id has not changed.
+        viewModelScope.launch {
+            com.ivor.ivormusic.data.AccountSwitcher.signedOutInPlace.collect {
+                homeRecommendationCache.clear()
+                resetForProfileChange()
+            }
+        }
     }
 
     /**
@@ -1821,6 +1829,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * reason - but follows it with a reload rather than leaving the app empty.
      */
     private fun resetForProfileChange() {
+        // A refresh still running would put the last account's lists back.
+        libraryRefreshJob?.cancel()
+        accountLoadJob?.cancel()
         resetVideoLibraryPagination()
         youtubeRepository.clearSessionScopedInstanceCaches()
         // Signed-in search is personalised, so serving one account's results
@@ -3115,9 +3126,36 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         videoPlaylistsJob = viewModelScope.launch {
             _isVideoPlaylistsLoading.value = true
             try {
-                _videoPlaylists.value = youtubeRepository.getVideoPlaylists()
+                // Empty is a failed read far more often than an emptied account.
+                val read = youtubeRepository.getVideoPlaylists()
+                if (read.isNotEmpty()) _videoPlaylists.value = read
             } finally {
                 _isVideoPlaylistsLoading.value = false
+            }
+        }
+    }
+
+    private val _isVideoLibraryRefreshing = MutableStateFlow(false)
+
+    /** True only while a pull on the video Library is being answered, signed in or not. */
+    val isVideoLibraryRefreshing: StateFlow<Boolean> = _isVideoLibraryRefreshing.asStateFlow()
+
+    /** Pull to refresh on the video Library: watch history, the account's playlists and Koda Cloud. */
+    fun refreshVideoLibrary() {
+        if (_isVideoLibraryRefreshing.value) return
+        viewModelScope.launch {
+            _isVideoLibraryRefreshing.value = true
+            try {
+                loadYouTubeHistory()
+                if (sessionManager.isLoggedIn()) loadVideoPlaylists(force = true)
+                val syncing = launch { com.ivor.ivormusic.cloud.KodaCloud.syncAndWait(8_000) }
+                // A refresh that answers at once still shows that it ran.
+                kotlinx.coroutines.delay(600)
+                historyLoadJob?.join()
+                videoPlaylistsJob?.join()
+                syncing.join()
+            } finally {
+                _isVideoLibraryRefreshing.value = false
             }
         }
     }
@@ -3640,6 +3678,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * and cleared, so it vanished early or never showed; and it rescanned the
      * device with no excluded folders. Now each part runs side by side and
      * fails alone, and the spinner is this job's.
+     *
+     * [scar December 2026] It reached only what the account and the device
+     * scan hold: recently played, play counts, Ready offline and changes made
+     * on another Koda Cloud device stayed as they were. And a playlist request
+     * that failed left one playlist, "Your Likes", in place of them all.
      */
     fun refreshLibrary() {
         if (libraryRefreshJob?.isActive == true) return
@@ -3653,20 +3696,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     if (loggedIn) {
                         launch {
                             libraryPart("liked songs") {
-                                val liked = loadAccountLikes()
-                                // An empty answer is a failed walk far more
-                                // often than an account with no likes; keep
-                                // what is on screen.
-                                if (liked.isNotEmpty()) _likedSongs.value = liked
+                                refreshAccountLikes()
                             }
                         }
-                        launch {
-                            libraryPart("account playlists") {
-                                val playlists = youtubeRepository.getUserPlaylists()
-                                if (playlists.isNotEmpty()) _youtubePlaylists.value = playlists
-                            }
-                        }
+                        launch { libraryPart("account playlists") { refreshAccountPlaylists() } }
                     }
+                    // What other devices changed. Likes, playlists and history
+                    // reach the screen through their stores.
+                    launch { libraryPart("Koda Cloud") { com.ivor.ivormusic.cloud.KodaCloud.syncAndWait(8_000) } }
+                    com.ivor.ivormusic.data.OfflineKeeper.readAgain()
                     launch { libraryPart("device playlists") { playlistRepository.refreshPlaylists() } }
                     lastDeviceScan?.let { (folders, manual) ->
                         launch {
@@ -3677,6 +3715,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (sessionManager.isLoggedIn()) accountLoadedAtMs = System.currentTimeMillis()
+                // Last, because both are drawn from what was just read.
+                libraryPart("recently played") { refreshRecentlyPlayed().join() }
+                refreshReadyOffline()
             } finally {
                 // A refresh that answers at once still shows that it ran.
                 val shown = System.currentTimeMillis() - startedAt
@@ -3686,6 +3727,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _isLibraryRefreshing.value = false
             }
         }
+    }
+
+    /** A list cut short never replaces a longer one: what is missing from it says nothing. */
+    private suspend fun refreshAccountLikes() {
+        val liked = loadAccountLikes()
+        if (liked.songs.isEmpty()) return
+        if (liked.complete || liked.songs.size >= _likedSongs.value.size) _likedSongs.value = liked.songs
+    }
+
+    /** As [refreshAccountLikes]. A failed read still holds "Your Likes", so only [complete] can be trusted. */
+    private suspend fun refreshAccountPlaylists() {
+        val app = getApplication<Application>()
+        val profileId = com.ivor.ivormusic.data.ProfileManager.activeProfileId(app)
+        val read = youtubeRepository.loadUserPlaylists()
+        if (com.ivor.ivormusic.data.ProfileManager.activeProfileId(app) != profileId) return
+        if (read.complete || read.playlists.size >= _youtubePlaylists.value.size) _youtubePlaylists.value = read.playlists
     }
 
     private suspend fun libraryPart(name: String, block: suspend () -> Unit) {
@@ -3739,7 +3796,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * the account likes. Likes it has not been told about are sent first; the
      * list does not wait for them, because they stay laid over it.
      */
-    private suspend fun loadAccountLikes(): List<Song> {
+    private suspend fun loadAccountLikes(): com.ivor.ivormusic.data.youtube.LikedMusic {
         likeActions.send()
         val app = getApplication<Application>()
         val profileId = com.ivor.ivormusic.data.ProfileManager.activeProfileId(app)
@@ -3750,13 +3807,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 likedSongsRepository.accountListed(profileId, liked.named, liked.complete)
             }
         }
-        return liked.songs
+        return liked
     }
 
     private suspend fun loadLibraryData() {
         try {
-            _likedSongs.value = loadAccountLikes()
-            _youtubePlaylists.value = youtubeRepository.getUserPlaylists()
+            refreshAccountLikes()
+            refreshAccountPlaylists()
             accountLoadedAtMs = System.currentTimeMillis()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -4001,15 +4058,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val ytLiked = if (sessionManager.isLoggedIn() &&
                 (cachedLiked.isEmpty() || !loadedRecently(accountLoadedAtMs))
             ) {
-                val fresh = try {
-                    loadAccountLikes()
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    emptyList()
-                }
-                if (fresh.isNotEmpty()) _likedSongs.value = fresh
-                fresh.ifEmpty { cachedLiked }
+                libraryPart("account likes") { refreshAccountLikes() }
+                _likedSongs.value
             } else cachedLiked
             val unliked = likedSongsRepository.unlikedOnAccount.first()
             return (manuallyLiked + ytLiked.filter { it.id !in unliked } + likedLocalSongs).distinctBy { it.id }
@@ -4187,32 +4237,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     
+    /**
+     * Sign the active profile out. Whether that lands on another profile or
+     * empties this one, [resetForProfileChange] hears of it and reloads.
+     *
+     * [scar] Settings cleared the session and this cleared it again, which by
+     * then meant the profile fallen back to: with three profiles, signing out
+     * of one removed two. Nothing else may clear it on the way here.
+     */
     fun logout() {
-        resetVideoLibraryPagination()
-        clearShortsFeed()
-        sessionManager.clearSession()
-        _isYouTubeConnected.value = false
-        _userAvatar.value = null
-        _userName.value = null
         homeRecommendationCache.clear()
-        // Same reason as on a profile switch: results fetched with a session
-        // must not survive it.
-        clearSearchCaches()
-        _youtubeSongs.value = emptyList()
-        _likedSongs.value = emptyList()
-        _youtubePlaylists.value = emptyList()
-        forgetHomeLoadTimes()
-        accountLoadJob?.cancel()
-        clearSubscriptionMix()
-        clearFeedPosts()
-        // The Subscriptions tab no longer empties itself on sign-out - local
-        // subscriptions outlive the session - so the account's half has to be
-        // dropped explicitly, or it would sit there unreachable and stale.
-        _accountChannels.value = emptyList()
-        _subscriptionFeed.value = emptyList()
-        resetSubscriptionFeedPaging()
-        loadSubscriptionFeed(force = true)
-        loadYouTubeRecommendations(force = true)
+        sessionManager.clearSession()
     }
 
     fun refresh(excludedFolders: Set<String> = emptySet(), manualScan: Boolean = false) {
@@ -4234,8 +4269,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     // Update library data
-                    _likedSongs.value = loadAccountLikes()
-                    _youtubePlaylists.value = youtubeRepository.getUserPlaylists()
+                    refreshAccountLikes()
+                    refreshAccountPlaylists()
                     accountLoadedAtMs = System.currentTimeMillis()
                 } else if (_youtubeSongs.value.isNotEmpty()) {
                     // Logged-out YouTube mode: refresh the taste-based feed too.
@@ -5073,7 +5108,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val skipped = songs.size - songs.count { it.source == com.ivor.ivormusic.data.SongSource.YOUTUBE }
         val result = youtubeRepository.uploadPlaylist(name, description, ids)
         if (result != null) {
-            runCatching { _youtubePlaylists.value = youtubeRepository.getUserPlaylists() }
+            libraryPart("account playlists") { refreshAccountPlaylists() }
         }
         return result to skipped
     }

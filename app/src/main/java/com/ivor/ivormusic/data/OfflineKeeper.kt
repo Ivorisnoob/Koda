@@ -143,6 +143,12 @@ object OfflineKeeper {
         }
     }
 
+    /** Reads every kept item again, for a pull to refresh. New songs still wait for a network that isn't metered. */
+    fun readAgain() {
+        if (!started) return
+        scope.launch { refresh(_marks.value.toList(), now = false) }
+    }
+
     // MARK: Marks
 
     /** The listener turned keeping offline on or off here: songs download now, on any network. */

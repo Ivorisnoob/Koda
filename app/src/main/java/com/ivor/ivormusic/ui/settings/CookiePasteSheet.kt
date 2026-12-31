@@ -77,9 +77,15 @@ private val REPORTED_COOKIES = listOf("SAPISID", "SID", "LOGIN_INFO")
  * for. The steps stay collapsed because the common case is arriving with the
  * header already on the clipboard.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CookiePasteSheet(
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) = com.ivor.ivormusic.ui.auth.GoogleSignInNotice(onDismiss) { PasteSheet(onDismiss, onSave) }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PasteSheet(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {

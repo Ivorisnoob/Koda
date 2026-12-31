@@ -287,10 +287,8 @@ fun VideoLibraryContent(
                     viewModel.removeSavedPlaylist(playlist.playlistId)
                 },
                 listState = rootListState,
-                onRefresh = {
-                    viewModel.loadYouTubeHistory()
-                    if (isYouTubeConnected) viewModel.loadVideoPlaylists(force = true)
-                },
+                isRefreshing = viewModel.isVideoLibraryRefreshing.collectAsState().value,
+                onRefresh = viewModel::refreshVideoLibrary,
                 contentPadding = contentPadding,
                 importAction = {
                     com.ivor.ivormusic.ui.library.PlaylistImportButton(viewModel, videos = true)
@@ -474,6 +472,7 @@ private fun LibraryRoot(
     onDeletePlaylist: (VideoPlaylist) -> Unit,
     onRenamePlaylist: (VideoPlaylist, String) -> Unit,
     onRemoveSavedPlaylist: (VideoPlaylist) -> Unit,
+    isRefreshing: Boolean,
     onRefresh: () -> Unit,
     contentPadding: PaddingValues,
     listState: LazyListState = rememberLazyListState(),
@@ -517,9 +516,9 @@ private fun LibraryRoot(
     }
 
     ExpressivePullToRefresh(
-        // The pull spinner only represents a refresh over existing playlists;
-        // the empty first load is the skeleton's job below.
-        isRefreshing = isPlaylistsLoading && playlists.isNotEmpty(),
+        // The pull's own answer. It used to follow the account's playlists,
+        // so signed out, or with none, a pull showed nothing at all.
+        isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize()
     ) {

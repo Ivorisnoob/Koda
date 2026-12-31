@@ -101,7 +101,8 @@ private fun rememberPicture(picture: String?): ImageBitmap? {
 /**
  * A person's picture, cut to one of Koda's avatar shapes: always the same one
  * for the same person ([seed], their account), so they are known at a glance
- * even without a picture, where their initial stands in.
+ * even without a picture, where their initial stands in. A Koda face is drawn
+ * from its numbers instead, in the shape its owner gave it.
  *
  * [listening] turns a ring of the shape around it while they are playing
  * something, drawn without recomposing.
@@ -116,19 +117,22 @@ fun FriendPicture(
     listening: Boolean = false,
 ) {
     val hash = remember(seed) { seed.hashCode() and 0x7fffffff }
-    val shape = rememberAvatarShape(hash)
+    val face = remember(picture) { com.ivor.ivormusic.cloud.CloudCard.faceIn(picture) }
+    val shape = rememberAvatarShape(face?.shape ?: hash)
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (hash % 3) {
         0 -> colors.primaryContainer to colors.onPrimaryContainer
         1 -> colors.secondaryContainer to colors.onSecondaryContainer
         else -> colors.tertiaryContainer to colors.onTertiaryContainer
     }
-    val image = rememberPicture(picture)
+    val image = rememberPicture(picture.takeIf { face == null })
     // Beside their name everywhere it is shown; said twice it would only be noise.
     Box(modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         if (listening) ListeningRing(shape = shape, color = colors.primary, modifier = Modifier.fillMaxSize())
-        Box(
-            Modifier.fillMaxSize().padding(if (listening) size * 0.075f else 0.dp).clip(shape).background(container),
+        val inset = if (listening) size * 0.075f else 0.dp
+        if (face != null) com.ivor.ivormusic.ui.profile.KodaAvatarView(face, Modifier.fillMaxSize().padding(inset))
+        else Box(
+            Modifier.fillMaxSize().padding(inset).clip(shape).background(container),
             contentAlignment = Alignment.Center,
         ) {
             if (image != null) {

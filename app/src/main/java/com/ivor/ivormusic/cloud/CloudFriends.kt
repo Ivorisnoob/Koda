@@ -136,6 +136,9 @@ object CloudFriends {
     @Volatile private var opened: Opened? = null
     private val storeLock = Any()
 
+    /** The profile whose account is open, which for a moment after a switch isn't the active one. */
+    internal val profileId: String? get() = opened?.profile
+
     private var loop: Job? = null
     private var again = false
     private var retry: Job? = null

@@ -42,12 +42,23 @@ import com.ivor.ivormusic.data.AccountSwitcher
 import com.ivor.ivormusic.data.SessionManager
 import com.ivor.ivormusic.data.YouTubeAuthUtils
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YouTubeAuthDialog(
     onDismiss: () -> Unit,
     onAuthSuccess: () -> Unit,
     addAsNewProfile: Boolean = false
+) {
+    // "Add account" already says that it makes a profile.
+    if (addAsNewProfile) SignInDialog(onDismiss, onAuthSuccess, addAsNewProfile = true)
+    else GoogleSignInNotice(onDismiss) { SignInDialog(onDismiss, onAuthSuccess, addAsNewProfile = false) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SignInDialog(
+    onDismiss: () -> Unit,
+    onAuthSuccess: () -> Unit,
+    addAsNewProfile: Boolean
 ) {
     val context = LocalContext.current
     val sessionManager = SessionManager(context)

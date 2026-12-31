@@ -109,6 +109,7 @@ internal class CloudPairing(val role: Role) {
                 KodaCloud.onService {
                     // The account joined belongs to the profile active now.
                     KodaCloud.settleOnActiveProfile()
+                    KodaCloud.requireNoGoogle()
                     val to = target()
                     val origin = KodaCloud.origin(to.server)
                     val http = CloudHttp(origin).also { http = it }

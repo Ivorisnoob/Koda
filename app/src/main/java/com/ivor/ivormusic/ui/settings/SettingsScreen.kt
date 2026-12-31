@@ -703,6 +703,12 @@ fun SettingsScreen(
             accountRefreshKey++
         }
     }
+    LaunchedEffect(Unit) {
+        com.ivor.ivormusic.data.AccountSwitcher.signedOutInPlace.collect {
+            isLoggedIn = sessionManager.isLoggedIn()
+            accountRefreshKey++
+        }
+    }
 
     // Dialog state for About
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -948,9 +954,10 @@ fun SettingsScreen(
             },
             onShowCookieSheet = { showCookiePasteSheet = true },
             onSignOut = {
-                sessionManager.clearSession()
-                isLoggedIn = false
+                // Clears the session itself, once.
                 onLogoutClick()
+                isLoggedIn = sessionManager.isLoggedIn()
+                accountRefreshKey++
             },
             // Google's login page auto-continues as whoever the WebView jar
             // already holds, so both paths clear it first - and wait for the

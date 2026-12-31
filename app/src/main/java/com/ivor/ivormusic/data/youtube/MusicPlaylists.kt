@@ -29,6 +29,9 @@ private const val MAX_PLAYLIST_PAGES = 80
  */
 class LikedMusic(val songs: List<Song>, val named: Set<String> = emptySet(), val complete: Boolean = false)
 
+/** The account's playlists, and whether that is all of them or what arrived before a request failed. */
+class AccountPlaylists(val playlists: List<PlaylistDisplayItem> = emptyList(), val complete: Boolean = false)
+
 /**
  * The songs of a YouTube Music playlist or album, and the account's own
  * library of playlists and likes.
@@ -182,9 +185,16 @@ internal class MusicPlaylists(
      * Get the user's playlists.
      * Uses Internal YTM API with Cookies.
      */
-    suspend fun getUserPlaylists(): List<PlaylistDisplayItem> = withContext(Dispatchers.IO) {
-        if (!sessionManager.isLoggedIn()) return@withContext emptyList()
-        
+    suspend fun getUserPlaylists(): List<PlaylistDisplayItem> = loadUserPlaylists().playlists
+
+    /**
+     * [getUserPlaylists], saying whether every page answered. "Your Likes" is
+     * added here and not by YouTube, so a list whose request failed still holds
+     * one playlist: its size says nothing about whether it was read.
+     */
+    suspend fun loadUserPlaylists(): AccountPlaylists = withContext(Dispatchers.IO) {
+        if (!sessionManager.isLoggedIn()) return@withContext AccountPlaylists()
+
         try {
             val playlists = mutableListOf<PlaylistDisplayItem>()
 
@@ -201,6 +211,7 @@ internal class MusicPlaylists(
             var json = musicApi.fetchInternalApi("FEmusic_liked_playlists")
             var pageCount = 0
             val maxPages = 20
+            var complete = json.isNotEmpty()
             while (json.isNotEmpty() && pageCount < maxPages) {
                 val parsed = parsePlaylistsFromInternalJson(json)
                 playlists.addAll(parsed)
@@ -209,6 +220,7 @@ internal class MusicPlaylists(
                 if (parsed.isEmpty()) break
                 val token = extractContinuationToken(json) ?: break
                 json = musicApi.fetchContinuation(token)
+                if (json.isEmpty()) complete = false
             }
 
             // Followed podcasts are on a library page of their own. An account
@@ -219,12 +231,12 @@ internal class MusicPlaylists(
             playlists.addAll(podcasts)
 
             // The library grid can include "Your Likes" (VLLM) which we already synthesized
-            playlists.distinctBy { it.id }
+            AccountPlaylists(playlists.distinctBy { it.id }, complete)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             KLog.e(YOUTUBE_TAG, "Error fetching user playlists", e)
-            emptyList()
+            AccountPlaylists()
         }
     }
 

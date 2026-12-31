@@ -658,10 +658,10 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
 /* ------------------------------------------------------------------ */
 
 /** The sound and video presets on Basics; each sets Wi-Fi and mobile data together. */
-private val SOUND_PRESETS = listOf(
+internal val SOUND_PRESETS = listOf(
     ThemePreferences.MUSIC_QUALITY_LOW, ThemePreferences.MUSIC_QUALITY_NORMAL, ThemePreferences.MUSIC_QUALITY_HIGH
 )
-private val VIDEO_PRESETS = listOf(
+internal val VIDEO_PRESETS = listOf(
     "480p" to "360p", "1080p" to "720p", ThemePreferences.VIDEO_QUALITY_AUTO to ThemePreferences.VIDEO_QUALITY_AUTO
 )
 private val SIZE_PRESETS = listOf(0.90f, UI_SCALE_DEFAULT, 1.10f)

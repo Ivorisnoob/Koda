@@ -829,53 +829,43 @@
     <string name="ob_step">Step %1$d of %2$d</string>
     <string name="debug_show_onboarding" translatable="false">Show onboarding</string>
     <string name="debug_show_onboarding_sub" translatable="false">Debug builds only. Opens it now and keeps your data and settings.</string>
+    <string name="ob_hello">Hi, I’m Koda</string>
+    <string name="ob_hello_line">Your music, your videos, your friends.</string>
+    <string name="ob_lets_go">Let’s go</string>
+    <string name="ob_not_now">Not now</string>
+    <string name="ob_done">All done</string>
+    <string name="ob_you_title">Who’s listening?</string>
+    <string name="ob_you_name">Your name</string>
+    <string name="ob_cloud_title">Your music, your friends</string>
+    <string name="ob_cloud_line">Koda Cloud keeps your likes and playlists on every device, and lets you listen together. No email, no password.</string>
+    <string name="ob_want_title">Music’s in. What else?</string>
+    <string name="ob_want_videos">Videos</string>
+    <string name="ob_want_videos_sub">Watch, not just listen</string>
+    <string name="ob_want_files">My own songs</string>
+    <string name="ob_want_files_sub">The ones on this device</string>
+    <string name="ob_shorts_on">Made to keep you scrolling. Turn it off any time.</string>
+    <string name="ob_music_access_sub">Koda needs to see your songs. They stay on this device.</string>
+    <string name="ob_look_title">Make it yours</string>
+    <string name="ob_theme_phone">Like my phone</string>
+    <string name="ob_look_home">Home</string>
+    <string name="ob_player_title">Pick a player</string>
+    <string name="ob_player_line">Swipe through. You can change it any time.</string>
+    <string name="ob_sound_title">How should it sound?</string>
+    <string name="ob_notify_friends">Downloads, new uploads and your friends</string>
+    <string name="ob_notify_downloads">Downloads and new uploads</string>
+    <string name="ob_hey">Hey, %1$s</string>
+    <string name="ob_hey_plain">You’re in</string>
     <string name="ob_skip">Skip</string>
     <string name="ob_continue">Continue</string>
-    <string name="ob_start_listening">Start listening</string>
-    <string name="ob_welcome_title">Welcome to Koda</string>
-    <string name="ob_welcome_body">Music and videos, your local files, and a player that adapts to you. A few quick choices and you are in.</string>
-    <string name="ob_feat_stream_title">Stream anything</string>
-    <string name="ob_feat_stream_sub">Music and videos powered by YouTube Music</string>
-    <string name="ob_feat_local_title">Your local library</string>
-    <string name="ob_feat_local_sub">Songs already on this device play right alongside</string>
-    <string name="ob_feat_custom_title">Made yours</string>
-    <string name="ob_feat_custom_sub">Dynamic color, ambient artwork and player styles</string>
-    <string name="ob_page_your_music">Your music</string>
-    <string name="ob_page_your_music_body">Bring the songs already stored on this device into Home, Search and Library. Skip it if you want a streaming-first setup.</string>
-    <string name="ob_scan_device_audio">Scan device audio</string>
-    <string name="ob_scan_device_audio_sub">Show local songs across the app</string>
+    <string name="ob_cloud_on">Koda Cloud is on</string>
+    <string name="ob_cloud_other_server">Use another server</string>
+    <string name="ob_google_connect">Use a Google account</string>
+    <string name="ob_hint_cloud_keys">Only your devices hold the keys, so keep your 24 recovery words somewhere safe.</string>
+    <string name="ob_hint_friends_see">Friends see your face and name. Only people you accept become friends.</string>
     <string name="ob_music_access">Music access</string>
-    <string name="ob_audio_access_allowed">Koda can read your audio library.</string>
-    <string name="ob_audio_access_needed">Needed to find songs on this device.</string>
     <string name="ob_allow">Allow</string>
-    <string name="ob_hint_only_audio">Only your audio files are read. Nothing leaves the device.</string>
-    <string name="ob_page_ytmusic_body">Connect your account for personalized recommendations, liked songs and playlists. Search and streaming work without it.</string>
     <string name="ob_account_connected">Account connected</string>
-    <string name="ob_not_connected">Not connected</string>
-    <string name="ob_recs_ready">Personalized recommendations are ready.</string>
-    <string name="ob_optional_sign_in_later">Optional, and you can sign in later from Settings.</string>
     <string name="ob_hint_session_secure">Your session is stored securely on this device only.</string>
-    <string name="ob_page_video_mode">Video mode</string>
-    <string name="ob_page_video_mode_body">Turn the Home tab into a video feed with an in-app player, mini player and picture-in-picture. You can flip between music and video any time.</string>
-    <string name="ob_enable_video_mode">Enable video mode</string>
-    <string name="ob_enable_video_mode_sub">Video home, video search and watch history</string>
-    <string name="ob_home_switch">Home screen switch</string>
-    <string name="ob_home_switch_sub">Quick music/video toggle in the Home top bar</string>
-    <string name="ob_shorts_sub">Show a Home shelf and use the vertical swipe player</string>
-    <string name="ob_shorts_warning">Endless short-form feeds are designed to keep you scrolling. With Shorts off, they stay out of Home and open in the standard video player elsewhere.</string>
-    <string name="ob_page_look_and_feel">Look and feel</string>
-    <string name="ob_look_and_feel_body">Koda uses Material You dynamic color. Choose how it should behave on this device.</string>
-    <string name="theme_system">System</string>
-    <string name="theme_dark">Dark</string>
-    <string name="theme_light">Light</string>
-    <string name="ob_ambient_artwork">Ambient artwork</string>
-    <string name="ob_ambient_artwork_sub">Let album art color the player background</string>
-    <string name="ob_home_screen_card">Home screen</string>
-    <string name="ob_home_screen_body">Classic leads with one big hero. Spotlight opens with a grid of the things you reach for most, then quick picks and shelves. Either can be changed later in Settings.</string>
-    <string name="ob_player_style_card">Player style</string>
-    <string name="ob_player_style_body">Pick the player you want. You can change it any time in Settings, or by long-pressing the artwork while a song plays.</string>
-    <string name="ob_page_final_touches">Final touches</string>
-    <string name="ob_page_final_touches_body">A few optional extras. All of this lives in Settings if you change your mind later.</string>
     <string name="ob_crossfade">Crossfade</string>
     <string name="ob_crossfade_sub">Blend songs into each other during playback</string>
     <string name="sp_crossfade_automix">AutoMix</string>
@@ -892,18 +882,6 @@
     <string name="sp_haptics_sub_balanced">A tick for every action</string>
     <string name="sp_haptics_sub_expressive">Every touch, felt clearly</string>
 
-    <string name="ob_playback_notifications">Playback notifications</string>
-    <string name="ob_notif_ready">Lock screen controls are ready.</string>
-    <string name="ob_notif_enable">Enables lock screen and background controls.</string>
-    <string name="ob_enable">Enable</string>
-    <string name="ob_high_compat_scan">High compatibility scan</string>
-    <string name="ob_high_compat_scan_sub">Only for devices that hide music from the system index, like some HyperOS builds</string>
-    <string name="ob_page_daily_limit">Daily time limit</string>
-    <string name="ob_page_daily_limit_body">Completely optional, and off by default. Decide how much Koda you get each day - when it\'s used up, the app locks until midnight.</string>
-    <string name="ob_limit_my_listening">Limit my listening</string>
-    <string name="ob_limit_my_listening_sub">Locks Koda once today\'s budget runs out</string>
-    <string name="ob_every_day">Every day:</string>
-    <string name="ob_hint_weekday_hours">Different hours per weekday can be set later in Settings, App and help.</string>
     <string name="cd_granted">Granted</string>
 
     <!-- Video home -->
@@ -1809,7 +1787,6 @@
     <string name="ch_post_comments_unavailable">Comments aren\'t available for this post</string>
     <string name="cm_delete_q">Delete comment?</string>
     <string name="cm_delete_body">Your comment will be permanently deleted.</string>
-    <string name="ob_off_hint">Off keeps a cleaner, music-first layout. The video player stays available either way.</string>
 
     <!-- Queue / notifications / download sheets -->
     <string name="vq_playing_from">Playing from</string>
@@ -3481,6 +3458,24 @@
 
     <!-- Koda Cloud -->
     <string name="cloud_title">Koda Cloud</string>
+    <!-- A profile has a Google account or a Koda Cloud account, never both. -->
+    <string name="choice_title">Koda Cloud or Google?</string>
+    <string name="choice_body">“%1$s” uses both, and a profile can only have one now. Koda Cloud is paused here until you choose. Nothing is deleted while you decide.</string>
+    <string name="choice_google">Keep Google</string>
+    <string name="choice_google_sub">Keeps your subscriptions, account playlists and personal Home. This device leaves Koda Cloud and its friends. To come back you need your 24 recovery words or another device in the account.</string>
+    <string name="choice_cloud">Keep Koda Cloud</string>
+    <string name="choice_cloud_sub">Keeps syncing, friends and your likes and playlists in Koda. Signs out of Google here, so its subscriptions, account playlists and personal Home go from this profile. Your Google account isn’t changed.</string>
+    <string name="choice_go">Keep this one</string>
+    <string name="choice_later">Decide later</string>
+    <string name="choice_open">Choose one</string>
+    <string name="choice_cloud_refused">This profile uses a Google account. Sign out of it here, or switch to another profile, to use Koda Cloud.</string>
+    <string name="choice_uses_google">This profile uses Google. A profile has either a Google account or Koda Cloud, so using Koda Cloud here signs out of Google. You can also keep both by adding another profile and turning Koda Cloud on there.</string>
+    <string name="choice_use_cloud">Use Koda Cloud instead</string>
+    <string name="choice_use_cloud_title">Sign out of Google here?</string>
+    <string name="choice_use_cloud_body">Subscriptions, account playlists and personal Home go from this profile. Likes, playlists and history kept in Koda stay. Your Google account isn’t changed.</string>
+    <string name="choice_use_cloud_confirm">Sign out of Google</string>
+    <string name="choice_new_profile_title">Google gets its own profile</string>
+    <string name="choice_new_profile_body">This profile uses Koda Cloud, and a profile has one or the other. Signing in makes a new profile that starts with a copy of what is here, and doesn’t sync with Koda Cloud. You can switch back any time.</string>
     <string name="cloud_intro">Keep your likes, playlists and history the same on every device you use Koda on, end-to-end encrypted.</string>
     <string name="cloud_off">Off</string>
     <string name="cloud_syncing">Syncing…</string>
@@ -4295,6 +4290,7 @@
     <string name="friends_become">Become friends</string>
     <string name="friends_picture_change">Change your picture</string>
     <string name="friends_picture_remove">Remove picture</string>
+    <string name="friends_picture_face">Use my Koda face</string>
     <string name="friends_picture_failed">That picture couldn’t be used. Try another one.</string>
     <string name="friends_card_nameless">What do friends call you?</string>
     <string name="friends_card_name">Name</string>

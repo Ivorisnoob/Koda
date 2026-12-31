@@ -717,51 +717,10 @@
     <!-- Onboarding -->
     <string name="ob_skip">スキップ</string>
     <string name="ob_continue">続ける</string>
-    <string name="ob_start_listening">聴き始める</string>
-    <string name="ob_welcome_title">Koda へようこそ</string>
-    <string name="ob_welcome_body">音楽と動画、ローカルのファイル、そしてあなたに合わせて変化するプレーヤー。いくつかの簡単な選択をするだけで始められます。</string>
-    <string name="ob_feat_stream_title">なんでもストリーミング</string>
-    <string name="ob_feat_stream_sub">YouTube Music による音楽と動画</string>
-    <string name="ob_feat_local_title">ローカルライブラリ</string>
-    <string name="ob_feat_local_sub">この端末にすでにある曲も一緒に再生できます</string>
-    <string name="ob_feat_custom_title">自分好みに</string>
-    <string name="ob_feat_custom_sub">ダイナミックカラー、アンビエントアートワーク、プレーヤースタイル</string>
-    <string name="ob_page_your_music">あなたの音楽</string>
-    <string name="ob_page_your_music_body">この端末に保存されている曲を、ホーム、検索、ライブラリに取り込みます。ストリーミング中心で使いたい場合はスキップしてください。</string>
-    <string name="ob_scan_device_audio">端末の音声をスキャン</string>
-    <string name="ob_scan_device_audio_sub">ローカルの曲をアプリ全体に表示します</string>
     <string name="ob_music_access">音楽へのアクセス</string>
-    <string name="ob_audio_access_allowed">Koda はオーディオライブラリを読み取れます。</string>
-    <string name="ob_audio_access_needed">この端末の曲を見つけるために必要です。</string>
     <string name="ob_allow">許可</string>
-    <string name="ob_hint_only_audio">読み取るのは音声ファイルのみです。端末の外には何も送信されません。</string>
-    <string name="ob_page_ytmusic_body">アカウントを接続すると、パーソナライズされたおすすめ、お気に入りの曲、プレイリストが利用できます。検索とストリーミングは接続しなくても使えます。</string>
     <string name="ob_account_connected">アカウント接続済み</string>
-    <string name="ob_not_connected">未接続</string>
-    <string name="ob_recs_ready">パーソナライズされたおすすめの準備ができました。</string>
-    <string name="ob_optional_sign_in_later">任意です。あとから設定でログインできます。</string>
     <string name="ob_hint_session_secure">セッションはこの端末内にのみ、安全に保存されます。</string>
-    <string name="ob_page_video_mode">動画モード</string>
-    <string name="ob_page_video_mode_body">ホームタブを、アプリ内プレーヤー、ミニプレーヤー、ピクチャーインピクチャー付きの動画フィードに切り替えます。音楽と動画はいつでも切り替えられます。</string>
-    <string name="ob_enable_video_mode">動画モードを有効にする</string>
-    <string name="ob_enable_video_mode_sub">動画ホーム、動画検索、再生履歴</string>
-    <string name="ob_home_switch">ホーム画面のスイッチ</string>
-    <string name="ob_home_switch_sub">ホームのトップバーに音楽/動画のクイック切り替えを表示します</string>
-    <string name="ob_shorts_sub">ホームに棚を表示し、縦スワイプのプレーヤーを使用します</string>
-    <string name="ob_shorts_warning">際限なく続くショート動画のフィードは、スクロールし続けるように作られています。Shorts をオフにすると、ホームには表示されず、他の場所では標準の動画プレーヤーで開きます。</string>
-    <string name="ob_page_look_and_feel">外観</string>
-    <string name="ob_look_and_feel_body">Koda は Material You のダイナミックカラーを使用します。この端末での動作を選んでください。</string>
-    <string name="theme_system">システム</string>
-    <string name="theme_dark">ダーク</string>
-    <string name="theme_light">ライト</string>
-    <string name="ob_ambient_artwork">アンビエントアートワーク</string>
-    <string name="ob_ambient_artwork_sub">アルバムアートの色でプレーヤーの背景を彩ります</string>
-    <string name="ob_home_screen_card">ホーム画面</string>
-    <string name="ob_home_screen_body">クラシックは大きなヒーローを先頭に表示します。スポットライトは、よく使うもののグリッドで始まり、続いてクイックピックと棚が並びます。どちらも、あとから設定で変更できます。</string>
-    <string name="ob_player_style_card">プレーヤースタイル</string>
-    <string name="ob_player_style_body">使いたいプレーヤーを選んでください。設定からいつでも変更でき、曲の再生中にアートワークを長押しして切り替えることもできます。</string>
-    <string name="ob_page_final_touches">仕上げ</string>
-    <string name="ob_page_final_touches_body">いくつかの任意の追加機能です。気が変わっても、すべて設定から変更できます。</string>
     <string name="ob_crossfade">クロスフェード</string>
     <string name="ob_crossfade_sub">再生中に曲どうしを滑らかにつなぎます</string>
     <string name="sp_crossfade_automix">AutoMix</string>
@@ -776,18 +735,6 @@
     <string name="sp_haptics_sub_balanced">操作のたびに軽く振動</string>
     <string name="sp_haptics_sub_expressive">あらゆるタッチをはっきり感じられます</string>
 
-    <string name="ob_playback_notifications">再生通知</string>
-    <string name="ob_notif_ready">ロック画面の操作の準備ができました。</string>
-    <string name="ob_notif_enable">ロック画面とバックグラウンドでの操作を有効にします。</string>
-    <string name="ob_enable">有効にする</string>
-    <string name="ob_high_compat_scan">高互換スキャン</string>
-    <string name="ob_high_compat_scan_sub">一部の HyperOS ビルドなど、システムのインデックスから音楽が隠れてしまう端末向けです</string>
-    <string name="ob_page_daily_limit">1日の利用時間制限</string>
-    <string name="ob_page_daily_limit_body">完全に任意で、初期状態ではオフです。1日に Koda を使える時間を決めておくと、使い切った時点で深夜0時までアプリがロックされます。</string>
-    <string name="ob_limit_my_listening">再生時間を制限する</string>
-    <string name="ob_limit_my_listening_sub">その日の持ち時間を使い切ると Koda をロックします</string>
-    <string name="ob_every_day">毎日:</string>
-    <string name="ob_hint_weekday_hours">曜日ごとの時間は、後で設定の「アプリとヘルプ」で設定できます。</string>
     <string name="cd_granted">許可済み</string>
 
     <!-- Video home -->
@@ -1476,7 +1423,6 @@
     <string name="ch_post_comments_unavailable">この投稿ではコメントを利用できません</string>
     <string name="cm_delete_q">コメントを削除しますか？</string>
     <string name="cm_delete_body">あなたのコメントは完全に削除されます。</string>
-    <string name="ob_off_hint">オフにすると、音楽中心のすっきりしたレイアウトになります。動画プレーヤーはどちらの場合も利用できます。</string>
 
     <!-- Queue / notifications / download sheets -->
     <string name="vq_playing_from">再生元</string>

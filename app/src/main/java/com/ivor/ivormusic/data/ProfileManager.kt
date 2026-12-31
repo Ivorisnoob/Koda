@@ -336,14 +336,17 @@ class ProfileManager(context: Context) {
      * are device-local things the user built up; losing them because an
      * account was disconnected would be the app throwing away work it never
      * needed an account for.
+     *
+     * [keepName] is for a profile that goes on as somebody: one that gives up
+     * its Google account for Koda Cloud, which syncs the profile's name.
      */
-    fun replaceWithFreshLocal(id: String) {
+    fun replaceWithFreshLocal(id: String, keepName: Boolean = false) {
         val current = get(id) ?: return
         prefs.edit().remove(keyCookies(id)).apply()
         upsert(
             current.copy(
                 kind = ProfileKind.LOCAL,
-                name = DEFAULT_LOCAL_NAME,
+                name = if (keepName) current.name else DEFAULT_LOCAL_NAME,
                 handle = null,
                 avatarUrl = null,
                 datasyncId = null,

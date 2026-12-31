@@ -123,6 +123,11 @@ class KodaProfileStore(context: Context) {
         write(profileId, cardFor(profileId).copy(avatar = avatar, photoPath = null))
     }
 
+    /** The avatar chosen on another of the listener's devices. A photo of this one stays in front of it. */
+    fun takeAvatar(profileId: String, avatar: KodaAvatar) {
+        write(profileId, cardFor(profileId).copy(avatar = avatar))
+    }
+
     fun clearPhoto(profileId: String) {
         val card = cardFor(profileId)
         card.photoPath?.let { runCatching { File(it).delete() } }

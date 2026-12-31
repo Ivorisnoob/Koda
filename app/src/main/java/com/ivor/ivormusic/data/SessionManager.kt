@@ -94,12 +94,19 @@ class SessionManager(context: Context) {
      */
     fun clearSession() {
         val active = profileManager.active()
+        // A profile with both accounts stays for its Koda Cloud one
+        // (AccountChoice): removing it would take that account's keys along.
+        if (!active.isLocal && AccountChoice.usesCloud(appContext, active.id)) {
+            AccountChoice.keepCloud(appContext, active.id)
+            return
+        }
         // Both branches change who the app is: another profile, or this one
         // without its account. Same invalidation as a switch, which this used
         // to skip (see startSession).
         if (!profileManager.remove(active.id) { AccountSwitcher.prepareForActiveProfile(appContext) }) {
             profileManager.replaceWithFreshLocal(active.id)
             AccountSwitcher.prepareForActiveProfile(appContext)
+            AccountSwitcher.announceSignedOutInPlace()
         }
         refreshExpiredFromProfile()
     }

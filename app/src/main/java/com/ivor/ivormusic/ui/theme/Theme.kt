@@ -264,6 +264,27 @@ data class AlbumTheming(val wholeApp: Boolean, val style: PaletteStyle, val amol
 
 val LocalAlbumTheming = staticCompositionLocalOf { AlbumTheming(false, PaletteStyle.TONAL_SPOT, false) }
 
+/**
+ * [content] in a whole scheme made from [seed], or from [palette] when it is null, fading as
+ * the seed changes. Onboarding is the colour of the face being made until the palette is chosen.
+ *
+ * The palette is built here and not taken from the app's own scheme: with album colours on for
+ * the whole app that one is the last song's cover, and a page for picking colours has to show the pick.
+ */
+@Composable
+internal fun SeededTheme(seed: Color?, palette: String, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val dark = appColorScheme().background.luminance() < 0.5f
+    val theming = LocalAlbumTheming.current
+    val target = remember(context, configuration, dark, seed, palette, theming) {
+        val scheme = if (seed == null) kodaColorScheme(context, dark, palette, theming.amoled, theming.style)
+        else buildSeedColorScheme(seed, dark, theming.style).let { if (theming.amoled) it.toAmoled() else it }
+        if (theming.amoled) scheme else scheme.withTintedPages(dark)
+    }
+    MaterialTheme(colorScheme = rememberFadedColorScheme(target, fadeKey = seed), content = content)
+}
+
 /** How long the app takes to move from one song's colours to the next. */
 private const val ALBUM_FADE_MS = 500
 

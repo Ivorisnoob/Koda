@@ -86,6 +86,7 @@ internal fun KodaCloudHubRow(onClick: () -> Unit, selected: Boolean = false) {
         title = stringResource(R.string.cloud_title),
         value = when {
             !state.isAvailable -> stringResource(R.string.cloud_not_in_build_short)
+            state.needsChoice != null -> stringResource(R.string.choice_open)
             !state.hasAccount -> stringResource(R.string.cloud_off)
             state.isRemoved -> stringResource(R.string.cloud_removed_short)
             state.isSyncing -> stringResource(R.string.cloud_syncing)
@@ -100,7 +101,7 @@ internal fun KodaCloudHubRow(onClick: () -> Unit, selected: Boolean = false) {
 }
 
 /** A full-screen step the page opens over itself. */
-private sealed interface CloudSheet {
+internal sealed interface CloudSheet {
     data class Pairing(val pairing: CloudPairing) : CloudSheet
     /** The camera, looking for another device's pairing code. */
     data object Scan : CloudSheet
@@ -108,27 +109,27 @@ private sealed interface CloudSheet {
     data object Recover : CloudSheet
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
-@Composable
-internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
-    val state by KodaCloud.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var sheet by remember { mutableStateOf<CloudSheet?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var joining by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<KodaCloud.Device?>(null) }
-    var removing by remember { mutableStateOf<KodaCloud.Device?>(null) }
-    var confirmLeave by remember { mutableStateOf(false) }
-    var keptStale by remember { mutableStateOf(emptySet<String>()) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var confirmReplace by remember { mutableStateOf(false) }
-    var server by remember { mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault(KodaCloud.DEFAULT_SERVER)) }
-    LaunchedEffect(Unit) { KodaCloud.refresh() }
-    val live by com.ivor.ivormusic.cloud.CloudLive.state.collectAsStateWithLifecycle()
-    val hasFriends = com.ivor.ivormusic.ui.friends.rememberHasFriends()
-    var remoteSheet by remember { mutableStateOf<String?>(null) }
+/**
+ * Getting an account: making one, joining one with a code, or recovering one,
+ * and the steps each opens over the screen ([CloudSetupLayer]). Shared by the
+ * Koda Cloud page and the first-run setup, which both offer it.
+ */
+@Stable
+internal class CloudSetup(private val scope: kotlinx.coroutines.CoroutineScope) {
+    var sheet by mutableStateOf<CloudSheet?>(null)
+    var error by mutableStateOf<String?>(null)
+    var joining by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+        private set
+    private var typedServer by mutableStateOf(runCatching { KodaCloud.serverDraft }.getOrDefault(KodaCloud.DEFAULT_SERVER))
+    var server: String
+        get() = typedServer
+        set(value) {
+            typedServer = value
+            KodaCloud.serverDraft = value
+        }
 
+    /** [block] with its button busy; what goes wrong is shown by [CloudSetupLayer]. */
     fun run(block: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -145,6 +146,120 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
         }
     }
 
+    fun create() = run {
+        val words = KodaCloud.createAccount(server)
+        sheet = CloudSheet.Words(words.split(" ").filter { it.isNotBlank() }, replaced = false)
+    }
+}
+
+@Composable
+internal fun rememberCloudSetup(): CloudSetup {
+    val scope = rememberCoroutineScope()
+    return remember { CloudSetup(scope) }
+}
+
+/** The three ways to an account. */
+@Composable
+internal fun CloudSetupActions(setup: CloudSetup) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BigAction(
+            stringResource(R.string.cloud_create), Icons.Rounded.AddCircle, busy = setup.busy,
+            enabled = setup.server.isNotBlank(), onClick = setup::create,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledTonalButton(
+                onClick = { setup.joining = true }, enabled = !setup.busy,
+                modifier = Modifier.weight(1f).heightIn(min = 60.dp),
+                shape = RoundedCornerShape(22.dp),
+            ) {
+                Icon(Icons.Rounded.QrCode2, null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.cloud_join), style = MaterialTheme.typography.titleSmall)
+            }
+            OutlinedButton(
+                onClick = { setup.sheet = CloudSheet.Recover }, enabled = !setup.busy,
+                modifier = Modifier.weight(1f).heightIn(min = 60.dp),
+                shape = RoundedCornerShape(22.dp),
+            ) {
+                Icon(Icons.Rounded.Key, null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.cloud_recover), style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+}
+
+/** Everything [setup] opens over the screen it is on. */
+@Composable
+internal fun CloudSetupLayer(setup: CloudSetup) {
+    val state by KodaCloud.state.collectAsStateWithLifecycle()
+    if (setup.joining) {
+        JoinDialog(
+            initialServer = setup.server,
+            onDismiss = { setup.joining = false },
+            onScan = {
+                setup.joining = false
+                setup.sheet = CloudSheet.Scan
+            },
+            onJoin = { code, typedServer ->
+                setup.joining = false
+                setup.server = typedServer
+                setup.sheet = CloudSheet.Pairing(CloudPairing(CloudPairing.Role.JOIN).also { it.startJoining(code, typedServer) })
+            },
+        )
+    }
+    setup.error?.let { message ->
+        CloudConfirm(
+            icon = Icons.Rounded.ErrorOutline,
+            title = stringResource(R.string.cloud_error_title),
+            body = message,
+            confirm = stringResource(R.string.cloud_ok),
+            showCancel = false,
+            onDismiss = { setup.error = null },
+            onConfirm = { setup.error = null },
+        )
+    }
+    val close = { setup.sheet = null }
+    when (val open = setup.sheet) {
+        is CloudSheet.Pairing -> PairingScreen(open.pairing, server = state.server, onClose = close)
+        is CloudSheet.Words -> RecoveryWordsScreen(open.words, open.replaced, onClose = close)
+        CloudSheet.Recover -> RecoverScreen(initialServer = setup.server, onClose = close)
+        CloudSheet.Scan -> PairingScanScreen(
+            onFound = { link -> setup.sheet = CloudSheet.Pairing(CloudPairing(CloudPairing.Role.JOIN).also { it.startJoining(link) }) },
+            onTypeInstead = {
+                setup.sheet = null
+                setup.joining = true
+            },
+            onClose = close,
+        )
+        null -> {}
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
+    val state by KodaCloud.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val setup = rememberCloudSetup()
+    val profileManager = remember { com.ivor.ivormusic.data.ProfileManager(context) }
+    val profiles by profileManager.profiles.collectAsStateWithLifecycle()
+    val activeProfileId by profileManager.activeProfileId.collectAsStateWithLifecycle()
+    // A profile has a Google account or a Koda Cloud one (AccountChoice).
+    val usesGoogle = profiles.firstOrNull { it.id == activeProfileId }?.isLocal == false
+    var choosing by remember { mutableStateOf(false) }
+    var confirmInstead by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<KodaCloud.Device?>(null) }
+    var removing by remember { mutableStateOf<KodaCloud.Device?>(null) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    var keptStale by remember { mutableStateOf(emptySet<String>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmReplace by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { KodaCloud.refresh() }
+    val live by com.ivor.ivormusic.cloud.CloudLive.state.collectAsStateWithLifecycle()
+    val hasFriends = com.ivor.ivormusic.ui.friends.rememberHasFriends()
+    var remoteSheet by remember { mutableStateOf<String?>(null) }
+
     SettingsDetailScaffold(title = stringResource(R.string.cloud_title), onBack = onBack) {
         item(key = "hero") { CloudHero(state) }
         when {
@@ -154,47 +269,26 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
             state.isRemoved -> item(key = "removed") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     CloudNote(Icons.Rounded.CloudOff, stringResource(R.string.cloud_removed_body), tone = MaterialTheme.colorScheme.errorContainer)
-                    BigAction(stringResource(R.string.cloud_leave), Icons.AutoMirrored.Rounded.Logout, onClick = { run { KodaCloud.leave() } })
+                    BigAction(stringResource(R.string.cloud_leave), Icons.AutoMirrored.Rounded.Logout, onClick = { setup.run { KodaCloud.leave() } })
+                }
+            }
+            state.needsChoice != null -> item(key = "choice") {
+                CloudNote(
+                    Icons.Rounded.PauseCircle,
+                    stringResource(R.string.choice_body, profiles.firstOrNull { it.id == state.needsChoice }?.name.orEmpty()),
+                    tone = MaterialTheme.colorScheme.tertiaryContainer,
+                    action = stringResource(R.string.choice_open) to { choosing = true },
+                )
+            }
+            !state.hasAccount && usesGoogle -> item(key = "google") {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    CloudNote(Icons.Rounded.AccountCircle, stringResource(R.string.choice_uses_google))
+                    BigAction(stringResource(R.string.choice_use_cloud), Icons.Rounded.Cloud, onClick = { confirmInstead = true })
                 }
             }
             !state.hasAccount -> {
-                item(key = "server") {
-                    ServerField(server, onChange = { server = it; KodaCloud.serverDraft = it })
-                }
-                item(key = "setup") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BigAction(
-                            stringResource(R.string.cloud_create), Icons.Rounded.AddCircle, busy = busy,
-                            enabled = server.isNotBlank(),
-                            onClick = {
-                                run {
-                                    val words = KodaCloud.createAccount(server)
-                                    sheet = CloudSheet.Words(words.split(" ").filter { it.isNotBlank() }, replaced = false)
-                                }
-                            },
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            FilledTonalButton(
-                                onClick = { joining = true },
-                                modifier = Modifier.weight(1f).height(60.dp),
-                                shape = RoundedCornerShape(22.dp),
-                            ) {
-                                Icon(Icons.Rounded.QrCode2, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.cloud_join), style = MaterialTheme.typography.titleSmall)
-                            }
-                            OutlinedButton(
-                                onClick = { sheet = CloudSheet.Recover },
-                                modifier = Modifier.weight(1f).height(60.dp),
-                                shape = RoundedCornerShape(22.dp),
-                            ) {
-                                Icon(Icons.Rounded.Key, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.cloud_recover), style = MaterialTheme.typography.titleSmall)
-                            }
-                        }
-                    }
-                }
+                item(key = "server") { ServerField(setup.server, onChange = { setup.server = it }) }
+                item(key = "setup") { CloudSetupActions(setup) }
                 item(key = "explain") {
                     CloudNote(Icons.Rounded.Lock, stringResource(R.string.cloud_explain))
                 }
@@ -282,7 +376,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                                 minOf(state.plan?.devices ?: 0, state.devices.count { it.isActive }) >= limit
                             BigAction(
                                 stringResource(R.string.cloud_add_device), Icons.Rounded.AddLink,
-                                onClick = { sheet = CloudSheet.Pairing(CloudPairing(CloudPairing.Role.ADD_DEVICE).also { it.startAddingDevice() }) },
+                                onClick = { setup.sheet = CloudSheet.Pairing(CloudPairing(CloudPairing.Role.ADD_DEVICE).also { it.startAddingDevice() }) },
                                 enabled = !atLimit,
                             )
                             AnimatedVisibility(atLimit, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -329,19 +423,19 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
 
     // Dialogs and the full-screen steps.
 
-    if (joining) {
-        JoinDialog(
-            initialServer = server,
-            onDismiss = { joining = false },
-            onScan = {
-                joining = false
-                sheet = CloudSheet.Scan
-            },
-            onJoin = { code, typedServer ->
-                joining = false
-                server = typedServer
-                KodaCloud.serverDraft = typedServer
-                sheet = CloudSheet.Pairing(CloudPairing(CloudPairing.Role.JOIN).also { it.startJoining(code, typedServer) })
+    state.needsChoice?.takeIf { choosing }?.let { id ->
+        com.ivor.ivormusic.ui.account.AccountChoiceDialog(id, onDismiss = { choosing = false })
+    }
+    if (confirmInstead) {
+        CloudConfirm(
+            icon = Icons.Rounded.Cloud,
+            title = stringResource(R.string.choice_use_cloud_title),
+            body = stringResource(R.string.choice_use_cloud_body),
+            confirm = stringResource(R.string.choice_use_cloud_confirm),
+            onDismiss = { confirmInstead = false },
+            onConfirm = {
+                confirmInstead = false
+                com.ivor.ivormusic.data.AccountChoice.keepCloud(context, activeProfileId)
             },
         )
     }
@@ -351,7 +445,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
             onDismiss = { renaming = null },
             onRename = { name ->
                 renaming = null
-                run { KodaCloud.rename(device, name) }
+                setup.run { KodaCloud.rename(device, name) }
             },
         )
     }
@@ -365,7 +459,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
             onDismiss = { removing = null },
             onConfirm = {
                 removing = null
-                run { KodaCloud.removeDevice(device.id) }
+                setup.run { KodaCloud.removeDevice(device.id) }
             },
         )
     }
@@ -378,9 +472,9 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
             onDismiss = { confirmReplace = false },
             onConfirm = {
                 confirmReplace = false
-                run {
+                setup.run {
                     val words = KodaCloud.replaceRecoveryWords()
-                    sheet = CloudSheet.Words(words.split(" ").filter { it.isNotBlank() }, replaced = true)
+                    setup.sheet = CloudSheet.Words(words.split(" ").filter { it.isNotBlank() }, replaced = true)
                 }
             },
         )
@@ -394,7 +488,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
             onDismiss = { confirmLeave = false },
             onConfirm = {
                 confirmLeave = false
-                run { KodaCloud.leave() }
+                setup.run { KodaCloud.leave() }
             },
         )
     }
@@ -408,36 +502,11 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
-                run { KodaCloud.deleteAccount() }
+                setup.run { KodaCloud.deleteAccount() }
             },
         )
     }
-    error?.let { message ->
-        CloudConfirm(
-            icon = Icons.Rounded.ErrorOutline,
-            title = stringResource(R.string.cloud_error_title),
-            body = message,
-            confirm = stringResource(R.string.cloud_ok),
-            showCancel = false,
-            onDismiss = { error = null },
-            onConfirm = { error = null },
-        )
-    }
-
-    when (val open = sheet) {
-        is CloudSheet.Pairing -> PairingScreen(open.pairing, server = state.server, onClose = { sheet = null })
-        is CloudSheet.Words -> RecoveryWordsScreen(open.words, open.replaced, onClose = { sheet = null })
-        CloudSheet.Recover -> RecoverScreen(initialServer = server, onClose = { sheet = null })
-        CloudSheet.Scan -> PairingScanScreen(
-            onFound = { link -> sheet = CloudSheet.Pairing(CloudPairing(CloudPairing.Role.JOIN).also { it.startJoining(link) }) },
-            onTypeInstead = {
-                sheet = null
-                joining = true
-            },
-            onClose = { sheet = null },
-        )
-        null -> {}
-    }
+    CloudSetupLayer(setup)
 
     // Another device's controls; the sheet shows a failed Play here itself.
     val openRemote = remoteSheet
@@ -550,7 +619,7 @@ internal fun BigAction(
 }
 
 @Composable
-private fun ServerField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun ServerField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,

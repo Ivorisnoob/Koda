@@ -412,6 +412,12 @@ class PlayerViewModel(private val context: Context) : ViewModel(), com.ivor.ivor
      */
     private fun observeProfileSwitches() {
         viewModelScope.launch {
+            com.ivor.ivormusic.data.AccountSwitcher.signedOutInPlace.collect {
+                _youtubeAddablePlaylists.value = emptyList()
+                updateCurrentSongLikedStatus()
+            }
+        }
+        viewModelScope.launch {
             com.ivor.ivormusic.data.ProfileManager(context)
                 .activeProfileId
                 .drop(1)

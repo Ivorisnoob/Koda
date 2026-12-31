@@ -1598,26 +1598,40 @@ fun MusicApp(
         ) {
             composable("onboarding") {
                 OnboardingScreen(
-                    currentThemeMode = currentThemeMode,
-                    onThemeModeChange = onThemeModeChange,
-                    loadLocalSongs = loadLocalSongs,
-                    onLoadLocalSongsToggle = onLoadLocalSongsToggle,
-                    ambientBackground = ambientBackground,
-                    onAmbientBackgroundToggle = onAmbientBackgroundToggle,
-                    videoMode = videoMode,
-                    onVideoModeToggle = switchPlaybackMode,
-                    homeModeToggleEnabled = homeModeToggleEnabled,
-                    onHomeModeToggleEnabledChange = onHomeModeToggleEnabledChange,
-                    shortsEnabled = shortsEnabled,
-                    onShortsEnabledToggle = onShortsEnabledToggle,
-                    spotlightHome = spotlightHome,
-                    onSpotlightHomeChange = onSpotlightHomeToggle,
-                    playerStyle = playerStyle,
-                    onPlayerStyleChange = onPlayerStyleChange,
-                    crossfadeEnabled = crossfadeEnabled,
-                    onCrossfadeEnabledToggle = onCrossfadeEnabledToggle,
-                    manualScanEnabled = manualScanEnabled,
-                    onManualScanEnabledToggle = onManualScanEnabledToggle,
+                    settings = com.ivor.ivormusic.ui.onboarding.OnboardingSettings(
+                        themeMode = currentThemeMode,
+                        onThemeMode = onThemeModeChange,
+                        pureBlack = amoledTheme,
+                        onPureBlack = onAmoledThemeToggle,
+                        palette = colorPalette,
+                        onPalette = onColorPaletteChange,
+                        spotlightHome = spotlightHome,
+                        onSpotlightHome = onSpotlightHomeToggle,
+                        playerStyle = playerStyle,
+                        onPlayerStyle = onPlayerStyleChange,
+                        localSongs = loadLocalSongs,
+                        onLocalSongs = onLoadLocalSongsToggle,
+                        deepScan = manualScanEnabled,
+                        onDeepScan = onManualScanEnabledToggle,
+                        videoMode = videoMode,
+                        onVideoMode = switchPlaybackMode,
+                        modeSwitch = homeModeToggleEnabled,
+                        onModeSwitch = onHomeModeToggleEnabledChange,
+                        shorts = shortsEnabled,
+                        onShorts = onShortsEnabledToggle,
+                        musicQuality = musicQualityWifi to musicQualityMobile,
+                        onMusicQuality = { wifi, mobile ->
+                            onMusicQualityWifiChange(wifi)
+                            onMusicQualityMobileChange(mobile)
+                        },
+                        videoQuality = videoQualityWifi to videoQualityMobile,
+                        onVideoQuality = { wifi, mobile ->
+                            onVideoQualityWifiChange(wifi)
+                            onVideoQualityMobileChange(mobile)
+                        },
+                        crossfade = crossfadeEnabled,
+                        onCrossfade = onCrossfadeEnabledToggle
+                    ),
                     onFinish = {
                         onOnboardingCompleted(true)
                         // Opened over Settings by a debug build: go back there.
@@ -2265,6 +2279,8 @@ fun MusicApp(
             },
             isEnabled = onboardingCompleted && !appTimeLocked,
         )
+
+        com.ivor.ivormusic.ui.account.AccountChoicePrompt(isEnabled = onboardingCompleted && !appTimeLocked)
 
         // Offer to report the crash from the previous run. Read once per
         // composition of MusicApp (an activity recreation re-reads the file,

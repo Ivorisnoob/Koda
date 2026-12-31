@@ -305,6 +305,8 @@ class YouTubeRepository(private val context: Context) {
 
     suspend fun getUserPlaylists(): List<PlaylistDisplayItem> = musicPlaylists.getUserPlaylists()
 
+    suspend fun loadUserPlaylists(): com.ivor.ivormusic.data.youtube.AccountPlaylists = musicPlaylists.loadUserPlaylists()
+
     // --- Song streams (SongStreams) ---
 
     suspend fun getStreamUrl(videoId: String): Result<String> = songStreams.getStreamUrl(videoId)

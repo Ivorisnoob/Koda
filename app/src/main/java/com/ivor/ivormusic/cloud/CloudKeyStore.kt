@@ -84,4 +84,8 @@ internal class CloudKeyStore(context: Context, profileId: String) {
 internal object CloudFiles {
     fun folder(context: Context, profileId: String): File =
         File(context.applicationContext.filesDir, "cloud/$profileId")
+
+    /** Whether [profileId] is in a Koda Cloud account here, open or not: its keys are what says so. */
+    fun hasAccount(context: Context, profileId: String): Boolean =
+        profileId.isNotEmpty() && File(folder(context, profileId), "keys.bin").exists()
 }

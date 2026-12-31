@@ -561,10 +561,14 @@ class MusicService : MediaLibraryService() {
      */
     private fun observeProfileSwitches() {
         serviceScope.launch {
-            com.ivor.ivormusic.data.ProfileManager(applicationContext)
-                .activeProfileId
-                .drop(1)
-                .distinctUntilChanged()
+            kotlinx.coroutines.flow.merge(
+                com.ivor.ivormusic.data.ProfileManager(applicationContext)
+                    .activeProfileId
+                    .drop(1)
+                    .distinctUntilChanged(),
+                // The same profile, without its Google account any more.
+                com.ivor.ivormusic.data.AccountSwitcher.signedOutInPlace,
+            )
                 .collect {
                     browseTree.invalidate()
                     youtubeRepository.clearSessionScopedInstanceCaches()

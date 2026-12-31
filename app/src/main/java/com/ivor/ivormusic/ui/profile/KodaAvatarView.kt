@@ -97,9 +97,7 @@ fun KodaAvatarView(avatar: KodaAvatar, modifier: Modifier = Modifier, life: Avat
             .clip(shape)
             .background(fill)
             .drawBehind {
-                drawRect(fill)
-                if (avatar.blush) drawBlush(blush)
-                drawExtraBehind(avatar.extra, ink, blush)
+                drawBack(avatar, fill, ink, blush)
                 when (life?.expression) {
                     AvatarExpression.Startled -> {
                         drawStartledEyes(ink, fill)
@@ -123,6 +121,24 @@ fun KodaAvatarView(avatar: KodaAvatar, modifier: Modifier = Modifier, life: Avat
             }
             .then(if (needsEdge) Modifier.border(1.5.dp, edge, shape) else Modifier)
     )
+}
+
+private fun DrawScope.drawBack(avatar: KodaAvatar, fill: Color, ink: Color, blush: Color) {
+    drawRect(fill)
+    if (avatar.blush) drawBlush(blush)
+    drawExtraBehind(avatar.extra, ink, blush)
+}
+
+/** The avatar at rest over the whole square, uncut: whoever shows the picture cuts it to a shape of their own. */
+internal fun DrawScope.drawKodaFace(avatar: KodaAvatar) {
+    val colors = KodaAvatarColors[Math.floorMod(avatar.color, KodaAvatarColors.size)]
+    val fill = Color(colors.fill)
+    val ink = Color(colors.ink)
+    val blush = Color(colors.blush)
+    drawBack(avatar, fill, ink, blush)
+    drawEyes(avatar.eyes, ink, fill)
+    drawMouth(avatar.mouth, ink, blush)
+    drawExtraFront(avatar.extra, ink, blush)
 }
 
 /** WCAG contrast ratio between two colours, 1 (identical) to 21. */

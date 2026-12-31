@@ -47,7 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Image
@@ -1007,14 +1007,18 @@ private fun ProfileSection(title: String, content: @Composable () -> Unit) {
  * real one, and it is already the picture on Home - so there is nothing to
  * save and nothing to lose by swiping the sheet away. It scrolls: five rows of
  * options and a name field do not fit a short screen.
+ *
+ * Without [photos] it is the drawn face alone, for the card friends see: a
+ * photo picked here stays on this device.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ProfileEditSheet(
+internal fun ProfileEditSheet(
     profile: Profile,
     card: KodaProfileCard,
     store: KodaProfileStore,
     profileManager: ProfileManager,
+    photos: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
@@ -1055,15 +1059,17 @@ private fun ProfileEditSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                ProfileAvatar(profile = profile, card = card, modifier = Modifier.size(124.dp))
+                if (photos) ProfileAvatar(profile = profile, card = card, modifier = Modifier.size(124.dp))
+                else KodaAvatarView(avatar, Modifier.size(124.dp))
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = { pick(KodaAvatar.random()) }, shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.kp_surprise))
                     }
-                    if (card.photoPath == null) {
+                    if (!photos) Unit
+                    else if (card.photoPath == null) {
                         OutlinedButton(
                             onClick = {
                                 photoPicker.launch(
