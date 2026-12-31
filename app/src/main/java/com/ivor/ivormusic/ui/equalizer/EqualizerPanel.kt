@@ -619,7 +619,7 @@ private fun EqualizerOptions() {
                 enabled = config.perOutput,
                 onToggle = { EqualizerControl.setConfig(config.copy(perOutput = it)) },
             )
-            SettingsToggleRow(
+            if (com.ivor.ivormusic.ui.settings.LocalVideosOn.current) SettingsToggleRow(
                 icon = Icons.Rounded.SmartDisplay,
                 title = stringResource(R.string.eq_videos),
                 subtitle = stringResource(R.string.eq_videos_sub),

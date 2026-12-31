@@ -73,8 +73,8 @@ private val DarkColorScheme = darkColorScheme(
  * from the page so the ladder keeps its order - lighter still in a dark
  * theme, darker in a light one, where a higher surface is a darker one.
  *
- * It is a remap of roles, never a new colour: everything still comes out of
- * the scheme it was given.
+ * The remap is then coloured in ([withLivelySurfaces]): a generated scheme's
+ * surfaces are next to grey whatever the palette, which left the app dull.
  */
 fun ColorScheme.withTintedPages(dark: Boolean): ColorScheme {
     val page = surfaceContainer
@@ -91,7 +91,7 @@ fun ColorScheme.withTintedPages(dark: Boolean): ColorScheme {
         surfaceContainer = card,
         surfaceContainerHigh = high,
         surfaceContainerHighest = highest,
-    )
+    ).withLivelySurfaces(dark)
 }
 
 /** [withTintedPages] under a name that reads at a call site outside this package. */

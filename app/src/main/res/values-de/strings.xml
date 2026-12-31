@@ -374,7 +374,6 @@
     <string name="sp_replace_session_cookies">Sitzungs-Cookies ersetzen</string>
     <string name="sp_replace_session_cookies_sub">Füge einen neuen Cookie-Header ein, wenn deine Sitzung abläuft</string>
     <string name="sp_sign_out_sub">Dein YouTube-Konto trennen</string>
-    <string name="sp_signed_out_info">Koda funktioniert auch abgemeldet. Wenn du dich anmeldest, kommen deine Playlists, „Gefällt mir“-Songs, Abos und dein Wiedergabeverlauf dazu.</string>
     <string name="sp_connect_youtube_music">YouTube Music verbinden</string>
     <string name="sp_connect_youtube_music_sub">Melde dich an, um auf deine Playlists und „Gefällt mir“-Songs zuzugreifen</string>
     <string name="sp_sign_in_cookies">Mit Cookies anmelden</string>
@@ -1759,7 +1758,6 @@
     <string name="sp_home_spotlight">Spotlight</string>
     <string name="sp_nav_floating">Schwebend</string>
     <string name="sp_nav_standard">Standard</string>
-    <string name="si_hub_account">Verbinde ein YouTube Music-Konto, um deine Playlists, „Gefällt mir“-Angaben, deinen Verlauf und deine Abos zu übernehmen. Koda funktioniert auch abgemeldet vollständig; mit Anmeldung erhältst du personalisierte Feeds.</string>
     <string name="si_hub_player">Wähle aus acht Player-Designs und lege fest, wie der Player die Farben des Albumcovers nutzt.</string>
     <string name="si_hub_playback">Musikqualität im WLAN und mit mobilen Daten, Songübergänge, Lautstärkeangleichung und die Warteschlange.</string>
     <string name="si_hub_subscriptions">Verwalte gefolgte Kanäle, wähle, ob sie auf diesem Gerät oder in deinem Konto liegen, und wie der Feed aktualisiert wird.</string>
@@ -3602,8 +3600,6 @@
     <string name="st_basics">Grundlagen</string>
     <string name="st_all">Alle Einstellungen</string>
     <string name="st_profile_sub">Profil und Konto</string>
-    <string name="st_not_signed_in">Nicht angemeldet</string>
-    <string name="st_signed_in">Angemeldet</string>
     <string name="st_group_look">Aussehen</string>
     <string name="st_group_look_sub">Design, Farben, Größe, App-Symbol und haptisches Feedback</string>
     <string name="st_group_home">Startseite und Navigation</string>

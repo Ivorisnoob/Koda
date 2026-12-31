@@ -100,6 +100,7 @@ import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.data.VideoHistoryRepository
 import com.ivor.ivormusic.ui.account.AccountSwitcherSheet
 import com.ivor.ivormusic.ui.profile.ProfileAvatar
+import com.ivor.ivormusic.ui.profile.shownName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -178,12 +179,13 @@ internal fun AccountSettingsPage(
 
         item {
             SettingsSection(title = stringResource(R.string.ac_section_profile_data)) {
+                val videos = LocalVideosOn.current
                 AccountStatGrid(
-                    listOf(
+                    listOfNotNull(
                         AccountStat(Icons.AutoMirrored.Rounded.QueueMusic, holdings?.playlists, stringResource(R.string.ac_stat_playlists)),
                         AccountStat(Icons.Rounded.Favorite, holdings?.likedSongs, stringResource(R.string.kp_stat_liked)),
                         AccountStat(Icons.Rounded.MusicNote, holdings?.songsPlayed, stringResource(R.string.kp_stat_plays)),
-                        AccountStat(Icons.Rounded.SmartDisplay, holdings?.videosWatched, stringResource(R.string.ac_stat_videos)),
+                        if (videos) AccountStat(Icons.Rounded.SmartDisplay, holdings?.videosWatched, stringResource(R.string.ac_stat_videos)) else null,
                         AccountStat(Icons.Rounded.Search, holdings?.searches, stringResource(R.string.ac_stat_searches)),
                         AccountStat(Icons.Rounded.Subscriptions, holdings?.deviceSubscriptions, stringResource(R.string.ac_stat_subs)),
                         AccountStat(Icons.Rounded.VisibilityOff, holdings?.hiddenChannels, stringResource(R.string.ac_stat_hidden)),
@@ -194,10 +196,11 @@ internal fun AccountSettingsPage(
 
         item {
             SettingsSection(title = stringResource(R.string.ac_section_device_data)) {
+                val videos = LocalVideosOn.current || downloadedVideos.isNotEmpty()
                 AccountStatGrid(
-                    listOf(
+                    listOfNotNull(
                         AccountStat(Icons.Rounded.Download, downloadedSongs.size, stringResource(R.string.ac_stat_dl_songs)),
-                        AccountStat(Icons.Rounded.VideoLibrary, downloadedVideos.size, stringResource(R.string.ac_stat_dl_videos)),
+                        if (videos) AccountStat(Icons.Rounded.VideoLibrary, downloadedVideos.size, stringResource(R.string.ac_stat_dl_videos)) else null,
                     )
                 )
                 SettingsFootnote(
@@ -268,7 +271,7 @@ internal fun AccountSettingsPage(
                         explanation = stringResource(R.string.si_music_history)
                     )
                     if (signedIn) {
-                        SettingsToggleRow(
+                        if (LocalVideosOn.current) SettingsToggleRow(
                             icon = Icons.Rounded.CheckCircle,
                             title = stringResource(R.string.sp_save_watch_history),
                             subtitle = if (saveVideoHistory) {
@@ -290,7 +293,7 @@ internal fun AccountSettingsPage(
                             icon = Icons.Rounded.Timer,
                             title = stringResource(R.string.sp_sync_threshold),
                             subtitle = stringResource(
-                                R.string.sp_sync_threshold_sub,
+                                if (LocalVideosOn.current) R.string.sp_sync_threshold_sub else R.string.sp_sync_threshold_sub_music,
                                 syncSeconds,
                                 minOf(syncSeconds, 10),
                             ),
@@ -338,14 +341,6 @@ internal fun AccountSettingsPage(
                             showChevron = true
                         )
                     }
-                }
-                // Signed out is a supported state, not an error - say what
-                // signing in buys rather than nagging.
-                if (!signedIn) {
-                    SettingsFootnote(
-                        icon = Icons.Rounded.CheckCircle,
-                        text = stringResource(R.string.sp_signed_out_info)
-                    )
                 }
             }
         }
@@ -424,7 +419,8 @@ private fun KeepApartSection(
                 onToggle = { ProfileSettings.setSeparate(context, it) },
                 explanation = stringResource(R.string.ac_separate_settings_info)
             )
-            SettingsToggleRow(
+            val videos = LocalVideosOn.current
+            if (videos) SettingsToggleRow(
                 icon = Icons.Rounded.SwitchAccount,
                 title = stringResource(R.string.ac_mode_profiles),
                 subtitle = stringResource(
@@ -440,7 +436,7 @@ private fun KeepApartSection(
                 },
                 explanation = stringResource(R.string.ac_mode_profiles_info)
             )
-            if (modes.enabled) {
+            if (videos && modes.enabled) {
                 // A mode whose profile was removed uses the active one.
                 val activeId = remember(context) { ProfileManager(context).activeProfileId }.collectAsState().value
                 fun nameOf(id: String?) =
@@ -491,7 +487,7 @@ private fun KeepApartSection(
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                text = profile.name,
+                                text = profile.shownName(),
                                 style = MaterialTheme.typography.bodyLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -573,7 +569,7 @@ private fun AccountHero(
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = profile.name,
+                        text = profile.shownName(),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -748,7 +744,7 @@ private fun AccountProfileRow(
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = profile.name,
+                text = profile.shownName(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

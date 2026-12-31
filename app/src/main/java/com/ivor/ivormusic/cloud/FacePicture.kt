@@ -26,7 +26,7 @@ internal object FacePicture {
         val text = (PREFIX + face.encode()).toByteArray(Charsets.US_ASCII)
         val length = text.size + 2
         // After the JFIF header when there is one, which has to come first.
-        val at = if (marker(jpeg, 2) == JFIF) 4 + size(jpeg, 2) - 2 else 2
+        val at = if (marker(jpeg, 2) == JFIF) 4 + size(jpeg, 2) else 2
         if (at > jpeg.size) return jpeg
         val segment = byteArrayOf(0xFF.toByte(), COMMENT.toByte(), (length shr 8).toByte(), length.toByte()) + text
         return jpeg.copyOfRange(0, at) + segment + jpeg.copyOfRange(at, jpeg.size)

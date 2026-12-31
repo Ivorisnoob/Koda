@@ -376,7 +376,6 @@
     <string name="sp_replace_session_cookies">Remplacer les cookies de session</string>
     <string name="sp_replace_session_cookies_sub">Collez un nouvel en-tête de cookies si votre session expire</string>
     <string name="sp_sign_out_sub">Déconnecter votre compte YouTube</string>
-    <string name="sp_signed_out_info">Koda fonctionne sans connexion à un compte. Se connecter ajoute vos playlists, titres aimés, abonnements et historique de visionnage.</string>
     <string name="sp_connect_youtube_music">Connecter YouTube Music</string>
     <string name="sp_connect_youtube_music_sub">Connectez-vous pour accéder à vos playlists et titres aimés</string>
     <string name="sp_sign_in_cookies">Se connecter avec des cookies</string>
@@ -1761,7 +1760,6 @@
     <string name="sp_home_spotlight">Spotlight</string>
     <string name="sp_nav_floating">Flottante</string>
     <string name="sp_nav_standard">Standard</string>
-    <string name="si_hub_account">Connectez un compte YouTube Music pour récupérer vos playlists, J\'aime, historique et abonnements. Koda fonctionne entièrement sans connexion ; se connecter débloque les fils personnalisés.</string>
     <string name="si_hub_player">Choisissez parmi huit designs de lecture en cours et réglez la façon dont le lecteur utilise les couleurs de la pochette.</string>
     <string name="si_hub_playback">Qualité de la musique en Wi-Fi et en données mobiles, transitions entre titres, égalisation du volume et file.</string>
     <string name="si_hub_subscriptions">Gérez les chaînes suivies, choisissez si elles restent sur cet appareil ou sur votre compte, et comment le fil s\'actualise.</string>
@@ -3604,8 +3602,6 @@
     <string name="st_basics">L\'essentiel</string>
     <string name="st_all">Tous les paramètres</string>
     <string name="st_profile_sub">Profil et compte</string>
-    <string name="st_not_signed_in">Non connecté</string>
-    <string name="st_signed_in">Connecté</string>
     <string name="st_group_look">Apparence</string>
     <string name="st_group_look_sub">Thème, couleurs, taille, icône de l\'app et retour tactile</string>
     <string name="st_group_home">Accueil et navigation</string>

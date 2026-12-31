@@ -182,8 +182,6 @@ class MainActivity : ComponentActivity() {
         }
 
         takeSharedLink(intent)
-        // Off the main thread: publishing is a binder call into the launcher.
-        Thread { com.ivor.ivormusic.util.ModeShortcuts.publish(applicationContext) }.start()
 
         // Large screens follow the device; phones stay portrait unless
         // Settings, Appearance, "Rotate with device" is on (AppOrientation).
@@ -225,6 +223,7 @@ class MainActivity : ComponentActivity() {
             val motionArtworkQuality by themeViewModel.motionArtworkQuality.collectAsState()
             val waveformSeekBar by themeViewModel.waveformSeekBar.collectAsState()
             val playerArtworkColors by themeViewModel.playerArtworkColors.collectAsState()
+            val videosEnabled by themeViewModel.videosEnabled.collectAsState()
             val videoMode by themeViewModel.videoMode.collectAsState()
             val homeModeToggleEnabled by themeViewModel.homeModeToggleEnabled.collectAsState()
             val videoHomeConfiguration by themeViewModel.videoHomeConfiguration.collectAsState()
@@ -425,6 +424,8 @@ class MainActivity : ComponentActivity() {
                         onMotionArtworkQualityChange = themeViewModel::setMotionArtworkQuality,
                         waveformSeekBar = waveformSeekBar,
                         onWaveformSeekBarToggle = themeViewModel::setWaveformSeekBar,
+                        videosEnabled = videosEnabled,
+                        onVideosEnabledChange = { themeViewModel.setVideosEnabled(it) },
                         videoMode = videoMode,
                         onVideoModeToggle = { themeViewModel.setVideoMode(it) },
                         homeModeToggleEnabled = homeModeToggleEnabled,
@@ -856,6 +857,8 @@ fun MusicApp(
     onMotionArtworkQualityChange: (MotionArtworkQuality) -> Unit,
     waveformSeekBar: Boolean,
     onWaveformSeekBarToggle: (Boolean) -> Unit,
+    videosEnabled: Boolean,
+    onVideosEnabledChange: (Boolean) -> Unit,
     videoMode: Boolean,
     onVideoModeToggle: (Boolean) -> Unit,
     homeModeToggleEnabled: Boolean,
@@ -1058,7 +1061,8 @@ fun MusicApp(
     // over a video. That is the right behaviour for a switch and the wrong one
     // for a handover, so the two are now separate entry points. [scar]
     val changePlaybackMode: (Boolean, Boolean) -> Unit = { nextVideoMode, pauseMusic ->
-        if (nextVideoMode != videoMode) {
+        // With videos off a shared video or a pinned shortcut still opens; the mode stays music.
+        if (nextVideoMode != videoMode && (videosEnabled || !nextVideoMode)) {
             if (pauseMusic) playerViewModel.pause()
             videoPlayerViewModel.setExpanded(false)
             videoPlayerViewModel.pause()
@@ -1069,6 +1073,21 @@ fun MusicApp(
 
     val switchPlaybackMode: (Boolean) -> Unit = { nextVideoMode ->
         changePlaybackMode(nextVideoMode, true)
+    }
+
+    // Out of video mode first, through the switch that stops what is playing there.
+    val switchVideos: (Boolean) -> Unit = { on ->
+        if (!on) switchPlaybackMode(false)
+        onVideosEnabledChange(on)
+    }
+
+    // The launcher's shortcuts are the two modes. On every start, and off the
+    // main thread: publishing is a binder call into the launcher.
+    val shortcutContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(videosEnabled) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.ivor.ivormusic.util.ModeShortcuts.publish(shortcutContext)
+        }
     }
 
     // A launcher shortcut lands on Home in the mode it names, through the same
@@ -1613,12 +1632,31 @@ fun MusicApp(
                         onLocalSongs = onLoadLocalSongsToggle,
                         deepScan = manualScanEnabled,
                         onDeepScan = onManualScanEnabledToggle,
+                        videos = videosEnabled,
+                        onVideos = switchVideos,
                         videoMode = videoMode,
                         onVideoMode = switchPlaybackMode,
                         modeSwitch = homeModeToggleEnabled,
                         onModeSwitch = onHomeModeToggleEnabledChange,
                         shorts = shortsEnabled,
                         onShorts = onShortsEnabledToggle,
+                        sponsorBlock = sponsorBlockEnabled,
+                        onSponsorBlock = onSponsorBlockEnabledToggle,
+                        movingCovers = motionArtwork,
+                        onMovingCovers = onMotionArtworkToggle,
+                        waveform = waveformSeekBar,
+                        onWaveform = onWaveformSeekBarToggle,
+                        coverColors = playerArtworkColors,
+                        onCoverColors = onPlayerArtworkColorsToggle,
+                        haptics = hapticsLevel,
+                        onHaptics = onHapticsLevelChange,
+                        swipe = playlistSwipeEnabled,
+                        onSwipe = onPlaylistSwipeEnabledToggle,
+                        swipeRight = playlistSwipeStartAction,
+                        onSwipeRight = onPlaylistSwipeStartActionChange,
+                        swipeLeft = playlistSwipeEndAction,
+                        discord = discordPresence,
+                        onDiscord = onDiscordPresenceToggle,
                         musicQuality = musicQualityWifi to musicQualityMobile,
                         onMusicQuality = { wifi, mobile ->
                             onMusicQualityWifiChange(wifi)
@@ -1716,7 +1754,7 @@ fun MusicApp(
                     playerArtworkColors = playerArtworkColors,
                     videoMode = videoMode,
                     onVideoModeToggle = switchPlaybackMode,
-                    showModeToggle = homeModeToggleEnabled,
+                    showModeToggle = homeModeToggleEnabled && videosEnabled,
                     videoHomeConfiguration = videoHomeConfiguration,
                     floatingToolbarState = floatingToolbarState,
                     dockState = homeDockState,
@@ -1768,6 +1806,8 @@ fun MusicApp(
                     waveformSeekBar = waveformSeekBar,
                     onWaveformSeekBarToggle = onWaveformSeekBarToggle,
                     videoMode = videoMode,
+                    videosEnabled = videosEnabled,
+                    onVideosEnabledToggle = switchVideos,
                     onVideoModeToggle = switchPlaybackMode,
                     homeModeToggleEnabled = homeModeToggleEnabled,
                     onHomeModeToggleChange = onHomeModeToggleEnabledChange,

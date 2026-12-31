@@ -77,6 +77,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -106,6 +107,7 @@ import com.ivor.ivormusic.data.UI_SCALE_DEFAULT
 import com.ivor.ivormusic.ui.player.PlayerStyleTile
 import com.ivor.ivormusic.ui.player.playerStyleCatalog
 import com.ivor.ivormusic.ui.profile.ActiveProfileAvatar
+import com.ivor.ivormusic.ui.settings.SettingsGroup.Companion.isOnlyVideos
 import com.ivor.ivormusic.ui.theme.APP_PALETTES
 import com.ivor.ivormusic.ui.theme.AppPalette
 import com.ivor.ivormusic.ui.theme.DYNAMIC_PALETTE_ID
@@ -220,6 +222,19 @@ internal enum class SettingsGroup(
     val pages: List<SettingsPage> get() = sections.flatMap { it.pages }
 
     companion object {
+        /** Subscriptions is not one: artists are followed through it. */
+        private val VIDEO_PAGES = setOf(
+            SettingsPage.VIDEO_HOME, SettingsPage.VIDEO_PLAYER, SettingsPage.VIDEO_QUALITY, SettingsPage.VIDEO_FEED,
+            SettingsPage.VIDEO_SHADERS, SettingsPage.SPONSORBLOCK, SettingsPage.SHORTS
+        )
+
+        /** The pages that go away with videos. Before Android 16, new uploads are all Notifications has. */
+        val SettingsPage.isOnlyVideos: Boolean
+            get() = this in VIDEO_PAGES || (this == SettingsPage.NOTIFICATIONS && !ThemePreferences.SUPPORTS_LIVE_UPDATES)
+
+        /** The groups to list. */
+        fun shown(videos: Boolean): List<SettingsGroup> = if (videos) entries else entries - VIDEO
+
         fun of(page: SettingsPage): SettingsGroup? = entries.firstOrNull { it.page == page || page in it.pages }
     }
 }
@@ -322,7 +337,7 @@ internal fun SettingsFrontPage(
                     }
                     item(key = "groups") {
                         SettingsCard {
-                            SettingsGroup.entries.forEach { group ->
+                            SettingsGroup.shown(LocalVideosOn.current).forEach { group ->
                                 SettingsHubRow(
                                     icon = group.icon,
                                     title = stringResource(group.title),
@@ -383,6 +398,7 @@ internal fun SettingsSidebar(
         Box(Modifier.padding(start = 16.dp, end = 12.dp, bottom = 12.dp)) {
             SettingsSearchField(query = searchQuery, onQueryChange = onSearchQueryChange)
         }
+        val groups = SettingsGroup.shown(LocalVideosOn.current)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 12.dp, bottom = 24.dp),
@@ -417,7 +433,7 @@ internal fun SettingsSidebar(
                         modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp)
                     )
                 }
-                items(SettingsGroup.entries) { group ->
+                items(groups) { group ->
                     SidebarItem(
                         icon = group.icon,
                         label = stringResource(group.title),
@@ -481,6 +497,7 @@ internal fun SettingsGroupPage(
     extra: @Composable (SettingsExtra) -> Unit,
     onBack: () -> Unit,
 ) {
+    val videos = LocalVideosOn.current
     SettingsDetailScaffold(title = stringResource(group.title), onBack = onBack) {
         if (localOnly && group == SettingsGroup.VIDEO) item {
             SettingsNotice(Icons.Rounded.CloudOff, stringResource(R.string.st_video_local_only))
@@ -488,7 +505,7 @@ internal fun SettingsGroupPage(
         items(group.sections) { section ->
             val rows: @Composable () -> Unit = {
                 SettingsCard {
-                    section.pages.forEach { page ->
+                    section.pages.filter { videos || !it.isOnlyVideos }.forEach { page ->
                         SettingsPageRow(page, values[page].orEmpty()) { onOpenPage(page) }
                     }
                     section.extras.forEach { extra(it) }
@@ -631,7 +648,7 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
         )
         SettingsPage.ACCOUNT -> SettingsHubRow(
             Icons.Rounded.AccountCircle, stringResource(R.string.settings_account), value, onClick,
-            scheme.primary, MaterialShapes.Sunny.toShape(), stringResource(R.string.si_hub_account)
+            scheme.primary, MaterialShapes.Sunny.toShape(), stringResource(R.string.si_hub_profile)
         )
         SettingsPage.KODA_CLOUD -> KodaCloudHubRow(onClick)
         SettingsPage.LASTFM -> LastFmHubRow(onClick)
@@ -642,7 +659,8 @@ private fun SettingsPageRow(page: SettingsPage, value: String, onClick: () -> Un
         )
         SettingsPage.NOTIFICATIONS -> SettingsHubRow(
             Icons.Rounded.Bolt, stringResource(R.string.settings_notifications), value, onClick,
-            scheme.primary, MaterialShapes.Bun.toShape(), stringResource(R.string.si_hub_notifications)
+            scheme.primary, MaterialShapes.Bun.toShape(),
+            stringResource(if (LocalVideosOn.current) R.string.si_hub_notifications else R.string.si_hub_notifications_music)
         )
         SettingsPage.PROXY -> ProxyHubRow(onClick)
         SettingsPage.BETA -> SettingsHubRow(
@@ -686,6 +704,7 @@ internal fun SettingsBasics(
     appIconName: String,
     onOpenAppIcon: () -> Unit,
     localOnly: Boolean,
+    onVideosChange: (Boolean) -> Unit,
     videoMode: Boolean,
     onVideoModeChange: (Boolean) -> Unit,
     musicQuality: Pair<String, String>,
@@ -700,6 +719,7 @@ internal fun SettingsBasics(
     onUploadNotificationsChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val videos = LocalVideosOn.current
     // A search jump is looking for the row on the page it opened, and on a
     // phone these rows, some with the same names, are still composed under it.
     CompositionLocalProvider(LocalSettingsJump provides null) {
@@ -770,10 +790,11 @@ internal fun SettingsBasics(
             }
         }
 
-        SettingsSection(title = stringResource(R.string.st_basics_play)) {
+        SettingsSection(title = stringResource(if (videos) R.string.st_basics_play else R.string.st_basics_listen)) {
             SettingsCard {
-                // Local Only has no video mode to choose.
-                if (!localOnly) {
+                // Local Only has no videos to turn on, and no mode to choose.
+                if (!localOnly) VideosSwitchRow(onVideosChange)
+                SettingsReveal(visible = videos && !localOnly) {
                     SettingsChoiceRow(
                         icon = Icons.Rounded.SwapHoriz,
                         title = stringResource(R.string.st_mode),
@@ -799,16 +820,18 @@ internal fun SettingsBasics(
                     selectedIndex = if (musicQuality.first == musicQuality.second) SOUND_PRESETS.indexOf(musicQuality.first) else -1,
                     onSelect = { onMusicQualityChange(SOUND_PRESETS[it], SOUND_PRESETS[it]) }
                 )
-                SettingsChoiceRow(
-                    icon = Icons.Rounded.HighQuality,
-                    title = stringResource(R.string.st_video_quality),
-                    subtitle = stringResource(
-                        R.string.st_quality_split, videoQualityLabel(videoQuality.first), videoQualityLabel(videoQuality.second)
-                    ),
-                    labels = presetLabels,
-                    selectedIndex = VIDEO_PRESETS.indexOf(videoQuality),
-                    onSelect = { onVideoQualityChange(VIDEO_PRESETS[it].first, VIDEO_PRESETS[it].second) }
-                )
+                SettingsReveal(visible = videos) {
+                    SettingsChoiceRow(
+                        icon = Icons.Rounded.HighQuality,
+                        title = stringResource(R.string.st_video_quality),
+                        subtitle = stringResource(
+                            R.string.st_quality_split, videoQualityLabel(videoQuality.first), videoQualityLabel(videoQuality.second)
+                        ),
+                        labels = presetLabels,
+                        selectedIndex = VIDEO_PRESETS.indexOf(videoQuality),
+                        onSelect = { onVideoQualityChange(VIDEO_PRESETS[it].first, VIDEO_PRESETS[it].second) }
+                    )
+                }
                 SettingsToggleRow(
                     icon = Icons.Rounded.SwapHoriz,
                     title = stringResource(R.string.ob_crossfade),
@@ -821,7 +844,7 @@ internal fun SettingsBasics(
 
         SettingsSection(title = stringResource(R.string.st_basics_everyday)) {
             SettingsCard {
-                if (!localOnly) {
+                SettingsReveal(visible = videos && !localOnly) {
                     SettingsToggleRow(
                         icon = Icons.Rounded.SmartDisplay,
                         title = stringResource(R.string.sp_shorts),
@@ -846,16 +869,18 @@ internal fun SettingsBasics(
                         ThemePreferences.setDownloadMusicQuality(context, options[it])
                     }
                 )
-                SettingsToggleRow(
-                    icon = Icons.Rounded.NotificationsActive,
-                    title = stringResource(R.string.sp_notify_new_uploads),
-                    subtitle = stringResource(
-                        if (uploadNotifications) R.string.sp_notify_new_uploads_on else R.string.sp_notify_new_uploads_off
-                    ),
-                    enabled = uploadNotifications,
-                    onToggle = onUploadNotificationsChange,
-                    explanation = stringResource(R.string.si_upload_notifications)
-                )
+                SettingsReveal(visible = videos) {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.NotificationsActive,
+                        title = stringResource(R.string.sp_notify_new_uploads),
+                        subtitle = stringResource(
+                            if (uploadNotifications) R.string.sp_notify_new_uploads_on else R.string.sp_notify_new_uploads_off
+                        ),
+                        enabled = uploadNotifications,
+                        onToggle = onUploadNotificationsChange,
+                        explanation = stringResource(R.string.si_upload_notifications)
+                    )
+                }
             }
         }
     }
@@ -1000,8 +1025,11 @@ private fun SettingsProfileCard(name: String, refreshKey: Int, selected: Boolean
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // Their Koda Cloud name, for whoever has taken one.
+                val friends by com.ivor.ivormusic.cloud.CloudFriends.state.collectAsState()
+                val username = friends.friends.me.username.takeIf { friends.isOpen && friends.friends.ready }
                 Text(
-                    text = stringResource(R.string.st_profile_sub),
+                    text = username?.let { "@$it" } ?: stringResource(R.string.st_profile_sub),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

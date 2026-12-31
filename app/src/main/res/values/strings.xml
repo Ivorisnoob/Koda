@@ -312,11 +312,11 @@
     <string name="sp_save_watch_history">Save watch history</string>
     <string name="sp_sync_threshold">Sync threshold</string>
     <string name="sp_sync_threshold_sub">Songs reach your YouTube history after %1$d seconds of listening, videos after %2$d</string>
+    <string name="sp_sync_threshold_sub_music">Songs reach your YouTube history after %1$d seconds of listening</string>
     <string name="sp_sync_threshold_choice">%1$d s</string>
     <string name="sp_replace_session_cookies">Replace session cookies</string>
     <string name="sp_replace_session_cookies_sub">Paste a fresh cookie header if your session goes stale</string>
     <string name="sp_sign_out_sub">Disconnect your YouTube account</string>
-    <string name="sp_signed_out_info">Koda works signed out. Signing in adds your playlists, liked songs, subscriptions and watch history.</string>
     <string name="sp_connect_youtube_music">Connect YouTube Music</string>
     <string name="sp_connect_youtube_music_sub">Sign in to access your playlists and liked songs</string>
     <string name="sp_sign_in_cookies">Sign in with cookies</string>
@@ -767,6 +767,7 @@
     <string name="si_playlist_swipe">Quick actions when you swipe a song in a playlist. Queue appends it to the playing queue. Remove only swipes where the playlist can be edited, and a YouTube list that is not yours only ever offers Play and Queue.</string>
     <string name="sp_not_recommended">Not recommended</string>
     <string name="sp_not_recommended_sub">Videos and channels you\'ve hidden from your feeds</string>
+    <string name="sp_not_recommended_sub_music">Songs and channels you\'ve hidden from your feeds</string>
     <string name="sp_manage_subscriptions">Manage subscriptions</string>
     <string name="sp_manage_subscriptions_sub">Import, export and group the channels you follow</string>
     <string name="sp_where_they_live">Where they live</string>
@@ -830,7 +831,7 @@
     <string name="debug_show_onboarding" translatable="false">Show onboarding</string>
     <string name="debug_show_onboarding_sub" translatable="false">Debug builds only. Opens it now and keeps your data and settings.</string>
     <string name="ob_hello">Hi, I’m Koda</string>
-    <string name="ob_hello_line">Your music, your videos, your friends.</string>
+    <string name="ob_hello_line">Your music, your look, your friends.</string>
     <string name="ob_lets_go">Let’s go</string>
     <string name="ob_not_now">Not now</string>
     <string name="ob_done">All done</string>
@@ -850,9 +851,26 @@
     <string name="ob_look_home">Home</string>
     <string name="ob_player_title">Pick a player</string>
     <string name="ob_player_line">Swipe through. You can change it any time.</string>
+    <string name="ob_live_title">Bring it to life</string>
+    <string name="ob_live_line">Tap one and watch the player.</string>
+    <string name="ob_live_covers">Moving covers</string>
+    <string name="ob_live_covers_sub">For albums that have one, on Wi-Fi</string>
+    <string name="ob_live_bars">Visualizer</string>
+    <string name="ob_live_bars_sub">Bars that dance to the music</string>
+    <string name="ob_live_waveform">Waveform</string>
+    <string name="ob_live_waveform_sub">See the loud and quiet parts</string>
+    <string name="ob_live_colors">Cover colors</string>
+    <string name="ob_live_colors_sub">Koda takes them from the album</string>
+    <string name="ob_feel_title">The little things</string>
+    <string name="ob_swipe">Swipe songs in playlists</string>
+    <string name="ob_swipe_sub">Try it on the one above</string>
+    <string name="ob_swipe_me">Swipe me</string>
+    <string name="ob_sponsor_sub">Skips the ads people put inside their videos</string>
     <string name="ob_sound_title">How should it sound?</string>
     <string name="ob_notify_friends">Downloads, new uploads and your friends</string>
     <string name="ob_notify_downloads">Downloads and new uploads</string>
+    <string name="ob_notify_friends_music">Downloads and your friends</string>
+    <string name="ob_notify_downloads_music">Your downloads</string>
     <string name="ob_hey">Hey, %1$s</string>
     <string name="ob_hey_plain">You’re in</string>
     <string name="ob_skip">Skip</string>
@@ -2372,12 +2390,12 @@
     <string name="sp_nav_standard">Standard</string>
 
     <!-- Hub category explanations (long press) -->
-    <string name="si_hub_account">Connect a YouTube Music account to bring in your playlists, likes, history and subscriptions. Koda works fully signed out; signing in unlocks the personalised feeds.</string>
     <string name="si_hub_player">Choose between eight now-playing designs and control how the player uses album artwork colors.</string>
     <string name="si_hub_playback">Music quality on Wi-Fi and mobile data, song transitions, volume levelling and the queue.</string>
     <string name="si_hub_subscriptions">Manage followed channels, choose whether they live on this device or your account, and how the feed refreshes.</string>
     <string name="si_hub_sponsorblock">Skips sponsor reads and other segments in videos automatically, using community-submitted timestamps. Off by default.</string>
     <string name="si_hub_notifications">Alerts for new uploads from channels you follow, and live status-bar progress for downloads and playback.</string>
+    <string name="si_hub_notifications_music">Live status-bar progress for downloads and playback.</string>
     <string name="si_hub_local_library">Show music files already on this device alongside YouTube Music in your library.</string>
     <string name="si_hub_backup">Save settings, playlists, history and stats into one file you can restore on any device.</string>
 
@@ -3859,9 +3877,9 @@
     <!-- The front of Settings: Basics, and the eight groups behind All settings -->
     <string name="st_basics">Basics</string>
     <string name="st_all">All settings</string>
+    <string name="profile_unnamed">Your profile</string>
+    <string name="si_hub_profile">Your name and face, what this profile keeps, and the accounts connected to it.</string>
     <string name="st_profile_sub">Profile and account</string>
-    <string name="st_not_signed_in">Not signed in</string>
-    <string name="st_signed_in">Signed in</string>
     <string name="st_group_look">Look</string>
     <string name="st_group_look_sub">Theme, colors, size, app icon and touch feedback</string>
     <string name="st_group_home">Home and navigation</string>
@@ -3881,6 +3899,9 @@
     <string name="st_video_home_sub">Recommendations and the buttons on Home</string>
     <string name="st_basics_look">How Koda looks</string>
     <string name="st_basics_play">Listening and watching</string>
+    <string name="st_basics_listen">Listening</string>
+    <string name="st_videos_sub">Watch in Koda as well as listen</string>
+    <string name="si_videos">Adds a video side to Koda, with its own Home, subscriptions, player and Shorts, and the settings that go with them. Turning it off puts all of that away and keeps what you chose for next time.</string>
     <string name="st_basics_everyday">Everyday</string>
     <string name="st_theme_sub">System follows your device</string>
     <string name="st_theme_system">System</string>

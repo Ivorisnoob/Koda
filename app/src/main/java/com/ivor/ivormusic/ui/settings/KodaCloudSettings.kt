@@ -2,6 +2,7 @@ package com.ivor.ivormusic.ui.settings
 
 import android.os.Build
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -70,6 +73,7 @@ import com.ivor.ivormusic.ui.cloud.canScanPairingCodes
 import com.ivor.ivormusic.ui.cloud.SplitFlapCode
 import com.ivor.ivormusic.ui.cloud.SquaresField
 import com.ivor.ivormusic.ui.cloud.WaitingSquares
+import com.ivor.ivormusic.ui.onboarding.HeroShape
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -189,10 +193,21 @@ internal fun CloudSetupActions(setup: CloudSetup) {
     }
 }
 
-/** Everything [setup] opens over the screen it is on. */
+/** The step the welcome shows as a page of its own. The camera is always over everything. */
+internal val CloudSetup.pageSheet: CloudSheet? get() = sheet.takeIf { it !is CloudSheet.Scan }
+
+/** Whether a full-screen step is a page of the screen it is on, which then has the way out of it, or its own window. */
+private val LocalStepInPage = staticCompositionLocalOf { false }
+
+/** [sheet] as a page: no window and no ground of its own, so it wears whatever is round it. */
 @Composable
-internal fun CloudSetupLayer(setup: CloudSetup) {
-    val state by KodaCloud.state.collectAsStateWithLifecycle()
+internal fun CloudSheetPage(setup: CloudSetup, sheet: CloudSheet) {
+    CompositionLocalProvider(LocalStepInPage provides true) { CloudSheetContent(setup, sheet) }
+}
+
+/** What [setup] opens over the screen it is on: everything, or with [stepsInPage] only what [CloudSheetPage] doesn't show. */
+@Composable
+internal fun CloudSetupLayer(setup: CloudSetup, stepsInPage: Boolean = false) {
     if (setup.joining) {
         JoinDialog(
             initialServer = setup.server,
@@ -219,8 +234,15 @@ internal fun CloudSetupLayer(setup: CloudSetup) {
             onConfirm = { setup.error = null },
         )
     }
-    val close = { setup.sheet = null }
-    when (val open = setup.sheet) {
+    setup.sheet?.let { if (!stepsInPage || it is CloudSheet.Scan) CloudSheetContent(setup, it) }
+}
+
+@Composable
+private fun CloudSheetContent(setup: CloudSetup, open: CloudSheet) {
+    val state by KodaCloud.state.collectAsStateWithLifecycle()
+    // Only its own: the page going away still answers a tap for a moment.
+    val close = { if (setup.sheet == open) setup.sheet = null }
+    when (open) {
         is CloudSheet.Pairing -> PairingScreen(open.pairing, server = state.server, onClose = close)
         is CloudSheet.Words -> RecoveryWordsScreen(open.words, open.replaced, onClose = close)
         CloudSheet.Recover -> RecoverScreen(initialServer = setup.server, onClose = close)
@@ -232,7 +254,6 @@ internal fun CloudSetupLayer(setup: CloudSetup) {
             },
             onClose = close,
         )
-        null -> {}
     }
 }
 
@@ -1026,6 +1047,15 @@ private fun RenameDialog(device: KodaCloud.Device, onDismiss: () -> Unit, onRena
 
 @Composable
 private fun FullScreen(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalStepInPage.current) {
+        BackHandler(onBack = onClose)
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
+        return
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
             Column(
@@ -1138,8 +1168,9 @@ private fun PairingScreen(pairing: CloudPairing, server: String, onClose: () -> 
 
 @Composable
 private fun PhaseTitle(text: String) {
+    val type = MaterialTheme.typography
     Text(
-        text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+        text, style = if (LocalStepInPage.current) type.headlineLargeEmphasized else type.headlineSmall, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
@@ -1163,15 +1194,16 @@ private fun RecoveryWordsScreen(words: List<String>, replaced: Boolean, onClose:
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(
-                Modifier.size(72.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.tertiaryContainer),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Key, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer) }
+            Box(Modifier.size(128.dp), contentAlignment = Alignment.Center) {
+                HeroShape(MaterialShapes.Cookie9Sided, MaterialTheme.colorScheme.tertiaryContainer, turns = if (revealed) 1 else 0, Modifier.fillMaxSize())
+                Icon(Icons.Rounded.Key, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            }
             PhaseTitle(stringResource(if (replaced) R.string.cloud_words_new_title else R.string.cloud_words_title))
             PhaseBody(stringResource(R.string.cloud_words_body))
             Box(contentAlignment = Alignment.Center) {
                 Column(
                     Modifier
+                        .widthIn(max = 480.dp)
                         .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(blur.dp) else Modifier)
                         .clickable(enabled = !revealed) { revealed = true },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1180,13 +1212,13 @@ private fun RecoveryWordsScreen(words: List<String>, replaced: Boolean, onClose:
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             three.forEachIndexed { col, word ->
                                 val n = row * 3 + col + 1
-                                Row(
-                                    Modifier.width(104.dp).clip(RoundedCornerShape(14.dp))
+                                // The number above and not beside: an eight-letter word needs the width.
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
                                 ) {
-                                    Text("$n", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(20.dp))
+                                    Text("$n", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     Text(
                                         if (revealed || Build.VERSION.SDK_INT >= 31) word else "•".repeat(word.length),
                                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
@@ -1198,7 +1230,7 @@ private fun RecoveryWordsScreen(words: List<String>, replaced: Boolean, onClose:
                     }
                 }
                 if (!revealed) {
-                    FilledTonalButton(onClick = { revealed = true }, shape = RoundedCornerShape(20.dp), modifier = Modifier.height(52.dp)) {
+                    Button(onClick = { revealed = true }, shape = RoundedCornerShape(28.dp), modifier = Modifier.height(64.dp)) {
                         Icon(Icons.Rounded.Visibility, null)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.cloud_words_reveal))

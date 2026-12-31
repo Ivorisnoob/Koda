@@ -7,6 +7,7 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import com.ivor.ivormusic.MainActivity
 import com.ivor.ivormusic.R
+import com.ivor.ivormusic.data.ThemePreferences
 
 /**
  * The launcher's long-press shortcuts: open straight into music mode or video
@@ -27,7 +28,8 @@ object ModeShortcuts {
 
     fun publish(context: Context) {
         val manager = context.getSystemService(ShortcutManager::class.java) ?: return
-        val shortcuts = listOf(
+        // With videos off there is one mode, and nothing to choose between.
+        val shortcuts = if (!ThemePreferences.areVideosEnabled(context)) emptyList() else listOf(
             shortcut(context, "open_music", ACTION_OPEN_MUSIC,
                 R.string.shortcut_music, R.string.shortcut_music_long, R.drawable.ic_shortcut_music, rank = 0),
             shortcut(context, "open_videos", ACTION_OPEN_VIDEOS,

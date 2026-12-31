@@ -17,6 +17,7 @@ import coil3.BitmapImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.ivor.ivormusic.ui.theme.withSurfacesOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import coil3.request.allowHardware
@@ -27,8 +28,8 @@ private data class ArtworkSeeds(val primary: Color, val secondary: Color)
 /**
  * Derives a color scheme for the expanded player from the current album
  * cover: Palette swatches become the accent roles buttons draw from
- * (primary/secondary/tertiary families), while surfaces and background
- * stay on the app theme. Colors switch directly to the new song's seeds,
+ * (primary/secondary/tertiary families), and its surfaces and background take
+ * the cover's hue at the app theme's own tones. Colors switch directly to the new song's seeds,
  * no crossfade. Returns [base] unchanged while disabled, while extraction
  * is in flight, or when the art has no usable swatches.
  */
@@ -74,6 +75,7 @@ fun rememberArtworkColorScheme(
                 }
         } else {
             base.withArtworkAccents(current.primary, current.secondary, isDark)
+                .withSurfacesOf(current.primary, isDark)
         }
     }
 }

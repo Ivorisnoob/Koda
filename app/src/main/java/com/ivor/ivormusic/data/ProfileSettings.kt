@@ -144,7 +144,7 @@ internal object ProfileSettings {
         "onboarding_completed", "load_local_songs_default_migrated", "dark_mode",
         // Where Koda is, not how it is set up. The mode must never move with
         // a profile: changing mode is what changes profile in ModeAccounts.
-        "video_mode", "playback_shuffle", "playback_repeat_mode", "playback_speed",
+        "videos_enabled", "video_mode", "playback_shuffle", "playback_repeat_mode", "playback_speed",
         "playback_pitch_semitones", "video_repeat", "video_brightness", "video_playback_speed",
         // The device: its files, storage, launcher and background work.
         "load_local_songs", "excluded_folders", "scan_koda_music_folder", "manual_scan_enabled", "oem_fix_enabled",

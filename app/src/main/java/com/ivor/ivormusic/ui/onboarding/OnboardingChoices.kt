@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -129,22 +130,40 @@ data class OnboardingSettings(
     val onLocalSongs: (Boolean) -> Unit,
     val deepScan: Boolean,
     val onDeepScan: (Boolean) -> Unit,
+    /** Whether they want videos at all. Nothing else here mentions them until they do. */
+    val videos: Boolean,
+    val onVideos: (Boolean) -> Unit,
     val videoMode: Boolean,
     val onVideoMode: (Boolean) -> Unit,
     val modeSwitch: Boolean,
     val onModeSwitch: (Boolean) -> Unit,
     val shorts: Boolean,
     val onShorts: (Boolean) -> Unit,
+    val sponsorBlock: Boolean,
+    val onSponsorBlock: (Boolean) -> Unit,
+    val movingCovers: Boolean,
+    val onMovingCovers: (Boolean) -> Unit,
+    val waveform: Boolean,
+    val onWaveform: (Boolean) -> Unit,
+    val coverColors: Boolean,
+    val onCoverColors: (Boolean) -> Unit,
+    /** How strongly touches are felt, as `HapticsLevel` stores it. */
+    val haptics: String,
+    val onHaptics: (String) -> Unit,
+    val swipe: Boolean,
+    val onSwipe: (Boolean) -> Unit,
+    val swipeRight: String,
+    val onSwipeRight: (String) -> Unit,
+    val swipeLeft: String,
+    val discord: Boolean,
+    val onDiscord: (Boolean) -> Unit,
     val musicQuality: Pair<String, String>,
     val onMusicQuality: (wifi: String, mobile: String) -> Unit,
     val videoQuality: Pair<String, String>,
     val onVideoQuality: (wifi: String, mobile: String) -> Unit,
     val crossfade: Boolean,
     val onCrossfade: (Boolean) -> Unit,
-) {
-    /** Whether they want videos at all: Koda opens on them, or can be switched to them from Home. */
-    val videos: Boolean get() = videoMode || modeSwitch
-}
+)
 
 // ---------------- What else is wanted ----------------
 
@@ -160,11 +179,10 @@ internal fun WantPage(
             Icons.Rounded.SmartDisplay, MaterialShapes.Cookie4Sided, stringResource(R.string.ob_want_videos),
             stringResource(R.string.ob_want_videos_sub), settings.videos, Modifier.weight(1f)
         ) {
-            if (settings.videos) {
-                if (settings.shorts) settings.onShorts(false)
-                if (settings.videoMode) settings.onVideoMode(false)
-                settings.onModeSwitch(false)
-            } else settings.onModeSwitch(true)
+            val on = !settings.videos
+            settings.onVideos(on)
+            // The way over to them from Home.
+            if (on && !settings.modeSwitch) settings.onModeSwitch(true)
         }
         WantTile(
             Icons.Rounded.Folder, MaterialShapes.Clover4Leaf, stringResource(R.string.ob_want_files),
@@ -189,6 +207,10 @@ internal fun WantPage(
                 Icons.Rounded.Bolt, stringResource(R.string.sp_shorts),
                 stringResource(if (settings.shorts) R.string.ob_shorts_on else R.string.st_shorts_sub),
                 settings.shorts, settings.onShorts
+            )
+            SwitchRow(
+                Icons.Rounded.FastForward, stringResource(R.string.sb_title), stringResource(R.string.ob_sponsor_sub),
+                settings.sponsorBlock, settings.onSponsorBlock
             )
         }
     }
@@ -270,7 +292,7 @@ internal fun LookPage(settings: OnboardingSettings) {
 }
 
 @Composable
-private fun Heading(title: String, value: String?) {
+internal fun Heading(title: String, value: String?) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -552,7 +574,10 @@ internal fun SoundPage(
         )
         if (askToNotify) JoinedRow(
             Icons.Rounded.NotificationsActive, stringResource(R.string.settings_notifications),
-            stringResource(if (withFriends) R.string.ob_notify_friends else R.string.ob_notify_downloads)
+            stringResource(
+                if (settings.videos) { if (withFriends) R.string.ob_notify_friends else R.string.ob_notify_downloads }
+                else if (withFriends) R.string.ob_notify_friends_music else R.string.ob_notify_downloads_music
+            )
         ) {
             if (canNotify) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.cd_granted), tint = LocalTone.current.pop)
             else AllowButton(onAskToNotify)

@@ -3606,7 +3606,7 @@ internal fun HomeSectionHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.primary
             )
             if (subtitle != null) {
                 Text(

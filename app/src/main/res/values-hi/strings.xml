@@ -375,7 +375,6 @@
     <string name="sp_replace_session_cookies">सेशन कुकीज़ बदलें</string>
     <string name="sp_replace_session_cookies_sub">सेशन पुराना हो जाए तो नया कुकी हेडर पेस्ट करें</string>
     <string name="sp_sign_out_sub">अपना YouTube खाता डिस्कनेक्ट करें</string>
-    <string name="sp_signed_out_info">Koda साइन इन किए बिना भी चलता है। साइन इन करने से आपकी प्लेलिस्ट, पसंदीदा गाने, सब्सक्रिप्शन और वॉच हिस्ट्री जुड़ जाते हैं।</string>
     <string name="sp_connect_youtube_music">YouTube Music कनेक्ट करें</string>
     <string name="sp_connect_youtube_music_sub">अपनी प्लेलिस्ट और पसंदीदा गाने देखने के लिए साइन इन करें</string>
     <string name="sp_sign_in_cookies">कुकीज़ से साइन इन करें</string>
@@ -1760,7 +1759,6 @@
     <string name="sp_home_spotlight">स्पॉटलाइट</string>
     <string name="sp_nav_floating">फ़्लोटिंग</string>
     <string name="sp_nav_standard">स्टैंडर्ड</string>
-    <string name="si_hub_account">अपनी प्लेलिस्ट, पसंद, हिस्ट्री और सब्सक्रिप्शन लाने के लिए YouTube Music खाता कनेक्ट करें। Koda साइन आउट रहकर भी पूरी तरह काम करता है; साइन इन करने से पर्सनलाइज़्ड फ़ीड मिलती हैं।</string>
     <string name="si_hub_player">आठ नाउ-प्लेइंग डिज़ाइन में से चुनें और तय करें कि प्लेयर एल्बम आर्टवर्क के रंगों का कैसे इस्तेमाल करे।</string>
     <string name="si_hub_playback">Wi-Fi और मोबाइल डेटा पर म्यूज़िक गुणवत्ता, गानों के बीच ट्रांज़िशन, वॉल्यूम बराबर करना और कतार।</string>
     <string name="si_hub_subscriptions">फ़ॉलो किए चैनल मैनेज करें, चुनें कि वे इस डिवाइस पर रहें या आपके खाते में, और फ़ीड कैसे रिफ़्रेश हो।</string>
@@ -3603,8 +3601,6 @@
     <string name="st_basics">बुनियादी</string>
     <string name="st_all">सभी सेटिंग</string>
     <string name="st_profile_sub">प्रोफ़ाइल और खाता</string>
-    <string name="st_not_signed_in">साइन इन नहीं किया</string>
-    <string name="st_signed_in">साइन इन है</string>
     <string name="st_group_look">लुक</string>
     <string name="st_group_look_sub">थीम, रंग, साइज़, ऐप आइकन और टच फ़ीडबैक</string>
     <string name="st_group_home">होम और नेविगेशन</string>

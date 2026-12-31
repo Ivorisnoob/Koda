@@ -139,6 +139,16 @@ internal data class SettingsSearchEntry(
     /** Extra words people actually type. Never shown. */
     val keywords: List<String> = emptyList(),
     val action: () -> Unit
+) {
+    /** Left out while videos are off. An entry for a new video setting needs an id that starts with "video_", or a place here. */
+    val isAboutVideos: Boolean get() = id.startsWith("video_") || id in ABOUT_VIDEOS
+}
+
+private val ABOUT_VIDEOS = setOf(
+    "sponsorblock", "prefer_hdr", "frame_interpolation", "content_mode", "home_toggle", "start_mode", "timed_comments",
+    "shorts", "shorts_buttons", "shorts_hard_block", "return_dislike", "show_related_videos", "inline_previews",
+    "upload_notifications", "mode_profiles", "watch_history", "eq_videos", "cache_videos", "cache_shorts", "clear_video_cache",
+    "clear_shorts_cache", "cache_keep_for", "cache_video_room", "preload_shorts"
 )
 
 /* ------------------------------------------------------------------ */
@@ -744,6 +754,10 @@ internal fun buildSettingsSearchIndex(
     entry(
         "local_only", stringResource(R.string.sp_local_only), stringResource(R.string.st_home_screen), Icons.Rounded.CloudOff,
         listOf("offline", "airplane", "no internet", "disable youtube", "private", "data off")
+    ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
+    entry(
+        "videos", stringResource(R.string.st_group_video), stringResource(R.string.st_home_screen), Icons.Rounded.SmartDisplay,
+        listOf("video mode", "youtube videos", "watch", "shorts", "turn on videos", "turn off videos", "music only")
     ) { onOpenPage(SettingsPage.HOME_NAVIGATION) }
     entry(
         "content_mode", stringResource(R.string.sp_content_mode), stringResource(R.string.st_home_screen), Icons.Rounded.VideoLibrary,

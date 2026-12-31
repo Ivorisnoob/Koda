@@ -185,7 +185,6 @@
     <string name="sp_replace_session_cookies">Substituir cookies de sessão</string>
     <string name="sp_replace_session_cookies_sub">Cole um novo cabeçalho de cookie se a sua sessão expirar</string>
     <string name="sp_sign_out_sub">Desconectar sua conta do YouTube</string>
-    <string name="sp_signed_out_info">O Koda funciona sem login. Fazer login adiciona suas playlists, músicas curtidas, inscrições e histórico de reprodução.</string>
     <string name="sp_connect_youtube_music">Conectar ao YouTube Music</string>
     <string name="sp_connect_youtube_music_sub">Faça login para acessar suas playlists e músicas curtidas</string>
     <string name="sp_sign_in_cookies">Fazer login com cookies</string>
@@ -1109,7 +1108,6 @@
     <string name="si_got_it">Entendi</string>
     <string name="si_hdr">Quando há uma versão HDR e sua tela é compatível, o Koda reproduz a versão HDR. Cores mais ricas, mas maior consumo de dados e bateria.</string>
     <string name="si_home_mode_toggle">Mostra um seletor de música/vídeo no cabeçalho da tela inicial para trocar de modo sem abrir as configurações.</string>
-    <string name="si_hub_account">Conecte uma conta do YouTube Music para trazer playlists, curtidas, histórico e inscrições. O Koda funciona sem login; entrar libera os feeds personalizados.</string>
     <string name="si_hub_backup">Salve configurações, playlists, histórico e estatísticas em um arquivo que pode ser restaurado em qualquer dispositivo.</string>
     <string name="si_hub_local_library">Mostra os arquivos de música deste dispositivo junto com o YouTube Music na biblioteca.</string>
     <string name="si_hub_notifications">Alertas de novos uploads dos canais seguidos e progresso ao vivo de downloads e reprodução na barra de status.</string>
@@ -3657,8 +3655,6 @@
     <string name="st_basics">Básico</string>
     <string name="st_all">Todas as configurações</string>
     <string name="st_profile_sub">Perfil e conta</string>
-    <string name="st_not_signed_in">Sem login</string>
-    <string name="st_signed_in">Conectado</string>
     <string name="st_group_look">Visual</string>
     <string name="st_group_look_sub">Tema, cores, tamanho, ícone do app e resposta ao toque</string>
     <string name="st_group_home">Início e navegação</string>

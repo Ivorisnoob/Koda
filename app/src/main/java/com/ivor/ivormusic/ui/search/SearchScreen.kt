@@ -1586,7 +1586,7 @@ private fun SearchHeroHeader(
                 targetValue = if (isFieldFocused) {
                     MaterialTheme.colorScheme.surfaceContainerHighest
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
+                    MaterialTheme.colorScheme.primaryContainer
                 },
                 label = "searchFieldContainer"
             )
@@ -1791,13 +1791,13 @@ private fun SearchHeroHeader(
                             Surface(
                                 onClick = { launchVoiceSearch() },
                                 shape = MaterialShapes.Cookie4Sided.toShape(),
-                                color = primaryContainerColor,
+                                color = primaryColor,
                                 // onPrimaryContainer, not primary: monochrome
                                 // palettes fix their containers per palette while
                                 // the ink follows the app mode, so primary can
                                 // coincide with its container (black on black,
                                 // white on light grey) and the icon vanishes.
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Box(
@@ -2482,6 +2482,7 @@ fun VideoSearchFilterChips(
                     VideoSearchCategory.entries.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
+                colors = com.ivor.ivormusic.ui.components.pageChoiceColors(),
                 contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
                 Text(
@@ -2526,6 +2527,7 @@ fun SearchFilterChips(
                     SearchCategory.entries.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
+                colors = com.ivor.ivormusic.ui.components.pageChoiceColors(),
                 contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
                 Text(

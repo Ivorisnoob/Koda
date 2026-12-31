@@ -39,6 +39,7 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
 
     val playerArtworkColors: StateFlow<Boolean> = themePreferences.playerArtworkColors
     val artworkColorsWholeApp: StateFlow<Boolean> = themePreferences.artworkColorsWholeApp
+    val videosEnabled: StateFlow<Boolean> = themePreferences.videosEnabled
     val videoMode: StateFlow<Boolean> = themePreferences.videoMode
     val homeModeToggleEnabled: StateFlow<Boolean> = themePreferences.homeModeToggleEnabled
     val videoHomeConfiguration: StateFlow<com.ivor.ivormusic.data.VideoHomeConfiguration> =
@@ -151,6 +152,12 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
         themePreferences.toggleAmbientBackground()
     }
     
+    fun setVideosEnabled(enabled: Boolean) {
+        themePreferences.setVideosEnabled(enabled)
+        // The upload checks stop and start with them.
+        UploadCheckWorker.setEnabled(getApplication<Application>(), themePreferences.getUploadNotificationsEnabled())
+    }
+
     fun setVideoMode(enabled: Boolean) {
         themePreferences.setVideoMode(enabled)
     }

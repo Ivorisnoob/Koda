@@ -8,10 +8,13 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -39,10 +42,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -93,13 +98,16 @@ import com.ivor.ivormusic.ui.components.rememberPermissionState
 import com.ivor.ivormusic.ui.profile.ProfileAvatar
 import com.ivor.ivormusic.ui.profile.hasKodaFace
 import com.ivor.ivormusic.ui.settings.CloudSetupLayer
+import com.ivor.ivormusic.ui.settings.CloudSheet
+import com.ivor.ivormusic.ui.settings.CloudSheetPage
+import com.ivor.ivormusic.ui.settings.pageSheet
 import com.ivor.ivormusic.ui.settings.rememberCloudSetup
 import com.ivor.ivormusic.ui.theme.SeededTheme
 import com.ivor.ivormusic.util.rememberKodaHaptics
 import kotlinx.coroutines.delay
 
 /** The steps of the setup, in order. HELLO and HEY are the two big moments, with nothing to decide. */
-private enum class Step { HELLO, YOU, CLOUD, WANT, LOOK, PLAYER, SOUND, HEY }
+private enum class Step { HELLO, YOU, CLOUD, WANT, LOOK, PLAYER, LIVE, FEEL, SOUND, HEY }
 
 /**
  * Koda's welcome. The listener makes a face, and the pages are the colour of that face until they
@@ -155,15 +163,6 @@ fun OnboardingScreen(settings: OnboardingSettings, onFinish: () -> Unit) {
         settings.onDeepScan(on)
     })
 
-    if (showAuthDialog) YouTubeAuthDialog(
-        onDismiss = { showAuthDialog = false },
-        onAuthSuccess = {
-            signIns++
-            showAuthDialog = false
-        }
-    )
-    CloudSetupLayer(cloudSetup)
-
     // Back is the previous step; from the first one it leaves, as it always did.
     BackHandler(enabled = previous != null) { previous?.let { step = it } }
 
@@ -177,6 +176,17 @@ fun OnboardingScreen(settings: OnboardingSettings, onFinish: () -> Unit) {
         val scheme = MaterialTheme.colorScheme
         val tone = scheme.tone(second = step.ordinal % 2 == 1)
         val page by animateColorAsState(tone.page, motion.defaultEffectsSpec(), label = "page")
+        // Inside the theme: these open over the page, and are the page's colours.
+        if (showAuthDialog) YouTubeAuthDialog(
+            onDismiss = { showAuthDialog = false },
+            onAuthSuccess = {
+                signIns++
+                showAuthDialog = false
+            }
+        )
+        InColoursOf(tone) { CloudSetupLayer(cloudSetup, stepsInPage = true) }
+        // Making, joining or recovering a Koda Cloud account is a page of the setup, after the one it was asked on.
+        val sheet = cloudSetup.pageSheet
         CompositionLocalProvider(LocalTone provides tone, LocalContentColor provides tone.onPage) {
             BoxWithConstraints(Modifier.fillMaxSize().background(page)) {
                 // Measured outside the insets, so the keyboard doesn't change the layout under a finger.
@@ -185,22 +195,24 @@ fun OnboardingScreen(settings: OnboardingSettings, onFinish: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp, bottom = 16.dp)
                 ) {
-                    TopBar(at = steps.count { it <= step }, count = steps.size - 1, showing = step != Step.HEY, onSkip = onFinish)
+                    TopBar(at = steps.count { it <= step }, count = steps.size - 1, showing = step != Step.HEY, onSkip = onFinish,
+                        onClose = sheet?.let { { cloudSetup.sheet = null } })
                     val slide = motion.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                     val fade = motion.defaultEffectsSpec<Float>()
                     AnimatedContent(
-                        step, label = "step",
+                        Shown(step, sheet), label = "step",
+                        contentKey = { it.step to it.sheet?.let { open -> open::class } },
                         transitionSpec = {
                             val way = if (targetState > initialState) 1 else -1
                             (slideInHorizontally(slide) { it / 3 * way } + fadeIn(fade)) togetherWith
                                 (slideOutHorizontally(slide) { -it / 3 * way } + fadeOut(fade))
                         },
                         modifier = Modifier.weight(1f).fillMaxWidth()
-                    ) { shown ->
+                    ) { (shown, open) ->
                         // Its own colours, so the page on its way out keeps them.
                         val own = scheme.tone(second = shown.ordinal % 2 == 1)
                         CompositionLocalProvider(LocalTone provides own, LocalContentColor provides own.onPage) {
-                            when (shown) {
+                            if (open != null) InColoursOf(own) { CloudSheetPage(cloudSetup, open) } else when (shown) {
                                 Step.HELLO -> Moment(
                                     room, stringResource(R.string.ob_hello), stringResource(R.string.ob_hello_line)
                                 ) { size -> Cast(MaterialShapes.Cookie9Sided, size) { cast, _ -> AppMark(cast * 0.36f) } }
@@ -229,6 +241,12 @@ fun OnboardingScreen(settings: OnboardingSettings, onFinish: () -> Unit) {
                                     PlayerCarousel(settings.playerStyle, spare.coerceIn(200.dp, 460.dp), settings.onPlayerStyle)
                                 }
 
+                                Step.LIVE -> Page(
+                                    room, stringResource(R.string.ob_live_title), stringResource(R.string.ob_live_line)
+                                ) { LivePage(settings) }
+
+                                Step.FEEL -> Page(room, stringResource(R.string.ob_feel_title), null) { FeelPage(settings) }
+
                                 Step.SOUND -> Page(room, stringResource(R.string.ob_sound_title), null) {
                                     SoundPage(settings, cloud.hasAccount, canNotify, askToNotify)
                                 }
@@ -237,25 +255,45 @@ fun OnboardingScreen(settings: OnboardingSettings, onFinish: () -> Unit) {
                             }
                         }
                     }
-                    if (step != Step.HEY) BottomButtons(
-                        big = step == Step.HELLO && !room.short,
-                        short = room.short,
-                        label = stringResource(
-                            when {
-                                step == Step.HELLO -> R.string.ob_lets_go
-                                step == Step.CLOUD && !cloud.hasAccount && !isLoggedIn -> R.string.ob_not_now
-                                step == Step.SOUND -> R.string.ob_done
-                                else -> R.string.ob_continue
-                            }
-                        ),
-                        // Going on without Koda Cloud is fine, and is not the button to look at there.
-                        quiet = step == Step.CLOUD && !cloud.hasAccount && !isLoggedIn,
-                        onBack = previous?.let { { step = it } },
-                        onNext = { next?.let { step = it } }
-                    )
+                    // A step has its own button, so these make way for it.
+                    if (step != Step.HEY) AnimatedVisibility(
+                        visible = sheet == null,
+                        enter = fadeIn(fade) + expandVertically(motion.defaultSpatialSpec()),
+                        exit = fadeOut(fade) + shrinkVertically(motion.defaultSpatialSpec())
+                    ) {
+                        BottomButtons(
+                            big = step == Step.HELLO && !room.short,
+                            short = room.short,
+                            label = stringResource(
+                                when {
+                                    step == Step.HELLO -> R.string.ob_lets_go
+                                    step == Step.CLOUD && !cloud.hasAccount && !isLoggedIn -> R.string.ob_not_now
+                                    step == Step.SOUND -> R.string.ob_done
+                                    else -> R.string.ob_continue
+                                }
+                            ),
+                            // Going on without Koda Cloud is fine, and is not the button to look at there.
+                            quiet = step == Step.CLOUD && !cloud.hasAccount && !isLoggedIn,
+                            onBack = previous?.let { { step = it } },
+                            onNext = { next?.let { step = it } }
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** What fills the page: a step of the setup, or what Koda Cloud opened from it. */
+private data class Shown(val step: Step, val sheet: CloudSheet?) : Comparable<Shown> {
+    override fun compareTo(other: Shown) = compareValuesBy(this, other, { it.step }, { it.sheet != null })
+}
+
+@Composable
+private fun InColoursOf(tone: Tone, content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    MaterialTheme(remember(scheme, tone) { scheme.standingOn(tone) }, MaterialTheme.motionScheme, MaterialTheme.shapes, MaterialTheme.typography) {
+        CompositionLocalProvider(LocalContentColor provides tone.onPage, content = content)
     }
 }
 
@@ -279,7 +317,7 @@ internal class Room(val width: Dp, val height: Dp) {
 }
 
 @Composable
-private fun TopBar(at: Int, count: Int, showing: Boolean, onSkip: () -> Unit) {
+private fun TopBar(at: Int, count: Int, showing: Boolean, onSkip: () -> Unit, onClose: (() -> Unit)?) {
     val tone = LocalTone.current
     val motion = MaterialTheme.motionScheme
     val step = stringResource(R.string.ob_step, at.coerceAtMost(count), count)
@@ -301,7 +339,9 @@ private fun TopBar(at: Int, count: Int, showing: Boolean, onSkip: () -> Unit) {
                 Box(Modifier.size(width = width.coerceAtLeast(6.dp), height = 10.dp).background(color, CircleShape))
             }
         }
-        TextButton(onClick = onSkip, colors = ButtonDefaults.textButtonColors(contentColor = tone.onPage)) {
+        if (onClose != null) IconButton(onClick = onClose) {
+            Icon(Icons.Rounded.Close, stringResource(R.string.cloud_close), tint = tone.onPage)
+        } else TextButton(onClick = onSkip, colors = ButtonDefaults.textButtonColors(contentColor = tone.onPage)) {
             Text(stringResource(R.string.ob_skip), style = MaterialTheme.typography.titleSmallEmphasized)
         }
     }

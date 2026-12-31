@@ -268,7 +268,6 @@
     <string name="sp_replace_session_cookies">セッション Cookie を置き換え</string>
     <string name="sp_replace_session_cookies_sub">セッションが古くなった場合は、新しい Cookie ヘッダーを貼り付けてください</string>
     <string name="sp_sign_out_sub">YouTube アカウントとの接続を解除</string>
-    <string name="sp_signed_out_info">Koda はログインしなくても使えます。ログインすると、プレイリスト、お気に入りの曲、登録チャンネル、再生履歴が追加されます。</string>
     <string name="sp_connect_youtube_music">YouTube Music に接続</string>
     <string name="sp_connect_youtube_music_sub">ログインしてプレイリストやお気に入りの曲を利用</string>
     <string name="sp_sign_in_cookies">Cookie でログイン</string>
@@ -1758,7 +1757,6 @@
     <string name="sp_nav_standard">標準</string>
 
     <!-- Hub category explanations (long press) -->
-    <string name="si_hub_account">YouTube Music アカウントを接続すると、プレイリスト、高評価、履歴、登録チャンネルを取り込めます。Koda はログインしなくても完全に使えますが、ログインするとパーソナライズされたフィードが使えるようになります。</string>
     <string name="si_hub_player">8種類の再生中デザインから選び、プレーヤーがアルバムアートの色をどう使うかを設定します。</string>
     <string name="si_hub_playback">Wi-Fi とモバイルデータ通信での音質、曲のつなぎ方、音量の均一化、キュー。</string>
     <string name="si_hub_subscriptions">フォロー中のチャンネルの管理、保存先をこの端末にするかアカウントにするかの選択、フィードの更新方法。</string>
@@ -3681,8 +3679,6 @@
     <string name="st_basics">基本</string>
     <string name="st_all">すべての設定</string>
     <string name="st_profile_sub">プロフィールとアカウント</string>
-    <string name="st_not_signed_in">未ログイン</string>
-    <string name="st_signed_in">ログイン済み</string>
     <string name="st_group_look">外観</string>
     <string name="st_group_look_sub">テーマ、色、サイズ、アプリアイコン、触覚フィードバック</string>
     <string name="st_group_home">ホームとナビゲーション</string>

@@ -155,6 +155,7 @@ import com.ivor.ivormusic.data.UI_SCALE_DEFAULT
 import com.ivor.ivormusic.data.SegmentAction
 import com.ivor.ivormusic.data.SponsorCategory
 import androidx.compose.ui.res.pluralStringResource
+import com.ivor.ivormusic.ui.profile.shownName
 import kotlin.math.roundToInt
 import com.ivor.ivormusic.data.ThemePreferences
 
@@ -442,7 +443,10 @@ fun SettingsScreen(
     onRotateWithDeviceToggle: (Boolean) -> Unit = {},
     /** Opens taste setup to review or change the saved picks. */
     onNavigateToTaste: () -> Unit = {},
-    onColorPaletteChange: (String) -> Unit = {}
+    onColorPaletteChange: (String) -> Unit = {},
+    /** Whether Koda has videos at all; off, nothing here mentions them but the switch. */
+    videosEnabled: Boolean = true,
+    onVideosEnabledToggle: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val sessionManager = remember { SessionManager(context) }
@@ -532,7 +536,10 @@ fun SettingsScreen(
                 searchQuery = ""
                 showAllSettings = false
             }
-            val group = SettingsGroup.of(target)?.page
+            val group = SettingsGroup.of(target)?.page?.let {
+                // Subscriptions, the one page left of a group that isn't listed.
+                if (it == SettingsPage.GROUP_VIDEO && !videosEnabled) SettingsPage.GROUP_ACCOUNT else it
+            }
             trail = when {
                 target == SettingsPage.HUB -> emptyList()
                 twoPane && group != null && group != target -> listOf(group, target)
@@ -764,7 +771,7 @@ fun SettingsScreen(
         onNavigateToTimeLimit = onNavigateToTimeLimit,
         onNavigateToUpdate = onNavigateToUpdate,
         supportsLiveUpdates = ThemePreferences.SUPPORTS_LIVE_UPDATES
-    )
+    ).let { all -> if (videosEnabled) all else all.filterNot(SettingsSearchEntry::isAboutVideos) }
 
     // What each page is set to, shown on its row so "what is this set to?" is
     // answered without opening anything. Rows that read their own store make
@@ -787,11 +794,13 @@ fun SettingsScreen(
     val activeSegments = sponsorBlockActions.count { it.value != SegmentAction.IGNORE }
     // Re-read when the open page changes, so a backup just made shows its time.
     val backupValue = remember(page) { lastBackupLine(BackupRepository.lastBackupAt(context)) }
+    val profileManager = remember { com.ivor.ivormusic.data.ProfileManager(context) }
+    val profiles by profileManager.profiles.collectAsState()
+    val activeProfileId by profileManager.activeProfileId.collectAsState()
     val pageValues: Map<SettingsPage, String> = mapOf(
-        SettingsPage.ACCOUNT to key(accountRefreshKey) {
-            if (!isLoggedIn) stringResource(R.string.st_not_signed_in)
-            else sessionManager.getUserName() ?: stringResource(R.string.st_signed_in)
-        },
+        // Who is using Koda, never whether they are signed in: that would read as a push to.
+        SettingsPage.ACCOUNT to (profiles.firstOrNull { it.id == activeProfileId }?.shownName()
+            ?: stringResource(R.string.profile_unnamed)),
         SettingsPage.APPEARANCE to themeLabel + ", " +
             (com.ivor.ivormusic.ui.theme.findPalette(colorPalette)?.name
                 ?: stringResource(R.string.st_colour_wallpaper)),
@@ -800,13 +809,11 @@ fun SettingsScreen(
             stringResource(R.string.cz_gestures_value, hapticsLabel),
         SettingsPage.HOME_NAVIGATION to stringResource(
             if (spotlightHome) R.string.sp_home_spotlight else R.string.sp_home_classic
-        ) + ", " + stringResource(
-            when {
-                localOnlyMode -> R.string.sp_local_only
-                videoMode -> R.string.st_mode_video
-                else -> R.string.st_mode_music
-            }
-        ),
+        ) + when {
+            localOnlyMode -> ", " + stringResource(R.string.sp_local_only)
+            !videosEnabled -> ""
+            else -> ", " + stringResource(if (videoMode) R.string.st_mode_video else R.string.st_mode_music)
+        },
         SettingsPage.NAVIGATION to stringResource(
             if (nonExpressiveNavigationBar) R.string.st_nav_value_standard else R.string.st_nav_value_floating
         ),
@@ -1002,6 +1009,7 @@ fun SettingsScreen(
             onSpotlightHomeToggle = onSpotlightHomeToggle,
             localOnlyMode = localOnlyMode,
             onLocalOnlyModeToggle = onLocalOnlyModeToggle,
+            onVideosToggle = onVideosEnabledToggle,
             videoMode = videoMode,
             onVideoModeToggle = onVideoModeToggle,
             homeModeToggleEnabled = homeModeToggleEnabled,
@@ -1310,6 +1318,7 @@ fun SettingsScreen(
             appIconName = pageValues[SettingsPage.APP_ICON].orEmpty(),
             onOpenAppIcon = { openPage(SettingsPage.APP_ICON) },
             localOnly = localOnlyMode,
+            onVideosChange = onVideosEnabledToggle,
             videoMode = videoMode,
             onVideoModeChange = onVideoModeToggle,
             musicQuality = musicQualityWifi to musicQualityMobile,
@@ -1333,6 +1342,7 @@ fun SettingsScreen(
 
     CompositionLocalProvider(
         LocalSettingsInfoSink provides { settingsInfo = it },
+        LocalVideosOn provides videosEnabled,
         LocalSettingsJump provides settingsJump
     ) {
     if (twoPane) {

@@ -44,7 +44,7 @@ Adding or renaming a style touches **four** places (an omission compiles but mis
 
 **Editorial's title never breaks inside a word.** `WholeWords` steps the size down until every line ends between words; scripts written without spaces are left out.
 
-**Both pickers show every style.** Onboarding used to offer a curated pair; that was changed deliberately, because people pick a look at first run and were not finding the rest. `PlayerStylePicker` is non-lazy for exactly this reason: it renders inside onboarding's `verticalScroll` column and inside the settings page's `LazyColumn` item, and a lazy grid nested in a scrollable parent has unbounded height.
+**Both pickers show every style.** Onboarding used to offer a curated pair; that was changed deliberately, because people pick a look at first run and were not finding the rest. Onboarding swipes through them one large player at a time (`PlayerCarousel`). `PlayerStylePicker` is non-lazy because it renders inside the settings page's `LazyColumn` item, and a lazy grid nested in a scrollable parent has unbounded height.
 
 **Back from a queue returns to the player, in every style.** [judgement October 2026] Each style's `showQueue` is `rememberPlayerQueueOpen()`, a flag hoisted into `ExpandablePlayer` through `LocalPlayerQueueOpen` beside the options flag. While it is set, the collapse `PredictiveBackHandler` stands down and a `BackHandler` declared after it closes the queue; collapsing the player clears it. A new style must use it, or back from its queue collapses the player. **Lyrics follow the same rule** (`rememberPlayerLyricsOpen()`) [scar December 2026]: each style kept its lyrics flag to itself, so back collapsed the whole player with lyrics open.
 

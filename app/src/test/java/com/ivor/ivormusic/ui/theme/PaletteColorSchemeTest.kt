@@ -58,6 +58,32 @@ class PaletteColorSchemeTest {
         }
     }
 
+    @Test fun livelyPagesKeepEveryInkReadableAndLeaveColourlessPalettesAlone() {
+        for (palette in APP_PALETTES) for (style in PaletteStyle.entries) for (dark in listOf(false, true)) {
+            val plain = buildPaletteColorScheme(palette, dark, style)
+            val scheme = plain.withTintedPages(dark)
+            val fills = listOf(
+                "page" to scheme.background, "lowest" to scheme.surfaceContainerLowest, "low" to scheme.surfaceContainerLow,
+                "card" to scheme.surfaceContainer, "high" to scheme.surfaceContainerHigh, "highest" to scheme.surfaceContainerHighest,
+            )
+            for ((name, fill) in fills) for (ink in listOf(scheme.onSurface, scheme.onSurfaceVariant)) {
+                val ratio = contrast(fill, ink)
+                assertTrue("${palette.id}/$style dark=$dark $name: $ratio", ratio >= 4.5)
+            }
+            for (accent in listOf(scheme.primary, scheme.tertiary)) for (fill in listOf(scheme.background, scheme.surfaceContainer)) {
+                assertTrue("${palette.id}/$style dark=$dark accent", contrast(accent, fill) >= 4.5)
+            }
+            for ((fill, ink) in listOf(
+                scheme.primaryContainer to scheme.onPrimaryContainer, scheme.secondaryContainer to scheme.onSecondaryContainer,
+                scheme.tertiaryContainer to scheme.onTertiaryContainer,
+            )) assertTrue("${palette.id}/$style dark=$dark container", contrast(fill, ink) >= 4.5)
+            if (palette.id == "black" || palette.id == "white" || style == PaletteStyle.MONOCHROME) {
+                assertEquals(plain.primaryContainer, scheme.primaryContainer)
+                assertEquals(plain.surfaceContainer, scheme.background)
+            }
+        }
+    }
+
     @Test fun monochromePresetsStayDistinctAndIgnoreStyleOverrides() {
         for (dark in listOf(false, true)) {
             val black = buildPaletteColorScheme(findPalette("black")!!, dark)

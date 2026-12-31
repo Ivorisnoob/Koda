@@ -871,6 +871,7 @@ private fun RangeSelector(
                         ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
+                colors = com.ivor.ivormusic.ui.components.pageChoiceColors(),
                 contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
                 Text(

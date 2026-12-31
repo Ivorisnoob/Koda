@@ -867,7 +867,7 @@ private fun HeroAvatar(
 @Composable
 private fun HeroIdentity(profile: Profile, firstPlayAtMs: Long?) {
     Text(
-        text = profile.name,
+        text = profile.shownName(),
         style = MaterialTheme.typography.headlineLarge,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground,
@@ -1024,7 +1024,7 @@ internal fun ProfileEditSheet(
     val haptics = com.ivor.ivormusic.util.rememberKodaHaptics()
     val scope = rememberCoroutineScope()
     val avatar = card.avatar ?: KodaAvatar.forSeed(profile.id)
-    var name by remember(profile.id) { mutableStateOf(profile.name) }
+    var name by remember(profile.id) { mutableStateOf(profile.name.takeIf { it != ProfileManager.DEFAULT_LOCAL_NAME }.orEmpty()) }
     val pick: (KodaAvatar) -> Unit = { next ->
         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         store.setAvatar(profile.id, next)

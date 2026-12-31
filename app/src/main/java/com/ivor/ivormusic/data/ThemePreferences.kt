@@ -153,6 +153,10 @@ class ThemePreferences(context: Context) {
         _editorialOneRow.value = enabled
     }
     
+    /** Whether Koda has videos at all. Off, nothing in Settings mentions them but the switch itself. */
+    private val _videosEnabled = MutableStateFlow(areVideosEnabled(context))
+    val videosEnabled: StateFlow<Boolean> = _videosEnabled.asStateFlow()
+
     private val _videoMode = MutableStateFlow(getVideoModePreference())
     val videoMode: StateFlow<Boolean> = _videoMode.asStateFlow()
 
@@ -548,6 +552,7 @@ class ThemePreferences(context: Context) {
             KEY_HOME_GREETING, KEY_HOME_ALWAYS_DOWNLOADS, KEY_SEARCH_OPENS_KEYBOARD,
             KEY_HOME_HIDDEN_SECTIONS, KEY_LIBRARY_HIDDEN_TABS, KEY_HOME_MIX_NAMES ->
                 _homeNavigation.value = readHomeNavigation()
+            KEY_VIDEOS_ENABLED -> _videosEnabled.value = areVideosEnabled(appContext)
             KEY_VIDEO_MODE -> _videoMode.value = getVideoModePreference()
             KEY_HOME_MODE_TOGGLE_ENABLED -> _homeModeToggleEnabled.value = getHomeModeToggleEnabledPreference()
             KEY_VIDEO_RECOMMENDATIONS_ENABLED,
@@ -662,6 +667,7 @@ class ThemePreferences(context: Context) {
 
     init {
         migrateLoadLocalSongsDefault()
+        settleVideosDefault()
         prefs.registerOnSharedPreferenceChangeListener(prefChangeListener)
     }
 
@@ -689,6 +695,15 @@ class ThemePreferences(context: Context) {
             }
             putBoolean(KEY_LOAD_LOCAL_SONGS_DEFAULT_MIGRATED, true)
         }.apply()
+    }
+
+    /**
+     * Videos are off for a new install and stay on for one that had them. Written
+     * down once for the reason above: finishing onboarding must not turn them on.
+     */
+    private fun settleVideosDefault() {
+        if (prefs.contains(KEY_VIDEOS_ENABLED)) return
+        prefs.edit().putBoolean(KEY_VIDEOS_ENABLED, areVideosEnabled(appContext)).apply()
     }
 
     companion object {
@@ -796,6 +811,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_MINI_PLAYER_COLOR = "mini_player_color"
         private const val KEY_MINI_PLAYER_SECOND_LINE = "mini_player_second_line"
         private const val KEY_MINI_PLAYER_LONG_PRESS = "mini_player_long_press"
+        private const val KEY_VIDEOS_ENABLED = "videos_enabled"
         private const val KEY_VIDEO_MODE = "video_mode"
         private const val KEY_LAST_MUSIC_TAB = "last_music_tab"
         private const val KEY_LAST_VIDEO_TAB = "last_video_tab"
@@ -1389,6 +1405,15 @@ class ThemePreferences(context: Context) {
          */
         private const val LIBRARY_TAB_DEFAULT = "All"
 
+        /**
+         * Fresh read of whether videos are on. With nothing stored (an older
+         * backup just restored), an install past onboarding is one that had them.
+         */
+        fun areVideosEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).run {
+                getBoolean(KEY_VIDEOS_ENABLED, getBoolean(KEY_ONBOARDING_COMPLETED, false))
+            }
+
         /** Fresh read of the mode Koda is in, for code that only holds a Context. */
         fun isVideoMode(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1745,12 +1770,20 @@ class ThemePreferences(context: Context) {
      * Save video mode preference and update the flow.
      */
     fun setVideoMode(enabled: Boolean) {
+        if (enabled && !areVideosEnabled(appContext)) return
         prefs.edit().putBoolean(KEY_VIDEO_MODE, enabled).apply()
         _videoMode.value = enabled
         // Last, so whatever resets for the other profile reads the new mode.
         ModeAccounts.modeChanged(appContext, enabled)
     }
     
+    /** The rest of the video settings keep their values, for when videos come back. */
+    fun setVideosEnabled(enabled: Boolean) {
+        if (!enabled && getVideoModePreference()) setVideoMode(false)
+        prefs.edit().putBoolean(KEY_VIDEOS_ENABLED, enabled).apply()
+        _videosEnabled.value = enabled
+    }
+
     /**
      * Toggle video mode setting.
      */
@@ -2727,7 +2760,8 @@ class ThemePreferences(context: Context) {
      * commitment, and its periodic work is canceled while this is false.
      */
     fun getUploadNotificationsEnabled(): Boolean =
-        prefs.getBoolean(KEY_UPLOAD_NOTIFICATIONS_ENABLED, false)
+        // The uploads are videos, so nothing is checked for while those are off.
+        areVideosEnabled(appContext) && getUploadNotificationsEnabledPreference()
 
     private fun getUploadNotificationsEnabledPreference(): Boolean =
         prefs.getBoolean(KEY_UPLOAD_NOTIFICATIONS_ENABLED, false)

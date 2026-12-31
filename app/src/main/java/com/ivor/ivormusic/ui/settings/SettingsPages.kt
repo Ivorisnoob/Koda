@@ -224,6 +224,7 @@ internal fun HomeNavigationSettingsPage(
     onSpotlightHomeToggle: (Boolean) -> Unit,
     localOnlyMode: Boolean,
     onLocalOnlyModeToggle: (Boolean) -> Unit,
+    onVideosToggle: (Boolean) -> Unit,
     videoMode: Boolean,
     onVideoModeToggle: (Boolean) -> Unit,
     homeModeToggleEnabled: Boolean,
@@ -290,7 +291,8 @@ internal fun HomeNavigationSettingsPage(
         item {
             SettingsSection(title = stringResource(R.string.st_section_mode)) {
                 SettingsCard {
-                    SettingsReveal(visible = !localOnlyMode) {
+                    SettingsReveal(visible = !localOnlyMode) { VideosSwitchRow(onVideosToggle) }
+                    SettingsReveal(visible = !localOnlyMode && LocalVideosOn.current) {
                         SettingsChoiceRow(
                             icon = if (videoMode) Icons.Rounded.VideoLibrary else Icons.Rounded.MusicNote,
                             title = stringResource(R.string.sp_content_mode),
@@ -300,7 +302,7 @@ internal fun HomeNavigationSettingsPage(
                             onSelect = { onVideoModeToggle(it == 1) }
                         )
                     }
-                    SettingsReveal(visible = !localOnlyMode) {
+                    SettingsReveal(visible = !localOnlyMode && LocalVideosOn.current) {
                         SettingsToggleRow(
                             icon = Icons.Rounded.ToggleOn,
                             title = stringResource(R.string.sp_home_mode_toggle),
@@ -374,7 +376,7 @@ internal fun NavigationSettingsPage(
                         onSelect = { prefs.setHomeNavigation(navigation.copy(startTab = tabs[it])) }
                     )
                     val modes = com.ivor.ivormusic.data.StartMode.entries
-                    SettingsChoiceRow(
+                    if (LocalVideosOn.current) SettingsChoiceRow(
                         icon = Icons.Rounded.VideoLibrary,
                         title = stringResource(R.string.cz_start_mode),
                         subtitle = stringResource(R.string.cz_start_mode_sub),
@@ -511,7 +513,9 @@ internal fun DiscoverySettingsPage(
                     SettingsRow(
                         icon = Icons.Rounded.NotInterested,
                         title = stringResource(R.string.sp_not_recommended),
-                        subtitle = stringResource(R.string.sp_not_recommended_sub),
+                        subtitle = stringResource(
+                            if (LocalVideosOn.current) R.string.sp_not_recommended_sub else R.string.sp_not_recommended_sub_music
+                        ),
                         onClick = onNavigateToNotInterested,
                         showChevron = true,
                         explanation = stringResource(R.string.si_not_interested)
@@ -1891,8 +1895,10 @@ internal fun NotificationsSettingsPage(
     onOpenSystemSettings: () -> Unit,
     onBack: () -> Unit
 ) {
+    // New uploads are new videos.
+    val videos = LocalVideosOn.current
     SettingsDetailScaffold(title = stringResource(R.string.settings_notifications), onBack = onBack) {
-        item {
+        if (videos) item {
             SettingsSection(title = stringResource(R.string.sp_new_uploads)) {
                 SettingsCard {
                     // Off by default and opt-in here: it is a battery-and-
@@ -1929,7 +1935,7 @@ internal fun NotificationsSettingsPage(
             }
         }
 
-        if (uploadNotificationsEnabled && followedChannels.isNotEmpty()) {
+        if (videos && uploadNotificationsEnabled && followedChannels.isNotEmpty()) {
             item {
                 SettingsSection(title = stringResource(R.string.sp_channels)) {
                     SettingsCard {

@@ -261,7 +261,10 @@ fun SharedLinkHandler(
             playlistId != null -> {
                 val page = homeViewModel.resolvePlaylistPageFromLink(playlistId)
                 if (page != null) {
-                    homeViewModel.requestVideoPlaylistPage(page)
+                    // Its page is in the video Library; without videos it is a playlist to listen to.
+                    if (com.ivor.ivormusic.data.ThemePreferences.areVideosEnabled(context)) {
+                        homeViewModel.requestVideoPlaylistPage(page)
+                    } else homeViewModel.requestPlaylistPage(page)
                 } else {
                     val videos = homeViewModel.resolvePlaylistVideosFromLink(playlistId)
                     if (videos.isEmpty()) {

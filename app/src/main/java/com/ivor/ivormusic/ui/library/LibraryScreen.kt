@@ -1303,7 +1303,7 @@ fun LibraryMainScreen(
                     text = stringResource(R.string.tab_library),
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -1361,6 +1361,7 @@ fun LibraryMainScreen(
                             visibleTabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                             else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                         },
+                        colors = com.ivor.ivormusic.ui.components.pageChoiceColors(),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         // Five tabs share a phone's width, so a long label

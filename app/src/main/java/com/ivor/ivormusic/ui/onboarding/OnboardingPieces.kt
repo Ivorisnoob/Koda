@@ -101,6 +101,23 @@ internal fun ColorScheme.tone(second: Boolean): Tone = if (second) Tone(
     primaryContainer, onPrimaryContainer, primary, onPrimary, tertiary, onTertiary, tertiaryContainer, onTertiaryContainer
 )
 
+/**
+ * The scheme for a step made elsewhere, standing on a page of this [tone]: what it calls its surface
+ * is the page, and its cards, buttons and badges are the colours the rest of the setup gives those.
+ */
+internal fun ColorScheme.standingOn(tone: Tone): ColorScheme {
+    val card = surfaceContainerLowest
+    return copy(
+        background = tone.page, onBackground = tone.onPage,
+        surface = tone.page, onSurface = tone.onPage, onSurfaceVariant = tone.onPage,
+        surfaceContainerLow = card, surfaceContainer = card, surfaceContainerHigh = card, surfaceContainerHighest = card,
+        primary = tone.main, onPrimary = tone.onMain, primaryContainer = card, onPrimaryContainer = tone.onPage,
+        secondaryContainer = tone.popSoft, onSecondaryContainer = tone.onPopSoft,
+        tertiary = tone.pop, onTertiary = tone.onPop, tertiaryContainer = tone.pop, onTertiaryContainer = tone.onPop,
+        outline = tone.onPage.copy(alpha = 0.7f), outlineVariant = tone.onPage.copy(alpha = 0.35f),
+    )
+}
+
 internal val LocalTone = staticCompositionLocalOf<Tone> { error("No tone outside onboarding") }
 
 /** The tile and card colour on a coloured page: white on it in light, near black in dark. */

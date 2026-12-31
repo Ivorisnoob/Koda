@@ -101,3 +101,75 @@ internal fun buildSeedColorScheme(seed: Color, dark: Boolean, style: PaletteStyl
         onTertiaryFixedVariant = roles.onTertiaryFixedVariant().color(),
     )
 }
+
+/** This colour at another [chroma] and [tone]. HCT gives up chroma the screen can't show and never the tone. */
+private fun Color.recoloured(hue: Double, chroma: Double, tone: Double = Hct.fromInt(toArgb()).tone): Color =
+    Color(Hct.from(hue, chroma, tone).toInt())
+
+private fun ColorScheme.surfacesIn(hue: Double, chroma: Double, dark: Boolean): ColorScheme = if (dark) copy(
+    background = background.recoloured(hue, chroma, 10.0),
+    surface = surface.recoloured(hue, chroma, 10.0),
+    surfaceDim = surfaceDim.recoloured(hue, chroma),
+    surfaceBright = surfaceBright.recoloured(hue, chroma, 22.0),
+    surfaceContainerLowest = surfaceContainerLowest.recoloured(hue, chroma),
+    surfaceContainerLow = surfaceContainerLow.recoloured(hue, chroma, 16.0),
+    surfaceContainer = surfaceContainer.recoloured(hue, chroma, 22.0),
+    surfaceContainerHigh = surfaceContainerHigh.recoloured(hue, chroma, 27.0),
+    surfaceContainerHighest = surfaceContainerHighest.recoloured(hue, chroma, 32.0),
+    surfaceVariant = surfaceVariant.recoloured(hue, chroma),
+    outlineVariant = outlineVariant.recoloured(hue, chroma * 0.75, 34.0),
+) else copy(
+    background = background.recoloured(hue, chroma),
+    surface = surface.recoloured(hue, chroma),
+    surfaceDim = surfaceDim.recoloured(hue, chroma),
+    surfaceBright = surfaceBright.recoloured(hue, chroma * 0.4),
+    surfaceContainerLow = surfaceContainerLow.recoloured(hue, chroma * 0.7),
+    surfaceContainer = surfaceContainer.recoloured(hue, chroma * 0.4),
+    surfaceContainerHigh = surfaceContainerHigh.recoloured(hue, chroma),
+    surfaceContainerHighest = surfaceContainerHighest.recoloured(hue, chroma),
+    surfaceVariant = surfaceVariant.recoloured(hue, chroma),
+    outlineVariant = outlineVariant.recoloured(hue, chroma),
+)
+
+/** How much of a palette its pages carry, from the chroma of its own large fill. */
+private fun pageChroma(fill: Double, dark: Boolean): Double = if (dark) (fill * 0.66).coerceAtMost(28.0) else fill.coerceAtMost(16.0)
+
+/**
+ * The surfaces and container fills with the palette's colour in them.
+ *
+ * Only colourfulness is added. What can be read on what is a matter of tone,
+ * and in the dark each surface keeps its tone or takes a darker one, so text is
+ * never harder to read than it was. In the light the fills go from tone 90 to
+ * 87, because so near white there is no colour to be had; every ink on them stays
+ * over 4.5 to 1 (`PaletteColorSchemeTest`). A palette without colour (Black,
+ * White, Monochrome) is left exactly as it is, and AMOLED never comes here.
+ */
+internal fun ColorScheme.withLivelySurfaces(dark: Boolean): ColorScheme {
+    val fill = Hct.fromInt(primaryContainer.toArgb())
+    if (fill.chroma < COLOURLESS) return this
+    val own = Hct.fromInt(background.toArgb())
+    // Next to grey a hue is noise; the palette's fill has a real one.
+    val hue = if (own.chroma >= 4.0) own.hue else fill.hue
+    fun Color.livelier(least: Double): Color {
+        val now = Hct.fromInt(toArgb())
+        return recoloured(now.hue, maxOf(now.chroma, least), if (dark) now.tone else minOf(now.tone, 87.0))
+    }
+    return surfacesIn(hue, pageChroma(fill.chroma, dark).coerceAtLeast(12.0), dark).copy(
+        primaryContainer = primaryContainer.livelier(if (dark) 48.0 else 26.0),
+        secondaryContainer = secondaryContainer.livelier(if (dark) 30.0 else 22.0),
+        tertiaryContainer = tertiaryContainer.livelier(if (dark) 40.0 else 26.0),
+    )
+}
+
+/**
+ * The surfaces in [cover]'s colour, for a page whose accents are its cover's: one
+ * album's buttons on another palette's coloured page would clash. A grey cover
+ * makes calm pages; a colourless or pure black app keeps its own.
+ */
+internal fun ColorScheme.withSurfacesOf(cover: Color, dark: Boolean): ColorScheme {
+    if (Hct.fromInt(background.toArgb()).chroma < 5.0) return this
+    val seed = Hct.fromInt(cover.toArgb())
+    return surfacesIn(seed.hue, pageChroma(seed.chroma, dark), dark)
+}
+
+private const val COLOURLESS = 8.0

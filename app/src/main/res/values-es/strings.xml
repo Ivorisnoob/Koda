@@ -376,7 +376,6 @@
     <string name="sp_replace_session_cookies">Reemplazar cookies de sesión</string>
     <string name="sp_replace_session_cookies_sub">Pega un encabezado de cookies nuevo si tu sesión caduca</string>
     <string name="sp_sign_out_sub">Desconectar tu cuenta de YouTube</string>
-    <string name="sp_signed_out_info">Koda funciona sin iniciar sesión. Al iniciar sesión se añaden tus playlists, canciones que te gustan, suscripciones e historial de reproducción.</string>
     <string name="sp_connect_youtube_music">Conectar YouTube Music</string>
     <string name="sp_connect_youtube_music_sub">Inicia sesión para acceder a tus playlists y canciones que te gustan</string>
     <string name="sp_sign_in_cookies">Iniciar sesión con cookies</string>
@@ -2056,7 +2055,6 @@
     <string name="sp_home_spotlight">Spotlight</string>
     <string name="sp_nav_floating">Flotante</string>
     <string name="sp_nav_standard">Estándar</string>
-    <string name="si_hub_account">Conecta una cuenta de YouTube Music para traer tus playlists, tus Me gusta, tu historial y tus suscripciones. Koda funciona por completo sin iniciar sesión; al iniciarla se desbloquean los feeds personalizados.</string>
     <string name="si_hub_player">Elige entre ocho diseños de reproducción y controla cómo usa el reproductor los colores de la portada del álbum.</string>
     <string name="si_hub_subscriptions">Gestiona los canales que sigues, elige si se guardan en este dispositivo o en tu cuenta y cómo se actualiza el feed.</string>
     <string name="si_hub_sponsorblock">Omite automáticamente los patrocinios y otros segmentos de los vídeos, usando marcas de tiempo enviadas por la comunidad. Desactivado por defecto.</string>
@@ -3619,8 +3617,6 @@
     <string name="st_basics">Lo básico</string>
     <string name="st_all">Todos los ajustes</string>
     <string name="st_profile_sub">Perfil y cuenta</string>
-    <string name="st_not_signed_in">Sin iniciar sesión</string>
-    <string name="st_signed_in">Sesión iniciada</string>
     <string name="st_group_look">Aspecto</string>
     <string name="st_group_look_sub">Tema, colores, tamaño, icono de la app y respuesta táctil</string>
     <string name="st_group_home">Inicio y navegación</string>

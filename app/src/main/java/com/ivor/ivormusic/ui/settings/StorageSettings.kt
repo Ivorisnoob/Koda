@@ -129,6 +129,7 @@ internal fun StorageSettingsPage(
     }
     var clearing by remember { mutableStateOf<CacheShare?>(null) }
 
+    val videos = LocalVideosOn.current
     SettingsDetailScaffold(title = stringResource(R.string.sp_cache), onBack = onBack) {
         item {
             val shares = usage?.let { cacheShares(it) }.orEmpty()
@@ -235,7 +236,7 @@ internal fun StorageSettingsPage(
                             onSelect = { choose(choices.copy(preloadWhole = it == 1)) }
                         )
                     }
-                    SettingsToggleRow(
+                    if (videos) SettingsToggleRow(
                         icon = Icons.Rounded.Bolt,
                         title = stringResource(R.string.ca_ahead_shorts),
                         subtitle = stringResource(R.string.ca_ahead_shorts_sub),
@@ -255,7 +256,7 @@ internal fun StorageSettingsPage(
             }
         }
 
-        item {
+        if (videos) item {
             SettingsSection(title = stringResource(R.string.ca_section_videos)) {
                 SettingsCard {
                     SettingsToggleRow(
@@ -362,6 +363,7 @@ internal fun StorageSettingsPage(
 /** Every kind worth a row. Lossless songs and moving covers only once there are some. */
 @Composable
 private fun cacheShares(usage: CacheManager.Usage): List<CacheShare> {
+    val videos = LocalVideosOn.current
     val scheme = MaterialTheme.colorScheme
     val nothing = stringResource(R.string.ca_nothing)
     return buildList {
@@ -383,13 +385,14 @@ private fun cacheShares(usage: CacheManager.Usage): List<CacheShare> {
                 scheme.primaryContainer, scheme.onPrimaryContainer
             )
         )
-        add(
+        // Off, they are listed only while there is something left to clear.
+        if (videos || usage.videos > 0) add(
             CacheShare(
                 CacheManager.Kind.VIDEOS, Icons.Rounded.Videocam, stringResource(R.string.ca_videos),
                 "", usage.videos, scheme.tertiary, scheme.onTertiary
             )
         )
-        add(
+        if (videos || usage.shorts > 0) add(
             CacheShare(
                 CacheManager.Kind.SHORTS, Icons.Rounded.Bolt, stringResource(R.string.ca_shorts),
                 "", usage.shorts, scheme.tertiaryContainer, scheme.onTertiaryContainer

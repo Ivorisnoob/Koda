@@ -73,6 +73,7 @@ import com.ivor.ivormusic.data.AccountSwitcher
 import com.ivor.ivormusic.data.Profile
 import com.ivor.ivormusic.data.BrandChannel
 import com.ivor.ivormusic.data.YouTubeRepository
+import com.ivor.ivormusic.ui.profile.shownName
 
 /**
  * The profile switcher.
@@ -380,7 +381,7 @@ private fun ProfileRow(
 
         Column(Modifier.weight(1f)) {
             Text(
-                text = profile.name,
+                text = profile.shownName(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 color = if (isActive) MaterialTheme.colorScheme.onSecondaryContainer
@@ -438,7 +439,7 @@ private fun ProfileRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = stringResource(R.string.cd_remove_profile, profile.name),
+                    contentDescription = stringResource(R.string.cd_remove_profile, profile.shownName()),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
@@ -588,7 +589,7 @@ private fun RemoveProfileDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(32.dp),
         title = {
-            Text(if (isSignOutOnly) stringResource(R.string.sign_out_confirm_title, profile.name) else stringResource(R.string.remove_profile_confirm_title, profile.name))
+            Text(if (isSignOutOnly) stringResource(R.string.sign_out_confirm_title, profile.shownName()) else stringResource(R.string.remove_profile_confirm_title, profile.name))
         },
         text = {
             Text(

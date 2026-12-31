@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -386,13 +387,11 @@ internal fun SettingsToggleRow(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun settingsChoiceButtonColors(
-    accent: Color = MaterialTheme.colorScheme.primary
-) = androidx.compose.material3.ToggleButtonDefaults.colors(
-    containerColor = accent.copy(alpha = 0.1f),
-    checkedContainerColor = accent,
+internal fun settingsChoiceButtonColors() = androidx.compose.material3.ToggleButtonDefaults.colors(
+    containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f),
+    checkedContainerColor = MaterialTheme.colorScheme.tertiary,
     contentColor = MaterialTheme.colorScheme.onSurface,
-    checkedContentColor = MaterialTheme.colorScheme.onPrimary
+    checkedContentColor = MaterialTheme.colorScheme.onTertiary
 )
 
 /** The name of a setting over the line that explains it, the same on every row. */
@@ -582,6 +581,22 @@ internal fun SettingsChipsRow(
             }
         }
     }
+}
+
+/** Whether videos are on. While they are off, a page leaves out every row about them. */
+internal val LocalVideosOn = androidx.compose.runtime.compositionLocalOf { true }
+
+/** The switch for videos, the same one on Basics and on the Home screen page. */
+@Composable
+internal fun VideosSwitchRow(onToggle: (Boolean) -> Unit) {
+    SettingsToggleRow(
+        icon = Icons.Rounded.SmartDisplay,
+        title = stringResource(R.string.st_group_video),
+        subtitle = stringResource(R.string.st_videos_sub),
+        enabled = LocalVideosOn.current,
+        onToggle = onToggle,
+        explanation = stringResource(R.string.si_videos)
+    )
 }
 
 /** A row that belongs to the switch above it and only exists while that is on. */
