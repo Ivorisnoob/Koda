@@ -829,6 +829,7 @@
     <!-- Onboarding -->
     <string name="ob_step">Step %1$d of %2$d</string>
     <string name="debug_show_onboarding" translatable="false">Show onboarding</string>
+    <string name="debug_show_friends_intro" translatable="false">Show the friends introduction</string>
     <string name="debug_show_onboarding_sub" translatable="false">Debug builds only. Opens it now and keeps your data and settings.</string>
     <string name="ob_hello">Hi, I’m Koda</string>
     <string name="ob_hello_line">Your music, your look, your friends.</string>
@@ -3487,7 +3488,6 @@
     <string name="choice_later">Decide later</string>
     <string name="choice_open">Choose one</string>
     <string name="choice_cloud_refused">This profile uses a Google account. Sign out of it here, or switch to another profile, to use Koda Cloud.</string>
-    <string name="choice_uses_google">This profile uses Google. A profile has either a Google account or Koda Cloud, so using Koda Cloud here signs out of Google. You can also keep both by adding another profile and turning Koda Cloud on there.</string>
     <string name="choice_use_cloud">Use Koda Cloud instead</string>
     <string name="choice_use_cloud_title">Sign out of Google here?</string>
     <string name="choice_use_cloud_body">Subscriptions, account playlists and personal Home go from this profile. Likes, playlists and history kept in Koda stay. Your Google account isn’t changed.</string>
@@ -4354,6 +4354,7 @@
     <string name="friends_forked">%1$s’s account changed in a way it shouldn’t. Koda sends nothing there until you two have compared your safety code.</string>
     <string name="friends_safety">Safety code</string>
     <string name="friends_listen_together">Listen together</string>
+    <string name="friends_listen_or_watch">Listen or watch together</string>
     <string name="friends_blend">Blend</string>
     <string name="friends_between_you">Between you two</string>
     <string name="friends_recent">Played lately</string>
@@ -4671,4 +4672,39 @@
     <string name="home_time_none_body">Try another length, or come back later when there are new videos.</string>
     <string name="home_offline_saved">These are saved on your phone, so they still play.</string>
     <string name="home_offline_feed">These need internet to play.</string>
+    <string name="fi_title">Friends are here</string>
+    <string name="fi_line">Hear the same song at the same moment, send each other music and see what everyone’s playing.</string>
+    <string name="fi_line_videos">Listen or watch together at the same moment, send each other songs and see what everyone’s playing.</string>
+    <string name="fi_move_title">Bring your music</string>
+    <string name="fi_move_line">Friends need Koda Cloud, and this profile uses Google. So Koda makes you a second profile with a copy of all this in it. Your Google one stays as it is.</string>
+    <string name="fi_moved_title">All moved in</string>
+    <string name="fi_moved_line">You’re on your new Koda profile now, %1$s. Your Google one is still in the profile list.</string>
+    <string name="fi_copy">Copy it over</string>
+    <string name="fi_copying">Copying…</string>
+    <string name="fi_copy_again">Try again</string>
+    <string name="fi_copy_failed">YouTube didn’t answer, so nothing was copied and nothing has changed. Check your connection and try again.</string>
+    <string name="fi_copy_partial">YouTube left a few things out, so some of it didn’t come along. Your Google profile still has everything.</string>
+    <string name="fi_part_likes">Liked songs</string>
+    <string name="fi_part_playlists">Playlists</string>
+    <string name="fi_part_channels">Artists and channels</string>
+    <string name="fi_part_history">Songs played in Koda</string>
+    <string name="fi_part_progress">%1$d of %2$d</string>
+    <string name="fi_unsupported">Friends aren’t available here yet. Update Koda, or ask whoever runs your Koda Cloud server.</string>
+    <string name="fi_name_title">Pick your @name</string>
+    <string name="fi_name_line">It’s how friends find you. They see your face and name too.</string>
+    <string name="fi_ready_title">You’re all set</string>
+    <string name="fi_ready_line">Now you only need someone to listen with.</string>
+    <string name="fi_see_friends">See your friends</string>
+    <string name="fi_settings_google">This profile uses Google, and a profile has one account. Koda can make a second profile for Koda Cloud, with a copy of your likes, playlists, subscriptions and history. This one stays as it is.</string>
+    <string name="fi_settings_copy">Copy to a Koda profile</string>
+    <string name="fi_settings_copied">Your new Koda profile is ready, with everything copied. Now give it a Koda Cloud account.</string>
+    <string name="friends_new_see">New friends see what I play</string>
+    <string name="friends_new_see_on">On: friends you add see the song you’re playing and your last few songs. Turn it off here, or for one friend, whenever you like.</string>
+    <string name="friends_new_see_on_videos">On: friends you add see the song or video you’re playing and your last few. Turn it off here, or for one friend, whenever you like.</string>
+    <string name="friends_new_see_off">Off: friends you add don’t see what you play. You can still send songs and listen together.</string>
+    <string name="friends_new_see_others">Friends you already have stay as you set them.</string>
+    <string name="friends_shared_new">New friends, as you add them</string>
+    <string name="friends_privacy_none_yet">Your friends show up here once you add them.</string>
+    <string name="friends_share_them_on">They’ll see what you’re playing and your last few songs. You can change this any time.</string>
+    <string name="friends_share_them_off">They won’t see what you play. You can still send songs and listen together.</string>
 </resources>

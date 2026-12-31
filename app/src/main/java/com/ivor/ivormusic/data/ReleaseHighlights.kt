@@ -129,6 +129,19 @@ class UpdatePromptStore(context: Context) {
             .apply()
     }
 
+    /**
+     * Whether the page about friends is still to come here. A fresh install has
+     * them in its welcome, and never gets the page after an update either.
+     */
+    fun friendsIntroDue(): Boolean {
+        if (prefs.getBoolean(KEY_FRIENDS_INTRO, false)) return false
+        if (!isFreshInstall()) return true
+        markFriendsIntroSeen()
+        return false
+    }
+
+    fun markFriendsIntroSeen() = prefs.edit().putBoolean(KEY_FRIENDS_INTRO, true).apply()
+
     fun shouldPromptFor(version: String, nowMs: Long = System.currentTimeMillis()): Boolean =
         shouldPrompt(
             promptedVersion = prefs.getString(KEY_PROMPTED_VERSION, null),
@@ -157,6 +170,7 @@ class UpdatePromptStore(context: Context) {
         private const val PREFS = "update_prompts"
         private const val KEY_SEEN_VERSION = "whats_new_seen_version"
         private const val KEY_PROMPTED_VERSION = "prompted_version"
+        private const val KEY_FRIENDS_INTRO = "friends_intro_seen"
         private const val KEY_PROMPTED_AT = "prompted_at"
 
         /** "Later" is asked again after two days on the same release. */

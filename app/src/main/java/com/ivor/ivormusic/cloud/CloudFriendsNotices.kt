@@ -136,6 +136,9 @@ object FriendsRoutes {
 
     /** Koda Cloud's settings by themselves, for someone sent there to make an account. */
     const val CLOUD = "koda_cloud"
+
+    /** What friends are and the way in, once for everyone who updates. Not a place a link may open. */
+    const val INTRO = "friends_intro"
     const val ADD = "friends/add"
     const val ME = "friends/me"
     const val RECEIVED = "friends/received"

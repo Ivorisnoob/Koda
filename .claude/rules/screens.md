@@ -26,6 +26,7 @@ changing code here.
 - Members-only and paid videos carry `VideoItem.access`, badged by `VideoThumbnailBadge` and hidden where lists are drawn when `hideRestricted` is on. Music Home sections and Library tabs can be switched off (`HomeNavigationCustomization`); Classic's speed dial is ranked from local history (`speedDialFrom`). A Home shelf opens its own page (`HomeShelf`, `openHomeShelf`), and every card on it answers a hold: songs with `SongOptionsSheet`, the rest with `CollectionOptionsSheet`.
 - `VideoOptionsSheet` is panes (actions, Share, playlist picker), and a new row needs a plain line saying what it does; every surface uses `VideoOptionsSheetHost`.
 - The notification inbox is the website's `FEnotifications_inbox` (the old `get_notification_menu` is frozen), read a page at a time as the sheet scrolls, with what `NotificationHistoryStore` remembers under it once the last page is in; a hide is local. The video feeds are filtered where they are drawn (`VideoFeedFilter`), never in the fetch.
+- The introduction to friends (`FriendsRoutes.INTRO`) opens from `home` once after an update, behind everything Home announces (`onNothingAnnounced`); a new pop-up on Home joins `isQuiet` in `HomeScreen` or the two stack.
 - Taste setup is one route (`taste`), opened from the `home` route once per install (new users arrive there from onboarding) and from Settings; it marks itself seen on every way out.
 
 ## Silent failures

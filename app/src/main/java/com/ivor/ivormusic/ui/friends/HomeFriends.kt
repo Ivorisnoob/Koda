@@ -1,11 +1,13 @@
 package com.ivor.ivormusic.ui.friends
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +33,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -171,10 +176,37 @@ private fun Pill(
     }
 }
 
-/** How many things from friends wait, on the picture that leads to them. Nothing when none do. */
+/**
+ * The way to friends on a Home top bar, beside Settings: behind the profile
+ * picture nobody found them until they went to change their face. There only
+ * while friends are open here. It brings its own trailing gap, as
+ * `TopBarDownloadsButton` does and for the same reason.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun FriendsAvatarBadge(modifier: Modifier = Modifier) {
+fun TopBarFriendsButton(containerColor: Color, contentColor: Color) {
+    val host = LocalFriendsHost.current
+    AnimatedVisibility(
+        visible = host != null && rememberHasFriends(),
+        enter = expandHorizontally() + scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+        exit = shrinkHorizontally() + scaleOut() + fadeOut(),
+    ) {
+        Box(Modifier.padding(end = 12.dp)) {
+            IconButton(
+                onClick = { host?.go?.invoke(FriendsRoutes.LIST) },
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.iconButtonColors(containerColor = containerColor, contentColor = contentColor),
+                modifier = Modifier.size(44.dp),
+            ) { Icon(Icons.Rounded.Groups, stringResource(R.string.friends_title), Modifier.size(24.dp)) }
+            FriendsBadge(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp))
+        }
+    }
+}
+
+/** How many things from friends wait, on the button that leads to them. Nothing when none do. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FriendsBadge(modifier: Modifier = Modifier) {
     val state by CloudFriends.state.collectAsStateWithLifecycle()
     val waiting = if (state.isOpen) state.friends.waiting else 0
     val motion = MaterialTheme.motionScheme

@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,11 +66,14 @@ import com.ivor.ivormusic.R
 import com.ivor.ivormusic.cloud.CloudFriends
 import com.ivor.ivormusic.cloud.CloudRoom
 import com.ivor.ivormusic.cloud.FriendsRoutes
+import com.ivor.ivormusic.cloud.FriendsSharing
 import com.ivor.ivormusic.cloud.FriendsState
 import com.ivor.ivormusic.ui.components.SearchField
 import com.ivor.ivormusic.ui.settings.BigAction
 import com.ivor.ivormusic.ui.settings.CloudNote
+import com.ivor.ivormusic.ui.settings.LocalVideosOn
 import com.ivor.ivormusic.ui.settings.SettingsDetailScaffold
+import kotlinx.coroutines.delay
 
 /** From how many friends on the list gets a field to find one. */
 private const val SEARCH_FROM = 12
@@ -86,8 +90,9 @@ fun FriendsScreen(onBack: () -> Unit) {
     val friends = state.friends
     val runner = rememberFriendsRunner()
     var query by rememberSaveable { mutableStateOf("") }
-    // Whether to share, chosen before the yes; off until the listener turns it on.
+    // Whether to share, answered before the yes; until then it stands as it does for every new friend.
     val share = remember { mutableStateMapOf<String, Boolean>() }
+    val newFriends by FriendsSharing.choice.collectAsStateWithLifecycle()
 
     SettingsDetailScaffold(title = stringResource(R.string.friends_title), onBack = onBack, itemSpacing = 2.dp) {
         if (state.access != CloudFriends.Access.OPEN) {
@@ -106,7 +111,13 @@ fun FriendsScreen(onBack: () -> Unit) {
             Box(Modifier.padding(bottom = 12.dp)) { CloudNote(Icons.Rounded.CloudOff, stringResource(R.string.friends_offline)) }
         }
         friends.room?.let { room -> item(key = "room") { RoomCard(room, onOpen = host.openRoom) } }
-        asks(friends, host, runner, share)
+        asks(friends, host, runner, share, newFriends.on)
+        // The first thing to do with friends. In a room already, its card above is the way in.
+        if (friends.room == null && friends.friends.isNotEmpty()) item(key = "together") {
+            Box(Modifier.padding(bottom = 12.dp)) {
+                BigAction(togetherLabel(), Icons.Rounded.Groups, onClick = { host.startRoom(null) })
+            }
+        }
 
         if (friends.friends.isEmpty()) {
             item(key = "empty") {
@@ -161,6 +172,7 @@ private fun LazyListScope.asks(
     host: FriendsHost,
     runner: FriendsRunner,
     share: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Boolean>,
+    newFriendsSee: Boolean,
 ) {
     items(friends.roomInvites, key = { "askRoom:${it.room}" }) { invite ->
         val from = friends.friend(invite.from)
@@ -168,7 +180,7 @@ private fun LazyListScope.asks(
     }
     items(friends.incoming, key = { "askRequest:${it.requestId}" }) { request ->
         val name = request.name.ifBlank { stringResource(R.string.friends_someone) }
-        val shares = share[request.requestId] == true
+        val shares = share[request.requestId] ?: newFriendsSee
         AskCard(
             title = if (request.isReadable) stringResource(R.string.friends_notice_request, name) else stringResource(R.string.friends_request_unreadable),
             body = listOfNotNull(request.username?.let { "@$it" }, request.note.takeIf { it.isNotBlank() }?.let { "“$it”" }).joinToString("\n"),
@@ -299,8 +311,10 @@ private fun LazyListScope.mine(friends: FriendsState, host: FriendsHost) {
 @Composable
 fun whoSees(friends: FriendsState): String {
     val shared = friends.friends.count { it.sharing }
+    val choice by FriendsSharing.choice.collectAsStateWithLifecycle()
     return when {
         friends.me.hidden -> stringResource(R.string.friends_hidden_now)
+        shared == 0 && choice.on && choice.isDecided -> stringResource(R.string.friends_shared_new)
         shared == 0 -> stringResource(R.string.friends_shared_nobody)
         else -> pluralStringResource(R.plurals.friends_shared_with, shared, shared)
     }
@@ -318,9 +332,48 @@ fun FriendsLoading(text: String = stringResource(R.string.friends_loading)) {
     }
 }
 
-/** The choice that comes with a yes: whether they see what you play. Off until turned on. */
+/**
+ * Whether every new friend sees what is played, beside each way of making one. Koda goes by it only
+ * once it has been seen, so it says in plain words what is shown and to whom.
+ */
 @Composable
-fun ShareChoice(name: String, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+fun NewFriendsSee(modifier: Modifier = Modifier) {
+    val choice by FriendsSharing.choice.collectAsStateWithLifecycle()
+    val hasFriends = CloudFriends.state.collectAsStateWithLifecycle().value.friends.friends.isNotEmpty()
+    // Long enough to have been read past, not only scrolled by.
+    LaunchedEffect(Unit) {
+        delay(1_000)
+        FriendsSharing.shown()
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        checked = choice.on, onCheckedChange = FriendsSharing::choose,
+        color = colors.surfaceContainer, contentColor = colors.onSurface,
+        shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (choice.on) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, null, Modifier.size(28.dp))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.friends_new_see), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(
+                        if (!choice.on) R.string.friends_new_see_off
+                        else if (LocalVideosOn.current) R.string.friends_new_see_on_videos else R.string.friends_new_see_on
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (hasFriends) Text(stringResource(R.string.friends_new_see_others), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = choice.on, onCheckedChange = null)
+        }
+    }
+}
+
+/** The choice that comes with a yes: whether they see what you play. [name] is null while it isn't known. */
+@Composable
+fun ShareChoice(name: String?, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     Surface(
         checked = on, onCheckedChange = onChange,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), contentColor = MaterialTheme.colorScheme.onSurface,
@@ -329,7 +382,11 @@ fun ShareChoice(name: String, on: Boolean, modifier: Modifier = Modifier, onChan
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.friends_share_choice), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                RowNote(stringResource(if (on) R.string.friends_share_choice_on else R.string.friends_share_choice_off, name), maxLines = 3)
+                RowNote(
+                    if (name == null) stringResource(if (on) R.string.friends_share_them_on else R.string.friends_share_them_off)
+                    else stringResource(if (on) R.string.friends_share_choice_on else R.string.friends_share_choice_off, name),
+                    maxLines = 3,
+                )
             }
             Spacer(Modifier.width(12.dp))
             Switch(checked = on, onCheckedChange = null)

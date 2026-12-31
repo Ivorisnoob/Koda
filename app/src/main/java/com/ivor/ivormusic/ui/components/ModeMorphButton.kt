@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicNote
@@ -36,10 +37,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import com.ivor.ivormusic.R
@@ -253,9 +258,13 @@ fun TopBarDownloadsButton(
  * Read once per composition of the bar rather than ticking: a greeting that
  * changed under someone mid-scroll would be noise, and the bar is recomposed
  * often enough (a tab change, a return from another screen) to stay right.
+ *
+ * Between many buttons on a narrow phone it goes smaller, and where even that
+ * doesn't fit it isn't drawn: half a greeting is worse than none.
  */
 @Composable
 fun HomeGreeting(modifier: Modifier = Modifier) {
+    var fits by remember { mutableStateOf(true) }
     val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     Text(
         text = stringResource(
@@ -266,11 +275,14 @@ fun HomeGreeting(modifier: Modifier = Modifier) {
                 else -> R.string.home_greeting_night
             }
         ),
-        modifier = modifier,
+        modifier = modifier.drawWithContent { if (fits) drawContent() },
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground,
+        autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        onTextLayout = { fits = !it.hasVisualOverflow }
     )
 }

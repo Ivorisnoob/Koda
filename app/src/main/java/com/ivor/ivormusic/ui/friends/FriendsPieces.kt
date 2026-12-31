@@ -47,6 +47,7 @@ import com.ivor.ivormusic.R
 import com.ivor.ivormusic.cloud.CloudFriends
 import com.ivor.ivormusic.cloud.CloudLive
 import com.ivor.ivormusic.cloud.FriendsState
+import com.ivor.ivormusic.data.ThemePreferences
 import com.ivor.ivormusic.ui.components.segmentedRowShape
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -85,6 +86,14 @@ class FriendsHost(
 }
 
 val LocalFriendsHost = compositionLocalOf<FriendsHost?> { null }
+
+/** What a room is for, before anything is on: only listening while videos are off. */
+@Composable
+internal fun togetherLabel(): String {
+    val context = LocalContext.current
+    val videos = remember { ThemePreferences.areVideosEnabled(context) }
+    return stringResource(if (videos) R.string.friends_listen_or_watch else R.string.friends_listen_together)
+}
 
 /** Whether friends are open here, for a button that offers something with them. */
 @Composable

@@ -46,4 +46,5 @@ Compile-clean traps in this area that fail at runtime; the doc has each story.
 | A setting that describes the device, its storage or the current playback, left out of `ProfileSettings`' shared keys | With separate settings on, switching profile changes it |
 | Koda Cloud or another long job reading a store without naming its profile | A switch mid-sync writes one account's library into the other's |
 | An active-profile change without `AccountSwitcher.prepareForActiveProfile` as `setActive`'s `beforePublish` | Process-wide stores keep the last profile's likes and subscriptions, and their next write files them under the new one |
+| A way of making a friend without `NewFriendsSee` or `ShareChoice` in view, or that skips `FriendsSharing.asked`/`usingLink` | What is played is shown to someone unasked, or never shown though the switch is on |
 | `isLiked` instead of `isLikedInKoda` in Koda Cloud or a backup | A like the YouTube account also holds is never stored here, then syncs away as removed |

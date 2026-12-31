@@ -268,6 +268,7 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
     val activeProfileId by profileManager.activeProfileId.collectAsStateWithLifecycle()
     // A profile has a Google account or a Koda Cloud one (AccountChoice).
     val usesGoogle = profiles.firstOrNull { it.id == activeProfileId }?.isLocal == false
+    val copied by com.ivor.ivormusic.data.KodaCopy.state.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
     var confirmInstead by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<KodaCloud.Device?>(null) }
@@ -302,12 +303,16 @@ internal fun KodaCloudSettingsPage(onBack: () -> Unit) {
                 )
             }
             !state.hasAccount && usesGoogle -> item(key = "google") {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    CloudNote(Icons.Rounded.AccountCircle, stringResource(R.string.choice_uses_google))
-                    BigAction(stringResource(R.string.choice_use_cloud), Icons.Rounded.Cloud, onClick = { confirmInstead = true })
-                }
+                com.ivor.ivormusic.ui.account.GoogleProfileCloud(onUseInstead = { confirmInstead = true })
             }
             !state.hasAccount -> {
+                if (copied.made == activeProfileId) item(key = "copied") {
+                    CloudNote(
+                        Icons.Rounded.CheckCircle,
+                        stringResource(if (copied.isPartial) R.string.fi_copy_partial else R.string.fi_settings_copied),
+                        tone = MaterialTheme.colorScheme.tertiaryContainer,
+                    )
+                }
                 item(key = "server") { ServerField(setup.server, onChange = { setup.server = it }) }
                 item(key = "setup") { CloudSetupActions(setup) }
                 item(key = "explain") {

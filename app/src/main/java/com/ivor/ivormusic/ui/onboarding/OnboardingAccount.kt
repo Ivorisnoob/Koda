@@ -72,6 +72,7 @@ import com.ivor.ivormusic.data.KodaProfileCard
 import com.ivor.ivormusic.data.KodaProfileStore
 import com.ivor.ivormusic.data.Profile
 import com.ivor.ivormusic.data.ProfileManager
+import com.ivor.ivormusic.ui.friends.NewFriendsSee
 import com.ivor.ivormusic.ui.friends.UsernameCard
 import com.ivor.ivormusic.ui.profile.KodaAvatarView
 import com.ivor.ivormusic.ui.profile.ProfileAvatar
@@ -284,7 +285,7 @@ internal fun CloudHero(profile: Profile, card: KodaProfileCard, connected: Boole
  * account ([com.ivor.ivormusic.data.AccountChoice]), so the line goes once there is one.
  */
 @Composable
-internal fun CloudPage(isLoggedIn: Boolean, setup: CloudSetup, onConnectGoogle: () -> Unit) {
+internal fun CloudPage(isLoggedIn: Boolean, setup: CloudSetup, onConnectGoogle: (() -> Unit)?) {
     val cloud by KodaCloud.state.collectAsStateWithLifecycle()
     val friends by CloudFriends.state.collectAsStateWithLifecycle()
     var otherServer by rememberSaveable { mutableStateOf(false) }
@@ -298,7 +299,10 @@ internal fun CloudPage(isLoggedIn: Boolean, setup: CloudSetup, onConnectGoogle: 
                 JoinedRows {
                     JoinedRow(Icons.Rounded.Check, stringResource(R.string.ob_cloud_on), stringResource(R.string.ob_hint_cloud_keys))
                 }
-                if (friends.isOpen && friends.friends.ready) UsernameCard(friends.friends.me.username)
+                if (friends.isOpen && friends.friends.ready) {
+                    UsernameCard(friends.friends.me.username)
+                    NewFriendsSee()
+                }
             }
             isLoggedIn -> JoinedRows {
                 JoinedRow(Icons.Rounded.Check, stringResource(R.string.ob_account_connected), stringResource(R.string.ob_hint_session_secure))
@@ -308,7 +312,7 @@ internal fun CloudPage(isLoggedIn: Boolean, setup: CloudSetup, onConnectGoogle: 
                 if (otherServer) ServerField(setup.server, onChange = { setup.server = it })
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                     if (!otherServer) QuietLink(stringResource(R.string.ob_cloud_other_server), !setup.busy) { otherServer = true }
-                    QuietLink(stringResource(R.string.ob_google_connect), !setup.busy, onConnectGoogle)
+                    if (onConnectGoogle != null) QuietLink(stringResource(R.string.ob_google_connect), !setup.busy, onConnectGoogle)
                 }
             }
         }

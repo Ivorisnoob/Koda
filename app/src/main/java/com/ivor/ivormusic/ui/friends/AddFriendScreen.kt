@@ -76,6 +76,7 @@ import com.ivor.ivormusic.R
 import com.ivor.ivormusic.cloud.CloudFriends
 import com.ivor.ivormusic.cloud.FriendEvent
 import com.ivor.ivormusic.cloud.FriendsRoutes
+import com.ivor.ivormusic.cloud.FriendsSharing
 import com.ivor.ivormusic.cloud.FriendsState
 import com.ivor.ivormusic.cloud.KodaCloud
 import com.ivor.ivormusic.ui.cloud.CloudFormation
@@ -139,6 +140,8 @@ fun AddFriendScreen(onBack: () -> Unit) {
         if (state.isOffline) item(key = "offline") {
             Box(Modifier.padding(bottom = 12.dp)) { CloudNote(Icons.Rounded.CloudOff, stringResource(R.string.friends_offline)) }
         }
+        // Over the code, so nobody shows it without knowing what comes with it.
+        if (state.isOpen && friends.ready) item(key = "new") { NewFriendsSee(Modifier.padding(bottom = 12.dp)) }
         item(key = "code") {
             InviteCode(
                 invite = invite,
@@ -277,10 +280,12 @@ private fun AddByName() {
         busy = true
         said = null
         scope.launch {
+            FriendsSharing.asked(name)
             val ended = CloudFriends.settle("add_by_username", "username" to name, "note" to note.trim()) {
                 it.type == "request_sent" || it.type == "friend_added"
             }
             busy = false
+            if (ended?.type == "error") FriendsSharing.asked(name, stands = false)
             said = when (ended?.type) {
                 "request_sent" -> true to context.getString(R.string.friends_request_sent, name)
                 "friend_added" -> true to context.getString(R.string.friends_notice_added, ended.text("name") ?: "@$name")
@@ -358,7 +363,10 @@ fun InviteSheet(link: String, onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf<FriendEvent?>(null) }
     var waits by remember { mutableStateOf(false) }
-    var share by remember { mutableStateOf(false) }
+    // Follows the switch for new friends until it is answered here: the account may still be opening.
+    val newFriends by FriendsSharing.choice.collectAsStateWithLifecycle()
+    var answered by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val share = answered ?: newFriends.on
     val origin = remember(link) { runCatching { android.net.Uri.parse(link).getQueryParameter("s") }.getOrNull() }
     val reading = state.isOpen
     var sameServer by remember { mutableStateOf<Boolean?>(null) }
@@ -404,7 +412,7 @@ fun InviteSheet(link: String, onDismiss: () -> Unit) {
                     FriendPicture(friend?.picture, name, added.text("account_id").orEmpty(), 84.dp)
                     SheetWords(stringResource(R.string.friends_notice_added, name), stringResource(R.string.friends_added_body))
                     ShareChoice(name, share) {
-                        share = it
+                        answered = it
                         CloudFriends.send("set_sharing", "account_id" to added.text("account_id"), "share" to it)
                     }
                     WideButton(stringResource(R.string.friends_see_card, name), Icons.Rounded.Check) {
@@ -452,12 +460,15 @@ fun InviteSheet(link: String, onDismiss: () -> Unit) {
                         shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                     )
+                    ShareChoice(null, share) { answered = it }
                     WideButton(stringResource(R.string.friends_become), Icons.Rounded.PersonAdd, busy = busy) {
                         busy = true
                         scope.launch {
+                            FriendsSharing.usingLink(share)
                             val end = CloudFriends.settle("add_by_link", "link" to link, "note" to note.trim(), timeoutMs = 20_000) { it.type == "friend_added" }
                             busy = false
                             if (end == null) waits = true else ended = end
+                            if (end?.type == "error") FriendsSharing.linkFailed()
                             if (end?.type == "friend_added") haptics.confirm()
                         }
                     }

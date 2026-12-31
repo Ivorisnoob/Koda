@@ -170,6 +170,7 @@ object CloudFriends {
         if (started) return
         started = true
         app = context.applicationContext
+        FriendsSharing.start(app)
         scope.launch {
             clientHasThem = CloudCore.isAvailable && hasFriends()
             checked.complete(clientHasThem)
@@ -284,6 +285,7 @@ object CloudFriends {
             opened = null
         }
         _state.value = State()
+        FriendsSharing.closed()
         CloudRoom.roomChanged(null)
     }
 
@@ -482,6 +484,9 @@ object CloudFriends {
             val event = FriendEvent(fields.optString("type"), fields)
             when (event.type) {
                 "error" -> KLog.i(TAG, "A friends action failed: ${event.text("action")} ${event.text("code")}")
+                "friend_added" -> _state.value.friends.friend(event.text("account_id"))?.takeIf(FriendsSharing::shares)?.let {
+                    send("set_sharing", "account_id" to it.accountId, "share" to true)
+                }
                 "security_warning" -> KLog.w(TAG, "A friend's devices changed in a way they must not")
             }
             CloudRoom.happened(event)
@@ -505,6 +510,7 @@ object CloudFriends {
         }
         if (opened?.account != account) return
         shownVersion = version
+        FriendsSharing.published(friends)
         _state.update { it.copy(access = Access.OPEN, friends = friends) }
         CloudRoom.roomChanged(friends.room)
         giveSamples(friends)
@@ -566,6 +572,7 @@ object CloudFriends {
      */
     suspend fun act(action: String, vararg params: Pair<String, Any?>): JSONObject = withContext(confined) {
         val account = opened?.account ?: throw CloudCore.Failure("closed", "No account")
+        if (action == "withdraw_invite") params.firstOrNull { it.first == "invite_id" }?.let { FriendsSharing.withdrew(it.second.toString()) }
         val answer = call(account, action, *params)
         val isPassing = action in PASSING
         take(answer, persist = !isPassing)

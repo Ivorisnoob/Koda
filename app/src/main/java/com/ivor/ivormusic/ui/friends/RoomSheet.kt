@@ -525,7 +525,8 @@ fun StartRoomSheet(first: String?, item: CloudLive.SendItem?, onDismiss: () -> U
     ) {
         PickerColumn { picker ->
             Text(
-                stringResource(if (video) R.string.friends_watch_together else R.string.friends_listen_together),
+                if (item == null) togetherLabel()
+                else stringResource(if (video) R.string.friends_watch_together else R.string.friends_listen_together),
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

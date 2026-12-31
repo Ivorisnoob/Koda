@@ -809,6 +809,7 @@ internal fun VideoTopBarSection(
     val incognito by com.ivor.ivormusic.data.IncognitoMode.enabled(context).collectAsState()
     val topBarOptions = com.ivor.ivormusic.ui.components.rememberHomeTopBarOptions()
     val showDownloads = topBarOptions.alwaysShowDownloads || downloadingIds.isNotEmpty()
+    val hasFriends = com.ivor.ivormusic.ui.friends.rememberHasFriends()
 
     // A Box, not a spaced Row: the mode switch sits in the true centre of
     // the bar whatever is either side of it, so it does not shift when the
@@ -847,10 +848,6 @@ internal fun VideoTopBarSection(
                     accountAvatarUrl = userAvatar
                 )
             }
-            // What waits from friends, counted on the way to them.
-            com.ivor.ivormusic.ui.friends.FriendsAvatarBadge(
-                Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp)
-            )
             // The history-paused mark. Tonal fill so it reads as "a mode is on"
             // without taking over the bar; the badge itself carries the label,
             // so a screen reader announces it alongside the profile button.
@@ -933,6 +930,7 @@ internal fun VideoTopBarSection(
                     containerColor = containerColor,
                     contentColor = iconColor
                 )
+                com.ivor.ivormusic.ui.friends.TopBarFriendsButton(containerColor, iconColor)
                 IconButton(
                     onClick = onSettingsClick,
                     shapes = IconButtonDefaults.shapes(),
@@ -962,7 +960,7 @@ internal fun VideoTopBarSection(
                     // One 44dp button and its gap for each button drawn.
                     end = 56.dp * (1 + (if (showModeToggle) 1 else 0) +
                         (if (showNotifications) 1 else 0) +
-                        (if (showDownloads) 1 else 0))
+                        (if (showDownloads) 1 else 0) + (if (hasFriends) 1 else 0))
                 )
         )
     }

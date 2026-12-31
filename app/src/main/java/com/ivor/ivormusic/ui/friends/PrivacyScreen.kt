@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.cloud.CloudFriends
+import com.ivor.ivormusic.cloud.FriendsSharing
 import com.ivor.ivormusic.data.IncognitoMode
 import com.ivor.ivormusic.ui.components.SearchField
 import com.ivor.ivormusic.ui.settings.CloudNote
@@ -50,6 +51,7 @@ fun FriendsPrivacyScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val runner = rememberFriendsRunner()
     var query by rememberSaveable { mutableStateOf("") }
+    val choice by FriendsSharing.choice.collectAsStateWithLifecycle()
     val incognito = IncognitoMode.isEnabled(context)
     LeaveWithoutFriends(state, onBack)
 
@@ -81,10 +83,11 @@ fun FriendsPrivacyScreen(onBack: () -> Unit) {
         if (incognito) item(key = "incognito") {
             Column(Modifier.padding(top = 10.dp)) { CloudNote(Icons.Rounded.VisibilityOff, stringResource(R.string.friends_incognito_note)) }
         }
+        item(key = "new") { NewFriendsSee(Modifier.padding(top = 10.dp)) }
         item(key = "each") { FriendsHeader(stringResource(R.string.friends_privacy_each)) }
         if (friends.friends.isEmpty()) item(key = "none") {
             Text(
-                stringResource(R.string.friends_privacy_none), Modifier.padding(horizontal = 8.dp),
+                stringResource(if (choice.on) R.string.friends_privacy_none_yet else R.string.friends_privacy_none), Modifier.padding(horizontal = 8.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

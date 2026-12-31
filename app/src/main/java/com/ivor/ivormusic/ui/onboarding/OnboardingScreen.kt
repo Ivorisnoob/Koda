@@ -290,7 +290,7 @@ private data class Shown(val step: Step, val sheet: CloudSheet?) : Comparable<Sh
 }
 
 @Composable
-private fun InColoursOf(tone: Tone, content: @Composable () -> Unit) {
+internal fun InColoursOf(tone: Tone, content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     MaterialTheme(remember(scheme, tone) { scheme.standingOn(tone) }, MaterialTheme.motionScheme, MaterialTheme.shapes, MaterialTheme.typography) {
         CompositionLocalProvider(LocalContentColor provides tone.onPage, content = content)
@@ -317,7 +317,9 @@ internal class Room(val width: Dp, val height: Dp) {
 }
 
 @Composable
-private fun TopBar(at: Int, count: Int, showing: Boolean, onSkip: () -> Unit, onClose: (() -> Unit)?) {
+internal fun TopBar(
+    at: Int, count: Int, showing: Boolean, onSkip: () -> Unit, onClose: (() -> Unit)?, skip: String = stringResource(R.string.ob_skip)
+) {
     val tone = LocalTone.current
     val motion = MaterialTheme.motionScheme
     val step = stringResource(R.string.ob_step, at.coerceAtMost(count), count)
@@ -342,14 +344,16 @@ private fun TopBar(at: Int, count: Int, showing: Boolean, onSkip: () -> Unit, on
         if (onClose != null) IconButton(onClick = onClose) {
             Icon(Icons.Rounded.Close, stringResource(R.string.cloud_close), tint = tone.onPage)
         } else TextButton(onClick = onSkip, colors = ButtonDefaults.textButtonColors(contentColor = tone.onPage)) {
-            Text(stringResource(R.string.ob_skip), style = MaterialTheme.typography.titleSmallEmphasized)
+            Text(skip, style = MaterialTheme.typography.titleSmallEmphasized)
         }
     }
 }
 
 /** Google's own welcome arrangement: one very large button, a narrow tall one beside it, squeezing each other when pressed. */
 @Composable
-private fun BottomButtons(big: Boolean, short: Boolean, label: String, quiet: Boolean, onBack: (() -> Unit)?, onNext: () -> Unit) {
+internal fun BottomButtons(
+    big: Boolean, short: Boolean, label: String, quiet: Boolean, onBack: (() -> Unit)?, onNext: () -> Unit, enabled: Boolean = true
+) {
     val tone = LocalTone.current
     val haptics = rememberKodaHaptics()
     val motion = MaterialTheme.motionScheme
@@ -398,8 +402,12 @@ private fun BottomButtons(big: Boolean, short: Boolean, label: String, quiet: Bo
                         haptics.confirm()
                         onNext()
                     },
+                    enabled = enabled,
                     shapes = shapes,
-                    colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = fill, contentColor = ink,
+                        disabledContainerColor = tone.onPage.copy(alpha = 0.12f), disabledContentColor = tone.onPage
+                    ),
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     interactionSource = nextTouch,
                     modifier = Modifier.weight(1f).fillMaxHeight().animateWidth(nextTouch)
@@ -425,7 +433,7 @@ private fun Title(text: String, style: TextStyle) {
 
 /** A page of choices: what it is about large at the top, or beside them where there is the width. */
 @Composable
-private fun Page(
+internal fun Page(
     room: Room,
     title: String,
     line: String?,
@@ -473,7 +481,7 @@ private fun Page(
 
 /** One of the two big moments: a picture filling the page and a few very large words. */
 @Composable
-private fun Moment(room: Room, title: String, line: String?, picture: @Composable (size: Dp) -> Unit) {
+internal fun Moment(room: Room, title: String, line: String?, picture: @Composable (size: Dp) -> Unit) {
     val words: @Composable () -> Unit = {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

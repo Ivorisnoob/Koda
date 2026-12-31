@@ -284,6 +284,24 @@ class LikedSongsRepository(context: Context, private val profileId: String? = nu
         saveSongMetadata(profileId, listOf(song.likedNow()) + songsOf(profileId).filter { it.id != song.id })
     }
 
+    /**
+     * Take over [newestFirst] in one write, for a library copied from an account. A song Koda has
+     * a like for keeps its date; the others get one that keeps the order they came in.
+     */
+    internal fun addLikes(newestFirst: List<Song>) {
+        if (newestFirst.isEmpty()) return
+        val profileId = writeTarget()
+        val known = songsOf(profileId).associateBy { it.id }
+        var at = System.currentTimeMillis()
+        val songs = newestFirst.distinctBy { it.id }.map { song ->
+            at = known[song.id]?.dateAdded ?: (at - 1000L)
+            known[song.id] ?: song.copy(dateAdded = at)
+        }
+        val added = songs.mapTo(HashSet()) { it.id }
+        saveLikedIds(profileId, idsOf(profileId) + added)
+        saveSongMetadata(profileId, songs + known.values.filter { it.id !in added })
+    }
+
     /** Take back Koda's own like only. A tap on a heart goes through [LikeActions]. */
     fun unlikeSong(songId: String) {
         val profileId = writeTarget()

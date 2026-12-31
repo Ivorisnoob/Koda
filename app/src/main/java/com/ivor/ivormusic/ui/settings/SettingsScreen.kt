@@ -2342,6 +2342,18 @@ private fun ExpressiveAboutDialog(
                                 },
                                 showChevron = true,
                             )
+                            SettingsDivider()
+                            val friends = com.ivor.ivormusic.ui.friends.LocalFriendsHost.current
+                            SettingsRow(
+                                icon = Icons.Rounded.BugReport,
+                                title = stringResource(R.string.debug_show_friends_intro),
+                                subtitle = stringResource(R.string.debug_show_onboarding_sub),
+                                onClick = {
+                                    onDismiss()
+                                    friends?.go?.invoke(com.ivor.ivormusic.cloud.FriendsRoutes.INTRO)
+                                },
+                                showChevron = true,
+                            )
                         }
                     }
 

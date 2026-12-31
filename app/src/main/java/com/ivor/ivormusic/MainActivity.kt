@@ -1704,8 +1704,28 @@ fun MusicApp(
                         }
                     }
                 }
+                // Friends, introduced once after an update, when nothing else is on
+                // screen or waiting to be. Not used up while friends can't be had.
+                val updateStore = remember { com.ivor.ivormusic.data.UpdatePromptStore(tasteContext) }
+                val friendsIntroDue = remember { updateStore.friendsIntroDue() }
+                val hasTaste = remember { com.ivor.ivormusic.data.TasteProfileStore(tasteContext).setupSeen }
+                val friendsState by com.ivor.ivormusic.cloud.CloudFriends.state.collectAsState()
+                val cloudState by com.ivor.ivormusic.cloud.KodaCloud.state.collectAsState()
+                val homePlayerExpanded by playerViewModel.isPlayerExpanded.collectAsState()
+                val canIntroduceFriends = friendsIntroDue && hasTaste && !localOnlyMode && !appTimeLocked && !isInPipMode &&
+                    !homePlayerExpanded && !(overlayVideo != null && isVideoOverlayExpanded) && !isShortsOpen &&
+                    cloudState.needsChoice == null &&
+                    (friendsState.access == com.ivor.ivormusic.cloud.CloudFriends.Access.NO_ACCOUNT ||
+                        friendsState.isOpen && friendsState.friends.ready)
                 HomeScreen(
                     recapViewModel = recapViewModel,
+                    onNothingAnnounced = if (canIntroduceFriends) {
+                        {
+                            if (!com.ivor.ivormusic.data.CrashReporter.shouldPromptForPendingCrash(tasteContext)) {
+                                navController.navigate(com.ivor.ivormusic.cloud.FriendsRoutes.INTRO) { launchSingleTop = true }
+                            }
+                        }
+                    } else null,
                     compactVideoHome = compactVideoHome,
                     // Off while a player covers the feed. The feed under the
                     // overlay is never paused and its cards still read as on
@@ -2228,7 +2248,7 @@ fun MusicApp(
                 else -> com.ivor.ivormusic.ui.home.HOME_FLOATING_RAIL_RESERVE
             },
             hostChromeFollowOffsetPx = videoMiniFollowOffsetPx,
-            miniBarHidden = isMusicPlayerExpanded
+            miniBarHidden = isMusicPlayerExpanded || currentRoute == com.ivor.ivormusic.cloud.FriendsRoutes.INTRO
         )
 
         // Shorts sit above everything, including the video player overlay. The

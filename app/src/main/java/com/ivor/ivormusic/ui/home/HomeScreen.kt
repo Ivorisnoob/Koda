@@ -244,6 +244,8 @@ fun HomeScreen(
     onNavigateToUpdate: () -> Unit = {},
     /** The activity's Recap, for the once-a-year "Your Recap is here" splash. */
     recapViewModel: com.ivor.ivormusic.ui.recap.RecapViewModel? = null,
+    /** Called once nothing announced here is open or about to open; null when nobody waits for that. */
+    onNothingAnnounced: (() -> Unit)? = null,
     onNavigateToVideoPlayer: (VideoItem) -> Unit = {},
     /** The same, starting at a place in it (milliseconds). */
     onPlayVideoAt: (VideoItem, Long) -> Unit = { video, _ -> onNavigateToVideoPlayer(video) },
@@ -892,6 +894,15 @@ fun HomeScreen(
         }
     }
     val updatePromptShowing = showUpdatePrompt && updateResult is UpdateResult.UpdateAvailable
+    val isQuiet = onNothingAnnounced != null && whatsNew == null && recapSplashDone && !updatePromptShowing &&
+        (localOnly || announcement == null)
+    val nothingAnnounced by rememberUpdatedState(onNothingAnnounced)
+    LaunchedEffect(isQuiet) {
+        if (!isQuiet) return@LaunchedEffect
+        // Home first, and time for an announcement to have come up.
+        kotlinx.coroutines.delay(900)
+        nothingAnnounced?.invoke()
+    }
     // Local Only hides an open one without closing it; let the prompt through again.
     LaunchedEffect(localOnly) { if (localOnly) announcementOpen = false }
     announcement?.takeIf {
@@ -3112,6 +3123,7 @@ fun TopBarSection(
     val incognito by com.ivor.ivormusic.data.IncognitoMode.enabled(context).collectAsState()
     val topBarOptions = com.ivor.ivormusic.ui.components.rememberHomeTopBarOptions()
     val showDownloads = topBarOptions.alwaysShowDownloads || downloadingIds.isNotEmpty()
+    val hasFriends = com.ivor.ivormusic.ui.friends.rememberHasFriends()
 
     // A Box, not a spaced Row: the mode switch sits in the true centre of
     // the bar whatever is either side of it, so it does not shift when the
@@ -3194,10 +3206,6 @@ fun TopBarSection(
                     )
                 }
             }
-            // What waits from friends, counted on the way to them.
-            com.ivor.ivormusic.ui.friends.FriendsAvatarBadge(
-                Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp)
-            )
             // The history-paused mark. Tonal fill so it reads as "a mode is on"
             // without taking over the bar; the badge itself carries the label,
             // so a screen reader announces it alongside the profile button.
@@ -3263,6 +3271,7 @@ fun TopBarSection(
                     containerColor = containerColor,
                     contentColor = iconColor
                 )
+                com.ivor.ivormusic.ui.friends.TopBarFriendsButton(containerColor, iconColor)
                 IconButton(
                     onClick = onSettingsClick,
                     shapes = IconButtonDefaults.shapes(),
@@ -3293,7 +3302,7 @@ fun TopBarSection(
                     start = 56.dp,
                     // One 44dp button and its gap for each button drawn.
                     end = 56.dp * (1 + (if (showModeToggle) 1 else 0) +
-                        (if (showDownloads) 1 else 0))
+                        (if (showDownloads) 1 else 0) + (if (hasFriends) 1 else 0))
                 )
         )
     }

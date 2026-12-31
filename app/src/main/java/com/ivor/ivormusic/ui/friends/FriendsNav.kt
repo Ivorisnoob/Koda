@@ -27,6 +27,7 @@ import org.json.JSONArray
 /** Every page about friends. They all slide the way the app's other pages do. */
 fun NavGraphBuilder.friendsPages(onBack: () -> Unit) {
     page(FriendsRoutes.CLOUD) { KodaCloudSettingsPage(onBack = onBack) }
+    page(FriendsRoutes.INTRO) { FriendsIntroScreen(onBack) }
     page(FriendsRoutes.LIST) { FriendsScreen(onBack) }
     page(FriendsRoutes.ADD) { AddFriendScreen(onBack) }
     page(FriendsRoutes.ME) { MyCardScreen(onBack) }

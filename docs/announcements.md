@@ -20,7 +20,7 @@ Code: `data/announcements/` (`AnnouncementParser`, `AnnouncementSchedule`, `Mark
 
 ## What the reader sees
 
-- **At most one opens by itself per 30 minutes**, when Home is showing and nothing else is: it waits for the Recap splash, What's new and the update prompt to close, so they never stack. With several due, the most urgent opens first (priority, then the order in the file); the rest open on later visits.
+- **At most one opens by itself per 30 minutes**, when Home is showing and nothing else is: it waits for the Recap splash, What's new and the update prompt to close, so they never stack. The page that introduces friends waits for announcements in turn. With several due, the most urgent opens first (priority, then the order in the file); the rest open on later visits.
 - Software Update -> **Announcements** lists every entry current now (quiet ones and already-closed ones too), with a dot on unread ones. Tapping one opens the same sheet. Debug builds also list every entry the parser left out, and why.
 - Settings search finds it under "announcements".
 
