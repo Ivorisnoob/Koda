@@ -10,6 +10,20 @@ Edit this file on main. Every entry here reaches every user.
 -->
 
 ---
+id: new-year-2027
+type: dated
+date: 2027-01-01
+until: 2027-01-01
+title: Happy New Year from Koda
+style: celebrate
+---
+2027 is here. Thank you for letting Koda be part of your year.
+
+It's still snowing on Home for a few more days, so give your phone one last tilt.
+
+Now go pick your first song of the year. Choose wisely, it sets the mood for the other 364 days. No pressure.
+
+---
 id: github-star-2026
 type: dated
 date: 2026-12-28
